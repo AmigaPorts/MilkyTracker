@@ -111,7 +111,7 @@ target_include_directories(ppui
 )
 
 target_link_libraries(ppui
-    PRIVATE 
+    PRIVATE
         osinterface
         tmm
 )
