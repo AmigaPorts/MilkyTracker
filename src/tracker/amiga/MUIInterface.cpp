@@ -106,7 +106,8 @@ static unsigned lastDraw;
 static int input;
 int inputValue() { return input; }
 static TextFont *font;
-static BitMap *meter;
+static BitMap *meter, *patternBitmap;
+static PLANEPTR traceMasks;
 
 static bool startWithMedKeys;
 bool initialMedKeys() { return startWithMedKeys; }
@@ -248,7 +249,13 @@ static void closeWindow()
 	window = application = NULL;
 	if (areaClass) { MUI_DeleteCustomClass(areaClass); areaClass=NULL; }
 	pattern = NULL;
+	if (patternBitmap) { WaitBlit(); FreeBitMap(patternBitmap); patternBitmap=NULL; }
 	if (meter) { WaitBlit(); FreeBitMap(meter); meter=NULL; }
+	if (traceMasks) {
+		WaitBlit();
+		FreeRaster(traceMasks,ClassicTrace::Width,ClassicTrace::Height*ClassicMeters::Channels);
+		traceMasks=NULL;
+	}
 	if (classicScreen) {
 		if (windowed) {
 			for (int i=0;i<16;++i)
@@ -481,11 +488,13 @@ Action poll()
 #endif
 }
 
-bool showTrace()
+bool showEffect(Action effect)
 {
 #ifdef MILKY_MUI_OCTAMED
-	return classic && ui.effects[Trace-History] && !ui.welcome && ui.page!=FilePage-PlayPage;
+	return classic && effect>=History && effect<=Trace && ui.effects[effect-History] &&
+	       (effect==History || (!ui.welcome && ui.page!=FilePage-PlayPage));
 #else
+	(void)effect;
 	return false;
 #endif
 }

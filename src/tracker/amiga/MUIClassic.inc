@@ -14,7 +14,6 @@ struct Binding { Object *object; ULONG attr, trigger; Action action; };
 struct ClassicUI {
 	Object *body, *pages, *orders[5], *entry, *space, *chord, *octave, *bpm, *ticks, *instrument, *row, *clock, *playSong, *playBlock, *hex, *dec;
 	Object *position, *positions, *block, *blocks, *speed, *length, *name, *number, *memory, *title, *scope;
-	UBYTE bars[2][43];
 	Object *quality, *tempoMode, *filter, *instrumentFilter, *stSlides, *effectKeys[4];
 	bool effects[4];
 	Object *switches[16], *pageKeys[6], *trackKeys[5];
@@ -462,6 +461,22 @@ static void prepareFont()
 	}
 }
 
+static void prepareBarPens()
+{
+	if (!meter) return;
+	RastPort rp;
+	InitRastPort(&rp);
+	rp.BitMap=meter;
+	// In the original three planes, each eight-pixel E1 column
+	// shades from pen 4 to pen 7 and back in single-pixel steps.
+	for (int x=0;x<8;++x) {
+		SetAPen(&rp,pen(Red+std::min(x,7-x)));
+		RectFill(&rp,24+x,0,24+x,31);
+	}
+	SetAPen(&rp,pen(Paper));
+	RectFill(&rp,24,32,31,63);
+}
+
 static bool openClassic(bool welcome)
 {
 	ui=ClassicUI();
@@ -474,24 +489,45 @@ static bool openClassic(bool welcome)
 	if (!font || font->tf_YSize!=8 || font->tf_LoChar>32 || font->tf_HiChar<127) return false;
 	prepareFont();
 	static UWORD pens[]={Ink,Paper,Ink,White,Shadow,Ink,White,Paper,White,Ink,White,Ink,(UWORD)~0};
-	UWORD palette[]={0,0,0,0,0,0,0,0,0x090,0x0b0,0x2d0,0x7f0,0xae0,0xff2,0xfe2,0xf92};
+	// Eight private pens sample the two-line PAL copper ramp. Keep the
+	// editable eight song colours independent of the meter gradient.
+	UWORD palette[]={0,0,0,0,0,0,0,0,0x080,0x0c0,0x0f0,0x9f2,0xff3,0xfb2,0xf72,0xf21};
 	memcpy(palette,defaults,sizeof(defaults));
 	if (!editorScreen(pens,palette,256)) return false;
-	// Precompute one dithered gradient in chip RAM. One blit per visible
-	// channel suffices even on the four-bit OCS screen.
-	meter=AllocBitMap(16,56,GetBitMapAttr(classicScreen->RastPort.BitMap,BMA_DEPTH),BMF_CLEAR,classicScreen->RastPort.BitMap);
+	// E2 and E1 share a small native source bitmap. Each bar update is
+	// one blit, including its highlights, with no intermediate solid fill.
+	BitMap *screenBitmap=classicScreen->RastPort.BitMap;
+	ULONG depth=GetBitMapAttr(screenBitmap,BMA_DEPTH);
+	// A clean pattern plus 64 lines for composing the effects underneath.
+	// Keep playback allocations out of the paint path.
+	patternBitmap=AllocBitMap(ClassicGrid::Width,ClassicGrid::Height+ClassicTrace::Height,
+	                          depth,BMF_CLEAR,screenBitmap);
+	if (!patternBitmap) return false;
+	traceMasks=AllocRaster(ClassicTrace::Width,ClassicTrace::Height*ClassicMeters::Channels);
+	meter=AllocBitMap(32,64,depth,BMF_CLEAR,screenBitmap);
 	if (meter) {
 		RastPort rp;
 		InitRastPort(&rp);
 		rp.BitMap=meter;
-		static const UBYTE ramp[]={8,9,10,11,12,13,14,15,Red};
-		static const UBYTE bayer[]={0,4,1,5,6,2,7,3};
-		for (int y=0;y<56;++y) for (int x=0;x<16;++x) {
-			int k=(y*64)/55;
-			int n=k/8+((k%8)>bayer[(y%2)*4+x%4]);
-			SetAPen(&rp,MUIInterface::pen(ramp[n]));
-			WritePixel(&rp,x,55-y);
+		// Sprite pixels are twice as wide as the hires grid. Each
+		// four-pixel rim surrounds a sixteen-pixel colour ramp.
+		static const int stops[]={0,5,9,13,17,22,25,29};
+		for (int y=0;y<64;++y) {
+			int band=std::min(29,std::max(0,(y-3)/2));
+			int step=0;
+			while (band>stops[step+1]) ++step;
+			SetAPen(&rp,pen(Paper));
+			RectFill(&rp,0,y,3,y);
+			SetAPen(&rp,pen(White));
+			RectFill(&rp,20,y,ClassicMeters::MeterWidth-1,y);
+			for (int x=4;x<20;++x) {
+				int threshold=((x+(y&1)*2)%4)*2+1;
+				int shade=15-step-((band-stops[step])*8>threshold*(stops[step+1]-stops[step]));
+				SetAPen(&rp,pen(shade));
+				WritePixel(&rp,x,y);
+			}
 		}
+		prepareBarPens();
 	}
 	if (!show(classicRoot(),MILKYTRACKER_VERSION_STRING,classicScreen)) return false;
 	for (unsigned i=0;i<ui.count;++i) {
@@ -503,7 +539,10 @@ static bool openClassic(bool welcome)
 
 static void updateColors(bool apply)
 {
-	if (apply) mapColors(ui.colors,8);
+	if (apply) {
+		mapColors(ui.colors,8);
+		if (windowed) prepareBarPens();
+	}
 	char number[]={char('0'+ui.selected),0};
 	SetAttrs(ui.colorIndex,MUIA_Text_Contents,(ULONG)number,TAG_DONE);
 	for (int c=0;c<8;++c) {
@@ -694,41 +733,25 @@ static void syncControls(const View &v,bool all)
 	}
 }
 
-static void paintGrid(RastPort &rp,const View &v,bool all)
+static void updatePattern(RastPort &rp,const View &v,const ClassicGrid &grid,int visible,bool rebuild)
 {
-	const View &old=ui.last;
-	const int x=WORD(value(pattern,MUIA_LeftEdge)),y=WORD(value(pattern,MUIA_TopEdge));
-	const ClassicGrid grid(v.tracks);
-	if (value(pattern,MUIA_Width)<grid.Width || value(pattern,MUIA_Height)<grid.Height) return;
-	const int visible=std::min(grid.columns,v.tracks-v.firstTrack);
-	const bool rebuild=all || v.firstTrack!=old.firstTrack || v.tracks!=old.tracks ||
-		v.cursor!=old.cursor || memcmp(v.muted,old.muted,sizeof(v.muted));
-	const bool lines=rebuild || v.row!=old.row || v.block!=old.block ||
-	                 memcmp(v.rows,old.rows,sizeof(v.rows));
-	const bool signals=(ui.effects[Trace-History] || ui.effects[Meters-History]) &&
-	                   (v.playing || old.playing);
-	if (!lines && !signals) return;
-
-	// Plane zero carries all 15 text rows, including the rows underneath
-	// the labels. On the private screen the upper planes need no scrolling.
-	// Workbench pens do not have a predictable bit pattern.
-	const int lower=grid.Center+1;
+	// On the private screen only the ink plane moves. Labels, dividers
+	// and the row highlight stay fixed. Workbench pen numbers can vary.
 	const bool overlay=rebuild || windowed;
-	int start=lines ? 0 : lower;
+	int start=0;
 	SetDrMd(&rp,JAM2);
-	if (!overlay && lines) {
+	if (!overlay) {
 		SetWriteMask(&rp,1);
-		int delta=v.row-old.row;
-		if (delta>0 && delta<lower && v.block==old.block &&
-		    !memcmp(v.rows,old.rows+delta,(lower-delta)*sizeof(v.rows[0]))) {
-			start=lower-delta;
-			ClipBlit(&rp,x,y+delta*8,&rp,x,y,grid.Width,start*8,0xc0);
+		int delta=v.row-ui.last.row;
+		if (delta>0 && delta<grid.Rows && v.block==ui.last.block &&
+		    !memcmp(v.rows,ui.last.rows+delta,(grid.Rows-delta)*sizeof(v.rows[0]))) {
+			start=grid.Rows-delta;
+			BltBitMap(patternBitmap,0,delta*8,patternBitmap,0,0,grid.Width,start*8,0xc0,1,NULL);
 		}
 	}
 	TextFont *rowFont=grid.columns==4 ? &wide : grid.columns==8 ? font : &compactGridFont;
 	SetFont(&rp,rowFont);
 	for (int i=start;i<grid.Rows;++i) {
-		if (i==lower && !windowed) SetWriteMask(&rp,0xff);
 		char line[160];
 		memset(line,' ',grid.Width/grid.cell);
 		if (v.rows[i][0][0]) {
@@ -739,74 +762,126 @@ static void paintGrid(RastPort &rp,const View &v,bool all)
 		}
 		SetAPen(&rp,pen(i==grid.Center ? Light : White));
 		SetBPen(&rp,pen(i==grid.Center ? Shadow : Ink));
-		Move(&rp,x,y+i*8+rowFont->tf_Baseline);
+		Move(&rp,0,i*8+rowFont->tf_Baseline);
 		Text(&rp,line,grid.Width/grid.cell);
 	}
 
 	SetDrMd(&rp,JAM1);
 	if (!windowed) SetWriteMask(&rp,6);
-	if (overlay && lines) {
-		SetFont(&rp,font);
-		SetAPen(&rp,pen(Rose));
-		// The units digit is on the second baseline. Only double-digit
-		// widths have a character on the first baseline.
-		char width[4];
-		int digits=snprintf(width,sizeof(width),"%d",v.tracks);
-		for (int i=0;i<digits && i<2;++i) {
-			Move(&rp,x+grid.origin-8,y+14-8*(digits-1-i));
-			Text(&rp,width+i,1);
-		}
-		for (int c=0;c<visible;++c) {
-			char label[4];
-			snprintf(label,sizeof(label),"%X",v.firstTrack+c);
-			SetAPen(&rp,pen(v.muted[(v.firstTrack&15)+c] ? Grey : Rose));
-			Move(&rp,x+grid.label(c),y+6);
-			Text(&rp,label,strlen(label));
-		}
+	if (!overlay) return;
+	SetFont(&rp,font);
+	SetAPen(&rp,pen(Rose));
+	// The units digit is on the second baseline. Only double-digit
+	// widths have a character on the first baseline.
+	char width[4];
+	int digits=snprintf(width,sizeof(width),"%d",v.tracks);
+	for (int i=0;i<digits && i<2;++i) {
+		Move(&rp,grid.origin-8,14-8*(digits-1-i));
+		Text(&rp,width+i,1);
+	}
+	for (int c=0;c<visible;++c) {
+		char label[4];
+		snprintf(label,sizeof(label),"%X",v.firstTrack+c);
+		SetAPen(&rp,pen(v.muted[(v.firstTrack&15)+c] ? Grey : Rose));
+		Move(&rp,grid.label(c),6);
+		Text(&rp,label,strlen(label));
 	}
 	SetAPen(&rp,pen(Rose));
-	const int top=overlay && lines ? y : y+lower*8;
 	for (int c=1;c<visible;++c) {
-		int left=x+grid.divider(c);
-		RectFill(&rp,left,top,left+(grid.columns==4),y+grid.Height-1);
+		int left=grid.divider(c);
+		RectFill(&rp,left,0,left+(grid.columns==4),grid.Height-1);
 	}
 	if (v.cursor>=v.firstTrack && v.cursor<v.firstTrack+visible) {
-		int left=x+grid.left(v.cursor-v.firstTrack),right=left+3*grid.cell;
+		int left=grid.left(v.cursor-v.firstTrack),right=left+3*grid.cell;
 		if (!windowed) SetWriteMask(&rp,4);
 		SetAPen(&rp,pen(Red));
-		if (overlay && lines) {
-			RectFill(&rp,left,y+grid.CursorTop,right,y+grid.CursorTop);
-			RectFill(&rp,left,y+grid.CursorTop+1,left,y+grid.CursorBottom-1);
-			RectFill(&rp,right,y+grid.CursorTop+1,right,y+grid.CursorBottom-1);
-		}
-		// The bottom edge overlaps the first row refreshed under the meters.
-		RectFill(&rp,left,y+grid.CursorBottom,right,y+grid.CursorBottom);
+		RectFill(&rp,left,grid.CursorTop,right,grid.CursorTop);
+		RectFill(&rp,left,grid.CursorTop+1,left,grid.CursorBottom-1);
+		RectFill(&rp,right,grid.CursorTop+1,right,grid.CursorBottom-1);
+		RectFill(&rp,left,grid.CursorBottom,right,grid.CursorBottom);
 	}
-	if (!windowed) SetWriteMask(&rp,0xff);
-	for (int c=0;c<visible;++c) {
-		if (!v.levels[c]) continue;
-		if (ui.effects[Trace-History] && c<4 && v.soundMode<=4) {
-			SetAPen(&rp,pen(Rose));
-			for (int i=0;i<48;++i)
-				WritePixel(&rp,x+grid.left(c)+i*grid.stride/48,y+91-v.trace[c][i]*26/32);
+}
+
+static void paintGrid(RastPort &screen,const View &v,bool all)
+{
+	const View &old=ui.last;
+	const int x=WORD(value(pattern,MUIA_LeftEdge)),y=WORD(value(pattern,MUIA_TopEdge));
+	const ClassicGrid grid(v.tracks);
+	if (value(pattern,MUIA_Width)<grid.Width || value(pattern,MUIA_Height)<grid.Height) return;
+	const int visible=std::min(grid.columns,v.tracks-v.firstTrack);
+	const bool rebuild=all || v.firstTrack!=old.firstTrack || v.tracks!=old.tracks ||
+		v.cursor!=old.cursor || memcmp(v.muted,old.muted,sizeof(v.muted));
+	const bool lines=rebuild || v.row!=old.row || v.block!=old.block ||
+	                 memcmp(v.rows,old.rows,sizeof(v.rows));
+	RastPort rp;
+	InitRastPort(&rp);
+	rp.BitMap=patternBitmap;
+	if (lines) updatePattern(rp,v,grid,visible,rebuild);
+
+	// Compose traces behind the four sprite positions. Between row
+	// advances only copy the rectangles whose signals have changed.
+	const int voices=std::min<int>(visible,ClassicMeters::Channels);
+	const bool traces=traceMasks && ui.effects[Trace-History] &&
+	                  ((v.playing && v.soundMode<=4) || (old.playing && old.soundMode<=4));
+	const bool bars=meter && ui.effects[Meters-History];
+	const int base=grid.Height-ClassicTrace::Height;
+	// In wide blocks a fixed waveform may span another voice's meter.
+	const bool fullWidth=lines || (traces && grid.columns!=4);
+	if (fullWidth) {
+		if (!traces && !bars) {
+			BltBitMapRastPort(patternBitmap,0,0,&screen,x,y,grid.Width,grid.Height,0xc0);
+			return;
 		}
-		if (!ui.effects[Meters-History]) continue;
-		int h=v.levels[c]*56/320;
-		if (h>56) h=56;
-		if (h && meter)
-			BltBitMapRastPort(meter,0,56-h,&rp,x+grid.meter(c),y+grid.Height-h,grid.cell,h,0xc0);
+		BltBitMap(patternBitmap,0,base,patternBitmap,0,grid.Height,grid.Width,ClassicTrace::Height,0xc0,0xff,NULL);
+	}
+	if (traces) {
+		WaitBlit();
+		// The v4 trace flips the middle two planes. On a shared
+		// Workbench screen use an allocated pen instead.
+		SetDrMd(&rp,windowed ? JAM1 : COMPLEMENT);
+		SetWriteMask(&rp,windowed ? 0xff : 6);
+		SetAPen(&rp,pen(Rose));
+	}
+	for (int c=0;c<voices;++c) {
+		const int barX=grid.meter(c), traceX=68+144*c;
+		// Keep the separator visible even in MilkyTracker's narrowest columns.
+		const int width=std::min<int>(ClassicMeters::MeterWidth,grid.divider(c+1)-barX);
+		const int h=bars ? v.meters.channels[c] : 0;
+		const int left=traces ? std::min(traceX,barX) : barX;
+		const int right=traces ? std::max(traceX+ClassicTrace::Width,barX+width)
+		                       : barX+width;
+		const int height=traces ? ClassicTrace::Height : bars ? std::max(h,int(old.meters.channels[c])) : 0;
+		if (!height) continue;
+		const int bottom=grid.Height+ClassicTrace::Height;
+		if (!fullWidth) {
+			if (!traces && h==old.meters.channels[c]) continue;
+			BltBitMap(patternBitmap,left,grid.Height-height,patternBitmap,left,bottom-height,
+			          right-left,height,0xc0,0xff,NULL);
+		}
+		if (traces && v.playing && v.soundMode<=4) {
+			PLANEPTR mask=traceMasks+c*ClassicTrace::Bytes;
+			ClassicTrace::prepare(mask,v.trace[c]);
+			BltTemplate(mask,0,ClassicTrace::Stride,&rp,traceX,grid.Height,
+			            ClassicTrace::Width,ClassicTrace::Height);
+		}
+		if (h) BltBitMap(meter,(ClassicMeters::MeterWidth-width)/2,64-h,patternBitmap,
+		                 barX,bottom-h,width,h,0xc0,0xff,NULL);
+		if (!fullWidth) BltBitMapRastPort(patternBitmap,left,bottom-height,&screen,x+left,y+grid.Height-height,
+		                              right-left,height,0xc0);
+	}
+	if (fullWidth) {
+		if (lines) BltBitMapRastPort(patternBitmap,0,0,&screen,x,y,grid.Width,base,0xc0);
+		BltBitMapRastPort(patternBitmap,0,grid.Height,&screen,x,y+base,grid.Width,ClassicTrace::Height,0xc0);
 	}
 }
 
 static void paintScope(RastPort &rp,const View &v,bool all)
 {
-	if (!all && (!ui.effects[0] || (!v.playing && !ui.last.playing))) return;
 	int x=WORD(value(ui.scope,MUIA_LeftEdge)),y=WORD(value(ui.scope,MUIA_TopEdge));
 	int width=value(ui.scope,MUIA_Width),height=value(ui.scope,MUIA_Height);
 	if (height<48 || width<640) return;
 	SetBPen(&rp,MUIInterface::pen(Paper));
-	if (all || !v.playing) {
-		memset(ui.bars,0,sizeof(ui.bars));
+	if (all) {
 		SetAPen(&rp,MUIInterface::pen(Paper));
 		RectFill(&rp,x,y,x+width-1,y+height-1);
 		SetAPen(&rp,MUIInterface::pen(Ink));
@@ -826,38 +901,19 @@ static void paintScope(RastPort &rp,const View &v,bool all)
 			RectFill(&rp,x+i+7,bottom+1,x+i+7,bottom+3);
 		}
 	}
-	if (!v.playing || !ui.effects[0]) return;
-	for (int side=0;side<2;++side) {
-		int level=0;
-		for (int c=0;c<16;++c)
-			if (((c+1)&2)==side*2 && v.levels[c]>level) level=v.levels[c];
-		const int count=side ? 43 : 31, left=x+(side ? 280 : 16),bottom=y+39;
-		// Redraw changed columns from levels. Never scroll the live screen:
-		// that also moves the axis, pointer damage and partially exposed pixels.
-		UBYTE *bars=ui.bars[side];
-		if (all || !ui.last.playing) memset(bars,0,count);
-		int next=level*(height-16)/512;
-		if (next>height-16) next=height-16;
-		for (int j=0;j<count;++j) {
-			int old=bars[j];
-			bars[j]=next;
-			if (old!=next) {
-				int px=left+j*8;
-				if (old>next) {
-					SetAPen(&rp,MUIInterface::pen(Paper));
-					RectFill(&rp,px,bottom-old+1,px+7,bottom-next);
-				} else {
-					SetAPen(&rp,MUIInterface::pen(Red));
-					RectFill(&rp,px,bottom-next+1,px+7,bottom-old);
-					SetAPen(&rp,MUIInterface::pen(Rose));
-					RectFill(&rp,px+2,bottom-next+1,px+5,bottom-old);
-					SetAPen(&rp,MUIInterface::pen(White));
-					RectFill(&rp,px+3,bottom-next+1,px+4,bottom-old);
-				}
-			}
-			next=old;
+	if (!meter || !ui.effects[0]) return;
+	auto bank=[&](int left,int count,const UBYTE *levels,const UBYTE *previous) {
+		for (int i=0;i<count;++i) {
+			int before=all ? 0 : previous[i], after=levels[i];
+			if (before==after) continue;
+			int top=std::max(before,after);
+			int length=top-std::min(before,after);
+			BltBitMapRastPort(meter,24,after>before ? 0 : 32,&rp,
+			                  x+left+i*8,y+40-top,8,length,0xc0);
 		}
-	}
+	};
+	bank(16,ClassicMeters::Instruments,v.meters.instruments,ui.last.meters.instruments);
+	bank(280,ClassicMeters::Pitches,v.meters.pitches,ui.last.meters.pitches);
 }
 
 static void paintWelcome(RastPort &rp)
@@ -893,7 +949,9 @@ static void paintClassic(const View &v,bool all)
 	ULONG flags=all ? MADF_DRAWOBJECT : MADF_DRAWUPDATE;
 	if (ui.page!=FilePage-PlayPage && (!ui.welcome || all))
 		MUI_Redraw(pattern,flags);
-	if (all || v.playing || ui.last.playing) MUI_Redraw(ui.scope,flags);
+	if (all || (ui.effects[0] && (memcmp(v.meters.instruments,ui.last.meters.instruments,ClassicMeters::Instruments) ||
+	                             memcmp(v.meters.pitches,ui.last.meters.pitches,ClassicMeters::Pitches))))
+		MUI_Redraw(ui.scope,flags);
 	ui.last=v;
 }
 } // namespace

@@ -35,6 +35,7 @@
 #include "TrackerConfig.h"
 
 class XModule;
+class NoteEvents;
 struct TXMSample;
 struct TEnvelope;
 
@@ -158,6 +159,7 @@ public:
 	void suspendPlayer(bool bResetMainVolume = true, bool stopPlaying = true);	
 	void resumePlayer(bool continuePlaying);
 
+	void setNoteEvents(NoteEvents *events);
 	void muteChannel(mp_sint32 c, bool m);
 	bool isChannelMuted(mp_sint32 c);
 #ifdef MILKY_MUI

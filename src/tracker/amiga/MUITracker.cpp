@@ -2,6 +2,7 @@
 // editor and audio engine are shared with the desktop tracker.
 #include "MUIInterface.h"
 #include "MEDShortcuts.h"
+#include "NoteEvents.h"
 #include "TrackerUI.h"
 #include "ModuleEditor.h"
 #include "TrackerSettingsDatabase.h"
@@ -72,6 +73,8 @@ namespace {
 class Session
 {
 	std::unique_ptr<ModuleEditor> editor;
+	NoteEvents notes;
+	unsigned lastDecay=0;
 	PlayerMaster master;
 	PlayerController *player;
 	bool muted[TrackerConfig::MAXCHANNELS]={};
@@ -104,6 +107,9 @@ class Session
 		song->attachPlayerCriticalSection(player->getCriticalSection());
 		editor.swap(song);
 		if (isClassic()) {
+			notes.discard();
+			view.meters=ClassicMeters();
+			lastDecay=PPGetTickCount();
 			auto &med=editor->getModule()->header.med;
 			loadColors(med.hasPalette ? med.colors : NULL);
 			readColors(med.colors);
@@ -695,13 +701,35 @@ class Session
 		if (playing && !wasPlaying) start=now-elapsed;
 		if (playing) elapsed=now-start;
 		wasPlaying=playing;
+		const bool classic=isClassic();
+		const TXMPattern &p=*edit.getPattern();
+		const int tracks=classic && p.medTracks && p.medTracks<m.header.channum ? p.medTracks : m.header.channum;
+		if (firstTrack>=tracks) firstTrack=0;
+		if (classic) {
+			const bool history=showEffect(History), bars=showEffect(Meters);
+			if (!history) {
+				memset(view.meters.instruments,0,sizeof(view.meters.instruments));
+				memset(view.meters.pitches,0,sizeof(view.meters.pitches));
+			}
+			if (!bars || firstTrack!=view.firstTrack)
+				memset(view.meters.channels,0,sizeof(view.meters.channels));
+			// PAL vertical blanks, independent of how often MUI paints.
+			unsigned frames=(now-lastDecay)/20;
+			lastDecay+=frames*20;
+			bool changed=view.meters.decay(frames);
+			NoteEvents::Start event;
+			int offset=(m.header.flags&XModule::MODULE_MEDTIMING) ? m.header.med.noteOffset : 36;
+			while (notes.pop(event)) {
+				view.meters.trigger(history ? event.instrument : 0,event.note-offset,
+				                    bars ? int(event.channel)-firstTrack : -1,event.volume);
+				changed=true;
+			}
+			if (!playing && changed) edited=true;
+		}
 		if (!needsUpdate(now,playing,edited)) return;
 		// Reuse already formatted rows during playback. Only rows entering
 		// the viewport need conversion until an edit or pattern change.
 		int advance=edit.getCursor().row-view.row;
-		const bool classic=isClassic();
-		const TXMPattern &p=*edit.getPattern();
-		const int tracks=classic && p.medTracks && p.medTracks<m.header.channum ? p.medTracks : m.header.channum;
 		const int visibleRows=classic ? ClassicGrid::Rows : gridRows();
 		const bool reuse=!edited && playing && view.playing && advance>=0 && advance<visibleRows &&
 			view.block==editor->getCurrentPatternIndex() && view.firstTrack==firstTrack &&
@@ -727,7 +755,6 @@ class Session
 		view.block=editor->getCurrentPatternIndex();
 		view.tracks=tracks;
 		if (classic && edit.getCursor().channel>=tracks) edit.getCursor().channel=tracks-1;
-		if (firstTrack>=view.tracks) firstTrack=0;
 		if (!isClassic() && firstTrack+gridTracks()>view.tracks)
 			firstTrack=view.tracks>gridTracks() ? view.tracks-gridTracks() : 0;
 		view.firstTrack=firstTrack;
@@ -771,8 +798,10 @@ class Session
 		view.rowCount=edit.getNumRows();
 		if (isClassic()) {
 			for (int i=0;i<16;++i) view.muted[i]=muted[(firstTrack&~15)+i];
-			for (int c=0;playing && c<16 && firstTrack+c<view.tracks;++c)
-				view.levels[c]=player->getChannelLevel(firstTrack+c,showTrace() && view.soundMode<=4 && c<4?view.trace[c]:NULL);
+			if (playing && showEffect(Trace) && view.soundMode<=4)
+				for (int c=0;c<ClassicMeters::Channels && firstTrack+c<view.tracks;++c)
+					if (!player->getChannelLevel(firstTrack+c,view.trace[c]))
+						memset(view.trace[c],0,sizeof(view.trace[c]));
 		} else {
 			// Direct DMA voices have no PCM mix buffer. Use short source peaks
 			// for both sides, and only sample while the gauges are visible.
@@ -852,6 +881,7 @@ public:
 		settings.ramping=1;
 		settings.numVirtualChannels=TrackerConfig::numVirtualChannels;
 		settings.setAudioDriverName(PlayerMaster::getPreferredAudioDriverID());
+		if (isClassic()) player->setNoteEvents(&notes);
 		if (!master.applyNewMixerSettings(settings,false)) return -1;
 		std::unique_ptr<ModuleEditor> song(new ModuleEditor);
 		if (file && !song->openSong(file)) {

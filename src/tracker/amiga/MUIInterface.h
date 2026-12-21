@@ -2,6 +2,7 @@
 #define MILKYTRACKER_MUI_INTERFACE_H
 
 #include "ClassicGrid.h"
+#include "ClassicMeters.h"
 
 class ModuleEditor;
 enum class TrackerSection;
@@ -36,6 +37,7 @@ namespace MUIInterface
 	enum { GridTracks=7, GridRows=35, GridLeft=3, GridStride=11 };
 	struct View {
 		char title[24], instrument[24], rows[ClassicGrid::Rows][16][10];
+		ClassicMeters meters;
 		int soundMode, firstTrack, tracks, block, row, levels[16], rowCount, instruments, cursor;
 		unsigned char orders[256];
 		int order, orderCount, blockCount, bpm, ticks, ins, seconds;
@@ -87,7 +89,7 @@ namespace MUIInterface
 	bool needsUpdate(unsigned now,bool playing,bool edited);
 	bool showScopes();
 	bool showPeaks();
-	bool showTrace();
+	bool showEffect(Action effect);
 	void draw(const View &view);
 	void dispose();
 }

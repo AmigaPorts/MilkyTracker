@@ -830,6 +830,11 @@ void PlayerController::resumePlayer(bool continuePlaying)
 	}
 }
 
+void PlayerController::setNoteEvents(NoteEvents *events)
+{
+	if (player) player->setNoteEvents(events);
+}
+
 void PlayerController::muteChannel(mp_sint32 c, bool m)
 {
 	muteChannels[c] = m;

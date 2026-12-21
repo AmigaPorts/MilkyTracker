@@ -108,7 +108,9 @@ operation. SAVE INSTR writes XI. SAVE SMP writes WAV unless you enter an
 | FILES | Browse directories, devices and assigns. Choose a file and LOAD SONG or enter a name, choose MED, MOD or XM and SAVE SONG |
 | PLAY SONG, PLAY BLOCK, CONT., STOP | Start, resume or stop song or pattern playback |
 | D | Start PLAY BLOCK at the current row |
-| E1, E2, E3 | Toggle the bottom history, vertical meters and waveform traces independently |
+| E1 | Show note activity at the bottom. The left 31 bars are instruments and the right 43 are pitches |
+| E2 | Show vertical volume meters over the first four visible tracks |
+| E3 | Show four waveform traces in four-voice mode. Split playback suppresses the traces |
 | Order arrows, +/−, INS, DEL, INSv | Move the sequence cursor, change its block, insert zero, delete or insert the edited block |
 | BPM / SPD | Switch between beat timing and the original speed scale. The left value stays the same. The right slider recalls its own value for each mode |
 | Tempo sliders | Adjust tempo and lines per beat in MED BPM mode, otherwise tempo and ticks per line |
@@ -182,8 +184,13 @@ redo pattern edits. These shortcuts do not provide live recording.
 
 Both MUI modes are in progress. Some menu actions, tabs, editing tools
 and keyboard entry still need native implementations. PPUI-only tools
-stay unavailable in MUI. The meters estimate peaks from a short interval
-of each active sample.
+stay unavailable in MUI. Standard MUI estimates peaks from short intervals
+of each active sample. In classic mode E1 and E2 respond to note triggers,
+including track and main volume. At PAL speed E1 falls one pixel per frame
+and E2 falls two. E2 approximates the original copper gradient with eight
+dithered pens. E3 plots 48 consecutive sample values per voice. The classic
+pattern cache and effect workspace use about 58 KiB on a four-plane screen.
+Workbench windows share the desktop palette.
 
 ### Display and audio selection
 

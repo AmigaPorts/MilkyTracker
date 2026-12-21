@@ -240,7 +240,7 @@ struct MED
 		unsigned stride = 2+pat.effnum*2;
 		pat.patternData = new(std::nothrow) Byte[cells*stride]();
 		if (!pat.patternData) return MP_OUT_OF_MEMORY;
-		const int transpose = (version == 3 ? 12 : 36) + signedByte(song[766]);
+		const int transpose = h.med.noteOffset;
 		for (unsigned i=0; i<cells; ++i, src += version ? 4 : 3)
 		{
 			Byte *slot = pat.patternData+i*stride;
@@ -582,6 +582,7 @@ struct MED
 		mixed = song[768]&128;
 		bpm = song[768]&32;
 		hexVolume = song[767]&16;
+		h.med.noteOffset = (version==3 ? 12 : 36) + signedByte(song[766]);
 		h.med.filterOn = (song[767]&1)!=0;
 		h.med.decimalVolume = !hexVolume;
 		h.med.slideFirstTick = !(song[767]&32);

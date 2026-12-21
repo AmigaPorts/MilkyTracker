@@ -4,6 +4,8 @@
 #include "MEDEditorState.h"
 #include "ChannelMixer.h"
 #include "PlayerSTD.h"
+#include "NoteEvents.h"
+#include "../src/tracker/amiga/ClassicMeters.h"
 #include "PaulaSplit.h"
 #include "MixerProxy.h"
 #include "ProxyProcessor.h"
@@ -410,9 +412,61 @@ void testPaulaSplit()
 	CHECK(ticks==unsigned(572ULL*124*250*1000/3546895));
 }
 
+void testClassicMeters()
+{
+	using namespace MUIInterface;
+	NoteEvents events;
+	NoteEvents::Start note;
+	CHECK(!events.pop(note));
+	for (unsigned pass=0;pass<3;++pass) {
+		for (unsigned i=0;i<128;++i) CHECK(events.push({mp_ubyte(i),1,49,64}));
+		CHECK(!events.push({0,2,50,32}));
+		for (unsigned i=0;i<128;++i) CHECK(events.pop(note) && note.channel==i);
+		CHECK(!events.pop(note));
+	}
+	CHECK(events.push({3,2,37,8}));
+	events.discard();
+	CHECK(!events.pop(note));
+
+	ClassicMeters bars;
+	CHECK(!bars.decay(1));
+	bars.trigger(31,43,3,64);
+	CHECK(bars.instruments[30]==32 && bars.pitches[42]==32 && bars.channels[3]==63);
+	CHECK(bars.decay(3));
+	CHECK(bars.instruments[30]==29 && bars.pitches[42]==29 && bars.channels[3]==57);
+	bars.trigger(31,43,3,11);
+	CHECK(bars.instruments[30]==4 && bars.pitches[42]==4 && bars.channels[3]==11);
+	bars.trigger(32,43,0,15);
+	bars.trigger(1,44,4,63);
+	bars.trigger(2,1,-1,3);
+	CHECK(bars.channels[0]==15 && bars.pitches[42]==4 && bars.instruments[0]==30);
+	CHECK(!bars.pitches[0] && !bars.instruments[1]);
+	CHECK(bars.decay(32) && !bars.decay(1));
+
+	signed char pcm[ClassicTrace::Samples]={};
+	unsigned char mask[ClassicTrace::Bytes];
+	pcm[0]=-32;
+	pcm[47]=31;
+	ClassicTrace::prepare(mask,pcm);
+	CHECK(mask[0]==0xc0 && mask[ClassicTrace::Bytes-1]==3);
+	CHECK(mask[32*ClassicTrace::Stride]==0x3f && mask[33*ClassicTrace::Stride-1]==0xfc);
+	CHECK(mask[32*ClassicTrace::Stride+1]==0xff);
+
+	for (unsigned v=0;v<=3;++v) {
+		Fixture b(v);
+		b[64+766]=0xfe; // -2 semitones, before instrument transposition
+		XModule m;
+		CHECK(b.load(m)==MP_OK);
+		convertForEditor(m,"milkyplay-pitches.xm");
+		CHECK(m.header.med.noteOffset==(v==3 ? 10 : 34));
+		CHECK(m.phead[0].patternData[0]-m.header.med.noteOffset==1);
+	}
+}
+
 void testMEDPlayFlags(bool sts, bool decimal, bool initialFilter)
 {
 	Fixture b(1);
+	b[64+771]=b[64+772]=64;
 	b[64+767]=(sts ? 0x20 : 0) | (decimal ? 0 : 0x10) | (initialFilter ? 1 : 0);
 	b[64+769]=3;
 	b.word(962,4);
@@ -456,7 +510,9 @@ void testMEDPlayFlags(bool sts, bool decimal, bool initialFilter)
 		}
 	} trace;
 	MixerProxyHardwareOut proxy(4,&trace);
+	NoteEvents events;
 	PlayerSTD player(22050);
+	player.setNoteEvents(&events);
 	player.setBufferSize(512);
 	CHECK(player.startPlaying(&m)==MP_OK);
 	auto pulse=[&]() {
@@ -470,12 +526,20 @@ void testMEDPlayFlags(bool sts, bool decimal, bool initialFilter)
 	int volume=pulse(), base=trace.period[0];
 	CHECK(volume==XModule::vol64to255(42) && base>0 && trace.period[1]==base);
 	CHECK(trace.filter==initialFilter);
+	NoteEvents::Start note;
+	for (unsigned c=0;c<3;++c) {
+		CHECK(events.pop(note) && note.channel==c && note.instrument==1);
+		CHECK(note.note-med.noteOffset==13);
+		CHECK(note.volume==(c==0 ? 32 : c==1 ? 64 : 42));
+	}
+	CHECK(!events.pop(note));
 	pulse(); pulse();
 	const int step=2*1024; // hardware periods have ten fractional bits
 	const int first=sts ? 0 : 1;
 	CHECK(pulse()==volume-4*first);
 	CHECK(trace.period[0]==base-step*first && trace.period[1]==base+step*first);
 	CHECK(!trace.filter);
+	CHECK(!events.pop(note)); // Slides alone do not retrigger meters.
 	pulse();
 	CHECK(pulse()==volume-4*(first+2));
 	CHECK(trace.period[0]==base-step*(first+2) && trace.period[1]==base+step*(first+2));
@@ -849,6 +913,7 @@ int main(int argc, char **argv)
 	testSynchronousMixer();
 	testMEDTiming();
 	testClassicTempo();
+	testClassicMeters();
 	for (unsigned flags=0;flags<8;++flags) testMEDPlayFlags(flags&1,flags&2,flags&4);
 	testPaulaSplit();
 	testSplitClock(false);

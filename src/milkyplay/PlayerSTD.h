@@ -41,6 +41,8 @@
 #include "PlayerBase.h"
 #include "XModule.h"
 
+class NoteEvents;
+
 class PlayerSTD : public PlayerBase
 {
 public:
@@ -254,6 +256,7 @@ private:
 	static const mp_uint32	logtab[];
 
 	StatusEventListener* statusEventListener;
+	NoteEvents *noteEvents = nullptr;
 
 	TModuleChannel*	chninfo;				// our channel information
 	mp_sint32		lastNumAllocatedChannels;
@@ -466,6 +469,8 @@ public:
 							  StatusEventListener* statusEventListener = NULL);
 
 	virtual			~PlayerSTD();
+	// Set before starting audio. The consumer must outlive the player.
+	void setNoteEvents(NoteEvents *events) { noteEvents=events; }
 	static mp_uint32 referenceFrequency(const TXMSample &sample,const MEDVoice &voice,bool linear);
 
 	virtual PlayerTypes getType() const { return PlayerType_Generic; }

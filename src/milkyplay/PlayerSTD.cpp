@@ -34,6 +34,7 @@
  *
  */
 #include "PlayerSTD.h"
+#include "NoteEvents.h"
 
 #define CHANNEL_FLAGS_DVS				0x10000
 #define CHANNEL_FLAGS_DFS				0x20000
@@ -657,6 +658,17 @@ void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRe
 
 			if (!bNoRestart)
 				flags |= MP_SAMPLE_RESTART;
+
+			// Report actual triggers, including delayed and retriggered notes.
+			// A sample change that keeps the current position is not a new note.
+			if (noteEvents && !bNoRestart && !isChannelMuted(chn) &&
+			    chnInf->note>0 && chnInf->note<XModule::NOTE_OFF)
+			{
+				unsigned volume=XModule::vol255to64(chnInf->vol) *
+					XModule::vol255to64(chnInf->masterVol) * XModule::vol255to64(mainVolume);
+				noteEvents->push({mp_ubyte(chn),mp_ubyte(chnInf->ins),
+				                  mp_ubyte(chnInf->note),mp_ubyte(volume>>12)});
+			}
 
 			if (flags&3)
 			{
