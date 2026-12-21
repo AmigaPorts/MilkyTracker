@@ -179,6 +179,23 @@ Adjustments take effect on the next player tick. MED saves include these
 levels even when INFO is off. Classic MMD0 and MMD1 songs retain all 16
 levels, including unused tracks. SoundStudio saves one per song track.
 For the volume of a single sample use INSTR instead.
+
+Ctrl-F9 opens TRANS. PLAY TRANSPOSE changes playback by up to one octave
+either way. It leaves the pattern cells intact. MED saves the signed value,
+XM applies it to sample tuning and MOD applies it to pattern pitches.
+The half-step and octave buttons edit notes directly. SONG visits every
+pattern once and asks for confirmation. BLOCK and TRACK use the current
+pattern. Shift-click a cell to select a rectangle from the cursor. SEL.TRKS
+uses those columns across all rows and RANGE uses the rectangle. CURR
+limits pitch edits to notes with the current instrument number.
+
+Click a NOTE box and play a note on the keyboard to set it. To fill an
+INSTR box, select an instrument and click the box. The single arrow replaces
+the left value with the right one. The double arrow exchanges them. DEL
+clears notes and instrument numbers matching the left instrument and keeps
+the effects. Press Return in TEXT to set the song annotation (70 characters
+in this field). Enable INFO on FILES to include the annotation in a MED save.
+
 The sequence cursor can move one step past the last order. At this blank
 entry, + appends a zero and − removes the last order. Ctrl with numeric
 keypad 7, 8, 2 and 1 moves to first, previous, next and last. Use Ctrl
@@ -549,7 +566,9 @@ frames, margins and proportional label spacing. Use
 `python3 tests/ClassicPanel.py --misc MISC.planes` to check the MISC
 palette, button frames and all three RGB slider tracks. Run
 `python3 tests/ClassicPanel.py --volume VOL.planes` on tracks 0–15 for
-the volume selectors, arrows and caption spacing. The checks assume the
+the volume selectors, arrows and caption spacing. Use
+`python3 tests/ClassicPanel.py --trans TRANS.planes` to check the TRANS
+controls, annotation frame and playback slider. The checks assume the
 default MUI theme and are independent of song position and host scaling.
 
 The test executable also accepts a source module and an unused output path for a

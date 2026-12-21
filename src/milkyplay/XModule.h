@@ -57,7 +57,16 @@ struct MEDSettings
 {
 	mp_ubyte channels; // zero selects automatic routing for other module formats
 	mp_ubyte rawSpeed; // v4 tempo field, before timer conversion
-	mp_sword noteOffset; // Transposition from MED pattern pitches to player notes
+	mp_sword noteOffset; // Base octave of the source pattern format
+	mp_sbyte playTranspose; // Song setting, independent of the stored notes
+
+	int playbackNote(int note) const
+	{
+		if (!note || note>120 || !playTranspose) return note;
+		note+=playTranspose;
+		while (note>120) note-=12;
+		return note<1 ? 1 : note;
+	}
 	mp_ubyte savedBeat; // BPM beat grouping retained in SPD mode
 	bool spd;
 	mp_uword beforeSplit;

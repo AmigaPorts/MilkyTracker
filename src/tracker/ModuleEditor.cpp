@@ -23,6 +23,7 @@
 #include <new>
 #include <math.h>
 #include "ModuleEditor.h"
+#include "MEDTranspose.h"
 #include "BlockEditor.h"
 #include "MEDEditorState.h"
 #include "PatternEditor.h"
@@ -2303,6 +2304,15 @@ pp_int32 ModuleEditor::insRemapSong(pp_int32 oldIns, pp_int32 newIns)
 		changed = true;
 
 	return resCnt;
+}
+
+bool ModuleEditor::transformSong(const MEDTranspose &operation)
+{
+	enterCriticalSection();
+	const bool modified=operation.applySong(*module);
+	leaveCriticalSection();
+	if (modified) changed=true;
+	return modified;
 }
 
 pp_int32 ModuleEditor::noteTransposeSong(const PatternEditorTools::TransposeParameters& transposeParameters, bool evaluate/* = false*/)

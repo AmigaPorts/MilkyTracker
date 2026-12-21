@@ -1,6 +1,7 @@
 // Self-contained fixtures. No copyrighted modules or Amiga runtime required.
 #include "XModule.h"
 #include "../src/tracker/BlockEditor.h"
+#include "../src/tracker/MEDTranspose.h"
 #include "../src/tracker/MEDKeyEditor.h"
 #include "../src/tracker/amiga/MEDShortcuts.h"
 #include "../src/tracker/amiga/ClassicPreferences.h"
@@ -262,6 +263,52 @@ void testMEDVolumes()
 		CHECK(m.header.trackVolume(0)==32 && m.header.trackVolume(1)==0);
 		CHECK(m.header.trackVolume(15)==(version<2 ? 54 : 64));
 	}
+}
+
+void testMEDTranspose()
+{
+	Fixture b(1);
+	b.word(962,1);
+	XModule m;
+	CHECK(b.load(m)==MP_OK);
+	auto &p=m.phead[0];
+	auto cell=[&](int row,int track) { return p.patternData+(row*4+track)*BlockEditor::slotSize(p); };
+	for (int r=0;r<2;++r) for (int c=0;c<4;++c) {
+		cell(r,c)[0]=c==0 ? 1 : c==1 ? 120 : c==2 ? 0 : XModule::NOTE_CUT;
+		cell(r,c)[1]=c+1;
+		cell(r,c)[2]=9;
+		cell(r,c)[3]=7;
+	}
+	MEDTranspose op;
+	op.amount=1;
+	m.header.ordnum=2;
+	m.header.ord[1]=0;
+	CHECK(op.applySong(m));
+	CHECK(cell(0,0)[0]==2 && cell(1,1)[0]==109);
+	CHECK(cell(0,2)[0]==0 && cell(1,3)[0]==XModule::NOTE_CUT);
+	op.firstRow=1;
+	op.instrument=1;
+	op.amount=-12;
+	CHECK(!op.apply(p));
+	op.amount=12;
+	CHECK(op.apply(p) && cell(0,0)[0]==2 && cell(1,0)[0]==14 && cell(1,1)[0]==109);
+	op.operation=MEDTranspose::ExchangePitch;
+	op.from=14; op.to=109;
+	CHECK(op.apply(p) && cell(1,0)[0]==109 && cell(1,1)[0]==109);
+	op.operation=MEDTranspose::ReplacePitch;
+	op.from=109; op.to=27;
+	CHECK(op.apply(p) && cell(1,0)[0]==27 && cell(1,1)[0]==109);
+	op.operation=MEDTranspose::ExchangeID;
+	op.from=1; op.to=2;
+	CHECK(op.apply(p) && cell(1,0)[1]==2 && cell(1,1)[1]==1);
+	op.operation=MEDTranspose::ReplaceID;
+	op.from=3; op.to=2;
+	CHECK(!op.apply(p)); // instrument only
+	op.firstTrack=op.lastTrack=1;
+	op.operation=MEDTranspose::DeleteID;
+	op.from=1;
+	CHECK(op.apply(p) && !cell(1,1)[0] && !cell(1,1)[1]);
+	CHECK(cell(1,1)[2]==9 && cell(1,1)[3]==7 && cell(0,1)[1]==2 && cell(1,0)[1]==2);
 }
 
 void testBlockEditor()
@@ -635,18 +682,47 @@ void testClassicMeters()
 
 	for (unsigned v=0;v<=3;++v) {
 		Fixture b(v);
+		b.dword(32,1024);
+		b.dword(1024+12,1120);
+		b.dword(1024+16,4);
+		memcpy(b.data()+1120,"text",4);
 		b[64+766]=0xfe; // -2 semitones, before instrument transposition
 		XModule m;
 		CHECK(b.load(m)==MP_OK);
 		convertForEditor(m,"milkyplay-pitches.xm");
-		CHECK(m.header.med.noteOffset==(v==3 ? 10 : 34));
+		CHECK(m.header.med.noteOffset==(v==3 ? 12 : 36));
+		CHECK(m.header.med.playTranspose==-2);
+		CHECK(m.header.med.playbackNote(m.phead[0].patternData[0])==(v==3 ? 11 : 35));
 		CHECK(m.phead[0].patternData[0]-m.header.med.noteOffset==1);
+		CHECK(m.message && !strcmp(m.message,"text"));
+		const auto original=m.phead[0].patternData[0];
+		const char *xm="milkyplay-export-pitches.xm";
+		reserveOutput(xm);
+		CHECK(m.saveExtendedModule(xm)==MP_OK);
+		XModule exported;
+		CHECK(exported.loadModule(xm)==MP_OK);
+		std::remove(xm);
+		CHECK(exported.header.med.playTranspose==0);
+		CHECK(exported.phead[0].patternData[0]+exported.smp[0].relnote==original+m.smp[0].relnote-2);
+		const char *out="milkyplay-transpose.med";
+		reserveOutput(out);
+		CHECK(m.saveMEDModule(out,true)==MP_OK);
+		CHECK(m.loadModule(out)==MP_OK);
+		std::remove(out);
+		CHECK(m.header.med.playTranspose==-2 && m.phead[0].patternData[0]==original);
+		CHECK(m.message && !strcmp(m.message,"text"));
+		reserveOutput(out);
+		CHECK(m.saveMEDModule(out,false)==MP_OK);
+		CHECK(m.loadModule(out)==MP_OK);
+		std::remove(out);
+		CHECK(!m.message && m.header.med.playTranspose==-2);
 	}
 }
 
 void testMEDPlayFlags(bool sts, bool decimal, bool initialFilter)
 {
 	Fixture b(1);
+	b[64+766]=sts ? 2 : 0;
 	b[64+771]=b[64+772]=64;
 	b[64+767]=(sts ? 0x20 : 0) | (decimal ? 0 : 0x10) | (initialFilter ? 1 : 0);
 	b[64+769]=3;
@@ -712,7 +788,7 @@ void testMEDPlayFlags(bool sts, bool decimal, bool initialFilter)
 	NoteEvents::Start note;
 	for (unsigned c=0;c<3;++c) {
 		CHECK(events.pop(note) && note.channel==c && note.instrument==1);
-		CHECK(note.note-med.noteOffset==13);
+		CHECK(note.note-med.noteOffset==13+(sts ? 2 : 0));
 		CHECK(note.volume==(c==0 ? 32 : c==1 ? 64 : 42));
 	}
 	CHECK(!events.pop(note));
@@ -1117,6 +1193,7 @@ static void checkMEDShortcuts()
 	CHECK(lookup(0x23,128,true)==SampleFilter && lookup(0x23,65,true)==WriteFilter);
 	CHECK(lookup(0x45,0,false)==ToggleEntry);
 	CHECK(lookup(0xc5,0,true)==None);
+	CHECK(lookup(0x58,8,true)==TransposePage && lookup(0x58,8,false)==Transpose);
 	CHECK(lookup(0x56,8,true)==VolumePage && lookup(0x56,8,false)==Volume);
 	CHECK(lookup(0x50,8,true)==FilePage && lookup(0x50,8,false)==Open);
 	CHECK(lookup(0x50,0,true)==Octave12 && lookup(0x54,0,true)==Octave56);
@@ -1156,6 +1233,7 @@ int main(int argc, char **argv)
 	testSynchronousMixer();
 	testMEDTiming();
 	testMEDVolumes();
+	testMEDTranspose();
 	testMEDHoldDecay();
 	testClassicTempo();
 	testClassicMeters();

@@ -385,6 +385,7 @@ public:
 	pp_int32 insRemapSong(pp_int32 oldIns, pp_int32 newIns);
 
 	// transpose notes in entire song
+	bool transformSong(const struct MEDTranspose &operation);
 	pp_int32 noteTransposeSong(const PatternEditorTools::TransposeParameters& transposeParameters, bool evaluate = false);
 
 	// panning effect conversion

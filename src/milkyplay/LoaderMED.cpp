@@ -585,7 +585,8 @@ struct MED
 		mixed = song[768]&128;
 		bpm = song[768]&32;
 		hexVolume = song[767]&16;
-		h.med.noteOffset = (version==3 ? 12 : 36) + signedByte(song[766]);
+		h.med.noteOffset = version==3 ? 12 : 36;
+		h.med.playTranspose = signedByte(song[766]);
 		h.med.filterOn = (song[767]&1)!=0;
 		h.med.decimalVolume = !hexVolume;
 		h.med.slideFirstTick = !(song[767]&32);
@@ -608,6 +609,13 @@ struct MED
 			Offset len = std::min<Offset>(MP_MAXTEXT-1,dword(expansion+48));
 			const Byte *name = at(dword(expansion+44),len);
 			if (name) memcpy(h.name,name,len);
+			const Offset length=dword(expansion+16);
+			const Byte *annotation=at(dword(expansion+12),length);
+			if (annotation && length) {
+				mod.allocateSongMessage(length+1);
+				if (!mod.message) return MP_OUT_OF_MEMORY;
+				memcpy(mod.message,annotation,length);
+			}
 		}
 		for (unsigned i=0; i<h.patnum; ++i)
 		{

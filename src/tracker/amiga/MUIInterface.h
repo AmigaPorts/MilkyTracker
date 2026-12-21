@@ -19,7 +19,7 @@ namespace MUIInterface
 		OrderAbove2, OrderAbove, OrderCenter, OrderBelow, OrderBelow2, SetOrder, SetBPM, SetTicks, SetInstrument, SetRow, GridSelect,
 		Undo, Redo, CutTrack, CopyTrack, PasteTrack, CutBlock, CopyBlock, PasteBlock,
 		InsertLine, DeleteLine, Expand, Shrink, PlayRow,
-		PlayPage, FilePage, BlockPage, EditPage, InstrumentPage, MiscPage, VolumePage,
+		PlayPage, FilePage, BlockPage, EditPage, InstrumentPage, MiscPage, VolumePage, TransposePage,
 		Hex, Decimal, Open, Save, Instruments, Settings, Samples, Transpose, Advanced,
 		OpenSection, SectionApplied, ApplyPatternEdit, AddInstrument, RemoveInstrument, ToggleInstrument,
 		SynthEditor, SynthApplied, Volume, Quick, SampleFilter, WriteFilter, ToggleSTSlides, ToggleTempoMode,
@@ -56,6 +56,10 @@ namespace MUIInterface
 		VolumeTrack0, VolumeTrack15=VolumeTrack0+15,
 		TrackDown10, TrackDown1, SetTrackVolume, TrackUp1, TrackUp10,
 		MasterDown10, MasterDown1, SetMasterVolume, MasterUp1, MasterUp10,
+		AffectSong, AffectBlock, AffectTrack, AffectTracks, AffectRange, AffectAll, AffectCurrent,
+		TransposeUp, TransposeDown, OctaveUp, OctaveDown, DeleteInstrumentNotes,
+		PlayTransposeDown, SetPlayTranspose, PlayTransposeUp, ReplaceInstrument, SourceInstrument,
+		SourceNote, TargetNote, ReplaceNote, SwapNotes, SetAnnotation, SwapInstruments, TargetInstrument, CancelNotePick,
 		EraseCell, AutoSpace, CycleOctave, ToggleChord, Quit, Run
 	};
 	// Standard grid columns use 11 cells per channel after the row number.
@@ -75,7 +79,14 @@ namespace MUIInterface
 		bool addPaths=false, removePaths=false, noteB=true, ptKeys=false;
 		bool eightColumns=false, mouseCursor=true, depthTwo=false;
 	};
+	struct TransposeView {
+		int scope, note[2], instrument[2], picking;
+		bool current;
+	};
 	struct View {
+		TransposeView trans;
+		int playTranspose;
+		char annotation[71], transposeNotes[2][4];
 		ClassicOptions options;
 		int volumeTrack, masterVolume;
 		unsigned char trackVolumes[16];
@@ -137,6 +148,7 @@ namespace MUIInterface
 	void waitFrame();
 	Action poll();
 	int inputValue();
+	const char *annotationText();
 	bool needsUpdate(unsigned now,bool playing,bool edited);
 	bool showScopes();
 	bool showPeaks();

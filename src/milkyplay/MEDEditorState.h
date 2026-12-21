@@ -16,6 +16,8 @@ class MEDEditorState
 	mp_ubyte gain[64], pan[64], rowsPerBeat;
 	mp_uword bpm,speed,mainVolume;
 	MEDSettings settings;
+	std::unique_ptr<char[]> annotation;
+	mp_uint32 annotationBytes=0;
 	mp_ubyte widths[256];
 	std::unique_ptr<MEDBank> bank;
 	std::vector<XModule::MEDMask> highlights;
@@ -24,6 +26,10 @@ public:
 	void capture(XModule &module)
 	{
 		settings=module.header.med;
+		annotation.reset(module.message);
+		annotationBytes=module.messageBytesAlloc;
+		module.message=NULL;
+		module.messageBytesAlloc=0;
 		memset(widths,0,sizeof(widths));
 		rowsPerBeat=module.header.medRowsPerBeat;
 		bpm=module.header.medBPM;
@@ -52,6 +58,9 @@ public:
 	{
 		module.header.flags |= XModule::MODULE_MEDTIMING;
 		module.header.med=settings;
+		delete[] module.message;
+		module.message=annotation.release();
+		module.messageBytesAlloc=annotationBytes;
 		for (unsigned i=0; i<module.header.patnum && i<256; ++i)
 			module.phead[i].medTracks=widths[i];
 		module.header.medRowsPerBeat=rowsPerBeat;

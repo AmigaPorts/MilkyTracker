@@ -54,7 +54,7 @@ def volume_letters():
             x += w + 2
 
 
-def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=False):
+def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False):
     # Keep these independent of the MUI layout. Text, switch state and
     # dynamic values inside a control can change without moving its frame.
     expected = dict.fromkeys(rectangle(0, 13, 640, 64), 3)
@@ -88,7 +88,20 @@ def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=
     for y in range(15, 65, 10):
         row(462, y, 10, [58] * 3)
 
-    if volume:
+    if trans:
+        row(70, 18, 11, [50, 52, 50, 56, 54])
+        row(380, 18, 11, [34, 44])
+        row(178, 29, 11, [28, 20, 20, 28, 44, 44, 48, 48])
+        row(12, 40, 11, [34])
+        row(66, 40, 11, [20, 20])
+        row(251, 40, 11, [132, 22, 22])
+        for x, y, width in ((46, 40, 20), (106, 40, 20), (427, 40, 31), (50, 51, 408)):
+            bevel(x, y, width, 11, True)
+            omit(x + 2, y + 1, width - 4, 9)
+        for box in ((22, 21, 46, 5), (339, 21, 39, 5), (15, 33, 39, 5),
+                    (142, 32, 33, 5), (138, 43, 111, 5), (15, 54, 33, 5)):
+            omit(*box)
+    elif volume:
         # The values and selected track change. Require the exact 8 x 2
         # grid of recessed fields and both sets of four raised controls.
         for y in (28, 39, 51):
@@ -251,7 +264,7 @@ def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=
     return expected
 
 
-def check(path, files=False, instr=False, block=False, edit=False, misc=False, volume=False):
+def check(path, files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False):
     data = path.read_bytes()
     size = 80 * 256
     if len(data) not in (2 * size, 4 * size):
@@ -263,11 +276,19 @@ def check(path, files=False, instr=False, block=False, edit=False, misc=False, v
         mask = 128 >> (x % 8)
         return sum(1 << p for p in range(depth) if data[p * size + offset] & mask)
 
-    expected = panel(files, instr, block, edit, misc, volume)
+    expected = panel(files, instr, block, edit, misc, volume, trans)
     errors = [(x, y, value, pen(x, y)) for (x, y), value in expected.items()
               if value != pen(x, y)]
     if errors:
         raise ValueError(f"{path} has {len(errors)} mismatches (x, y, expected, actual) {errors[:5]}")
+    if trans:
+        # The annotation, numeric fields and scope toggles are dynamic.
+        # The six static captions must occupy their full original bounds.
+        for x, y, width in ((22, 21, 46), (339, 21, 39), (15, 33, 39),
+                            (142, 32, 33), (138, 43, 111), (15, 54, 33)):
+            for i in (x, x + width - 1):
+                if not any(pen(i, j) == 0 for j in range(y, y + 5)):
+                    raise ValueError(f"{path} missing TRANS caption at column {i}, row {y}")
     if edit:
         for x, y, width in edit_letters():
             for i in range(x, x + width):
@@ -284,6 +305,8 @@ def check(path, files=False, instr=False, block=False, edit=False, misc=False, v
         print(f"{path} passed {len(expected)} {page} layout pixels")
         return
     tracks = [(286, 51, 134, 11)] if instr else [(106, 19, 186, 13), (332, 19, 88, 13)]
+    if trans:
+        tracks = [(253, 41, 128, 9)]
     if misc:
         tracks = [(26, y, 130, 8) for y in (21, 31, 41)]
     for x, y, width, height in tracks:
@@ -299,6 +322,7 @@ def check(path, files=False, instr=False, block=False, edit=False, misc=False, v
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     page = parser.add_mutually_exclusive_group()
+    page.add_argument("--trans", action="store_true", help="check the TRANS page instead of PLAY")
     page.add_argument("--volume", action="store_true", help="check the VOL page instead of PLAY")
     page.add_argument("--misc", action="store_true", help="check the MISC page instead of PLAY")
     page.add_argument("--edit", action="store_true", help="check the EDIT page instead of PLAY")
@@ -309,6 +333,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     for path in args.planes:
         try:
-            check(path, args.files, args.instr, args.block, args.edit, args.misc, args.volume)
+            check(path, args.files, args.instr, args.block, args.edit, args.misc, args.volume, args.trans)
         except ValueError as error:
             sys.exit(str(error))

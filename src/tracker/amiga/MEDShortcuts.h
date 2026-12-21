@@ -120,7 +120,7 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 		if (!mod) return Action(Octave12+code-0x50);
 		if (mod==Control) {
 			static const Action panels[]={FilePage,PlayPage,InstrumentPage,BlockPage,EditPage,MiscPage,
-				VolumePage,None,Transpose,Advanced};
+				VolumePage,None,TransposePage,Advanced};
 			static const Action standard[]={Open,None,Instruments,Advanced,None,Settings,
 				Volume,None,Transpose,Advanced};
 			return (classic?panels:standard)[code-0x50];

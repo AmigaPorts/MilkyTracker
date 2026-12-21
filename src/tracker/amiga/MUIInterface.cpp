@@ -372,6 +372,14 @@ const char *instrumentName()
 	return "";
 }
 
+const char *annotationText()
+{
+#ifdef MILKY_MUI_OCTAMED
+	if (classic) return transposePanel.annotation();
+#endif
+	return "";
+}
+
 static bool enteringText()
 {
 	const ULONG active=value(window,MUIA_Window_ActiveObject);
@@ -381,7 +389,8 @@ static bool enteringText()
 #endif
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) return browser.editing(active) || instrumentPanel.editing(active) ||
-		blockPanel.editing(active) || editPanel.editing(active) || volumePanel.editing(active);
+		blockPanel.editing(active) || editPanel.editing(active) || volumePanel.editing(active) ||
+		transposePanel.editing(active);
 #endif
 	return false;
 }
@@ -418,7 +427,7 @@ static bool handleKey(const IntuiMessage *event)
 	if (action==None) return false;
 	// Classic already offered Ctrl-F1..F6 and the Ctrl-keypad sequence keys.
 	if (!ptAction && !activeView->medKeys && !(classic && (event->Qualifier&IEQUALIFIER_CONTROL) &&
-	    ((action>=PlayPage && action<=VolumePage) || (action>=FirstOrder && action<=InsertAdvance) ||
+	    ((action>=PlayPage && action<=TransposePage) || (action>=FirstOrder && action<=InsertAdvance) ||
 	     (action>=InsertOrder && action<=DecBlock)))) return false;
 	// Never let key repeat retrigger transport or destructive clipboard operations.
 	if (!(event->Qualifier&IEQUALIFIER_REPEAT) || action==CursorUp || action==CursorDown ||
@@ -524,6 +533,7 @@ Action poll()
 #ifdef MILKY_MUI_OCTAMED
 		if (classic) {
 			if (key==Open || key==Save) return classicAction(FilePage,key);
+			if (key==EnterNote && ui.last.trans.picking) return EnterNote;
 			if (!shortcut && key==EnterNote && med && (ui.last.editing.column || ui.last.editing.alpha))
 				return None;
 			if (!med && !shortcut && !ui.last.entry && ui.page!=EditPage-PlayPage) return None;

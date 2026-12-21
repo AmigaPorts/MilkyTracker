@@ -8,6 +8,7 @@
 #include "ModuleEditor.h"
 #include "BlockEditor.h"
 #include "MEDKeyEditor.h"
+#include "MEDTranspose.h"
 #include "TrackerSettingsDatabase.h"
 #include "PPSystem.h"
 #include "PlayerMaster.h"
@@ -118,6 +119,7 @@ class Session
 	BlockEditor::Clipboard blockBuffer;
 	MEDKeyEditor program;
 	EditView editState={};
+	TransposeView trans={};
 	bool wasPlaying=false;
 	// Only the classic sequence view has a selectable blank row. The
 	// document and replayer must always hold an actual order index.
@@ -164,6 +166,7 @@ class Session
 		editState.alpha=false;
 		afterLast=entry=recording=false;
 		firstTrack=volumeTrack=0;
+		trans={};
 		previewChannel=-1;
 		elapsed=0;
 		estimate=-1;
@@ -615,6 +618,84 @@ class Session
 		estimate=-1;
 	}
 
+	void transposeCommand(Action action)
+	{
+		auto &doc=*editor;
+		auto &edit=*doc.getPatternEditor();
+		auto &module=*doc.getModule();
+		const int current=doc.getCurrentInstrumentIndex()+1;
+		if (action<=AffectRange) { trans.scope=action-AffectSong; return; }
+		if (action<=AffectCurrent) { trans.current=action==AffectCurrent; return; }
+		if (action==CancelNotePick) { trans.picking=0; return; }
+		if (action==SourceNote || action==TargetNote) {
+			int index=action==SourceNote ? 1 : 2;
+			trans.picking=trans.picking==index ? 0 : index;
+			return;
+		}
+		if (action==SourceInstrument || action==TargetInstrument) {
+			trans.instrument[action==TargetInstrument]=current;
+			return;
+		}
+		if (action>=PlayTransposeDown && action<=PlayTransposeUp) {
+			auto &amount=module.header.med.playTranspose;
+			int n=action==SetPlayTranspose ? inputValue() : amount+(action==PlayTransposeUp?1:-1);
+			n=std::max(-12,std::min(12,n));
+			if (amount!=n) { amount=n; doc.setChanged(); }
+			return;
+		}
+		if (action==SetAnnotation) {
+			const char *text=annotationText();
+			if (!text || !strcmp(view.annotation,text)) return;
+			if (module.message && strlen(module.message)>70 &&
+			    !confirm("Replace the entire song message?")) return;
+			const unsigned size=strlen(text)+1;
+			if (module.messageBytesAlloc<size) module.allocateSongMessage(size);
+			if (!module.message) { message("Cannot allocate the song message."); return; }
+			memcpy(module.message,text,size);
+			doc.setChanged();
+			return;
+		}
+
+		MEDTranspose op;
+		if (trans.current) op.instrument=current;
+		if (action>=TransposeUp && action<=OctaveDown) {
+			static const int shifts[]={1,-1,12,-12};
+			op.amount=shifts[action-TransposeUp];
+		} else if (action==ReplaceNote || action==SwapNotes) {
+			op.operation=action==SwapNotes ? MEDTranspose::ExchangePitch : MEDTranspose::ReplacePitch;
+			op.from=trans.note[0];
+			op.to=trans.note[1];
+			if (!op.from || !op.to) { message("Click each note field and play a note."); return; }
+		} else {
+			op.operation=action==DeleteInstrumentNotes ? MEDTranspose::DeleteID :
+				action==SwapInstruments ? MEDTranspose::ExchangeID : MEDTranspose::ReplaceID;
+			op.from=trans.instrument[0];
+			op.to=trans.instrument[1];
+			if (!op.from || (!op.to && op.operation!=MEDTranspose::DeleteID)) {
+				message("Select an instrument and click its number field."); return;
+			}
+		}
+
+		Action scope=Action(AffectSong+trans.scope);
+		if (scope==AffectSong) {
+			if (!confirm("Change the entire song?\nThis clears pattern undo.")) return;
+			if (doc.transformSong(op)) edit.reset();
+			return;
+		}
+		if (scope==AffectTrack) op.firstTrack=op.lastTrack=edit.getCursor().channel;
+		if (scope==AffectTracks || scope==AffectRange) {
+			auto &s=edit.getSelection();
+			if (!s.isValid()) { message("Shift-click in the pattern to select a range."); return; }
+			op.firstTrack=std::min(s.start.channel,s.end.channel);
+			op.lastTrack=std::max(s.start.channel,s.end.channel);
+			if (scope==AffectRange) {
+				op.firstRow=std::min(s.start.row,s.end.row);
+				op.lastRow=std::max(s.start.row,s.end.row);
+			}
+		}
+		if (edit.editPattern([&](TXMPattern &p) { return op.apply(p); })) doc.setChanged();
+	}
+
 	void changeVolume(Action action)
 	{
 		if (action<=VolumeTrack15) {
@@ -647,6 +728,7 @@ class Session
 		PatternEditor &edit=*doc.getPatternEditor();
 		const int order=doc.getCurrentOrderIndex(), block=doc.getCurrentPatternIndex();
 		const int row=edit.getCursor().row, ins=doc.getCurrentInstrumentIndex();
+		if (action>=AffectSong && action<=CancelNotePick) { transposeCommand(action); return; }
 		if (action>=VolumeTrack0 && action<=MasterUp10) { changeVolume(action); return; }
 		if (action>=InstrumentName && action<=LevelUp) { editInstrument(action); return; }
 		if (action>=EditOctave1 && action<=HoldNote && action!=SelectRange &&
@@ -867,6 +949,13 @@ class Session
 			// Align high MED notes with the loader's octave folding. XM
 			// entries outside the note range retain the normal editor guard.
 			if (transpose) while (pitch>=PatternTools::getNoteOffNote()) pitch-=12;
+			if (trans.picking && (action==EnterNote || action==PreviewNote)) {
+				if (pitch>0 && pitch<PatternTools::getNoteOffNote()) {
+					trans.note[trans.picking-1]=pitch;
+					trans.picking=0;
+				}
+				return;
+			}
 			const bool live=recording && action==EnterNote && player->isPlayingPattern();
 			if (action==EnterNote && player->isPlaying() && !live) return;
 			if (action==PreviewNote || action==NoteOff || (prefs.medKeys && action==EnterNote)) {
@@ -1198,6 +1287,7 @@ class Session
 			bool changed=view.meters.decay(frames);
 			NoteEvents::Start event;
 			int offset=(m.header.flags&XModule::MODULE_MEDTIMING) ? m.header.med.noteOffset : 36;
+			offset+=m.header.med.playTranspose;
 			while (notes.pop(event)) {
 				view.meters.trigger(history ? event.instrument : 0,event.note-offset,
 				                    bars ? int(event.channel)-firstTrack : -1,event.volume);
@@ -1242,6 +1332,17 @@ class Session
 		view.estimate=estimate;
 		view.mainVolume=player->getSongMainVolume()*64/255;
 		if (classic) {
+			if (edited) {
+				view.trans=trans;
+				view.playTranspose=m.header.med.playTranspose;
+				snprintf(view.annotation,sizeof(view.annotation),"%.70s",m.message?m.message:"");
+				for (int i=0;i<2;++i) {
+					int n=trans.note[i];
+					if (n>24 && (m.header.flags&XModule::MODULE_MEDTIMING)) n-=24;
+					if (n) PatternTools::getNoteName(view.transposeNotes[i],n);
+					else strcpy(view.transposeNotes[i],"---");
+				}
+			}
 			view.volumeTrack=volumeTrack;
 			view.masterVolume=XModule::vol255to64(m.header.mainvol);
 			for (int i=0;i<16;++i) view.trackVolumes[i]=m.header.trackVolume((firstTrack&~15)+i);
@@ -1421,7 +1522,10 @@ public:
 			if (action==Quit && !editor->hasChanged()) break;
 			// ASL, disk I/O, confirmations and the length estimator can block
 			// this thread. Stop both clocks before leaving the audio loop.
-			const bool blocking=action==Open || action==Save || action==LoadInstrument ||
+			const bool transform=(action>=TransposeUp && action<=DeleteInstrumentNotes) ||
+				action==ReplaceInstrument || action==SwapInstruments || action==ReplaceNote || action==SwapNotes;
+			const bool blocking=transform || (action==SetAnnotation && editor->getModule()->message &&
+				strlen(editor->getModule()->message)>70) || action==Open || action==Save || action==LoadInstrument ||
 				action==SaveInstrument || action==LoadSample || action==SaveSample ||
 				action==ClearAllConfirmed || action==ClearSequence || action==SaveClassicPrefs ||
 				action==WorkbenchOpen || action==WorkbenchClose ||

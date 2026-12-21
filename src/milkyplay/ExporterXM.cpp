@@ -1924,6 +1924,7 @@ mp_sint32 XModule::saveExtendedModule(const SYSCHAR* fileName, bool isMagic, con
 					f.writeDword((sample.type&16) ? sample.looplen << 1 : sample.looplen);
 
 					mp_sint32 relnote = sample.relnote - workBuffers.noteRangeRemapper[i] + header.relnote;
+					if (usage==XMUsage::Export) relnote+=header.med.playTranspose;
 					if (relnote<-96) relnote = -96;
 					if (relnote>95) relnote = 95;
 
@@ -2279,7 +2280,7 @@ unused:
 
 					mp_sint32 period = 0;
 
-					mp_ubyte note = srcPattern[srcIndex];
+					mp_ubyte note = header.med.playbackNote(srcPattern[srcIndex]);
 
 					//note = r+24+1;
 

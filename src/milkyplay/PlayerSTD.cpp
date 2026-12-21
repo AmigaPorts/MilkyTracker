@@ -2364,7 +2364,7 @@ void PlayerSTD::progressRow()
 			TModuleChannel *chnInf = &chninfo[chn];
 
 			mp_sint32 pp = slotsize*chn;
-			mp_sint32 note = chnInf->currentnote = row[pp];
+			mp_sint32 note = chnInf->currentnote = module->header.med.playbackNote(row[pp]);
 
 			mp_sint32 i    = row[pp+1];
 

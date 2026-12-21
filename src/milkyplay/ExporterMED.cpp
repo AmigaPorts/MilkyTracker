@@ -218,7 +218,10 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 	b.word(song+504,h.patnum);
 	b.word(song+506,studio ? 1 : h.ordnum);
 	b.word(song+764,spd ? speed : beat==4 ? h.speed : bpm);
-	b[song+766]=transpose;
+	// Low notes may require moving the pattern up to fit the file.
+	// Compensate in the signed playback setting only once.
+	if (transpose+h.med.playTranspose < -128) return MP_UNSUPPORTED;
+	b[song+766]=transpose+h.med.playTranspose;
 	b[song+767]=(split ? 0x40 : 0) | (h.med.slideFirstTick ? 0 : 0x20) |
 		(h.med.decimalVolume ? 0 : 0x10) | (h.med.filterOn ? 1 : 0);
 	b[song+768]=(studio ? 0x80 : 0) | (spd ? (h.med.savedBeat ? h.med.savedBeat-1 : 0) : 0x20|(beat-1));
@@ -258,6 +261,12 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 	b.word(exp+8,h.insnum); b.word(exp+10,extSize);
 	unsigned names=0;
 	if (includeInfo) {
+		if (message && *message) {
+			const unsigned bytes=strlen(message)+1;
+			unsigned text=b.pointer(exp+12,bytes);
+			b.dword(exp+16,bytes);
+			memcpy(b.data()+text,message,bytes);
+		}
 		names=b.pointer(exp+20,h.insnum*42);
 		b.word(exp+24,h.insnum); b.word(exp+26,42);
 		unsigned title=b.pointer(exp+44,MP_MAXTEXT);
