@@ -395,14 +395,16 @@ static Object *classicRoot()
 		{key(BlockPage,"BLOCK"),462,45,58,10},{key(Transpose,"TRANS"),520,45,58,10},{key(Samples,"SMPED"),578,45,58,10},
 		{key(EditPage,"EDIT"),462,55,58,10},{key(Advanced,"RANGE"),520,55,58,10},{key(Samples,"SLIST"),578,55,58,10}
 	},Raised);
-	pattern=bindControl((Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_InputMode,MUIV_InputMode_RelVerify,
+	// MUI clearing the area before the bitmap blit exposes a blank grid
+	// on Workbench. Both the grid and the history supply their own backgrounds.
+	pattern=bindControl((Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_FillArea,FALSE,MUIA_InputMode,MUIV_InputMode_RelVerify,
 		MUIA_ShowSelState,FALSE,MUIA_Background,MUII_SHADOW,MUIA_FixHeight,ClassicGrid::Height,TAG_DONE),GridSelect);
 	ui.body=group(Pages,{pattern,browser.body()},ClassicGrid::Width,ClassicGrid::Height);
 	Object *bottom=info.make(0,197,640,11,{
 		{ui.memory=field("",0,true,true),0,197,176,11},{banner("",0,true),176,197,228,11},
 		{ui.title=banner("",0,true),404,197,202,11},{field("NRM"),606,197,34,11}
 	});
-	ui.scope=(Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_Background,MUII_BACKGROUND,TAG_DONE);
+	ui.scope=(Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_FillArea,FALSE,MUIA_Background,MUII_BACKGROUND,TAG_DONE);
 	return root.make(0,0,640,256,{
 		{head,0,0,640,13},{top,0,13,640,64},
 		{ui.body,0,ClassicGrid::Top,ClassicGrid::Width,ClassicGrid::Height},{bottom,0,197,640,11},{ui.scope,0,208,640,48}
