@@ -1089,7 +1089,7 @@ mp_sint32 LoaderMED::load(XMFileBase& f, XModule* module)
 	const bool bpmMode = (songHeader.flags2 & MMDSong::FLAG2_BPM) != 0;
 	const mp_ubyte rowsPerBeat = 1 + (songHeader.flags2 & MMDSong::FLAG2_BMASK);
 	header->speed = MMDTempoToBPM(mp_uword_x(songHeader.defaultTempo), is8Ch, bpmMode, rowsPerBeat);
-	header->tempo = songHeader.tempo2;//Clamp<mp_ubyte, mp_ubyte>(songHeader.tempo2, 1, 32);
+	header->tempo = songHeader.tempo2/2;//Clamp<mp_ubyte, mp_ubyte>(songHeader.tempo2, 1, 32);
 	
 	if(bpmMode)
 	{
