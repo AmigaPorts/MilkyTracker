@@ -85,7 +85,7 @@ public:
 		bool hq=song && song->med.highQuality;
 		period=hq ? 124 : 227;
 		frames=hq ? 572 : 312;
-		if (song && song->med.channels>4 && tempo) {
+		if (song && song->med.channels>4 && song->medSPD() && tempo) {
 			// Follow Fxx as well as the initial SPD. Resolve only on changes
 			// so there is no table search in the steady-state interrupt.
 			if (lastTempo!=tempo) {

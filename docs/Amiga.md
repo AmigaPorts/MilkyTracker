@@ -110,6 +110,7 @@ operation. SAVE INSTR writes XI. SAVE SMP writes WAV unless you enter an
 | D | Start PLAY BLOCK at the current row |
 | E1, E2, E3 | Toggle the bottom history, vertical meters and waveform traces independently |
 | Order arrows, +/−, INS, DEL, INSv | Move the sequence cursor, change its block, insert zero, delete or insert the edited block |
+| BPM / SPD | Switch between beat timing and the original speed scale. The left value stays the same. The right slider recalls its own value for each mode |
 | Tempo sliders | Adjust tempo and lines per beat in MED BPM mode, otherwise tempo and ticks per line |
 | CH.MODE, HQ | Select the classic 4–8 voice Paula mode or toggle higher split sample rate while stopped |
 | Octave pair, E, SP, CHRD | Cycle the octave pair, toggle editing, toggle the row step or advance across tracks while entering a chord |
@@ -227,8 +228,10 @@ MilkyTracker RTG HYBRID Work:Modules/Studio.med
   the buffer length, with 11–240 equivalent to 10. Each DMA reload
   advances one tracker tick, including after Fxx speed changes. HQ
   doubles the buffer size while changing the period from 227 to 124,
-  making those ticks about 9.25% longer as in OctaMED v4. Automatic
-  splitting of XM songs keeps the song’s independent BPM clock.
+  making those ticks about 9.25% longer as in OctaMED v4. Selecting BPM
+  keeps the beat clock independent of split routing, as does automatic
+  splitting of XM songs. In four-channel SPD mode MilkyPlay converts the
+  PAL timer periods to the nearest supported whole BPM.
 * For other module formats the driver follows song width automatically.
   Above eight voices MilkyTracker extends the pairing in banks of four,
   so tracks 1, 5, 9 and 13 share AUD0 in a 16-track XM. This costs
@@ -370,7 +373,8 @@ The exporter writes MMD1 for classic songs with up to 16 columns
 per block. It uses MMD3 for wider samples, additional tracks, lower notes
 and multiple effects. Classic MED block widths, split mode and RGB4
 colours are preserved across the temporary XM conversion. A split-mode
-tempo must fit one of the ten SPD rates to export without a timing change. The editor defaults to XM when opening MED. Export
+SPD tempo must fit one of the ten DMA rates. Four-channel SPD needs
+MMD1 output. The editor defaults to XM when opening MED. Export
 to a new file and keep the original. The editor converts through XM, so
 conversion can lose commands, sequence structure, note ranges and precision.
 Export rejects some unsupported features before opening the destination,
@@ -473,8 +477,10 @@ used Fairlight, Fugue and five files from the
 including OSS.r-type, plus [Amorel’s Stop! and Oldgabba from Modland](https://ftp.modland.com/pub/modules/OctaMED%20MMD2/Amorel/).
 All nine produced non-silent audio under AddressSanitizer. Stop! uses 190
 BPM with eight lines per beat. That becomes 380 BPM at the editor’s four
-lines per beat. The player tracks effective initial tempos up to 624 BPM.
-Tempo changes inside patterns are still limited to an 8-bit operand.
+lines per beat. Effective playback tempos are capped at 624 BPM.
+Classic SPD and MED BPM songs retain F01–FF0 operands in the editor
+and on MED export. The player interprets them using the current tempo
+mode. XM export limits pattern tempos to 32–255 BPM.
 
 OctaMED 4’s Commands guide says FFE stops the song. In Jarre-Like.MED,
 block 12, row 50 contains FFE. MilkyPlay stops there at 152.46 seconds.

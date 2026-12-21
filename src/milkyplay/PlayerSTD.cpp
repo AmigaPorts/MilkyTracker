@@ -1821,6 +1821,13 @@ void PlayerSTD::doEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 effcnt
 						}
 						break;
 					}
+		case XModule::MEDTempo:
+			if (eop && eop<=0xf0) {
+				bpm=module->header.medTempo(eop);
+				this->adder=getbpmrate(bpm);
+			}
+			break;
+
 		// set BPM
 		case 0x16 : {
 						if (eop) {

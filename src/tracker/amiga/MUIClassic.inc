@@ -71,7 +71,7 @@ static Object *key(Action action,const char *label,int width=0,int height=0)
 {
 	const bool compact=action==Play || action==PlayBlock || action==ContinueSong || action==ContinueBlock ||
 		action==Hex || action==Decimal || action==SampleFilter || action==InsertOrder ||
-		action==DeleteOrder || action==InsertAdvance || action==ToggleSTSlides ||
+		action==DeleteOrder || action==InsertAdvance || action==ToggleSTSlides || action==ToggleTempoMode ||
 		action==Open || action==Save || action==SaveInstrument || action==LoadInstrument ||
 		action==LoadSample || action==SaveSample || action==Rescan || action==Settings || action==Advanced ||
 		(action>=History && action<=Trace);
@@ -221,7 +221,7 @@ static Object *playPage()
 		{key(IncBlock,"+"),68,19,18,10},{key(DecBlock,"-"),86,19,18,10},
 		{key(InsertOrder,"INS"),68,29,36,11},{key(DeleteOrder,"DEL"),68,40,36,11},
 		{key(InsertAdvance,"INSv"),68,51,36,11},
-		{ui.bpm=slider(SetBPM,1,624,125,"Tempo in beats per minute"),105,18,189,15},
+		{ui.bpm=slider(SetBPM,1,624,125,"Tempo in BPM or MED speed units"),105,18,189,15},
 		{arrow(Slower,MUII_ArrowLeft),294,18,18,15},{arrow(Faster,MUII_ArrowRight),312,18,18,15},
 		{ui.ticks=slider(SetTicks,1,32,6,"Lines per beat in MED BPM mode, otherwise ticks per line"),330,18,92,15},
 		{arrow(FewerTicks,MUII_ArrowLeft),422,18,18,15},{arrow(MoreTicks,MUII_ArrowRight),440,18,18,15},
@@ -229,7 +229,7 @@ static Object *playPage()
 		{key(Decimal,"DEC"),162,33,30,11},{ui.filter=key(SampleFilter,"FILTER"),192,33,51,11},
 		{key(History,"E1"),243,33,26,11},{key(Meters,"E2"),269,33,26,11},
 		{key(Trace,"E3"),295,33,26,11},{ui.stSlides=key(ToggleSTSlides,"STS"),321,33,30,11},
-		{ui.tempoMode=field("BPM",0,false),357,33,36,11},{ui.speed=field("125/06"),393,33,65,11},
+		{ui.tempoMode=key(ToggleTempoMode,"BPM"),357,33,36,11},{ui.speed=field("125/06"),393,33,65,11},
 		{field("CH.MODE:",0,false,false,&captionFont),105,44,50,9},{ui.quality=key(SplitHQ,"HQ"),155,44,26,9},
 		{key(Channels4,"4"),106,53,15,9},{key(Channels5,"5"),121,53,15,9},
 		{key(Channels6,"6"),136,53,15,9},{key(Channels7,"7"),151,53,15,9},
@@ -622,7 +622,11 @@ static void syncControls(const View &v,bool all)
 	if (all || v.entry!=old.entry) highlight(ui.entry,v.entry);
 	if (all || v.step!=old.step) highlight(ui.space,v.step!=0);
 	if (all || v.chord!=old.chord) highlight(ui.chord,v.chord);
-	if (all || v.bpm!=old.bpm || v.ticks!=old.ticks) {
+	if (all || v.spd!=old.spd) {
+		textField(ui.tempoMode,v.spd?"SPD":"BPM");
+		quiet(ui.bpm,MUIA_Numeric_Max,v.spd?240:624);
+	}
+	if (all || v.spd!=old.spd || v.bpm!=old.bpm || v.ticks!=old.ticks) {
 		snprintf(buf,sizeof(buf),"%03d/%02d",v.bpm,v.ticks);
 		textField(ui.speed,buf);
 		quiet(ui.bpm,MUIA_Numeric_Value,v.bpm);
@@ -643,10 +647,6 @@ static void syncControls(const View &v,bool all)
 	if (all || v.soundMode!=old.soundMode)
 		for (int i=0;i<5;++i) highlight(ui.trackKeys[i],i+4==v.soundMode);
 	if (all || v.splitHQ!=old.splitHQ) highlight(ui.quality,v.splitHQ);
-	if (all || v.splitTiming!=old.splitTiming) {
-		textField(ui.tempoMode,v.splitTiming?"SPD":"BPM");
-		quiet(ui.bpm,MUIA_Numeric_Max,v.splitTiming?240:624);
-	}
 	if (all) {
 		for (int i=0;i<6;++i) highlight(ui.pageKeys[i],i==ui.page);
 		for (int i=0;i<4;++i) highlight(ui.effectKeys[i],ui.effects[i]);

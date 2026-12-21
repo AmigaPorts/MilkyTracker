@@ -19,7 +19,7 @@ namespace MUIInterface
 		PlayPage, FilePage, BlockPage, EditPage, InstrumentPage, MiscPage,
 		Hex, Decimal, Open, Save, Instruments, Settings, Samples, Transpose, Advanced,
 		OpenSection, SectionApplied, ApplyPatternEdit, AddInstrument, RemoveInstrument, ToggleInstrument,
-		SynthEditor, SynthApplied, Volume, Quick, SampleFilter, WriteFilter, ToggleSTSlides,
+		SynthEditor, SynthApplied, Volume, Quick, SampleFilter, WriteFilter, ToggleSTSlides, ToggleTempoMode,
 		Directory, SelectEntry, EnterEntry, AcceptFile, SelectVolume, Parent, Rescan, FormatMED, FormatXM, FormatMOD,
 		SetSample, SetTitle, EstimateTime, Longer, Shorter, IncRepeat, DecRepeat, MoreRows, FewerRows, PrevBlock, NextBlock,
 		MoreChannels, FewerChannels, CloneOrder, SeqOrder, NextOctave, PrevOctave, MoreStep, LessStep,
@@ -37,7 +37,7 @@ namespace MUIInterface
 		int soundMode, firstTrack, tracks, block, row, levels[16], rowCount, instruments, cursor;
 		unsigned char orders[256];
 		int order, orderCount, blockCount, bpm, ticks, ins, seconds;
-		bool medKeys, chord, filter, stSlides, splitHQ, splitTiming, playing, patternPlay, decimal, entry, follow, wrap, instrumentEnabled, muted[16];
+		bool medKeys, chord, filter, stSlides, splitHQ, spd, playing, patternPlay, decimal, entry, follow, wrap, instrumentEnabled, muted[16];
 		char lines[GridRows][80];
 		int repeat,octave,step,mainVolume,estimate,peaks[2];
 		signed char trace[16][48];

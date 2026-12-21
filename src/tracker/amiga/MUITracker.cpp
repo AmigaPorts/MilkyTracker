@@ -487,15 +487,29 @@ class Session
 			return;
 		case PrevTracks: if (firstTrack>=16) firstTrack-=16; return;
 		case NextTracks: if (firstTrack+16<view.tracks) firstTrack+=16; return;
+		case ToggleTempoMode: {
+			auto &h=doc.getModule()->header;
+			if (view.bpm<1 || view.bpm>240) {
+				message("SPD needs a tempo from 1 to 240.");
+				return;
+			}
+			unsigned beat=h.medSPD() ? (h.med.savedBeat ? h.med.savedBeat : 8) : 0;
+			h.setMEDTempo(view.bpm,beat);
+			player->setSpeed(h.speed,h.tempo);
+			estimate=-1;
+			doc.setChanged();
+			return;
+		}
 		case SetBPM: case SetTicks: case Slower: case Faster: case FewerTicks: case MoreTicks:
 			estimate=-1;
 			player->getSpeed(bpm,ticks);
-			if (isClassic() && doc.getModule()->header.med.channels>4) {
-				auto &med=doc.getModule()->header.med;
-				int rate=action==SetBPM ? inputValue() : med.splitSpeed+(action==Faster)-(action==Slower);
-				if (rate<1 || rate>240) return;
-				med.splitSpeed=rate;
-				player->setSpeed(MEDSettings::bpm(rate),action==SetTicks ? inputValue() : ticks+(action==MoreTicks)-(action==FewerTicks));
+			if (isClassic() && doc.getModule()->header.medSPD()) {
+				auto &h=doc.getModule()->header;
+				int rate=action==SetBPM ? inputValue() : view.bpm+(action==Faster)-(action==Slower);
+				int length=action==SetTicks ? inputValue() : ticks+(action==MoreTicks)-(action==FewerTicks);
+				if (rate<1 || rate>240 || length<1 || length>32) return;
+				h.setMEDTempo(rate,0);
+				player->setSpeed(h.speed,length);
 				doc.setChanged();
 				return;
 			}
@@ -503,10 +517,9 @@ class Session
 				auto &h=doc.getModule()->header;
 				int rate=action==SetBPM ? inputValue() : view.bpm+(action==Faster)-(action==Slower);
 				int beat=action==SetTicks ? inputValue() : h.medRowsPerBeat+(action==MoreTicks)-(action==FewerTicks);
-				if (rate<7 || beat<1 || beat>32 || (rate*beat+2)/4>XModule::MED_MAX_BPM) return;
-				h.medBPM=rate;
-				h.medRowsPerBeat=beat;
-				player->setSpeed((rate*beat+2)/4,ticks);
+				if (rate<1 || beat<1 || beat>32 || (rate*beat+2)/4>XModule::MED_MAX_BPM) return;
+				h.setMEDTempo(rate,beat);
+				player->setSpeed(h.speed,ticks);
 				doc.setChanged();
 				return;
 			}
@@ -521,16 +534,19 @@ class Session
 			if (action==SplitHQ) h.med.highQuality=!h.med.highQuality;
 			else {
 				unsigned mode=4+action-Channels4;
-				if (mode>4 && h.med.channels<=4) {
+				if (h.med.spd && h.med.rawSpeed) {
+					h.med.channels=mode;
+					player->setSpeed(h.medTempo(h.med.rawSpeed),h.tempo);
+				} else if (!h.medRowsPerBeat && mode>4 && h.med.channels<=4) {
 					h.med.beforeSplit=h.speed;
-					if (!h.med.splitSpeed) {
+					if (!h.med.rawSpeed) {
 						unsigned best=1;
 						for (unsigned s=2;s<=10;++s)
 							if (abs(int(MEDSettings::bpm(s))-h.speed)<abs(int(MEDSettings::bpm(best))-h.speed)) best=s;
-						h.med.splitSpeed=best;
+						h.med.rawSpeed=best;
 					}
-					player->setSpeed(MEDSettings::bpm(h.med.splitSpeed),h.tempo);
-				} else if (mode==4 && h.med.channels>4 && h.med.beforeSplit)
+					player->setSpeed(MEDSettings::bpm(h.med.rawSpeed),h.tempo);
+				} else if (!h.medRowsPerBeat && mode==4 && h.med.channels>4 && h.med.beforeSplit)
 					player->setSpeed(h.med.beforeSplit,h.tempo);
 				h.med.channels=mode;
 				estimate=-1;
@@ -725,13 +741,13 @@ class Session
 		view.ticks=ticks;
 		view.soundMode=m.header.med.channels ? m.header.med.channels : m.header.channum<4 ? 4 : m.header.channum;
 		view.splitHQ=m.header.med.highQuality;
-		view.splitTiming=m.header.med.channels>4;
-		if (isClassic() && view.splitTiming) {
-			view.bpm=m.header.med.splitSpeed;
-			if (MEDSettings::bpm(view.bpm)!=unsigned(bpm)) view.bpm=MEDSettings::speedFor(bpm);
+		view.spd=m.header.medSPD();
+		if (isClassic() && view.spd) {
+			view.bpm=m.header.med.rawSpeed;
+			if (!view.bpm || m.header.medTempo(view.bpm)!=unsigned(bpm)) view.bpm=m.header.medSpeedFor(bpm);
 		} else if (isClassic() && m.header.medRowsPerBeat) {
 			view.ticks=m.header.medRowsPerBeat;
-			view.bpm=(m.header.medBPM*view.ticks+2)/4==bpm ? m.header.medBPM : (bpm*4+view.ticks/2)/view.ticks;
+			view.bpm=m.header.medTempo(m.header.medBPM)==unsigned(bpm) ? m.header.medBPM : (bpm*4+view.ticks/2)/view.ticks;
 		}
 		view.playing=playing;
 		view.patternPlay=player->isPlayingPattern();

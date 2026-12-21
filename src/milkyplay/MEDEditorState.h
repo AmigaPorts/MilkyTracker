@@ -7,12 +7,12 @@
 
 class MEDEditorState
 {
-	struct Jump
+	struct Command
 	{
 		mp_uword pattern, row;
-		mp_ubyte channel, position;
+		mp_ubyte channel, effect, operand;
 	};
-	std::vector<Jump> jumps;
+	std::vector<Command> commands;
 	mp_ubyte gain[64], pan[64], rowsPerBeat;
 	mp_uword bpm,speed;
 	MEDSettings settings;
@@ -29,7 +29,7 @@ public:
 		speed=module.header.speed;
 		memcpy(gain,module.header.trackGain,sizeof(gain));
 		memcpy(pan,module.header.pan,sizeof(pan));
-		jumps.clear();
+		commands.clear();
 		for (unsigned i=0; i<module.header.patnum; ++i)
 		{
 			const TXMPattern &p=module.phead[i];
@@ -39,8 +39,8 @@ public:
 			for (unsigned r=0; r<p.rows; ++r)
 			for (unsigned c=0; c<p.channum; ++c,slot+=2+p.effnum*2)
 				for (unsigned j=0; j<p.effnum; ++j)
-					if (slot[2+j*2]==XModule::MEDSynthJump)
-						jumps.push_back({mp_uword(i),mp_uword(r),mp_ubyte(c),slot[3+j*2]});
+					if (slot[2+j*2]==XModule::MEDSynthJump || slot[2+j*2]==XModule::MEDTempo)
+						commands.push_back({mp_uword(i),mp_uword(r),mp_ubyte(c),slot[2+j*2],slot[3+j*2]});
 		}
 		bank.swap(module.medBank);
 	}
@@ -61,18 +61,20 @@ public:
 		module.medBank.swap(bank);
 		if (module.medBank) module.medBank->bindSamples(module);
 
-		for (const Jump &jump : jumps)
+		for (const Command &cmd : commands)
 		{
-			if (jump.pattern>=module.header.patnum) continue;
-			TXMPattern &p=module.phead[jump.pattern];
-			if (!p.patternData || jump.row>=p.rows || jump.channel>=p.channum || !p.effnum) continue;
-			mp_ubyte *slot=p.patternData+(jump.row*p.channum+jump.channel)*(2+p.effnum*2);
+			if (cmd.pattern>=module.header.patnum) continue;
+			TXMPattern &p=module.phead[cmd.pattern];
+			if (!p.patternData || cmd.row>=p.rows || cmd.channel>=p.channum || !p.effnum) continue;
+			mp_ubyte *slot=p.patternData+(cmd.row*p.channum+cmd.channel)*(2+p.effnum*2);
 			// The last pair is the effect column. The first is XM volume.
-			if (!slot[p.effnum*2])
-			{
-				slot[p.effnum*2]=XModule::MEDSynthJump;
-				slot[p.effnum*2+1]=jump.position;
-			}
+			mp_ubyte *fx=slot+p.effnum*2;
+			if (cmd.effect==XModule::MEDTempo) {
+				// Replace only the Fxx that the temporary XM actually carried.
+				if ((fx[0]!=15 && fx[0]!=0x16) || fx[1]!=module.header.medXMTempo(cmd.operand)) continue;
+			} else if (fx[0]) continue;
+			fx[0]=cmd.effect;
+			fx[1]=cmd.operand;
 		}
 	}
 };

@@ -54,7 +54,7 @@ struct MED
 
 	int tempo(unsigned value) const
 	{
-		if (eight) return MEDSettings::bpm(value);
+		if (h.med.spd) return h.medTempo(value);
 		if (bpm) return value < 7 ? 112 : (value*rowsPerBeat+2)/4;
 		if (mixed && value < 8) return 158;
 		if (value && value <= 10) return (734 + value/2)/value;
@@ -159,6 +159,7 @@ struct MED
 		case 14: cmd=XModule::MEDSynthJump; break;
 		case 15:
 			if (!arg) cmd = 13;
+			else if (arg<=0xf0 && (h.medSPD() || h.medRowsPerBeat)) cmd=XModule::MEDTempo;
 			else if (arg <= 0xf0)
 			{
 				cmd = 0x16;
@@ -571,7 +572,7 @@ struct MED
 			while (h.med.channels<8 && (!expansion || !expansion[36+h.med.channels-4]))
 				++h.med.channels;
 		} else if (version<2) h.med.channels=4;
-		if (h.med.channels) h.med.splitSpeed=std::min<unsigned>(word(song+764),240);
+		if (h.med.channels) h.med.rawSpeed=std::min<unsigned>(word(song+764),240);
 		if (expansion && dword(expansion+32)) {
 			const Byte *rgb=at(dword(expansion+32),16);
 			if (!rgb) return MP_LOADER_FAILED;
@@ -585,12 +586,15 @@ struct MED
 		h.med.decimalVolume = !hexVolume;
 		h.med.slideFirstTick = !(song[767]&32);
 		rowsPerBeat = (song[768]&31)+1;
+		h.med.spd=!bpm && (eight || (version<2 && !mixed && word(song+764) && word(song+764)<=240));
+		if (h.med.spd) h.med.savedBeat=rowsPerBeat;
 		h.flags |= XModule::MODULE_MEDTIMING;
 		h.speed = clamp(tempo(word(song+764)),1,XModule::MED_MAX_BPM);
 		h.tempo = clamp(song[769],1,32);
-		if (bpm && !eight && word(song+764)>=7) {
+		if (bpm && (word(song+764)>=7 || (h.med.channels && word(song+764)))) {
 			h.medBPM=word(song+764);
 			h.medRowsPerBeat=rowsPerBeat;
+			if (h.med.channels) h.speed=h.medTempo(h.medBPM);
 		}
 		h.mainvol = song[786] ? XModule::vol64to255(song[786]) : 255;
 		strcpy(h.tracker, version < 2 ? "OctaMED" : "MED SoundStudio");

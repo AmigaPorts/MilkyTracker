@@ -55,13 +55,28 @@
 struct MEDSettings
 {
 	mp_ubyte channels; // zero selects automatic routing for other module formats
-	mp_ubyte splitSpeed; // Original SPD is retained when toggling CH.MODE.
+	mp_ubyte rawSpeed; // v4 tempo field, before timer conversion
+	mp_ubyte savedBeat; // BPM beat grouping retained in SPD mode
+	bool spd;
 	mp_uword beforeSplit;
 	bool highQuality, hasPalette;
 	// Inverted defaults keep unmarked modules on the usual XM/PT slide
 	// timing and hexadecimal volume notation when exporting as MED.
 	bool filterOn, decimalVolume, slideFirstTick;
 	mp_uword colors[8];
+
+	enum { maxBPM = 624 };
+
+	// PAL CIA timer periods for the ten fixed v4 speeds. Above 10 the
+	// player divides 470000 by the speed before programming the timer.
+	static unsigned ciaBPM(unsigned speed)
+	{
+		static const mp_uword periods[] = {2417,4833,7250,9666,12083,14500,16916,19332,21436,24163};
+		if (!speed || speed>240) return 125;
+		unsigned period=speed<=10 ? periods[speed-1] : 470000/speed;
+		unsigned result=(1773447+period/2)/period;
+		return result>maxBPM ? maxBPM : result;
+	}
 
 	static unsigned frames(unsigned speed, bool hq)
 	{
@@ -114,6 +129,45 @@ struct TXMHeader
 	mp_uword	medBPM;
 	mp_ubyte	medRowsPerBeat; // Zero outside MED BPM mode. Independent of ticks per line.
 	mp_ubyte	trackGain[64]; // MED volume + 1. Zero means no per-track setting.
+
+	bool medSPD() const { return med.spd || (med.channels>4 && !medRowsPerBeat); }
+
+	unsigned medTempo(unsigned value) const
+	{
+		if (med.channels>4 && medSPD()) return MEDSettings::bpm(value);
+		if (med.spd) return MEDSettings::ciaBPM(value);
+		unsigned beat=medRowsPerBeat ? medRowsPerBeat : 4;
+		unsigned result=(value*beat+2)/4;
+		return result>MEDSettings::maxBPM ? MEDSettings::maxBPM : result ? result : 1;
+	}
+
+	// Both controls refer to the same tempo word. Ticks per row stay
+	// independent of the beat grouping while switching modes.
+	void setMEDTempo(unsigned value, unsigned beat)
+	{
+		if (medRowsPerBeat) med.savedBeat=medRowsPerBeat;
+		med.spd=!beat;
+		med.rawSpeed=value<=240 ? value : 0;
+		medRowsPerBeat=beat;
+		medBPM=beat ? value : 0;
+		speed=medTempo(value);
+	}
+
+	mp_ubyte medXMTempo(unsigned value) const
+	{
+		unsigned result=medTempo(value);
+		return result<32 ? 32 : result>255 ? 255 : result;
+	}
+
+	// Inverse for imported commands and edits made in effective BPM.
+	unsigned medSpeedFor(unsigned effective) const
+	{
+		if (med.channels>4) return MEDSettings::speedFor(effective);
+		for (unsigned s=1;s<=10;++s)
+			if (MEDSettings::ciaBPM(s)==effective) return s;
+		unsigned value=(effective*470000+886723)/1773447;
+		return value>10 && value<=240 && MEDSettings::ciaBPM(value)==effective ? value : 0;
+	}
 };
 
 // ** BEWARE :) **
@@ -595,7 +649,7 @@ public:
 	};
 
 	// The 250 Hz player clock must be faster than the song tick rate.
-	enum { MED_MAX_BPM = 624 };
+	enum { MED_MAX_BPM = MEDSettings::maxBPM };
 
 	enum
 	{
@@ -604,6 +658,7 @@ public:
 		NOTE_CUT	= 122,
 		NOTE_FADE	= 123,
 
+		MEDTempo = 0x2E, // F01..FF0, interpreted using the current PLAY mode
 		MEDSynthJump = 0x2F,
 		SubSongMarkEffect	= 0x1E,
 		SubSongMarkOperand	= 0xFF,

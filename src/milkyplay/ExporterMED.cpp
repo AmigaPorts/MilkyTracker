@@ -47,6 +47,7 @@ bool encode(Byte *dest, unsigned cmd, unsigned arg)
 		else if (arg<32) cmd=9;
 		else if (arg>0xf0) return false;
 		break;
+	case XModule::MEDTempo:
 	case 0x16: if (!arg || arg>0xf0) return false; cmd=15; break;
 	case 0x1c: if (!arg || arg>32) return false; cmd=9; break;
 	case XModule::MEDSynthJump: cmd=0x0e; break;
@@ -125,15 +126,16 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo)
 	const TXMHeader &h = header;
 	if (!h.channum || h.channum>64 || !h.patnum || h.patnum>256 ||
 	    !h.ordnum || h.ordnum>256 || h.insnum>63 || h.smpnum>MP_MAXSAMPLES || h.restart ||
-	    !h.tempo || h.tempo>32 || h.speed<7) return MP_UNSUPPORTED;
+	    !h.tempo || h.tempo>32 || !h.speed) return MP_UNSUPPORTED;
 
 	TXMSample *samples[63] = {};
 	const MEDProgram *programs[63] = {};
 	bool studio = h.channum>16 || (h.channum>4 && !h.med.channels);
 	const bool split=h.med.channels>=5 && h.med.channels<=8;
-	unsigned speed=h.med.splitSpeed;
-	if (split && MEDSettings::bpm(speed)!=h.speed) {
-		speed=MEDSettings::speedFor(h.speed);
+	unsigned speed=h.med.rawSpeed;
+	const bool spd=h.medSPD();
+	if (spd && (!speed || h.medTempo(speed)!=h.speed)) {
+		speed=h.medSpeedFor(h.speed);
 		if (!speed) return MP_UNSUPPORTED;
 	}
 	unsigned widths[256];
@@ -141,8 +143,8 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo)
 	// change can be expressed without changing the playback speed.
 	unsigned beat=h.medRowsPerBeat ? h.medRowsPerBeat : 4;
 	unsigned bpm=h.medBPM;
-	if (bpm<7 || (bpm*beat+2)/4!=h.speed) bpm=tempoForRows(h.speed,beat);
-	if (bpm<7 || (bpm*beat+2)/4!=h.speed) beat=4;
+	if (!bpm || h.medTempo(bpm)!=h.speed) bpm=tempoForRows(h.speed,beat);
+	if (!bpm || h.medTempo(bpm)!=h.speed) beat=4;
 	int lowest = 120;
 	unsigned pages[256] = {};
 	for (unsigned i=0; i<h.insnum; ++i)
@@ -191,7 +193,7 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo)
 				{
 					unsigned cmd=slot[2+2*e], arg=slot[3+2*e];
 					if (cmd || arg) ++commands;
-					if (beat!=4 && (cmd==0x16 || (cmd==15 && arg>=32))) {
+					if (!spd && beat!=4 && (cmd==0x16 || (cmd==15 && arg>=32))) {
 						unsigned v=tempoForRows(arg,beat);
 						if (v<7 || v>0xf0 || (v*beat+2)/4!=arg) beat=4;
 					}
@@ -202,6 +204,9 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo)
 		}
 	}
 	if (lowest<=36) studio=true;
+	// MMD3 mixed mode gives the low SPD values different meanings.
+	if (studio && spd && !split) return MP_UNSUPPORTED;
+	if (studio && !spd && h.speed<7) return MP_UNSUPPORTED;
 	const int base=studio ? 12 : 36;
 	const int transpose=std::min(0,lowest-base-1);
 	Image b;
@@ -211,11 +216,11 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo)
 	unsigned song=b.pointer(8,788);
 	b.word(song+504,h.patnum);
 	b.word(song+506,studio ? 1 : h.ordnum);
-	b.word(song+764,split ? speed : beat==4 ? h.speed : bpm);
+	b.word(song+764,spd ? speed : beat==4 ? h.speed : bpm);
 	b[song+766]=transpose;
 	b[song+767]=(split ? 0x40 : 0) | (h.med.slideFirstTick ? 0 : 0x20) |
 		(h.med.decimalVolume ? 0 : 0x10) | (h.med.filterOn ? 1 : 0);
-	b[song+768]=(studio ? 0x80 : 0) | (split ? 0 : 0x20|(beat-1));
+	b[song+768]=(studio ? 0x80 : 0) | (spd ? (h.med.savedBeat ? h.med.savedBeat-1 : 0) : 0x20|(beat-1));
 	b[song+769]=h.tempo;
 	b[song+786]=volume(h.mainvol);
 	b[song+787]=h.insnum;
@@ -296,8 +301,15 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo)
 				// remain binary, including on extra SoundStudio command pages.
 				if (dest[0]==12 && h.med.decimalVolume) dest[1]=(dest[1]/10)*16+dest[1]%10;
 				if (dest[0]==15 && dest[1]<=0xf0) {
-					if (split) {
-						dest[1]=MEDSettings::speedFor(dest[1]);
+					if (cmd==XModule::MEDTempo) {
+						// A conventional tempo edit elsewhere may force beat=4.
+						if (!spd && beat==4 && h.medRowsPerBeat && h.medRowsPerBeat!=4) {
+							unsigned effective=h.medTempo(arg);
+							if (effective>0xf0) return MP_UNSUPPORTED;
+							dest[1]=effective;
+						}
+					} else if (spd) {
+						dest[1]=h.medSpeedFor(dest[1]);
 						if (!dest[1]) return MP_UNSUPPORTED;
 					} else if (beat!=4) dest[1]=tempoForRows(dest[1],beat);
 				}

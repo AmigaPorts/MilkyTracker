@@ -91,7 +91,7 @@ struct TWorkBuffers
 	}
 };
 
-static void convertEffect(mp_ubyte effIn, mp_ubyte opIn, mp_ubyte& effOut, mp_ubyte& opOut, mp_sint32 curChan, TWorkBuffers& workBuffers, bool convertITTempoSlides)
+static void convertEffect(mp_ubyte effIn, mp_ubyte opIn, mp_ubyte& effOut, mp_ubyte& opOut, mp_sint32 curChan, TWorkBuffers& workBuffers, const XModule *module)
 {
 	mp_ubyte* lastArpeggio = workBuffers.lastArpeggio;
 	mp_ubyte* lastVolSlide = workBuffers.lastVolSlide;
@@ -100,6 +100,13 @@ static void convertEffect(mp_ubyte effIn, mp_ubyte opIn, mp_ubyte& effOut, mp_ub
 	mp_ubyte* lastTempoSlide = workBuffers.lastTempoSlide;
 
 	effOut = opOut = 0;
+
+	// Only the exported XM has to fit an absolute tempo in F20..FFF.
+	if (effIn==XModule::MEDTempo && module)
+	{
+		effIn=0x16;
+		opIn=module->header.medXMTempo(opIn);
+	}
 
 	// Protracker commands
 	if (effIn > 0 && effIn <= 0x11)
@@ -180,7 +187,7 @@ static void convertEffect(mp_ubyte effIn, mp_ubyte opIn, mp_ubyte& effOut, mp_ub
 				opOut = opIn;
 			}
 		}
-		else if (convertITTempoSlides)
+		else if (module && module->getType()==XModule::ModuleType_IT)
 		{
 			if (opIn) lastTempoSlide[curChan] = opIn;
 
@@ -694,7 +701,7 @@ static void convertEffects(mp_ubyte* srcSlot,
 						   mp_ubyte* effectBuffer,
 						   mp_sint32& numEffectsInBuffer,
 						   mp_ubyte* swapBuffer,
-						   bool convertITTempoSlides)
+						   const XModule *module)
 {
 	mp_sint32 i;
 
@@ -703,7 +710,7 @@ static void convertEffects(mp_ubyte* srcSlot,
 	{
 		volume = 0;
 
-		convertEffect(srcSlot[2], srcSlot[3], eff, op, curChan, workBuffers, convertITTempoSlides);
+		convertEffect(srcSlot[2], srcSlot[3], eff, op, curChan, workBuffers, module);
 	}
 	else if (numEffects >= 2)
 	{
@@ -716,7 +723,7 @@ static void convertEffects(mp_ubyte* srcSlot,
 		for (i = 0; i < oldNum; i++)
 		{
 			effects[i*2] = effects[i*2+1] = 0;
-			convertEffect(srcSlot[2+i*2], srcSlot[2+i*2+1], effects[i*2], effects[i*2+1], curChan, workBuffers, convertITTempoSlides);
+			convertEffect(srcSlot[2+i*2], srcSlot[2+i*2+1], effects[i*2], effects[i*2+1], curChan, workBuffers, module);
 		}
 		// Append replacable effects which are left from other columns
 		for (i = 0; i < numEffectsInBuffer; i++)
@@ -1043,7 +1050,6 @@ static void fillWorkBuffers(const XModule* module, mp_uint32 orderListIndex, TWo
 static mp_sint32 convertPattern(const XModule* module, const TXMPattern* srcPattern, mp_ubyte* dstPattern, mp_sint32 numChannels, TWorkBuffers& workBuffers, bool verbose)
 {
 
-	bool convertITTempoSlides = module ? (module->getType() == XModule::ModuleType_IT) : false;
 	bool newInsPTFlag = module ? ((module->header.flags & XModule::MODULE_PTNEWINSTRUMENT) != 0) : false;
 	bool newInsST3Flag = module ? ((module->header.flags & XModule::MODULE_ST3NEWINSTRUMENT) != 0) : false;
 
@@ -1141,7 +1147,7 @@ static mp_sint32 convertPattern(const XModule* module, const TXMPattern* srcPatt
 							   effectBuffer,
 							   numEffectsInBuffer,
 							   swapBuffer,
-							   convertITTempoSlides);
+							   module);
 
 				// try to find workaround for PLM far-jump
 				if (module && module->getType() == XModule::ModuleType_PLM && dstSlot[3] == 0x0B)
@@ -2295,7 +2301,7 @@ unused:
 					// First convert volume command to PT compatible effect again :)
 					XModule::convertXMVolumeEffects(srcPattern[srcIndex+2], eff, op);
 					mp_ubyte tmpEff = eff, tmpOp = op;
-					convertEffect(tmpEff, tmpOp, eff, op, c, workBuffers, getType() == XModule::ModuleType_IT);
+					convertEffect(tmpEff, tmpOp, eff, op, c, workBuffers, this);
 
 					// Having an effect? Overwrite what we already have...
 					if (srcPattern[srcIndex+3] || srcPattern[srcIndex+4])

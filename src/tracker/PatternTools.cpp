@@ -207,6 +207,12 @@ void PatternTools::convertEffectsToFT2(pp_int32& eff, pp_int32& op)
 		effOut = effIn;
 		opOut = opIn;
 	}
+	// Keep the MED operand editable and visible, including F01..F1F.
+	else if (effIn == XModule::MEDTempo)
+	{
+		effOut = 0x0F;
+		opOut = opIn;
+	}
 	// set tempo
 	else if (effIn == 0x16)
 	{

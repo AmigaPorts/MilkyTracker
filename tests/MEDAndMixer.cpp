@@ -220,6 +220,72 @@ void convertForEditor(XModule &m, const char *path)
 	std::remove(path);
 }
 
+void testClassicTempo()
+{
+	for (unsigned value=1; value<=240; ++value) {
+		TXMHeader h={};
+		h.med.spd=true;
+		unsigned speed=h.medTempo(value);
+		CHECK(speed && speed<=XModule::MED_MAX_BPM);
+		CHECK(h.medTempo(h.medSpeedFor(speed))==speed);
+	}
+	CHECK(MEDSettings::ciaBPM(9)==83);
+	CHECK(MEDSettings::ciaBPM(33)==125);
+	CHECK(MEDSettings::ciaBPM(125)==472);
+	for (unsigned beat : {0u,4u,8u}) {
+		Fixture b(1);
+		b.word(64+764,33);
+		b[64+768]=beat ? 0x20|(beat-1) : 7;
+		b[970]=15; b[971]=190;
+		b[974]=15; b[975]=2;
+		b.word(962,3);
+		XModule m;
+		CHECK(b.load(m)==MP_OK);
+		CHECK(m.header.speed==(beat ? 33*beat/4 : 125));
+		CHECK(m.header.med.spd==!beat);
+		if (!beat) CHECK(m.header.med.savedBeat==8);
+		convertForEditor(m,"milkyplay-rate.xm");
+		const char *out="milkyplay-rate.med";
+		reserveOutput(out);
+		CHECK(m.saveMEDModule(out)==MP_OK);
+		CHECK(m.loadModule(out)==MP_OK);
+		std::remove(out);
+		CHECK(m.header.med.spd==!beat && m.header.medRowsPerBeat==beat);
+		CHECK(m.header.med.rawSpeed==33 && m.header.tempo==7);
+		if (!beat) CHECK(m.header.med.savedBeat==8);
+		auto row=m.phead[0].patternData;
+		CHECK(row[2]==XModule::MEDTempo && row[3]==190);
+		CHECK(row[6]==XModule::MEDTempo && row[7]==2);
+		XModule xm;
+		const char *path="milkyplay-rate.xm";
+		reserveOutput(path);
+		CHECK(m.saveExtendedModule(path)==MP_OK && xm.loadModule(path)==MP_OK);
+		std::remove(path);
+		CHECK(xm.phead[0].patternData[5]==(beat==4 ? 190 : 255));
+		CHECK(xm.phead[0].patternData[11]==(beat ? 32 : 255));
+		struct Trace : Paula {
+			BlockTiming beginBlock(const TXMHeader *,unsigned,mp_uint32 &) override { return {1,true}; }
+		} trace;
+		MixerProxyHardwareOut proxy(4,&trace);
+		PlayerSTD player(22050);
+		player.setBufferSize(512);
+		CHECK(player.startPlaying(&m)==MP_OK);
+		CHECK(proxy.lock(512,8));
+		player.mix(&proxy);
+		proxy.unlock(NULL);
+		CHECK(proxy.lock(512,8));
+		player.mix(&proxy);
+		proxy.unlock(NULL);
+		CHECK(player.getTempo()==(beat ? int(beat/2) : 367));
+		player.stopPlaying();
+		m.header.setMEDTempo(33,8);
+		CHECK(m.header.speed==66 && m.header.tempo==7 && m.header.medTempo(row[3])==380);
+		m.header.setMEDTempo(33,0);
+		CHECK(m.header.speed==125 && m.header.tempo==7 && m.header.med.savedBeat==8);
+		CHECK(m.header.medTempo(row[7])==367);
+	}
+}
+
 void testClassicSettings()
 {
 	Fixture b(1);
@@ -236,7 +302,7 @@ void testClassicSettings()
 		for (unsigned i=0;i<4;++i) b[1060+i]=i<n-4 ? 0 : (i==1 ? 1 : 255);
 		CHECK(b.load(m)==MP_OK);
 		CHECK(m.header.med.channels==n && m.phead[0].medTracks==12);
-		CHECK(m.header.speed==178 && m.phead[0].patternData[3]==MEDSettings::bpm(2));
+		CHECK(m.header.speed==178 && m.phead[0].patternData[2]==XModule::MEDTempo && m.phead[0].patternData[3]==2);
 		convertForEditor(m,"milkyplay-colors.xm");
 		CHECK(m.header.med.hasPalette && m.header.med.channels==n);
 		CHECK(m.phead[0].medTracks==12);
@@ -245,7 +311,7 @@ void testClassicSettings()
 		CHECK(m.saveMEDModule(out)==MP_OK);
 		CHECK(m.loadModule(out)==MP_OK);
 		std::remove(out);
-		CHECK(m.header.med.channels==n && m.header.channum==12 && m.header.med.splitSpeed==1);
+		CHECK(m.header.med.channels==n && m.header.channum==12 && m.header.med.rawSpeed==1);
 		CHECK(!memcmp(m.header.sig,"MMD1",4));
 		CHECK(m.header.med.hasPalette && m.header.med.colors[7]==0x777);
 		reserveOutput(out);
@@ -253,7 +319,7 @@ void testClassicSettings()
 		CHECK(m.header.med.hasPalette && m.loadModule(out)==MP_OK);
 		std::remove(out);
 		CHECK(!m.header.med.hasPalette && m.header.med.channels==n);
-		CHECK(m.phead[0].patternData[3]==MEDSettings::bpm(2));
+		CHECK(m.phead[0].patternData[2]==XModule::MEDTempo && m.phead[0].patternData[3]==2);
 	}
 	// An editor may expand storage to more columns than the original
 	// block. Empty trailing columns disappear, new notes must survive.
@@ -288,8 +354,8 @@ void testPaulaSplit()
 		mp_uint32 count=64;
 		h.channum=16;
 		h.med.channels=n;
-		h.med.splitSpeed=1;
-		mix.configure(&h,MEDSettings::bpm(h.med.splitSpeed),count);
+		h.med.rawSpeed=1;
+		mix.configure(&h,MEDSettings::bpm(h.med.rawSpeed),count);
 		CHECK(count==n && mix.pairs==n-4);
 		for (unsigned i=0;i<mix.pairs;++i) {
 			mix.render(i,v,count,out);
@@ -299,12 +365,12 @@ void testPaulaSplit()
 	}
 	mp_uint32 count=32;
 	h.med.channels=0;
-	mix.configure(&h,MEDSettings::bpm(h.med.splitSpeed),count);
+	mix.configure(&h,MEDSettings::bpm(h.med.rawSpeed),count);
 	CHECK(mix.pairs==4 && count==16);
 	mix.render(3,v,count,out);
 	CHECK(out[0]==40);
 	count=5;
-	mix.configure(&h,MEDSettings::bpm(h.med.splitSpeed),count);
+	mix.configure(&h,MEDSettings::bpm(h.med.rawSpeed),count);
 	v[0].flags|=ChannelMixer::MP_SAMPLE_MUTE;
 	mix.render(0,v,count,out);
 	CHECK(out[0]==10);
@@ -313,8 +379,8 @@ void testPaulaSplit()
 	v[4].smppos=0;
 	mix.render(0,v,count,out);
 	CHECK(out[3]==10 && out[4]==0 && !(v[4].flags&ChannelMixer::MP_SAMPLE_PLAY));
-	h.med.channels=5; h.med.highQuality=true; h.med.splitSpeed=33;
-	mix.configure(&h,MEDSettings::bpm(h.med.splitSpeed),count);
+	h.med.channels=5; h.med.highQuality=true; h.med.rawSpeed=33;
+	mix.configure(&h,MEDSettings::bpm(h.med.rawSpeed),count);
 	CHECK(mix.frames==800 && mix.period==124);
 	for (bool hq : {false,true}) {
 		h.med.highQuality=hq;
@@ -324,6 +390,14 @@ void testPaulaSplit()
 			CHECK(mix.frames==(100+10*speed)*(hq ? 4 : 2));
 		}
 	}
+	// Changing to BPM in eight-channel mode must keep the independent
+	// clock even when the tempo coincides with a split DMA speed.
+	h.med.channels=8;
+	h.setMEDTempo(MEDSettings::bpm(6),4);
+	CHECK(h.speed==MEDSettings::bpm(6));
+	CHECK(!mix.configure(&h,h.speed,count).songTick);
+	h.medRowsPerBeat=0;
+	mix=PaulaSplit();
 	// Automatic XM routing still uses the fractional 250 Hz timer,
 	// even when the song happens to have the same BPM as a MED rate.
 	h.med.channels=0;
@@ -774,6 +848,7 @@ int main(int argc, char **argv)
 	testSamplePool();
 	testSynchronousMixer();
 	testMEDTiming();
+	testClassicTempo();
 	for (unsigned flags=0;flags<8;++flags) testMEDPlayFlags(flags&1,flags&2,flags&4);
 	testPaulaSplit();
 	testSplitClock(false);
