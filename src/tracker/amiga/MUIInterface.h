@@ -24,16 +24,16 @@ namespace MUIInterface
 		SetFirstTrack, MuteVisible, ToggleEntry, EnterNote, CursorUp, CursorDown, CursorLeft, CursorRight, EraseNote, Quit, Run
 	};
 	// Standard grid columns use 11 cells per channel after the row number.
-	enum { GridTracks=7, GridRows=39, GridLeft=3, GridStride=11 };
+	enum { GridTracks=7, GridRows=33, GridLeft=3, GridStride=11 };
 	struct View {
 		char title[24], instrument[24], rows[12][4][10];
-		int firstTrack, tracks, block, row, levels[4], rowCount, instruments, cursor;
+		int firstTrack, tracks, block, row, levels[GridTracks], rowCount, instruments, cursor;
 		unsigned char orders[256];
 		int order, orderCount, blockCount, bpm, ticks, ins, seconds;
 		bool playing, patternPlay, decimal, entry, muted[16];
 		char lines[GridRows][80];
 		int repeat,octave,step;
-		signed char trace[4][48];
+		signed char trace[GridTracks][48];
 	};
 
 	void configure(bool standard, bool octamed);

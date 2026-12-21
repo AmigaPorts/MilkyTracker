@@ -446,7 +446,11 @@ class Session
 			for (int c=0;playing && c<4 && firstTrack+c<view.tracks;++c)
 				view.levels[c]=player->getChannelLevel(firstTrack+c,showTrace()?view.trace[c]:NULL);
 		} else {
-			for (int i=0;i<GridTracks && firstTrack+i<view.tracks;++i) view.muted[i]=muted[firstTrack+i];
+			for (int i=0;i<GridTracks && firstTrack+i<view.tracks;++i) {
+				view.muted[i]=muted[firstTrack+i];
+				if (playing && !view.muted[i])
+					view.levels[i]=player->getChannelLevel(firstTrack+i,view.trace[i]);
+			}
 		}
 		editor->getTitle(view.title,20);
 		view.ins=editor->getCurrentInstrumentIndex()+1;
