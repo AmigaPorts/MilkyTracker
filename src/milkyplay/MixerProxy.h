@@ -95,6 +95,7 @@ public:
 
 	virtual void 			unlock(Mixable * filterHook) { }
 	virtual ProcessingType 	getProcessingType() const = 0;
+	virtual mp_uint32       hardwareChannels() const { return 0; }
 	virtual mp_uint32       getNumChannels() const { return numChannels; }
 
 	ProxyProcessor *     	getProcessor() { return processor; }
@@ -119,6 +120,15 @@ public:
 
 	MixerProxyMixDown(mp_uint32 numChannels = 2, ProxyProcessor * processor = 0) : MixerProxy(numChannels, processor) {}
 	virtual ~MixerProxyMixDown();
+};
+
+// A single song clock drives both outputs. The PCM resampler starts
+// immediately after the hardware voices, so they cannot be heard twice.
+class MixerProxyPaulaAHI : public MixerProxyMixDown
+{
+public:
+	explicit MixerProxyPaulaAHI(ProxyProcessor *paula) : MixerProxyMixDown(2, paula) {}
+	mp_uint32 hardwareChannels() const override { return 4; }
 };
 
 class MixerProxyDirectOut : public MixerProxy

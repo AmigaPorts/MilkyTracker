@@ -157,6 +157,7 @@ elseif(AROS OR AMIGA)
         	PRIVATE
             	# Sources
             	drivers/amiga/AudioDriver_Amiga.cpp
+                drivers/amiga/AudioDriver_AHI.cpp
             	drivers/amiga/AudioDriver_Arne.cpp
             	drivers/amiga/AudioDriver_Paula.cpp
 

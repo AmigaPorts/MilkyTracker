@@ -381,7 +381,7 @@ AudioDriver_Paula_ResampleHW::enableIRQ()
     ciab.ciatbhi = 576>>8;
 
     // Enable CIA interrupt
-    ciab.ciaicr = CIAICRF_SETCLR | CIAICRF_TA | CIAICRF_TB;
+    ciab.ciaicr = CIAICRF_SETCLR | CIAICRF_TB | (mixerProxy->hardwareChannels() ? 0 : CIAICRF_TA);
 
     // Read current EXTER IRQ state
     wasExterIRQEnabled = (custom.intenar & INTF_EXTER) ? true : false;
@@ -406,7 +406,7 @@ AudioDriver_Paula_ResampleHW::playAudio()
     UBYTE icr = ciab.ciaicr;
 
     // If Timer-A has been fired
-    if(icr & CIAICRF_TA) {
+    if((icr & CIAICRF_TA) && !mixerProxy->hardwareChannels()) {
         bufferAudioImpl();
     }
 
@@ -447,7 +447,7 @@ AudioDriver_Paula_ResampleHW::setChannelFrequency(ChannelMixer::TMixerChannel * 
     //printf("ch %ld per = %ld\n", chn->index, chn->period);
 
     *((volatile mp_uword *) AUDIO_PERIOD(chn->index)) = chn->period >> 10;
-    channelPeriod[chn->index] = chn->period >> 10;
+    channelPeriod[chn->index] = (chn->period >> 10) > 0 ? chn->period >> 10 : 1;
 }
 
 void
@@ -466,6 +466,7 @@ AudioDriver_Paula_ResampleHW::setChannelVolume(ChannelMixer::TMixerChannel * chn
             break;
     }
 
+    if (!(chn->flags & ChannelMixer::MP_SAMPLE_PLAY)) vol = 0;
     *((volatile mp_uword *) AUDIO_VOLUME(chn->index)) = ((vol >> 21) + 6) >> 3;
 }
 
@@ -477,8 +478,12 @@ AudioDriver_Paula_ResampleHW::playSample(ChannelMixer::TMixerChannel * chn)
     // Stop running sample
     *((volatile mp_uword *) CUSTOM_DMACON) = DMAF_AUD0 << chn->index;
 
-    // Get sample position
-    mp_sint32 smppos = (chn->flags & 131072) ? chn->smppos : channelSamplePos[chn->index];
+    const mp_sbyte *pcm = (chn->flags & 4) ? chn->smp2x : chn->sample;
+    if (!pcm || chn->loopend < 2 || ((chn->flags & 3) && chn->loopend-chn->loopstart < 2)) {
+        stopSample(chn);
+        return;
+    }
+    mp_sint32 smppos = (chn->flags & ChannelMixer::MP_SAMPLE_RESTART) ? chn->smppos : channelSamplePos[chn->index];
 
     /*printf("ch %ld play = $%08lx smppos = $%08lx, $%08lx, $%08lx, loopend = $%08lx\n",
         chn->index, chn->sample, chn->smppos, smppos, hwChannelPos[chn->index], chn->loopend);*/
@@ -494,8 +499,8 @@ AudioDriver_Paula_ResampleHW::playSample(ChannelMixer::TMixerChannel * chn)
         }
     }
 
-    // Set sample
-    *((volatile mp_uint32 *) AUDIO_LOCHI(chn->index)) = (mp_uint32) (chn->sample + smppos);
+    smppos &= ~1;
+    *((volatile mp_uint32 *) AUDIO_LOCHI(chn->index)) = (mp_uint32) (pcm + smppos);
     *((volatile mp_uword *) AUDIO_LENGTH(chn->index)) = (mp_uword) (((chn->loopend - smppos) >> 1) & 0xffff);
     channelSamplePos[chn->index] = smppos;
 
@@ -506,7 +511,7 @@ AudioDriver_Paula_ResampleHW::playSample(ChannelMixer::TMixerChannel * chn)
         channelLoopStart[chn->index] = (mp_uint32) zeroSample;
         channelRepeatLength[chn->index] = 1;
     } else {
-        channelLoopStart[chn->index] = (mp_uint32) (chn->sample + chn->loopstart);
+        channelLoopStart[chn->index] = (mp_uint32) (pcm + (chn->loopstart & ~1));
         channelRepeatLength[chn->index] = (mp_uword) (((chn->loopend - chn->loopstart) >> 1) & 0xffff);
     }
 
@@ -527,6 +532,7 @@ AudioDriver_Paula_ResampleHW::stopSample(ChannelMixer::TMixerChannel * chn)
     // Stop running sample
     *((volatile mp_uword *) CUSTOM_DMACON) = DMAF_AUD0 << chn->index;
 
+    newDMACON &= ~(DMAF_AUD0 << chn->index);
     channelSamplePos[chn->index] = 0;
     channelLoopStart[chn->index] = 0;
     channelRepeatLength[chn->index] = 1;
@@ -538,18 +544,18 @@ AudioDriver_Paula_ResampleHW::stopSample(ChannelMixer::TMixerChannel * chn)
 }
 
 void
-AudioDriver_Paula_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn)
+AudioDriver_Paula_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn, mp_uint32 count)
 {
     int i;
 
     // Handle one-shot
-    for(i = 0; i < MAX_CHANNELS; i++) {
+    for(i = 0; i < MAX_CHANNELS && i < count; i++) {
         if((chn->flags & 3) == 0 && chn->flags & 8192 && channelSamplePos[i] >= chn->loopend) {
             chn->flags &= ~8192;
             chn->flags |= 1;
             chn->loopend = chn->loopendcopy;
 
-            channelLoopStart[i] = (mp_uint32) chn->sample;
+            channelLoopStart[i] = (mp_uint32) (((chn->flags & 4) ? chn->smp2x : chn->sample) + (chn->loopstart & ~1));
             channelRepeatLength[i] = (mp_uword) (((chn->loopend - chn->loopstart) >> 1) & 0xffff);
             channelSamplePos[i] = ((channelSamplePos[i] - chn->loopstart) % (chn->loopend - chn->loopstart)) + chn->loopstart;
 

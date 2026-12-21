@@ -46,7 +46,9 @@ public:
 
     enum AudioDriver {
         Paula = 0,
-        Arne
+        Arne,
+        AHI,
+        PaulaAHI
     };
 
     enum AudioMixer {

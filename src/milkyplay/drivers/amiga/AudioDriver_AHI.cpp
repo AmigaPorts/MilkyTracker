@@ -35,167 +35,140 @@
 
 #include "AudioDriver_AHI.h"
 
-/* Audio driver functions */
-static int AHI_OpenAudio(SDL_AudioSpec *spec);
-static void AHI_WaitAudio();
-static void AHI_PlayAudio();
-static Uint8 *AHI_GetAudioBuf();
-static void AHI_CloseAudio();
+#include "MasterMixer.h"
+#include <clib/alib_protos.h>
 
-#ifndef __SASC
-        #define mymalloc(x) AllocVec(x,MEMF_PUBLIC)
-        #define myfree FreeVec
-#else
-        #define mymalloc malloc
-        #define myfree free
-#endif
-
-void AudioDriver_AHI::fill_audio(void *udata, Uint8 *stream, int length)
+bool AHIOutput::open()
 {
-	AudioDriver_AHI* audioDriver = (AudioDriver_AHI*)udata;
-
-	if(length>>2 != audioDriver->periodSize)
+	close();
+	port = CreateMsgPort();
+	if (!port) return false;
+	for (unsigned i=0; i<2; ++i)
 	{
-		fprintf(stderr, "AHI: Invalid buffer size: %i (should be %i), skipping..\n", length >> 2, audioDriver->periodSize);
+		request[i] = reinterpret_cast<AHIRequest *>(CreateIORequest(port,sizeof(AHIRequest)));
+		if (!request[i]) { close(); return false; }
 	}
-	// See comment in AudioDriver_ALSA.cpp
-	else
+	request[0]->ahir_Version = 4;
+	if (OpenDevice(AHINAME, AHI_DEFAULT_UNIT, (IORequest *)request[0], 0))
 	{
-		audioDriver->fillAudioWithCompensation((char*)stream, length);
+		close();
+		return false;
 	}
+	opened = true;
+	*request[1] = *request[0];
+	return true;
 }
 
-AudioDriver_AHI::AudioDriver_AHI() :
-	AudioDriver_COMPENSATE()
+void AHIOutput::drain()
 {
+	for (unsigned i=0; i<2; ++i)
+	{
+		if (!pending[i]) continue;
+		IORequest *io = (IORequest *)request[i];
+		if (!CheckIO(io)) AbortIO(io);
+		WaitIO(io);
+		pending[i] = false;
+	}
+	next = 0;
 }
 
-AudioDriver_AHI::~AudioDriver_AHI()
+void AHIOutput::close()
 {
+	drain();
+	if (opened) CloseDevice((IORequest *)request[0]);
+	opened = false;
+	for (auto &req : request)
+	{
+		if (req) DeleteIORequest((IORequest *)req);
+		req = NULL;
+	}
+	if (port) DeleteMsgPort(port);
+	port = NULL;
 }
 
-void AudioDriver_AHI::AHI_CloseAudio()
+void AHIOutput::pump(MasterMixer &mixer, MixerProxyMixDown *proxy)
 {
-	if (this->audio_MixBuffer[0])
+	if (!opened) return;
+	AHIRequest *req = request[next];
+	IORequest *io = (IORequest *)req;
+	if (pending[next])
 	{
-		free(this->audio_MixBuffer[0]);
-		this->audio_MixBuffer[0] = NULL;
+		if (!CheckIO(io)) return;
+		WaitIO(io);
+		pending[next] = false;
 	}
+	if (proxy)
+	{
+		proxy->setBuffer(MixerProxyMixDown::MixDownBuffer, samples[next]);
+		mixer.mixerHandler(NULL,proxy);
+	}
+	else mixer.mixerHandler(samples[next]);
 
-	if (this->audio_MixBuffer[1])
-	{
-		free(this->audio_MixBuffer[1]);
-		this->audio_MixBuffer[1] = NULL;
-	}
-	this->audio_IsOpen = 0;
+	req->ahir_Std.io_Command = CMD_WRITE;
+	req->ahir_Std.io_Data = samples[next];
+	req->ahir_Std.io_Length = sizeof(samples[next]);
+	req->ahir_Std.io_Offset = 0;
+	req->ahir_Frequency = Rate;
+	req->ahir_Type = AHIST_S16S;
+	req->ahir_Volume = 0x10000;
+	req->ahir_Position = 0x8000;
+	req->ahir_Link = pending[next^1] ? request[next^1] : NULL;
+	SendIO(io);
+	pending[next] = true;
+	next ^= 1;
 }
 
-// On error return a negative value
-// If the requested buffer size can be served return MP_OK,
-// otherwise return the number of 16 bit words contained in the obtained buffer
-mp_sint32 AudioDriver_AHI::initDevice(mp_sint32 bufferSizeInWords, mp_uint32 mixFrequency, MasterMixer* mixer)
+mp_sint32 AudioDriver_AHI::initDevice(mp_sint32, mp_uint32, MasterMixer *owner)
 {
-	char name[32];
-	mp_sint32 res = AudioDriverBase::initDevice(bufferSizeInWords, mixFrequency, mixer);
-	if (res < 0)
-	{
-		return res;
-	}
-
-	/* Allocate mixing buffer */
-	this->audio_MixBufferSize = bufferSizeInWords;
-	this->audio_MixBuffer[0] = (mp_ubyte *)malloc(bufferSizeInWords);
-	this->audio_MixBuffer[1] = (mp_ubyte *)malloc(bufferSizeInWords);
-
-	if ( this->audio_MixBuffer[0] == NULL || this->audio_MixBuffer[1] == NULL )
-	{
-		this->AHI_CloseAudio();
-		return -1;
-	}
-
-	wanted.freq = mixFrequency;
-	wanted.format = AUDIO_S16SYS;
-	wanted.channels = 2; /* 1 = mono, 2 = stereo */
-	wanted.samples = bufferSizeInWords / wanted.channels; /* Good low-latency value for callback */
-
-	wanted.callback = fill_audio;
-	wanted.userdata = (void*)this;
-
-	mp_sint32 finalWantedSize = wanted.samples * wanted.channels;
-
-	// Some soundcard drivers modify the wanted structure, so we copy it here
-	memcpy(&saved, &wanted, sizeof(wanted));
-
-	if(AHI_OpenAudio(&wanted, &obtained) < 0)
-	{
-		memcpy(&wanted, &saved, sizeof(wanted));
-		fprintf(stderr, "AHI: Failed to open audio device! (buffer = %d bytes)..\n", saved.samples*4);
-		fprintf(stderr, "AHI: Try setting \"Force 2^n sizes\" in the config menu and restarting.\n");
-		return MP_DEVICE_ERROR;
-	}
-/*
-#ifdef __AMIGA__
-	printf("AHI: Using audio driver: %s\n", AHI_AudioDriverName(name, 32));
-#else
-	printf("AHI: Using audio driver: %s\n", AHI_GetCurrentAudioDriver());
-#endif
-*/
-	if(wanted.format != obtained.format)
-	{
-		fprintf(stderr, "AHI: Audio driver doesn't support 16-bit signed samples!\n");
-		return MP_DEVICE_ERROR;
-	}
-
-	if (wanted.channels != obtained.channels)
-	{
-		fprintf(stderr, "AHI: Failed to obtain requested audio format.  Suggested format:\n");
-		fprintf(stderr, "AHI: Frequency: %d\nChannels: %d\n", obtained.freq, obtained.channels);
-		return MP_DEVICE_ERROR;
-	}
-
-	// fallback for obtained sample rate
-	if (wanted.freq != obtained.freq)
-	{
-		this->mixFrequency = obtained.freq;
-	}
-
-	printf("AHI: Buffer size = %i samples (requested %i)\n", obtained.samples, finalWantedSize / wanted.channels);
-
-	periodSize = obtained.samples;
-	// If we got what we requested, return MP_OK,
-	// otherwise return the actual number of samples * number of channels
-	return (bufferSizeInWords / wanted.channels == obtained.samples) ? MP_OK : obtained.samples * obtained.channels;
+	if (!output.open()) return MP_DEVICE_ERROR;
+	AudioDriverBase::initDevice(AHIOutput::Frames*2,AHIOutput::Rate,owner);
+	return AHIOutput::Frames*2;
 }
 
 mp_sint32 AudioDriver_AHI::stop()
 {
-	AHI_PauseAudio(1);
-	deviceHasStarted = false;
+	running = false;
+	output.drain();
 	return MP_OK;
 }
 
 mp_sint32 AudioDriver_AHI::closeDevice()
 {
-	AHI_CloseAudio();
-	deviceHasStarted = false;
+	stop();
+	output.close();
 	return MP_OK;
 }
 
-mp_sint32 AudioDriver_AHI::start()
+void AudioDriver_AHI::bufferAudio()
 {
-	AHI_PauseAudio(0);
-	deviceHasStarted = true;
-	return MP_OK;
+	if (running && isMixerActive()) output.pump(*mixer,NULL);
 }
 
-mp_sint32 AudioDriver_AHI::pause()
+mp_sint32 AudioDriver_PaulaAHI::initDevice(mp_sint32, mp_uint32, MasterMixer *owner)
 {
-	AHI_PauseAudio(1);
-	return MP_OK;
+	// Open AHI before touching Paula. Unit 0 must be a separate sound card.
+	if (!output.open()) return MP_DEVICE_ERROR;
+	mp_sint32 result = AudioDriver_Amiga::initDevice(AHIOutput::Frames*2,AHIOutput::Rate,owner);
+	if (result < 0) { output.close(); return result; }
+	delete mixerProxy;
+	mixerProxy = new MixerProxyPaulaAHI(this);
+	return AHIOutput::Frames*2;
 }
 
-mp_sint32 AudioDriver_AHI::resume()
+mp_sint32 AudioDriver_PaulaAHI::stop()
 {
-	AHI_PauseAudio(0);
-	return MP_OK;
+	output.drain();
+	return AudioDriver_Amiga::stop();
+}
+
+mp_sint32 AudioDriver_PaulaAHI::closeDevice()
+{
+	output.close();
+	return AudioDriver_Amiga::closeDevice();
+}
+
+void AudioDriver_PaulaAHI::bufferAudio()
+{
+	if (irqEnabled && isMixerActive())
+		output.pump(*mixer,static_cast<MixerProxyMixDown *>(mixerProxy));
 }

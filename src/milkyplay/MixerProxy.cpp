@@ -35,15 +35,11 @@
 #include <stdio.h>
 
 MixerProxy::MixerProxy(mp_uint32 numChannels, ProxyProcessor * processor)
-: numChannels(numChannels)
+: processor(processor), numChannels(numChannels), bufferSize(0), sampleShift(0)
 {
     buffers = new void* [numChannels];
     memset(buffers, 0, numChannels * sizeof(void *));
 
-    if(processor)
-        this->processor = processor;
-    else
-        this->processor = new ProxyProcessor;
 }
 
 MixerProxy::~MixerProxy()
@@ -106,5 +102,5 @@ bool MixerProxyDirectOut::lock(mp_uint32 bufferSize, mp_uint32 sampleShift)
 
 bool MixerProxyHardwareOut::lock(mp_uint32 bufferSize, mp_uint32 sampleShift)
 {
-    return true;
+    return MixerProxy::lock(bufferSize, sampleShift);
 }

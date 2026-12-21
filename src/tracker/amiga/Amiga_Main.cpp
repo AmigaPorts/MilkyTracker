@@ -54,6 +54,7 @@
 #include "Log.h"
 #include "PPUI.h"
 #include "XMFile.h"
+#include "XModule.h"
 #include "TrackerSettingsDatabase.h"
 #include "PPSystem_Amiga.h"
 
@@ -98,17 +99,19 @@ AmigaApplication * app = NULL;
 
 static AmigaApplication::AudioDriver drivers[] = {
 	AmigaApplication::Paula,
+	AmigaApplication::AHI,
+	AmigaApplication::PaulaAHI,
 	AmigaApplication::Arne
 };
 
 static const char *driverNames[] = {
-	"Paula",
+	"Paula", "AHI", "Paula + AHI",
 	NULL,
 	NULL
 };
 
 static const char *driverDescs[] = {
-	"4-ch/8-bit",
+	"4-ch/8-bit", "Stereo / 16-bit", "1-4 DMA, 5+ AHI card",
 	NULL,
 	NULL
 };
@@ -143,26 +146,78 @@ static AudioDriverInterface * audioDriver = NULL;
 
 static struct {
 	long setup;
+	long ahi;
+	long hybrid;
 	long planar;
 	long aga;
 	char *file;
 } args;
 
-APTR AllocSample(ULONG size) {
-	if(app && app->isSAGA() && app->isV4()) {
-		return AllocVec(size, MEMF_FAST | MEMF_CLEAR);
-	}
-	return AllocVec(size, MEMF_CHIP | MEMF_CLEAR);
+// Keep derived DMA data with the owning allocation. Tracker undo, copy and
+// replacement operations copy the padded sample, never the allocation header.
+struct SampleStorage {
+	APTR dma;
+	ULONG capacity;
+};
+
+APTR AllocSample(ULONG size)
+{
+	if (size > ~0UL - sizeof(SampleStorage)) return NULL;
+	bool chip = app && (app->getAudioDriver() == AmigaApplication::PaulaAHI ||
+	    (app->getAudioDriver() == AmigaApplication::Paula &&
+	     app->getAudioMixer() == AmigaApplication::ResampleHW));
+	SampleStorage *storage = (SampleStorage *)AllocVec(sizeof(SampleStorage)+size,
+	    (chip ? MEMF_CHIP : MEMF_PUBLIC) | MEMF_CLEAR);
+	return storage ? storage+1 : NULL;
 }
 
-void FreeSample(APTR mem) {
-	FreeVec(mem);
+void FreeSample(APTR mem)
+{
+	if (!mem) return;
+	SampleStorage *storage = (SampleStorage *)mem - 1;
+	if (storage->dma) FreeVec(storage->dma);
+	FreeVec(storage);
+}
+
+void PrepareDMASample(TXMSample &s, APTR padded)
+{
+	if (!app || app->getAudioDriver() == AmigaApplication::AHI) return;
+	const bool arne = app->getAudioDriver() == AmigaApplication::Arne;
+	if (app->getAudioDriver() != AmigaApplication::PaulaAHI &&
+	    app->getAudioMixer() != AmigaApplication::ResampleHW) return;
+	const bool wide = s.type & 16;
+	if (!wide && !arne) return;
+	SampleStorage *storage = (SampleStorage *)padded - 1;
+	ULONG size = arne ? (s.samplen << wide) + 32 : s.samplen + 2;
+	if (size > storage->capacity) {
+		if (storage->dma) FreeVec(storage->dma);
+		storage->dma = AllocVec(size,(arne ? MEMF_PUBLIC : MEMF_CHIP) | MEMF_CLEAR);
+		storage->capacity = storage->dma ? size : 0;
+	}
+	if (!storage->dma) return;
+	mp_sbyte *out = (mp_sbyte *)storage->dma;
+	// Paula reads signed 8-bit samples. Preserve the 16-bit source for AHI.
+	s.sample2x = out;
+	if (!arne) {
+		for (ULONG i=0; i<s.samplen; ++i) out[i] = s.sample[2*i];
+		return;
+	}
+	for (unsigned step=2; step<=8; step*=2) {
+		if (step==4) s.sample4x = out;
+		if (step==8) s.sample8x = out;
+		for (ULONG i=0; i<s.samplen; i+=step) {
+			*out++ = s.sample[i << wide];
+			if (wide) *out++ = s.sample[2*i+1];
+		}
+		if (ULONG(out)&1) ++out;
+	}
 }
 
 bool ForceLogPeriod() {
 	if(!app)
 		return false;
-	return app->getAudioMixer() == AmigaApplication::ResampleHW;
+	return app->getAudioDriver() == AmigaApplication::PaulaAHI ||
+	       (app->getAudioDriver() != AmigaApplication::AHI && app->getAudioMixer() == AmigaApplication::ResampleHW);
 }
 
 AudioDriverInterface * CreateAudioDriver() {
@@ -176,7 +231,7 @@ int GetAudioDriverResolution() {
 	if(!app)
 		return 8;
 
-	return (app->isSAGA() && app->isV4()) ? 16 : 8;
+	return (app->getAudioDriver() == AmigaApplication::AHI || app->getAudioDriver() == AmigaApplication::Arne) ? 16 : 8;
 }
 
 BPTR GetProgramDirLock() {
@@ -282,7 +337,7 @@ static void saveBootConfig(AmigaApplication * app)
 static bool checkHardware()
 {
 	cpuType = 0;
-	hasFPU = true;
+	hasFPU = false;
 	hasAMMX = false;
 
 	if ((SysBase->AttnFlags & AFF_68080) != 0)
@@ -300,15 +355,15 @@ static bool checkHardware()
 	else
 		cpuType = 68000;
 
-	if ((SysBase->AttnFlags & AFF_FPU40) != 0)
+	if ((SysBase->AttnFlags & (AFF_FPU40 | AFF_68881 | AFF_68882)) != 0)
 		hasFPU = true;
 
 	if (cpuType == 68080) {
 		hasAMMX = true;
 		useSAGA = true;
 
-		driverNames[1] = "Arne (Apollo Core)";
-		driverDescs[1] = "16-ch/16-bit";
+		driverNames[3] = "Arne (Apollo Core)";
+		driverDescs[3] = "16-ch/16-bit";
 
 		UWORD model = (*((UWORD *)0xdff3fc)) >> 8;
 		TRACE("Apollo model: %08x", model);
@@ -316,7 +371,11 @@ static bool checkHardware()
 			isV4Core = true;
 	}
 
+#ifdef __HAVE_68881__
 	return hasFPU;
+#else
+	return true;
+#endif
 }
 
 static void reallocDisplayModes(BOOL renew)
@@ -521,6 +580,9 @@ static int setup(AmigaApplication * app)
 	char winTitle[256] = {0};
 	bool foundDisplay = false;
 	int displayIndex;
+	unsigned driverIndex = 0;
+	while (driverNames[driverIndex] && drivers[driverIndex] != app->getAudioDriver()) ++driverIndex;
+	if (!driverNames[driverIndex]) { driverIndex = 0; app->setAudioDriver(drivers[0]); }
 
 	INFO("Starting setup", NULL);
 
@@ -617,7 +679,7 @@ static int setup(AmigaApplication * app)
 		newGadget.ng_GadgetID   = GID_AUDIO_DRV;
 		gadget = CreateGadget(CYCLE_KIND, gadget, &newGadget,
 			GTCY_Labels, driverNames,
-			GTCY_Active, app->getAudioDriver(),
+			GTCY_Active, driverIndex,
 			TAG_END);
 		if(!gadget) {
 			ERROR("Cannot create gadget %d!", newGadget.ng_GadgetID);
@@ -628,7 +690,7 @@ static int setup(AmigaApplication * app)
 		newGadget.ng_GadgetText = NULL;
 		newGadget.ng_GadgetID   = GID_AUDIO_DRV_DESC;
 		gadget = CreateGadget(TEXT_KIND, gadget, &newGadget,
-			GTTX_Text, driverDescs[app->getAudioDriver()],
+			GTTX_Text, driverDescs[driverIndex],
 			TAG_END);
 		if(!gadget) {
 			ERROR("Cannot create gadget %d!", newGadget.ng_GadgetID);
@@ -811,6 +873,8 @@ static int boot(int argc, char * argv[])
 		args.setup = 0;
 	}
 	if(args.file) app->setLoadFile(args.file);
+	if(args.ahi) app->setAudioDriver(AmigaApplication::AHI);
+	if(args.hybrid) app->setAudioDriver(AmigaApplication::PaulaAHI);
 
 	app->setCpuType(cpuType);
 	app->setHasFPU(hasFPU);
@@ -882,7 +946,7 @@ int main2(int argc, char * argv[])
 	struct RDArgs * rd;
 	int ret = 0;
 
-	rd = ReadArgs("SETUP/S,PLANAR/S,AGA/S,FILE", (LONG *) &args, NULL);
+	rd = ReadArgs("SETUP/S,AHI/S,HYBRID/S,PLANAR/S,AGA/S,FILE", (LONG *) &args, NULL);
 
 	INFO("Checking hardware", NULL);
 

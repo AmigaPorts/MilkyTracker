@@ -301,16 +301,16 @@ public:
 	{
 	private:
 		// add channels without volume ramping
-		void addChannelsNormal(ChannelMixer* mixer, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength);
+		void addChannelsNormal(ChannelMixer* mixer, mp_uint32 first, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength);
 		// add channels with volume ramping
-		void addChannelsRamping(ChannelMixer* mixer, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength);
+		void addChannelsRamping(ChannelMixer* mixer, mp_uint32 first, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength);
 
 	public:
 		virtual ~ResamplerBase()
 		{
 		}
 
-		void addChannels(ChannelMixer* mixer, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength);
+		void addChannels(ChannelMixer* mixer, mp_uint32 first, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength);
 		void addChannel(TMixerChannel* chn, mp_sint32* buffer32, const mp_sint32 beatlength, const mp_sint32 beatSize);
 		void directOutChannel(ChannelMixer* mixer, mp_uint32 c, mp_sword* buffer, mp_sint32 beatNum, mp_sint32 beatlength);
 
@@ -394,12 +394,15 @@ private:
 
 	void			setFrequency(mp_sint32 frequency);
 
-	void			mixBeatPacket(mp_uint32 numChannels,
+	void			mixBeatPacket(MixerProxy *proxy, mp_uint32 numChannels,
 								  mp_sint32* buffer32,
 								  mp_sint32 beatPacketIndex,
 								  mp_sint32 beatPacketSize)
 	{
-		resamplerTable[resamplerType]->addChannels(this, numChannels, buffer32, beatPacketIndex, beatPacketSize);
+		const mp_uint32 first = proxy->hardwareChannels();
+		for (mp_uint32 i = 0; i < first && i < numChannels; ++i)
+			hardwareOutChannel(proxy, i);
+		resamplerTable[resamplerType]->addChannels(this, first, numChannels, buffer32, beatPacketIndex, beatPacketSize);
 	}
 
 	inline void		timer(mp_uint32 beatIndex)

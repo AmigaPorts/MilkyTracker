@@ -106,7 +106,7 @@ mp_sint32 MasterMixer::openAudioDevice()
 		return res;
 
 	// Only notify if the buffer size really changed
-	if (res > 0 && res != bufferSize)
+	if (res > 0 && res != bufferSize*MP_NUMCHANNELS)
 	{
 		// if the result is positive it reflects the number of 16 bit words
 		// in the obtained buffer => divide by MP_NUMCHANNELS is the correct buffer size

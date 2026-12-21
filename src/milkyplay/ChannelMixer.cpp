@@ -124,12 +124,12 @@ void ChannelMixer::ResamplerBase::directOutChannel(ChannelMixer* mixer, mp_uint3
 		directOutBlockFull((buffer), chn, (beatlength));
 }
 
-void ChannelMixer::ResamplerBase::addChannelsNormal(ChannelMixer* mixer, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength)
+void ChannelMixer::ResamplerBase::addChannelsNormal(ChannelMixer* mixer, mp_uint32 first, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength)
 {
 	ChannelMixer::TMixerChannel* channel = mixer->channel;
 	ChannelMixer::TMixerChannel* newChannel = mixer->newChannel;
 
-	for (mp_uint32 c=0;c<numChannels;c++)
+	for (mp_uint32 c=first;c<numChannels;c++)
 	{
 		ChannelMixer::TMixerChannel* chn = &channel[c];
 		chn->index = c;		// For Amiga resampler
@@ -175,12 +175,12 @@ void ChannelMixer::ResamplerBase::addChannelsNormal(ChannelMixer* mixer, mp_uint
 	}
 }
 
-void ChannelMixer::ResamplerBase::addChannelsRamping(ChannelMixer* mixer, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength)
+void ChannelMixer::ResamplerBase::addChannelsRamping(ChannelMixer* mixer, mp_uint32 first, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength)
 {
 	ChannelMixer::TMixerChannel* channel = mixer->channel;
 	ChannelMixer::TMixerChannel* newChannel = mixer->newChannel;
 
-	for (mp_uint32 c=0;c<numChannels;c++)
+	for (mp_uint32 c=first;c<numChannels;c++)
 	{
 		ChannelMixer::TMixerChannel* chn = &channel[c];
 		chn->index = c;		// For Amiga resampler
@@ -350,15 +350,15 @@ void ChannelMixer::ResamplerBase::addChannelsRamping(ChannelMixer* mixer, mp_uin
 	}
 }
 
-void ChannelMixer::ResamplerBase::addChannels(ChannelMixer* mixer, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength)
+void ChannelMixer::ResamplerBase::addChannels(ChannelMixer* mixer, mp_uint32 first, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength)
 {
 	if (beatNum >= (signed)mixer->getNumBeatPackets())
 		beatNum = mixer->getNumBeatPackets();
 
 	if (isRamping())
-		addChannelsRamping(mixer, numChannels, buffer32, beatNum, beatlength);
+		addChannelsRamping(mixer, first, numChannels, buffer32, beatNum, beatlength);
 	else
-		addChannelsNormal(mixer, numChannels, buffer32, beatNum, beatlength);
+		addChannelsNormal(mixer, first, numChannels, buffer32, beatNum, beatlength);
 }
 
 void ChannelMixer::ResamplerBase::addChannel(TMixerChannel* chn, mp_sint32* buffer32, const mp_sint32 beatlength, const mp_sint32 beatSize)
@@ -1122,7 +1122,7 @@ void ChannelMixer::hardwareOut(MixerProxy * mixerProxy)
 		}
 	}
 
-	mixerProxy->getProcessor()->tickDone(channel);
+	mixerProxy->getProcessor()->tickDone(channel, nChannels);
 }
 
 void ChannelMixer::directOut(MixerProxy * mixerProxy)
@@ -1302,7 +1302,7 @@ void ChannelMixer::mixDown(MixerProxy * mixerProxy)
 				for (mp_uint32 c=0;c<mixerNumActiveChannels;c++)
 					storeTimeRecordData(nb, &channel[c]);
 
-				mixBeatPacket(mixerNumActiveChannels, buffer+nb*beatLength*MP_NUMCHANNELS, nb, beatLength);
+				mixBeatPacket(mixerProxy, mixerNumActiveChannels, buffer+nb*beatLength*MP_NUMCHANNELS, nb, beatLength);
 			}
 		}
 
@@ -1356,7 +1356,7 @@ void ChannelMixer::mixDown(MixerProxy * mixerProxy)
 				for (mp_uint32 c=0;c<mixerNumActiveChannels;c++)
 					storeTimeRecordData(nb, &channel[c]);
 
-				mixBeatPacket(mixerNumActiveChannels, mixbuffBeatPacket, numbeats, beatLength);
+				mixBeatPacket(mixerProxy, mixerNumActiveChannels, mixbuffBeatPacket, numbeats, beatLength);
 			}
 
 			mp_sint32 todo = mixBufferSize - done;
@@ -1388,6 +1388,9 @@ void ChannelMixer::mix(MixerProxy * mixerProxy)
 	case MixerProxy::MixDown:
 		// Mix down channels into *one single* stereo mix buffer
 		mixDown(mixerProxy);
+		if (!disableMixing && mixerProxy->hardwareChannels())
+			mixerProxy->getProcessor()->tickDone(channel, mixerNumActiveChannels < mixerProxy->hardwareChannels() ?
+				mixerNumActiveChannels : mixerProxy->hardwareChannels());
 		break;
 	case MixerProxy::DirectOut:
 		// Direct out to channels for machines with multi-channel hardware

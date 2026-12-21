@@ -283,3 +283,11 @@ endif()
 
 # Set MilkyTracker target as startup project in Visual Studio
 set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT tracker)
+
+option(MILKYPLAY_TESTS "Build MilkyPlay regression tests" OFF)
+if(MILKYPLAY_TESTS)
+    enable_testing()
+    add_executable(milkyplay_tests tests/MEDAndMixer.cpp)
+    target_link_libraries(milkyplay_tests PRIVATE milkyplay)
+    add_test(NAME med_and_mixer COMMAND milkyplay_tests)
+endif()

@@ -92,7 +92,7 @@ public:
     virtual void 		setChannelVolume(ChannelMixer::TMixerChannel * chn);
     virtual void 		playSample(ChannelMixer::TMixerChannel * chn);
     virtual void 		stopSample(ChannelMixer::TMixerChannel * chn);
-	virtual void 		tickDone(ChannelMixer::TMixerChannel * chn);
+	virtual void 		tickDone(ChannelMixer::TMixerChannel * chn, mp_uint32 count);
     virtual int 		getOperationFrequency();
 };
 

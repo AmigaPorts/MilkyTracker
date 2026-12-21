@@ -10,6 +10,7 @@
 #include "PPPath_Amiga.h"
 #include "PlayerMaster.h"
 #include "../../milkyplay/drivers/amiga/AudioDriver_Paula.h"
+#include "../../milkyplay/drivers/amiga/AudioDriver_AHI.h"
 #include "../../milkyplay/drivers/amiga/AudioDriver_Arne.h"
 
 PPMutex* globalMutex = NULL;
@@ -84,6 +85,8 @@ struct Screen * AmigaApplication::getScreen() const
 AudioDriverInterface * AmigaApplication::createAudioDriver()
 {
     switch(audioDriver) {
+    case AHI: return new AudioDriver_AHI();
+    case PaulaAHI: return new AudioDriver_PaulaAHI();
     case Paula:
         switch(audioMixer) {
         case ResampleHW:

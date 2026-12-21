@@ -466,6 +466,7 @@ AudioDriver_Arne_ResampleHW::playSample(ChannelMixer::TMixerChannel * chn)
         xsample = chn->sample;
     }  
     
+    if (!xsample) { stopSample(chn); return; }
     if(is16bit) {
         *((volatile mp_uint32 *) AUDIO_LOCHI(chn->index)) = (mp_uint32) (((mp_sword *) xsample) + xsmppos);
         *((volatile mp_uword *) AUDIO_MODE(chn->index)) = AUDIO_MODEF_16;
@@ -525,12 +526,12 @@ AudioDriver_Arne_ResampleHW::stopSample(ChannelMixer::TMixerChannel * chn)
 }
 
 void
-AudioDriver_Arne_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn)
+AudioDriver_Arne_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn, mp_uint32 count)
 {
     int i;
 
     // Handle one-shot
-    for(i = 0; i < MAX_CHANNELS; i++) {
+    for(i = 0; i < MAX_CHANNELS && i < count; i++) {
         if((chn->flags & 3) == 0 && chn->flags & ChannelMixer::MP_SAMPLE_ONESHOT && channelSamplePos[i] >= chn->loopend) {
             chn->flags &= ~ChannelMixer::MP_SAMPLE_ONESHOT;
             chn->flags |= 1;
