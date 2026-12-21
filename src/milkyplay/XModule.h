@@ -55,7 +55,8 @@
 struct MEDSettings
 {
 	mp_ubyte channels; // zero selects automatic routing for other module formats
-	mp_ubyte splitSpeed;
+	mp_ubyte splitSpeed; // Original SPD is retained when toggling CH.MODE.
+	mp_uword beforeSplit;
 	bool highQuality, hasPalette;
 	mp_uword colors[8];
 
@@ -688,7 +689,7 @@ public:
 	///////////////////////////////////////////////////
 	// Module exporters								 //
 	///////////////////////////////////////////////////
-	mp_sint32		saveMEDModule(const SYSCHAR* fileName);
+	mp_sint32		saveMEDModule(const SYSCHAR* fileName, bool includeInfo=true);
 	enum class XMUsage { Export, EditorTransfer };
 	mp_sint32		saveExtendedModule(const SYSCHAR* fileName, bool isMagic = false, const char* trackerString = NULL, XMUsage usage = XMUsage::Export);	// FT2 (.XM)
 	mp_sint32		saveProtrackerModule(const SYSCHAR* fileName, bool isMagic = false); 									// Protracker compatible (.MOD)

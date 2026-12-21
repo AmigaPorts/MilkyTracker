@@ -111,7 +111,11 @@ operation. SAVE INSTR writes XI. SAVE SMP writes WAV unless you enter an
 | E1, E2, E3 | Toggle the bottom history, vertical meters and waveform traces independently |
 | Order arrows, +/−, INS, DEL, INSv | Move the sequence cursor, change its block, insert zero, delete or insert the edited block |
 | Tempo sliders | Adjust tempo and lines per beat in MED BPM mode, otherwise tempo and ticks per line |
-| CH.MODE, channel switches | Change track count while stopped or mute individual channels |
+| CH.MODE, HQ | Select the classic 4–8 voice Paula mode or toggle higher split sample rate while stopped |
+| Channel switches | Mute individual tracks |
+| BLOCK → TRKS | Set this block to 4, 8, 12 or 16 tracks. Reducing the width asks before deleting populated cells |
+| MISC | Pick one of eight colours and adjust the RGB sliders. RES restores defaults. UNDO restores the colours from when you entered MISC |
+| FILES → INFO | Include the palette, title and instrument names on MED export. Off omits them and preserves playback data |
 | HEX, DEC | Display volume command parameters in hexadecimal or decimal |
 | BLOCK, EDIT | Track and block clipboard, pattern resizing, row operations and undo |
 | INSTR, SYNTH | Choose an instrument or open the shared synth editor |
@@ -318,9 +322,11 @@ loops, IFFOCT mappings and planar stereo are handled. Stereo samples are
 mixed down to mono for the editor.
 
 Use the disk menu's `.med` option to export PCM, synth and hybrid instruments.
-The exporter writes MMD1 for
-classic songs or MMD3 for wider samples, additional tracks, lower notes
-and multiple effects. The editor defaults to XM when opening MED. Export
+The exporter writes MMD1 for classic songs with up to 16 columns
+per block. It uses MMD3 for wider samples, additional tracks, lower notes
+and multiple effects. Classic MED block widths, split mode and RGB4
+colours are preserved across the temporary XM conversion. A split-mode
+tempo must fit one of the ten SPD rates to export without a timing change. The editor defaults to XM when opening MED. Export
 to a new file and keep the original. The editor converts through XM, so
 conversion can lose commands, sequence structure, note ranges and precision.
 Export rejects some unsupported features before opening the destination,

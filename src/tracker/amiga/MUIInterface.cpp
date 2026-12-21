@@ -148,6 +148,23 @@ static ULONG value(Object *object, ULONG attr)
 
 // A window shares the desktop colour map. Never load a private palette
 // into the public screen, even for the low-colour classic layout.
+static void mapColors(UWORD *palette,int count)
+{
+	if (!windowed) {
+		LoadRGB4(&classicScreen->ViewPort,palette,count);
+		for (int i=0;i<count;++i) palettePens[i]=i;
+		return;
+	}
+	ColorMap *map=classicScreen->ViewPort.ColorMap;
+	for (int i=0;i<count;++i) {
+		if (borrowed[i]) ReleasePen(map,palettePens[i]);
+		ULONG r=(palette[i]>>8)*0x11111111UL,g=((palette[i]>>4)&15)*0x11111111UL,b=(palette[i]&15)*0x11111111UL;
+		LONG index=ObtainBestPenA(map,r,g,b,NULL);
+		borrowed[i]=index>=0;
+		palettePens[i]=index>=0?index:FindColor(map,r,g,b,-1);
+	}
+}
+
 static bool editorScreen(UWORD *pens,UWORD *palette,int height)
 {
 	if (windowed) classicScreen=LockPubScreen(NULL);
@@ -158,16 +175,8 @@ static bool editorScreen(UWORD *pens,UWORD *palette,int height)
 		SA_Width,smallLayout?320:640,SA_Height,height,SA_Depth,4,SA_Type,CUSTOMSCREEN,
 		SA_Quiet,TRUE,SA_ShowTitle,FALSE,SA_Title,(ULONG)MILKYTRACKER_VERSION_STRING,TAG_DONE);
 	if (!classicScreen) return false;
-	if (!windowed) LoadRGB4(&classicScreen->ViewPort,palette,16);
-	for (int i=0;i<16;++i) {
-		palettePens[i]=i;
-		if (!windowed) continue;
-		ColorMap *map=classicScreen->ViewPort.ColorMap;
-		ULONG r=(palette[i]>>8)*0x11111111UL,g=((palette[i]>>4)&15)*0x11111111UL,b=(palette[i]&15)*0x11111111UL;
-		LONG index=ObtainBestPenA(map,r,g,b,NULL);
-		borrowed[i]=index>=0;
-		palettePens[i]=index>=0?index:FindColor(map,r,g,b,-1);
-	}
+	memset(borrowed,0,sizeof(borrowed));
+	mapColors(palette,16);
 	return true;
 }
 
@@ -528,6 +537,32 @@ const char *fileName(Action action)
 	return "";
 #endif
 }
+void loadColors(const unsigned short *rgb)
+{
+#ifdef MILKY_MUI_OCTAMED
+	if (classic) {
+		memcpy(ui.colors,rgb ? rgb : defaults,sizeof(ui.colors));
+		memcpy(ui.original,ui.colors,sizeof(ui.colors));
+		updateColors(true);
+	}
+#endif
+}
+
+void readColors(unsigned short *rgb)
+{
+#ifdef MILKY_MUI_OCTAMED
+	if (classic) memcpy(rgb,ui.colors,sizeof(ui.colors));
+#endif
+}
+
+bool saveInfo()
+{
+#ifdef MILKY_MUI_OCTAMED
+	if (classic) return ui.includeInfo;
+#endif
+	return true;
+}
+
 Action saveFormat()
 {
 #ifdef MILKY_MUI_OCTAMED

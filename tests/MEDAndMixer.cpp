@@ -245,8 +245,22 @@ void testClassicSettings()
 		CHECK(m.header.med.channels==n && m.header.channum==12 && m.header.med.splitSpeed==1);
 		CHECK(!memcmp(m.header.sig,"MMD1",4));
 		CHECK(m.header.med.hasPalette && m.header.med.colors[7]==0x777);
+		reserveOutput(out);
+		CHECK(m.saveMEDModule(out,false)==MP_OK);
+		CHECK(m.header.med.hasPalette && m.loadModule(out)==MP_OK);
+		std::remove(out);
+		CHECK(!m.header.med.hasPalette && m.header.med.channels==n);
 		CHECK(m.phead[0].patternData[3]==MEDSettings::bpm(2));
 	}
+	// An editor may expand storage to more columns than the original
+	// block. Empty trailing columns disappear, new notes must survive.
+	m.phead[0].medTracks=4;
+	m.phead[0].patternData[9*4]=40;
+	const char *out="milkyplay-wide.med";
+	reserveOutput(out);
+	CHECK(m.saveMEDModule(out)==MP_OK && m.loadModule(out)==MP_OK);
+	std::remove(out);
+	CHECK(m.phead[0].medTracks==10 && m.phead[0].patternData[9*4]==40);
 	b.dword(1056,b.size()-15);
 	CHECK(b.load(m)!=MP_OK);
 }

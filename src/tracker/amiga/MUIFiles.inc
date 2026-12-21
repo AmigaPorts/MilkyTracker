@@ -68,7 +68,7 @@ public:
 		directory[0]=0;
 		format=FormatMED;
 		Object *options=group(Vertical,{field("SAVE FORMAT",0,false),
-			formats[0]=key(FormatMED,"MED"),formats[1]=key(FormatXM,"XM"),formats[2]=key(FormatMOD,"MOD")},94);
+			group(Horizontal,{formats[0]=key(FormatMED,"MED"),ui.info=key(FileInfo,"INFO")}),formats[1]=key(FormatXM,"XM"),formats[2]=key(FormatMOD,"MOD")},94);
 		commands[0]={Open,key(Open,"LOAD SONG")};
 		commands[1]={Save,key(Save,"SAVE SONG")};
 		commands[2]={LoadInstrument,key(LoadInstrument,"LOAD INSTR")};

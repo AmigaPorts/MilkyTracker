@@ -120,7 +120,7 @@ unsigned synthHeader(Image &image, const MEDProgram &prog, const TXMSample &base
 }
 }
 
-mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
+mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo)
 {
 	const TXMHeader &h = header;
 	if (!h.channum || h.channum>64 || !h.patnum || h.patnum>256 ||
@@ -242,20 +242,23 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 	unsigned instruments=b.pointer(24,h.insnum*4);
 	unsigned exp=b.pointer(32,84);
 	if (split) for (unsigned i=h.med.channels-4;i<4;++i) b[exp+36+i]=1;
-	if (h.med.hasPalette) {
+	if (includeInfo && h.med.hasPalette) {
 		unsigned rgb=b.pointer(exp+32,16);
 		for (unsigned i=0;i<8;++i) b.word(rgb+2*i,h.med.colors[i]&0xfff);
 	}
 	unsigned extSize=studio ? 18 : 10;
 	unsigned ext=b.pointer(exp+4,h.insnum*extSize);
 	b.word(exp+8,h.insnum); b.word(exp+10,extSize);
-	unsigned names=b.pointer(exp+20,h.insnum*42);
-	b.word(exp+24,h.insnum); b.word(exp+26,42);
-	unsigned title=b.pointer(exp+44,MP_MAXTEXT);
-	unsigned len=0;
-	while (len<MP_MAXTEXT-1 && h.name[len]) ++len;
-	memcpy(b.data()+title,h.name,len);
-	b.dword(exp+48,len+1);
+	unsigned names=0;
+	if (includeInfo) {
+		names=b.pointer(exp+20,h.insnum*42);
+		b.word(exp+24,h.insnum); b.word(exp+26,42);
+		unsigned title=b.pointer(exp+44,MP_MAXTEXT);
+		unsigned len=0;
+		while (len<MP_MAXTEXT-1 && h.name[len]) ++len;
+		memcpy(b.data()+title,h.name,len);
+		b.dword(exp+48,len+1);
+	}
 
 	for (unsigned i=0; i<h.patnum; ++i)
 	{
@@ -303,7 +306,7 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 	unsigned length=b.size();
 	for (unsigned i=0; i<h.insnum; ++i)
 	{
-		memcpy(b.data()+names+42*i,instr[i].name,MP_MAXTEXT);
+		if (includeInfo) memcpy(b.data()+names+42*i,instr[i].name,MP_MAXTEXT);
 		if (!samples[i]) continue;
 		const TXMSample &s=*samples[i];
 		unsigned meta=song+i*8, settings=ext+i*extSize;

@@ -599,11 +599,15 @@ AudioDriver_Paula_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn, mp_uin
         ciab.ciacrb = CIACRBF_LOAD | CIACRBF_RUNMODE | CIACRBF_START;
     }
 
-    for(i = firstDirect; i < MAX_CHANNELS; i++) {
-        // Period is bound to Paula/Video clock !
-        channelSamplePos[i] += (PAULA_CLK / REFRESHRATE) / channelPeriod[i];
-        if (i < count && (voices[i].flags & ChannelMixer::MP_SAMPLE_PLAY))
-            voices[i].smppos = channelSamplePos[i];
+    for(i = firstDirect; i < MAX_CHANNELS && i < count; i++) {
+        // Direct outputs share the actual split buffer interval at every SPD.
+        ChannelMixer::TMixerChannel &v=voices[i];
+        if (!(v.flags & ChannelMixer::MP_SAMPLE_PLAY) || !channelPeriod[i]) continue;
+        int pos=channelSamplePos[i]+blockClocks/channelPeriod[i];
+        if (pos>=v.loopend && (v.flags&3) && v.loopend>v.loopstart)
+            pos=v.loopstart+(pos-v.loopstart)%(v.loopend-v.loopstart);
+        else if (pos>v.loopend) pos=v.loopend;
+        v.smppos=channelSamplePos[i]=pos;
     }
 }
 
@@ -670,6 +674,7 @@ void AudioDriver_Paula_Split::resetOutput()
     custom.dmacon=DMAF_AUDIO;
     ciab.ciacrb=CIACRBF_LOAD;
     firstDirect=starts=stops=half=0;
+    blockClocks=PAULA_CLK/REFRESHRATE;
     queued=false;
     initHardware();
 }
@@ -773,6 +778,7 @@ void AudioDriver_Paula_Split::Route::tickDone(Voice *voices,mp_uint32 count)
         // Match the fixed half-scale gain of the two summed voices.
         v.finalvoll=v.finalvolr=(src.finalvoll>src.finalvolr ? src.finalvoll : src.finalvolr)/2;
     }
+    d.blockClocks=d.split.frames*d.split.period;
     d.revision=SamplePool::revision;
     for (unsigned i=0;i<d.firstDirect;++i) {
         mp_sbyte *out=d.pcm+(2*i+d.half)*PaulaSplit::Capacity;

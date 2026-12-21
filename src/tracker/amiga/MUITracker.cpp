@@ -95,6 +95,12 @@ class Session
 		for (int i=0;i<TrackerConfig::numPlayerChannels;++i) player->muteChannel(i,false);
 		song->attachPlayerCriticalSection(player->getCriticalSection());
 		editor.swap(song);
+		if (isClassic()) {
+			auto &med=editor->getModule()->header.med;
+			loadColors(med.hasPalette ? med.colors : NULL);
+			readColors(med.colors);
+			med.hasPalette=true;
+		}
 		afterLast=entry=false;
 		firstTrack=0;
 		elapsed=0;
@@ -176,7 +182,7 @@ class Session
 				else format=FormatXM;
 			}
 			ok=editor->saveSong(name,format==FormatMED ? ModuleEditor::ModSaveTypeMED :
-				format==FormatMOD ? ModuleEditor::ModSaveTypeMOD : ModuleEditor::ModSaveTypeXM);
+				format==FormatMOD ? ModuleEditor::ModSaveTypeMOD : ModuleEditor::ModSaveTypeXM,saveInfo());
 		}
 		if (!ok) message(save ? "Could not save in this format." : "Could not load this file.");
 		else if (save) refreshFiles();
@@ -246,6 +252,34 @@ class Session
 		case Open: case Save: case SaveInstrument: case LoadInstrument: case LoadSample: case SaveSample:
 			loadOrSave(action);
 			return;
+		case PaletteChanged:
+			readColors(doc.getModule()->header.med.colors);
+			doc.getModule()->header.med.hasPalette=true;
+			doc.setChanged();
+			return;
+		case Width4: case Width8: case Width12: case Width16: {
+			if (player->isPlaying()) return;
+			unsigned width=4*(1+action-Width4);
+			TXMPattern *p=edit.getPattern();
+			if (!p || !p->patternData || width>p->channum) return;
+			const unsigned bytes=2+2*p->effnum;
+			const unsigned tail=(p->channum-width)*bytes;
+			bool used=false;
+			for (unsigned r=0;r<p->rows && !used;++r) {
+				const mp_ubyte *data=p->patternData+(r*p->channum+width)*bytes;
+				for (unsigned i=0;i<tail && !used;++i) used=data[i]!=0;
+			}
+			if (used && !confirm("Delete notes outside the new block width?")) return;
+			if (used) for (unsigned r=0;r<p->rows;++r)
+				memset(p->patternData+(r*p->channum+width)*bytes,0,tail);
+			if (doc.getNumChannels()<width) doc.setNumChannels(width);
+			p->medTracks=width;
+			if (unsigned(edit.getCursor().channel)>=width) edit.getCursor().channel=width-1;
+			firstTrack=0;
+			doc.setChanged();
+			estimate=-1;
+			return;
+		}
 		case ClearSong:
 			if (confirm("Clear the song and all instruments?")) {
 				std::unique_ptr<ModuleEditor> blank(new ModuleEditor);
@@ -295,9 +329,9 @@ class Session
 		case CursorLeft: case CursorRight: {
 			auto &cursor=edit.getCursor();
 			int c=cursor.channel+(action==CursorRight?1:-1);
-			if (c<0 || c>=int(doc.getNumChannels())) return;
+			if (c<0 || c>=(isClassic()?view.tracks:int(doc.getNumChannels()))) return;
 			cursor.channel=c;
-			if (isClassic()) firstTrack=c&~3;
+			if (isClassic()) firstTrack=c&~15;
 			else if (c<firstTrack) firstTrack=c;
 			else if (c>=firstTrack+gridTracks()) firstTrack=c-gridTracks()+1;
 			return;
@@ -339,11 +373,11 @@ class Session
 			return;
 		}
 		case SetRow: case GridSelect: {
-			const int width=isClassic()?4:gridTracks();
+			const int width=isClassic()?classicColumns(view.tracks):gridTracks();
 			int r=inputValue();
 			if (action==GridSelect) {
 				int c=firstTrack+inputValue()%width;
-				if (c>=int(doc.getNumChannels())) return;
+				if (c>=view.tracks) return;
 				edit.getCursor().channel=c;
 				r=row+inputValue()/width-(isClassic()?4:gridRows()/2);
 			}
@@ -385,8 +419,8 @@ class Session
 				doc.reloadSample(ins,inputValue());
 			}
 			return;
-		case PrevTracks: if (firstTrack>=4) firstTrack-=4; return;
-		case NextTracks: if (firstTrack+4<int(doc.getNumChannels())) firstTrack+=4; return;
+		case PrevTracks: if (firstTrack>=16) firstTrack-=16; return;
+		case NextTracks: if (firstTrack+16<view.tracks) firstTrack+=16; return;
 		case SetBPM: case SetTicks: case Slower: case Faster: case FewerTicks: case MoreTicks:
 			estimate=-1;
 			player->getSpeed(bpm,ticks);
@@ -422,11 +456,16 @@ class Session
 			else {
 				unsigned mode=4+action-Channels4;
 				if (mode>4 && h.med.channels<=4) {
-					h.med.splitSpeed=MEDSettings::speedFor(h.speed);
-					if (!h.med.splitSpeed) h.med.splitSpeed=6;
+					h.med.beforeSplit=h.speed;
+					if (!h.med.splitSpeed) {
+						unsigned best=1;
+						for (unsigned s=2;s<=10;++s)
+							if (abs(int(MEDSettings::bpm(s))-h.speed)<abs(int(MEDSettings::bpm(best))-h.speed)) best=s;
+						h.med.splitSpeed=best;
+					}
 					player->setSpeed(MEDSettings::bpm(h.med.splitSpeed),h.tempo);
-				} else if (mode==4 && h.med.channels>4 && h.medRowsPerBeat)
-					player->setSpeed((h.medBPM*h.medRowsPerBeat+2)/4,h.tempo);
+				} else if (mode==4 && h.med.channels>4 && h.med.beforeSplit)
+					player->setSpeed(h.med.beforeSplit,h.tempo);
 				h.med.channels=mode;
 				estimate=-1;
 				doc.setChanged();
@@ -574,11 +613,18 @@ class Session
 		// Reuse already formatted rows during playback. Only rows entering
 		// the viewport need conversion until an edit or pattern change.
 		int advance=edit.getCursor().row-view.row;
-		bool reuse=!edited && !isClassic() && playing && view.playing && advance>=0 && advance<gridRows() &&
+		const bool classic=isClassic();
+		const TXMPattern &p=*edit.getPattern();
+		const int tracks=classic && p.medTracks && p.medTracks<m.header.channum ? p.medTracks : m.header.channum;
+		const int visibleRows=classic ? 12 : gridRows();
+		const bool reuse=!edited && playing && view.playing && advance>=0 && advance<visibleRows &&
 			view.block==editor->getCurrentPatternIndex() && view.firstTrack==firstTrack &&
-			view.tracks==m.header.channum && view.rowCount==edit.getNumRows();
-		if (reuse && advance)
-			memmove(view.lines,view.lines+advance,(gridRows()-advance)*sizeof(view.lines[0]));
+			view.tracks==tracks && view.rowCount==edit.getNumRows();
+		const int retained=reuse ? visibleRows-advance : 0;
+		if (retained && advance) {
+			if (classic) memmove(view.rows,view.rows+advance,retained*sizeof(view.rows[0]));
+			else memmove(view.lines,view.lines+advance,retained*sizeof(view.lines[0]));
+		}
 		// Leave the scrolling frame to the native blitter. Stagger signal
 		// updates between row advances to keep the PAL audio deadline.
 		const bool stagger=!edited && !isClassic() && playing && view.playing &&
@@ -590,9 +636,11 @@ class Session
 			memset(view.trace,0,sizeof(view.trace));
 		}
 		memset(view.muted,0,sizeof(view.muted));
-		if (isClassic()) memset(view.rows,0,sizeof(view.rows));
+		if (classic && retained<visibleRows)
+			memset(view.rows+retained,0,(visibleRows-retained)*sizeof(view.rows[0]));
 		view.block=editor->getCurrentPatternIndex();
-		view.tracks=m.header.channum;
+		view.tracks=tracks;
+		if (classic && edit.getCursor().channel>=tracks) edit.getCursor().channel=tracks-1;
 		if (firstTrack>=view.tracks) firstTrack=0;
 		if (!isClassic() && firstTrack+gridTracks()>view.tracks)
 			firstTrack=view.tracks>gridTracks() ? view.tracks-gridTracks() : 0;
@@ -609,7 +657,7 @@ class Session
 		view.row=edit.getCursor().row;
 		view.bpm=bpm;
 		view.ticks=ticks;
-		view.soundMode=m.header.med.channels ? m.header.med.channels : view.tracks<4 ? 4 : view.tracks;
+		view.soundMode=m.header.med.channels ? m.header.med.channels : m.header.channum<4 ? 4 : m.header.channum;
 		view.splitHQ=m.header.med.highQuality;
 		view.splitTiming=m.header.med.channels>4;
 		if (isClassic() && view.splitTiming) {
@@ -633,8 +681,8 @@ class Session
 		view.rowCount=edit.getNumRows();
 		if (isClassic()) {
 			for (int i=0;i<16;++i) view.muted[i]=muted[(firstTrack&~15)+i];
-			for (int c=0;playing && c<4 && firstTrack+c<view.tracks;++c)
-				view.levels[c]=player->getChannelLevel(firstTrack+c,showTrace()?view.trace[c]:NULL);
+			for (int c=0;playing && c<16 && firstTrack+c<view.tracks;++c)
+				view.levels[c]=player->getChannelLevel(firstTrack+c,showTrace() && view.soundMode<=4 && c<4?view.trace[c]:NULL);
 		} else {
 			// Direct DMA voices have no PCM mix buffer. Use short source peaks
 			// for both sides, and only sample while the gauges are visible.
@@ -669,9 +717,7 @@ class Session
 			editor->getInstrumentName(view.ins-1,view.instrument,20);
 		for (char *name : {view.title,view.instrument})
 			for (; *name; ++name) if ((unsigned char)*name<32) *name=' ';
-		const TXMPattern &p=*edit.getPattern();
-		const bool classic=isClassic();
-		for (int i=reuse ? gridRows()-advance : 0;i<(classic?12:gridRows());++i) {
+		for (int i=retained;i<visibleRows;++i) {
 			int r=view.row+i-(classic?4:gridRows()/2);
 			char *line=view.lines[i];
 			if (!classic) memset(line,' ',80);
@@ -681,7 +727,7 @@ class Session
 				snprintf(num,sizeof(num),"%03d",r);
 				memcpy(line,num,3);
 			}
-			for (int c=0;c<(classic?4:gridTracks()) && firstTrack+c<view.tracks && firstTrack+c<p.channum;++c) {
+			for (int c=0;c<(classic?16:gridTracks()) && firstTrack+c<view.tracks && firstTrack+c<p.channum;++c) {
 				const mp_ubyte *slot=p.patternData+(r*p.channum+firstTrack+c)*(2+p.effnum*2);
 				char buf[10];
 				cell(buf,slot,p.effnum,classic,classic && (m.header.flags&XModule::MODULE_MEDTIMING),decimal);

@@ -1,6 +1,7 @@
 // The controls are MUI objects. Only the note grid and scope use a RastPort.
 namespace {
-enum Pen { Ink, Paper, White, Shadow, Light, Rose, Green, Lime, Yellow, Orange, Red, Grey };
+enum Pen { Ink=0, White=1, Shadow=2, Paper=3, Light=3, Red=4, Rose=6, Grey=2 };
+static const UWORD defaults[]={0x000,0xccc,0x667,0x99a,0xf00,0xf88,0xfaa,0xfcc};
 enum Layout { Horizontal, Vertical, Pages };
 static TextFont small;
 static UWORD narrow[5][96];
@@ -15,7 +16,12 @@ struct ClassicUI {
 	Object *quality, *tempoMode, *effectKeys[4];
 	bool effects[4];
 	Object *switches[16], *pageKeys[6], *trackKeys[5];
-	Binding bindings[160];
+	Object *info, *colorIndex, *widths[4], *swatches[8], *rgb[3];
+	UWORD colors[8], original[8];
+	char backgrounds[8][16];
+	int selected;
+	bool includeInfo;
+	Binding bindings[192];
 	unsigned count;
 	View last;
 	int page;
@@ -77,6 +83,7 @@ static Object *key(Action action,const char *label,int width=0,int height=0)
 	if (action==Hex) ui.hex=obj;
 	if (action==Decimal) ui.dec=obj;
 	if (action>=PlayPage && action<=MiscPage) ui.pageKeys[action-PlayPage]=obj;
+	if (action>=Width4 && action<=Width16) ui.widths[action-Width4]=obj;
 	if (action>=Channels4 && action<=Channels8) ui.trackKeys[action-Channels4]=obj;
 	return bindControl(obj,action);
 }
@@ -91,8 +98,9 @@ static Object *field(const char *text,int width=0,bool inset=true)
 
 static Object *slider(Action action,int min,int max,int initial,const char *help)
 {
-	return bindControl(MUI_NewObject(MUIC_Slider,SliderFrame,InnerSpacing(0,0),
-		MUIA_Font,(ULONG)font,MUIA_Slider_Horiz,TRUE,MUIA_Numeric_Min,min,
+	const bool rgb=action>=RedLevel && action<=BlueLevel;
+	return bindControl(MUI_NewObject(MUIC_Slider,MUIA_Frame,rgb?MUIV_Frame_None:MUIV_Frame_Slider,InnerSpacing(0,0),
+		rgb ? MUIA_FixHeight : TAG_IGNORE,11,MUIA_Font,(ULONG)(rgb ? &small : font),MUIA_Slider_Horiz,TRUE,MUIA_Numeric_Min,min,
 		(action==SetBPM || action==SetTicks)?MUIA_Numeric_Format:TAG_IGNORE,(ULONG)" ",
 		MUIA_Numeric_Max,max,MUIA_Numeric_Value,initial,MUIA_ShortHelp,(ULONG)help,
 		MUIA_CycleChain,TRUE,TAG_DONE),action,MUIA_Numeric_Value,MUIV_EveryTime);
@@ -156,11 +164,21 @@ static Object *playPage()
 static void highlight(Object *obj,bool active);
 #include "MUIFiles.inc"
 
+static Object *swatch(int i)
+{
+	snprintf(ui.backgrounds[i],sizeof(ui.backgrounds[i]),"2:p%lu",pen(i));
+	return ui.swatches[i]=bindControl(MUI_NewObject(MUIC_Rectangle,ButtonFrame,
+		InnerSpacing(0,0),MUIA_InputMode,MUIV_InputMode_RelVerify,MUIA_CycleChain,TRUE,
+		MUIA_Background,(ULONG)ui.backgrounds[i],MUIA_FixHeight,10,MUIA_ShowSelState,FALSE,
+		TAG_DONE),Action(Color0+i));
+}
+
 static Object *toolPages()
 {
 	Object *files=browser.toolbar();
 	Object *blocks=group(Vertical,{
-		group(Horizontal,{field("TRK",41,false),key(CutTrack,"CUT"),key(CopyTrack,"COPY"),key(PasteTrack,"PASTE"),key(InsertLine,"INS.L")}),
+		group(Horizontal,{field("TRK",41,false),key(CutTrack,"CUT"),key(CopyTrack,"COPY"),key(PasteTrack,"PASTE"),key(InsertLine,"INS.L"),
+			field("TRKS",38,false),key(Width4,"4",28),key(Width8,"8",28),key(Width12,"12",28),key(Width16,"16",28)}),
 		group(Horizontal,{field("BLK",41,false),key(CutBlock,"CUT"),key(CopyBlock,"COPY"),key(PasteBlock,"PASTE"),key(DeleteLine,"DEL.L")}),
 		group(Horizontal,{key(Expand,"EXPAND"),key(Shrink,"SHRINK"),key(Undo,"UNDO"),key(Redo,"REDO")})});
 	Object *edit=group(Vertical,{
@@ -171,9 +189,17 @@ static Object *toolPages()
 		group(Horizontal,{key(PrevInstrument,"<",26),ui.instrument=slider(SetInstrument,1,128,1,"Instrument"),key(NextInstrument,">",26)}),
 		group(Horizontal,{key(LoadInstrument,"LOAD INSTR"),key(Instruments,"EDIT INSTR"),key(Samples,"SAMPLE EDITOR")}),
 		group(Horizontal,{key(SynthEditor,"SYNTH"),key(Volume,"VOLUME"),key(SampleFilter,"FILTER")})});
-	Object *misc=group(Vertical,{
-		group(Horizontal,{key(Settings,"SETTINGS"),key(Quick,"QUICK OPTIONS"),key(Optimize,"OPTIMIZE")}),
-		group(Horizontal,{key(About,"ABOUT"),key(Editor,"MAIN EDITOR")})});
+	Object *misc=group(Horizontal,{
+		group(Vertical,{
+			group(Horizontal,{field("R",14,false),ui.rgb[0]=slider(RedLevel,0,15,0,"Red")}),
+			group(Horizontal,{field("G",14,false),ui.rgb[1]=slider(GreenLevel,0,15,0,"Green")}),
+			group(Horizontal,{field("B",14,false),ui.rgb[2]=slider(BlueLevel,0,15,0,"Blue")}),
+			group(Horizontal,{swatch(0),swatch(1),swatch(2),swatch(3),swatch(4),swatch(5),swatch(6),swatch(7)})},164),
+		group(Vertical,{ui.colorIndex=field("0",0,false),key(ResetColors,"RES"),key(UndoColors,"UNDO")},42),
+		group(Vertical,{
+			group(Horizontal,{key(Settings,"SETTINGS"),key(Quick,"QUICK OPTIONS")}),
+			group(Horizontal,{key(Optimize,"OPTIMIZE"),key(About,"ABOUT")}),
+			key(Editor,"MAIN EDITOR")})});
 	Object *welcome=group(Vertical,{
 		field(MILKYTRACKER_VERSION_STRING,0,false),
 		field("The MilkyTracker team",0,false),
@@ -220,6 +246,36 @@ static Object *classicRoot()
 
 // Expand the system strike once. graphics.library can then blit a complete
 // tracker row with a single Text() operation, including the highlight.
+// A four-pixel fixed strike for the 12 and 16 column block layouts.
+// Each octal digit is one row of three pixels plus a blank separator.
+static TextFont compactGridFont;
+static UWORD thinStrike[8][24];
+static ULONG thinLoc[96];
+static void prepareThinFont()
+{
+	static const char keys[]="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ#-?";
+	static const ULONG glyphs[]={
+		07555557,02622227,07117447,07117117,05557111,07447117,07447557,07112222,07557557,07557117,
+		02557555,06556556,03444443,06555556,07446447,07446444,03445553,05557555,07222227,01111152,
+		05556555,04444447,05777555,06775555,02555552,06556444,02555573,06556555,03442116,07222222,
+		05555557,05555552,05557775,05552555,05552222,07112447,05757500,00007000,06112002
+	};
+	compactGridFont=*font;
+	compactGridFont.tf_XSize=4;
+	compactGridFont.tf_LoChar=32;
+	compactGridFont.tf_HiChar=126;
+	compactGridFont.tf_CharData=thinStrike;
+	compactGridFont.tf_CharLoc=thinLoc;
+	compactGridFont.tf_CharSpace=compactGridFont.tf_CharKern=NULL;
+	compactGridFont.tf_Modulo=sizeof(thinStrike[0]);
+	for (int c=0;c<96;++c) thinLoc[c]=(ULONG(c*4)<<16)|4;
+	for (unsigned i=0;i<sizeof(keys)-1;++i) {
+		int c=keys[i]-32;
+		for (int row=0;row<7;++row)
+			thinStrike[row][c/4]|=((glyphs[i]>>(18-row*3))&7)<<(13-(c%4)*4);
+	}
+}
+
 static TextFont wide;
 static UWORD strike[8][96];
 static ULONG locations[96];
@@ -234,6 +290,7 @@ static void prepareFont()
 	wide.tf_CharSpace=wide.tf_CharKern=NULL;
 	wide.tf_Modulo=sizeof(strike[0]);
 	prepareLabels();
+	prepareThinFont();
 	for (int c=0;c<96;++c) {
 		const ULONG loc=((ULONG *)font->tf_CharLoc)[c+32-font->tf_LoChar];
 		locations[c]=(ULONG(c*16)<<16)|16;
@@ -253,6 +310,7 @@ static void prepareFont()
 static bool openClassic(bool welcome)
 {
 	ui=ClassicUI();
+	ui.includeInfo=true;
 	for (int i=History;i<=Trace;++i) ui.effects[i-History]=true;
 	ui.welcome=welcome;
 	ui.page=welcome ? 6 : 0;
@@ -261,7 +319,8 @@ static bool openClassic(bool welcome)
 	if (!font || font->tf_YSize!=8 || font->tf_LoChar>32 || font->tf_HiChar<127) return false;
 	prepareFont();
 	static UWORD pens[]={Ink,Paper,Ink,White,Shadow,Ink,White,Paper,White,Ink,White,Ink,(UWORD)~0};
-	UWORD palette[]={0x000,0x99a,0xccc,0x667,0x99a,0xf99,0x090,0xae0,0xff2,0xf92,0xf22,0x888,0x0b0,0x2d0,0x7f0,0xfe2};
+	UWORD palette[]={0,0,0,0,0,0,0,0,0x090,0x0b0,0x2d0,0x7f0,0xae0,0xff2,0xfe2,0xf92};
+	memcpy(palette,defaults,sizeof(defaults));
 	if (!editorScreen(pens,palette,256)) return false;
 	// Precompute one dithered gradient in chip RAM. One blit per visible
 	// channel suffices even on the four-bit OCS screen.
@@ -270,7 +329,7 @@ static bool openClassic(bool welcome)
 		RastPort rp;
 		InitRastPort(&rp);
 		rp.BitMap=meter;
-		static const UBYTE ramp[]={Green,12,13,14,Lime,Yellow,15,Orange,Red};
+		static const UBYTE ramp[]={8,9,10,11,12,13,14,15,Red};
 		static const UBYTE bayer[]={0,4,1,5,6,2,7,3};
 		for (int y=0;y<56;++y) for (int x=0;x<16;++x) {
 			int k=(y*64)/55;
@@ -298,8 +357,46 @@ static bool openClassic(bool welcome)
 	return nativeWindow()!=NULL;
 }
 
+static void updateColors(bool apply)
+{
+	if (apply) mapColors(ui.colors,8);
+	char number[]={char('0'+ui.selected),0};
+	SetAttrs(ui.colorIndex,MUIA_Text_Contents,(ULONG)number,TAG_DONE);
+	for (int c=0;c<8;++c) {
+		if (windowed && apply) {
+			snprintf(ui.backgrounds[c],sizeof(ui.backgrounds[c]),"2:p%lu",pen(c));
+			SetAttrs(ui.swatches[c],MUIA_Background,(ULONG)ui.backgrounds[c],TAG_DONE);
+		}
+		if (c==ui.selected) for (int j=0;j<3;++j)
+			DoMethod(ui.rgb[j],MUIM_NoNotifySet,MUIA_Numeric_Value,(ui.colors[c]>>(8-4*j))&15);
+	}
+}
+
 static Action classicAction(Action action,Action fileAction=Open)
 {
+	if (action==FileInfo) {
+		ui.includeInfo=!ui.includeInfo;
+		highlight(ui.info,ui.includeInfo);
+		return None;
+	}
+	if (action==MiscPage && ui.page!=MiscPage-PlayPage)
+		memcpy(ui.original,ui.colors,sizeof(ui.colors));
+	if (action>=Color0 && action<=Color7) {
+		ui.selected=action-Color0;
+		updateColors(false);
+		return None;
+	}
+	if (action>=RedLevel && action<=UndoColors) {
+		if (action==ResetColors || action==UndoColors)
+			memcpy(ui.colors,action==ResetColors ? defaults : ui.original,sizeof(ui.colors));
+		else {
+			int i=action-RedLevel, shift=8-4*i;
+			UWORD &color=ui.colors[ui.selected];
+			color=(color&~(15<<shift))|((value(ui.rgb[i],MUIA_Numeric_Value)&15)<<shift);
+		}
+		updateColors(true);
+		return PaletteChanged;
+	}
 	if (action>=Directory && action<=FormatMOD) return browser.handle(action);
 	if (action==LoadInstrument && ui.page!=FilePage-PlayPage) return classicAction(FilePage,action);
 	if (action==Disk) action=FilePage;
@@ -344,8 +441,11 @@ static Action classicAction(Action action,Action fileAction=Open)
 		struct Window *w=nativeWindow();
 		int x=w->MouseX-int(WORD(value(pattern,MUIA_LeftEdge)));
 		int y=w->MouseY-int(WORD(value(pattern,MUIA_TopEdge)));
-		if (x<64 || x>=640 || y<24 || y>=120) return None;
-		input=((y-24)/8)*4+(x-64)/144;
+		int cols=classicColumns(ui.last.tracks), cell=64/cols;
+		if (x<4*cell || x>=640 || y<24 || y>=120) return None;
+		int track=(x-4*cell)/(9*cell);
+		if (track>=cols || ui.last.firstTrack+track>=ui.last.tracks) return None;
+		input=((y-24)/8)*cols+track;
 		break;
 	}
 	default: break;
@@ -430,6 +530,9 @@ static void syncControls(const View &v,bool all)
 			SetAttrs(ui.switches[i],MUIA_Background,
 				(v.firstTrack&~15)+i>=v.tracks ? MUII_SHADOW : v.muted[i] ? MUII_BACKGROUND : MUII_FILL,TAG_DONE);
 	}
+	if (all) highlight(ui.info,ui.includeInfo);
+	if (all || v.tracks!=old.tracks)
+		for (int i=0;i<4;++i) highlight(ui.widths[i],v.tracks==4*(i+1));
 	if (all || v.soundMode!=old.soundMode)
 		for (int i=0;i<5;++i) highlight(ui.trackKeys[i],i+4==v.soundMode);
 	if (all || v.splitHQ!=old.splitHQ) highlight(ui.quality,v.splitHQ);
@@ -449,6 +552,8 @@ static void paintGrid(RastPort &rp,const View &v,bool all)
 	const int x=WORD(value(pattern,MUIA_LeftEdge)),y=WORD(value(pattern,MUIA_TopEdge));
 	if (value(pattern,MUIA_Width)<640 || value(pattern,MUIA_Height)<120) return;
 	SetDrMd(&rp,JAM2);
+	const int cols=classicColumns(v.tracks), cell=64/cols, origin=4*cell, stride=9*cell;
+	const int visible=v.tracks-v.firstTrack<cols ? v.tracks-v.firstTrack : cols;
 	const bool header=all || v.firstTrack!=old.firstTrack || v.tracks!=old.tracks ||
 	                  memcmp(v.muted,old.muted,sizeof(v.muted));
 	if (header) {
@@ -456,55 +561,66 @@ static void paintGrid(RastPort &rp,const View &v,bool all)
 		RectFill(&rp,x,y,x+639,y+23);
 		SetFont(&rp,font);
 		SetBPen(&rp,MUIInterface::pen(Ink));
-		for (int c=0;c<4 && v.firstTrack+c<v.tracks;++c) {
+		char width[4];
+		snprintf(width,sizeof(width),"%d",v.tracks);
+		SetAPen(&rp,MUIInterface::pen(Rose));
+		for (int i=0;width[i];++i) {
+			Move(&rp,x+8,y+7+8*i);
+			Text(&rp,width+i,1);
+		}
+		for (int c=0;c<visible;++c) {
 			char label[20];
 			const bool mute=v.muted[(v.firstTrack&15)+c];
-			snprintf(label,sizeof(label),mute ? "%d MUTE" : "%d",v.firstTrack+c);
+			snprintf(label,sizeof(label),mute && cols<16 ? "%X MUTE" : "%X",v.firstTrack+c);
 			SetAPen(&rp,MUIInterface::pen(mute ? Grey : Rose));
-			Move(&rp,x+124+144*c,y+9);
+			Move(&rp,x+8*cell-8+stride*c,y+7);
 			Text(&rp,label,strlen(label));
 		}
 	}
-	SetFont(&rp,&wide);
+	TextFont *rowFont=cols==4 ? &wide : cols==8 ? font : &compactGridFont;
+	SetFont(&rp,rowFont);
 	const bool lines=header || v.row!=old.row || v.block!=old.block || v.cursor!=old.cursor ||
 	                 memcmp(v.rows,old.rows,sizeof(v.rows));
 	if (lines || ((ui.effects[Trace-History] || ui.effects[Meters-History]) && (v.playing || old.playing))) {
 		for (int i=lines ? 0 : 5;i<12;++i) {
-			char line[41];
-			memset(line,' ',40);
+			char line[160];
+			memset(line,' ',640/cell);
 			if (v.rows[i][0][0]) {
 				snprintf(line,5,"%03d",v.row+i-4);
 				if (line[3]==0) line[3]=' ';
-				for (int c=0;c<4;++c)
+				for (int c=0;c<visible;++c)
 					if (v.rows[i][c][0]) memcpy(line+4+9*c,v.rows[i][c],9);
 			}
 			SetAPen(&rp,MUIInterface::pen(i==4 ? Light : White));
 			SetBPen(&rp,MUIInterface::pen(i==4 ? Shadow : Ink));
-			Move(&rp,x,y+24+i*8+wide.tf_Baseline);
-			Text(&rp,line,40);
+			Move(&rp,x,y+24+i*8+rowFont->tf_Baseline);
+			Text(&rp,line,640/cell);
 		}
 		SetAPen(&rp,MUIInterface::pen(Rose));
-		for (int c=1;c<4;++c) RectFill(&rp,x+63+144*c,y,x+64+144*c,y+119);
-		if (v.cursor>=v.firstTrack && v.cursor<v.firstTrack+4) {
+		for (int c=1;c<visible;++c) {
+			int left=x+origin+stride*c;
+			RectFill(&rp,left-1,y,left-(cols>4),y+119);
+		}
+		if (v.cursor>=v.firstTrack && v.cursor<v.firstTrack+visible) {
 			SetAPen(&rp,MUIInterface::pen(Red));
-			int edge=x+64+144*(v.cursor-v.firstTrack);
-			RectFill(&rp,edge,y+56,edge+47,y+56);
-			RectFill(&rp,edge,y+63,edge+47,y+63);
+			int edge=x+origin+stride*(v.cursor-v.firstTrack);
+			RectFill(&rp,edge,y+56,edge+3*cell-1,y+56);
+			RectFill(&rp,edge,y+63,edge+3*cell-1,y+63);
 		}
 	}
-	for (int c=0;c<4;++c) {
+	for (int c=0;c<visible;++c) {
 		if (!v.levels[c]) continue;
-		const int edge=x+64+144*c;
-		if (ui.effects[Trace-History]) {
+		const int edge=x+origin+stride*c;
+		if (ui.effects[Trace-History] && c<4 && v.soundMode<=4) {
 			SetAPen(&rp,MUIInterface::pen(Rose));
 			for (int i=0;i<48;++i)
-				WritePixel(&rp,edge+i*3,y+91-v.trace[c][i]*26/32);
+				WritePixel(&rp,edge+i*stride/48,y+91-v.trace[c][i]*26/32);
 		}
 		if (!ui.effects[Meters-History]) continue;
 		int h=v.levels[c]*56/320;
 		if (h>56) h=56;
 		if (h && meter)
-			BltBitMapRastPort(meter,0,56-h,&rp,edge+92,y+120-h,16,h,0xc0);
+			BltBitMapRastPort(meter,0,56-h,&rp,edge+cell*23/4,y+120-h,cell,h,0xc0);
 	}
 }
 
@@ -535,7 +651,7 @@ static void paintScope(RastPort &rp,const View &v,bool all)
 	if (!v.playing || !ui.effects[0]) return;
 	for (int side=0;side<2;++side) {
 		int level=0;
-		for (int c=0;c<4;++c)
+		for (int c=0;c<16;++c)
 			if (((c+1)&2)==side*2 && v.levels[c]>level) level=v.levels[c];
 		int left=side ? x+width/2+9 : x+15,bottom=y+height-9;
 		// Redraw changed columns from levels. Never scroll the live screen:

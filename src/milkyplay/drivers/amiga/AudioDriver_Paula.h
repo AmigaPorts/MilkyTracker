@@ -83,7 +83,7 @@ private:
 	mp_ubyte            oldTimerBHi;
 
 	protected:
-	unsigned firstDirect=0;
+	unsigned firstDirect=0, blockClocks=PAULA_CLK/REFRESHRATE;
 	mp_uword			newDMACON;
 
 	mp_sbyte *          zeroSample;

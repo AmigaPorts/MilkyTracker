@@ -570,8 +570,8 @@ struct MED
 			h.med.channels=5;
 			while (h.med.channels<8 && (!expansion || !expansion[36+h.med.channels-4]))
 				++h.med.channels;
-			h.med.splitSpeed=std::min<unsigned>(word(song+764),240);
 		} else if (version<2) h.med.channels=4;
+		if (h.med.channels) h.med.splitSpeed=std::min<unsigned>(word(song+764),240);
 		if (expansion && dword(expansion+32)) {
 			const Byte *rgb=at(dword(expansion+32),16);
 			if (!rgb) return MP_LOADER_FAILED;

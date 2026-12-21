@@ -841,7 +841,7 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 	return res;
 }
 
-bool ModuleEditor::saveSong(const SYSCHAR* fileName, ModSaveTypes saveType/* = eXM*/)
+bool ModuleEditor::saveSong(const SYSCHAR* fileName, ModSaveTypes saveType, bool includeInfo)
 {
 	// too risky
 	//cleanUnusedPatterns();
@@ -860,7 +860,7 @@ bool ModuleEditor::saveSong(const SYSCHAR* fileName, ModSaveTypes saveType/* = e
 			break;
 
 		case ModSaveTypeMED:
-			res = module->saveMEDModule(fileName) == MP_OK;
+			res = module->saveMEDModule(fileName,includeInfo) == MP_OK;
 			break;
 
 		case ModSaveTypeTMM:
