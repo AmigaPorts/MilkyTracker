@@ -4,6 +4,9 @@
 #include "TrackerUI.h"
 #include "ControlIDs.h"
 #include "ModuleEditor.h"
+#include "SampleEditor.h"
+extern unsigned char milkytracker_help[];
+extern unsigned int milkytracker_help_len;
 #ifdef SYNTH
 #include "SynthEditorModel.h"
 #endif
@@ -30,6 +33,10 @@
 #include <libraries/asl.h>
 #include <libraries/mui.h>
 #include <proto/muimaster.h>
+#ifdef __MORPHOS__
+#include <emul/emulregs.h>
+#include <emul/emulinterface.h>
+#endif
 
 struct Library *MUIMasterBase = NULL;
 #ifdef __amigaos4__
@@ -39,6 +46,40 @@ struct MUIMasterIFace *IMUIMaster = NULL;
 namespace MUIInterface
 {
 static Object *application, *window;
+static struct MUI_CustomClass *areaClass;
+static const View *activeView;
+static void renderArea(Object *obj,const View &frame,bool full);
+
+#ifdef MILKY_AMIGA_PPC
+static ULONG dispatchArea(struct IClass *cl,Object *obj,Msg msg)
+#else
+// MUI calls a BOOPSI dispatcher with the class, object and message in A0/A2/A1.
+static ULONG dispatchArea(register struct IClass *cl __asm("a0"),
+                          register Object *obj __asm("a2"),register Msg msg __asm("a1"))
+#endif
+{
+	ULONG result=DoSuperMethodA(cl,obj,msg);
+	if (msg->MethodID==MUIM_Draw && activeView) {
+		ULONG flags=((struct MUIP_Draw *)msg)->flags;
+		if (flags & (MADF_DRAWOBJECT|MADF_DRAWUPDATE))
+			renderArea(obj,*activeView,(flags&MADF_DRAWOBJECT)!=0);
+	}
+	return result;
+}
+
+static bool createAreaClass()
+{
+#if !defined(__MORPHOS__)
+	areaClass=MUI_CreateCustomClass(NULL,MUIC_Area,NULL,0,(APTR)dispatchArea);
+#else
+	static const auto entry=[]() -> ULONG {
+		return dispatchArea((struct IClass *)REG_A0,(Object *)REG_A2,(Msg)REG_A1);
+	};
+	static struct EmulLibEntry gate={TRAP_LIB,0,reinterpret_cast<void (*)()>(+entry)};
+	areaClass=MUI_CreateCustomClass(NULL,MUIC_Area,NULL,0,(APTR)&gate);
+#endif
+	return areaClass!=NULL;
+}
 
 static bool classic;
 static Object *pattern;
@@ -126,11 +167,13 @@ static bool show(Object *contents, const char *title, struct Screen *target=NULL
 
 static void closeWindow()
 {
+	activeView=NULL;
 	if (application) {
 		SetAttrs(window,MUIA_Window_Open,FALSE,TAG_DONE);
 		MUI_DisposeObject(application);
 	}
 	window = application = NULL;
+	if (areaClass) { MUI_DeleteCustomClass(areaClass); areaClass=NULL; }
 	pattern = NULL;
 	if (meter) { WaitBlit(); FreeBitMap(meter); meter=NULL; }
 	if (classicScreen) { CloseScreen(classicScreen); classicScreen=NULL; }
@@ -192,6 +235,12 @@ void message(const char *text)
 #include "MUIStandard.inc"
 #endif
 
+#include "MUISections.inc"
+void openSection(TrackerSection section,ModuleEditor &module,Preferences &prefs,const char *driver)
+{
+	sections.open(section,module,prefs,driver);
+}
+
 #ifdef SYNTH
 #include "MUISynth.inc"
 #endif
@@ -208,6 +257,7 @@ enum { KeyCommand=0x30000, NoteKey=0x31000 };
 
 bool openInterface(bool welcome,bool classicLayout)
 {
+	if (!createAreaClass()) return false;
 	bool ok=false;
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) ok=openClassic(welcome);
@@ -250,6 +300,7 @@ Action poll()
 	if (id==Quit || id==MUIV_Application_ReturnID_Quit || (SetSignal(0,SIGBREAKF_CTRL_C)&SIGBREAKF_CTRL_C))
 		return Quit;
 	if (!id) return None;
+	if (sections.active()) return sections.handle(id);
 #ifdef SYNTH
 	if (synth.active()) return synth.handle(id);
 #endif
@@ -294,14 +345,38 @@ bool needsUpdate(unsigned now,bool playing)
 	// Draw the last frame on stop even if it falls inside the throttle
 	// interval. Idle screens need no repeated pattern formatting.
 	static bool lastPlaying=false;
-	if (!redraw && playing==lastPlaying && (!playing || now-lastDraw<35)) return false;
+	if (!redraw && playing==lastPlaying && (!playing || now-lastDraw<50)) return false;
 	lastPlaying=playing;
 	lastDraw=now;
 	return true;
 }
 
+static void renderArea(Object *obj,const View &v,bool all)
+{
+	struct RastPort rp=*_rp(obj);
+	SetFont(&rp,font);
+	SetDrMd(&rp,JAM2);
+#ifdef MILKY_MUI_OCTAMED
+	if (classic) {
+		if (obj==ui.scope) paintScope(rp,v,all);
+		else if (obj==pattern) {
+			if (ui.welcome) paintWelcome(rp);
+			else if (ui.page!=FilePage-PlayPage) paintGrid(rp,v,all);
+		}
+		return;
+	}
+#endif
+#ifdef MILKY_MUI_STANDARD
+	ULONG id=value(obj,MUIA_UserData);
+	if (id==PATTERN_EDITOR) paintPattern(rp,v,lastNormal,all);
+	else if (id>=ScopeButton && id<ScopeButton+GridTracks)
+		paintSignal(rp,obj,v,id-ScopeButton,all);
+#endif
+}
+
 void draw(const View &view)
 {
+	activeView=&view;
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) paintClassic(view,redraw);
 #endif
@@ -379,6 +454,7 @@ void refreshFiles()
 }
 void dispose()
 {
+	sections.close();
 #ifdef SYNTH
 	synth.close();
 #endif

@@ -1,6 +1,7 @@
 // Application-thread controller for the native backend. The document, pattern
 // editor and audio engine are shared with the desktop tracker.
 #include "MUIInterface.h"
+#include "TrackerUI.h"
 #include "ModuleEditor.h"
 #include "TrackerSettingsDatabase.h"
 #include "PPSystem.h"
@@ -67,7 +68,8 @@ class Session
 	PlayerMaster master;
 	PlayerController *player;
 	bool muted[TrackerConfig::MAXCHANNELS]={};
-	int firstTrack=0, octave=4, step=1;
+	int firstTrack=0;
+	Preferences prefs;
 	unsigned start=0, elapsed=0;
 	bool wasPlaying=false, decimal=false;
 	// Only the classic sequence view has a selectable blank row. The
@@ -174,6 +176,13 @@ class Session
 		else if (save) refreshFiles();
 	}
 
+	void moveRow(PatternEditor &edit,int delta)
+	{
+		int row=edit.getCursor().row+delta,n=edit.getNumRows();
+		if (n<=0) return;
+		edit.getCursor().row=prefs.wrap ? (row+n)%n : (row<0?0:row>=n?n-1:row);
+	}
+
 	void command(Action action)
 	{
 		ModuleEditor &doc=*editor;
@@ -218,7 +227,7 @@ class Session
 		case Stop: player->stop(); return;
 		case Hex: decimal=false; return;
 		case Decimal: decimal=true; return;
-		case SetTitle: doc.setTitle(songTitle(),strlen(songTitle())); return;
+		case SetTitle: doc.setTitle(songTitle(),20); return;
 		case SetFirstTrack:
 			if (inputValue()>=0 && inputValue()<int(doc.getNumChannels())) firstTrack=inputValue();
 			return;
@@ -235,17 +244,17 @@ class Session
 		}
 		case CursorUp: case CursorDown:
 			if (!player->isPlaying() && edit.getNumRows())
-				edit.getCursor().row=(row+edit.getNumRows()+(action==CursorDown?1:-1))%edit.getNumRows();
+				moveRow(edit,action==CursorDown?1:-1);
 			return;
 		case EraseNote: case EnterNote: {
 			if ((!isClassic() && !entry) || player->isPlaying() || !edit.getNumRows()) return;
 			if (edit.getCursor().channel>=int(doc.getNumChannels())) return;
-			int note=octave*12+inputValue()+1;
+			int note=prefs.octave*12+inputValue()+1;
 			if (action==EraseNote) note=0xff;
 			else if (note>=PatternTools::getNoteOffNote()) return;
 			edit.setCurrentInstrument(ins+1);
 			if (edit.writeNote(note,true))
-				edit.getCursor().row=(row+step)%edit.getNumRows();
+				moveRow(edit,prefs.step);
 			return;
 		}
 		case SetRow: case GridSelect: {
@@ -313,10 +322,10 @@ class Session
 			if (n>=1 && n<=256) edit.resizePattern(n);
 			return;
 		}
-		case NextOctave: if (octave<7) ++octave; return;
-		case PrevOctave: if (octave>0) --octave; return;
-		case MoreStep: if (step<16) ++step; return;
-		case LessStep: if (step>0) --step; return;
+		case NextOctave: if (prefs.octave<7) ++prefs.octave; return;
+		case PrevOctave: if (prefs.octave>0) --prefs.octave; return;
+		case MoreStep: if (prefs.step<16) ++prefs.step; return;
+		case LessStep: if (prefs.step>0) --prefs.step; return;
 		case PrevBlock: case NextBlock: selectBlock(block+(action==NextBlock?1:-1)); return;
 		case Longer: if (!player->isPlaying()) doc.increaseSongLength(); break;
 		case Shorter: if (!player->isPlaying()) doc.decreaseSongLength(); break;
@@ -370,10 +379,17 @@ class Session
 		case DeleteLine: edit.deleteLine(edit.getCursor().row); return;
 		case Expand: edit.expandPattern(); return;
 		case Shrink: edit.shrinkPattern(); return;
+		case OpenSection: case Instruments: case Samples: case Settings: case Quick: {
+			TrackerSection request=action==OpenSection ? TrackerSection(inputValue()) :
+				action==Samples ? TrackerSection::Sample : action==Instruments ?
+				TrackerSection::Instrument : TrackerSection::Configuration;
+			openSection(request,doc,prefs,master.getCurrentDriverName());
+			return;
+		}
 		case SynthEditor:
 			if (ins>=0 && ins<doc.getNumInstruments()) editSynth(doc);
 			return;
-		case SynthApplied: refreshLists(doc); return;
+		case SectionApplied: case SynthApplied: refreshLists(doc); return;
 		case About: message(MILKYTRACKER_VERSION_STRING); return;
 		default:
 			if (action==MuteVisible || (action>=Mute0 && action<=Mute15)) {
@@ -392,13 +408,13 @@ class Session
 		if (!isClassic()) selectBlock(doc.getOrderPosition(index));
 	}
 
-	void update(unsigned now)
+	void update(unsigned now,bool edited)
 	{
 		const XModule &m=*editor->getModule();
 		const bool playing=player->isPlaying();
 		PatternEditor &edit=*editor->getPatternEditor();
 		mp_sint32 order=editor->getCurrentOrderIndex(),row=edit.getCursor().row,bpm,ticks;
-		if (playing) {
+		if (playing && (isClassic() || prefs.follow)) {
 			afterLast=false;
 			player->getPosition(order,row);
 			if (order<0 || order>=m.header.ordnum) order=0;
@@ -411,7 +427,18 @@ class Session
 		if (playing) elapsed=now-start;
 		wasPlaying=playing;
 		if (!needsUpdate(now,playing)) return;
-		memset(&view,0,sizeof(view));
+		// Reuse already formatted rows during playback. Only rows entering
+		// the viewport need conversion until an edit or pattern change.
+		int advance=edit.getCursor().row-view.row;
+		bool reuse=!edited && !isClassic() && playing && view.playing && advance>=0 && advance<GridRows &&
+			view.block==editor->getCurrentPatternIndex() && view.firstTrack==firstTrack &&
+			view.tracks==m.header.channum && view.rowCount==edit.getNumRows();
+		if (reuse && advance)
+			memmove(view.lines,view.lines+advance,(GridRows-advance)*sizeof(view.lines[0]));
+		memset(view.levels,0,sizeof(view.levels));
+		memset(view.trace,0,sizeof(view.trace));
+		memset(view.muted,0,sizeof(view.muted));
+		if (isClassic()) memset(view.rows,0,sizeof(view.rows));
 		view.block=editor->getCurrentPatternIndex();
 		view.tracks=m.header.channum;
 		if (firstTrack>=view.tracks) firstTrack=0;
@@ -435,8 +462,8 @@ class Session
 		view.decimal=decimal;
 		view.entry=entry;
 		view.repeat=editor->getRepeatPos();
-		view.octave=octave;
-		view.step=step;
+		view.octave=prefs.octave;
+		view.step=prefs.step;
 		memcpy(view.orders,m.header.ord,view.orderCount);
 		view.instruments=m.header.insnum;
 		view.cursor=edit.getCursor().channel;
@@ -452,6 +479,8 @@ class Session
 					view.levels[i]=player->getChannelLevel(firstTrack+i,view.trace[i]);
 			}
 		}
+		memset(view.title,0,sizeof(view.title));
+		memset(view.instrument,0,sizeof(view.instrument));
 		editor->getTitle(view.title,20);
 		view.ins=editor->getCurrentInstrumentIndex()+1;
 		if (view.ins>0 && view.ins<=m.header.insnum)
@@ -460,7 +489,7 @@ class Session
 			for (; *name; ++name) if ((unsigned char)*name<32) *name=' ';
 		const TXMPattern &p=*edit.getPattern();
 		const bool classic=isClassic();
-		for (int i=0;i<(classic?12:GridRows);++i) {
+		for (int i=reuse ? GridRows-advance : 0;i<(classic?12:GridRows);++i) {
 			int r=view.row+i-(classic?4:GridRows/2);
 			char *line=view.lines[i];
 			if (!classic) memset(line,' ',80);
@@ -516,15 +545,25 @@ public:
 		}
 		if (file) command(Play);
 		for (;;) {
+#ifdef MILKY_AMIGA_PPC
 			waitFrame();
-#ifndef MILKY_AMIGA_PPC
+#else
 			auto *driver=static_cast<AudioDriverInterface_Amiga *>(const_cast<AudioDriverInterface *>(master.getCurrentDriver()));
-			if (driver) driver->bufferAudio();
+			if (!driver || !driver->serviceAudioFrame()) {
+				waitFrame();
+				if (driver) driver->bufferAudio();
+			}
 #endif
 			Action action=poll();
 			if (action==Quit && (!editor->hasChanged() || confirm("Discard unsaved changes and quit?"))) break;
+#ifndef MILKY_AMIGA_PPC
+			// A transport change invalidates already mixed output.
+			if (driver && (action==Stop || action==Play || action==PlayBlock ||
+			               action==ContinueSong || action==ContinueBlock))
+				driver->discardQueuedAudio();
+#endif
 			if (action!=None) command(action);
-			update(PPGetTickCount());
+			update(PPGetTickCount(),action!=None);
 		}
 		player->stop();
 		master.stop(true);

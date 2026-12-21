@@ -504,42 +504,19 @@ pp_int32 SectionInstruments::handleEvent(PPObject* sender, PPEvent* event)
 			}
 
 			case SLIDER_SAMPLE_VOLFADE:
-			{
-				tracker.setChanged();
-				ins = moduleEditor->getInstrumentInfo(tracker.listBoxInstruments->getSelectedIndex());
-				ins->volfade = (pp_uint16)(reinterpret_cast<PPSlider*>(sender)->getCurrentValue());
-				if (ins->volfade == 0x1000) ins->volfade = 32767;
-				moduleEditor->updateInstrumentData(tracker.listBoxInstruments->getSelectedIndex());
-				updateInstrumentSliders();
-				break;
-			}
-
 			case SLIDER_SAMPLE_VIBSPEED:
-			{
-				tracker.setChanged();
-				ins = moduleEditor->getInstrumentInfo(tracker.listBoxInstruments->getSelectedIndex());
-				ins->vibrate = (pp_uint8)(reinterpret_cast<PPSlider*>(sender)->getCurrentValue());
-				moduleEditor->updateInstrumentData(tracker.listBoxInstruments->getSelectedIndex());
-				updateInstrumentSliders();
-				break;
-			}
-
 			case SLIDER_SAMPLE_VIBDEPTH:
-			{
-				tracker.setChanged();
-				ins = moduleEditor->getInstrumentInfo(tracker.listBoxInstruments->getSelectedIndex());
-				ins->vibdepth = (pp_uint8)(reinterpret_cast<PPSlider*>(sender)->getCurrentValue());
-				moduleEditor->updateInstrumentData(tracker.listBoxInstruments->getSelectedIndex());
-				updateInstrumentSliders();
-				break;
-			}
-
 			case SLIDER_SAMPLE_VIBSWEEP:
 			{
+				using Parameter = ModuleEditor::InstrumentParameter;
+				PPSlider* slider = reinterpret_cast<PPSlider*>(sender);
+				const int id = slider->getID();
+				Parameter parameter = id == SLIDER_SAMPLE_VOLFADE ? Parameter::Fadeout :
+				                      id == SLIDER_SAMPLE_VIBSPEED ? Parameter::VibratoSpeed :
+				                      id == SLIDER_SAMPLE_VIBDEPTH ? Parameter::VibratoDepth : Parameter::VibratoSweep;
 				tracker.setChanged();
-				ins = moduleEditor->getInstrumentInfo(tracker.listBoxInstruments->getSelectedIndex());
-				ins->vibsweep = (pp_uint8)(reinterpret_cast<PPSlider*>(sender)->getCurrentValue());
-				moduleEditor->updateInstrumentData(tracker.listBoxInstruments->getSelectedIndex());
+				moduleEditor->setInstrumentParameter(tracker.listBoxInstruments->getSelectedIndex(),
+				                                     parameter, slider->getCurrentValue());
 				updateInstrumentSliders();
 				break;
 			}

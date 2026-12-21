@@ -43,6 +43,10 @@
 #include <cstring>
 #include <cctype>
 
+#ifdef MILKY_AUDIO_TRACE
+extern unsigned int PPGetTickCount();
+#endif
+
 // ahi.device reads AHIU chunks from ENV:Sys/ahi.prefs when opening a unit.
 // Never start direct DMA on top of AHI's Paula output. An unconfigured unit
 // can also default to Paula, so hybrid mode requires an explicit card.
@@ -142,23 +146,30 @@ void AHIOutput::close()
 	port = NULL;
 }
 
-void AHIOutput::pump(MasterMixer &mixer, MixerProxyMixDown *proxy)
+void AHIOutput::pump(MasterMixer &mixer, MixerProxyMixDown *proxy, bool wait)
 {
 	if (!opened) return;
 	AHIRequest *req = request[next];
 	IORequest *io = (IORequest *)req;
+	const unsigned count = wait && !proxy ? Batch : 1;
 	if (pending[next])
 	{
-		if (!CheckIO(io)) return;
+		if (!wait && !CheckIO(io)) return;
 		WaitIO(io);
 		pending[next] = false;
 #ifdef MILKY_AUDIO_TRACE
-		static unsigned packets = 0;
-		if (++packets%50==0) {
+		static unsigned packets = 0, last = 0, empty = 0;
+		const unsigned now = PPGetTickCount();
+		if (!packets) last = now;
+		if (!pending[next^1] || CheckIO((IORequest *)request[next^1])) ++empty;
+		if (++packets % 25 == 0) {
 			int peak = 0;
-			for (auto sample : samples[next]) if (abs(sample)>peak) peak=abs(sample);
-			printf("AHI packets %u error %d bytes %lu peak %d Paula DMA %lx\n",
-			       packets,io->io_Error,req->ahir_Std.io_Actual,peak,ULONG(custom.dmaconr&15));
+			for (unsigned i=0; i<count*Frames*2; ++i)
+				if (abs(samples[next][i])>peak) peak=abs(samples[next][i]);
+			printf("AHI packets %u error %d bytes %lu peak %d Paula DMA %lx elapsed %u ms empty %u\n",
+			       packets,io->io_Error,req->ahir_Std.io_Actual,peak,ULONG(custom.dmaconr&15),now-last,empty);
+			last = now;
+			empty = 0;
 			fflush(stdout);
 		}
 #endif
@@ -168,11 +179,15 @@ void AHIOutput::pump(MasterMixer &mixer, MixerProxyMixDown *proxy)
 		proxy->setBuffer(MixerProxyMixDown::MixDownBuffer, samples[next]);
 		mixer.mixerHandler(NULL,proxy);
 	}
-	else mixer.mixerHandler(samples[next]);
+	else
+	{
+		for (unsigned i=0; i<count; ++i)
+			mixer.mixerHandler(samples[next]+i*Frames*2);
+	}
 
 	req->ahir_Std.io_Command = CMD_WRITE;
 	req->ahir_Std.io_Data = samples[next];
-	req->ahir_Std.io_Length = sizeof(samples[next]);
+	req->ahir_Std.io_Length = count * Frames * 2 * sizeof(mp_sword);
 	req->ahir_Std.io_Offset = 0;
 	req->ahir_Frequency = Rate;
 	req->ahir_Type = AHIST_S16S;
@@ -203,6 +218,15 @@ mp_sint32 AudioDriver_AHI::closeDevice()
 	stop();
 	output.close();
 	return MP_OK;
+}
+
+bool AudioDriver_AHI::serviceAudioFrame()
+{
+	if (!running || !isMixerActive()) return false;
+	// Prime both requests, then wait for the oldest write to complete.
+	// A separate WaitTOF here would lose an entire packet on a late frame.
+	output.pump(*mixer,NULL,true);
+	return true;
 }
 
 void AudioDriver_AHI::bufferAudio()

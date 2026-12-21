@@ -1,6 +1,17 @@
 #include "TrackerUI.h"
 #include "ControlIDs.h"
 
+TrackerSection trackerSectionFor(int control)
+{
+	switch (control) {
+	case MAINMENU_CONFIG: return TrackerSection::Configuration;
+	case MAINMENU_HELP: return TrackerSection::Help;
+	case MAINMENU_INSEDIT: return TrackerSection::Instrument;
+	case MAINMENU_SMPEDIT: return TrackerSection::Sample;
+	default: return TrackerSection::None;
+	}
+}
+
 // Main editor layout. The compact and classic MilkyTracker settings apply
 // equally to every backend. Glyphs are translated by the receiving toolkit.
 namespace {

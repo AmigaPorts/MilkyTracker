@@ -15,13 +15,16 @@ private:
 	AHIRequest *request[2] = {};
 	bool opened = false, pending[2] = {};
 	unsigned next = 0;
-	mp_sword samples[2][Frames * 2];
+	// AHI needs more than one PAL frame of queued audio while the
+	// tracker scrolls. Hybrid DMA stays at exactly one PAL frame.
+	enum { Batch = 2 };
+	mp_sword samples[2][Batch * Frames * 2];
 public:
 	bool open(bool hybrid = false);
 	bool isOpen() const { return opened; }
 	void close();
 	void drain();
-	void pump(MasterMixer &mixer, MixerProxyMixDown *proxy);
+	void pump(MasterMixer &mixer, MixerProxyMixDown *proxy, bool wait=false);
 	~AHIOutput() { close(); }
 };
 
@@ -30,6 +33,8 @@ class AudioDriver_AHI : public AudioDriverInterface_Amiga
 	AHIOutput output;
 	bool running = false;
 public:
+	bool serviceAudioFrame() override;
+	void discardQueuedAudio() override { output.drain(); }
 	mp_sint32 initDevice(mp_sint32, mp_uint32, MasterMixer *owner) override;
 	mp_sint32 closeDevice() override;
 	mp_sint32 start() override { if (!output.isOpen()) return MP_DEVICE_ERROR; running = true; return MP_OK; }

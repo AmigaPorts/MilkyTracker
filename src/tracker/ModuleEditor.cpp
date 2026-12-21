@@ -2141,6 +2141,33 @@ void ModuleEditor::updateSampleTable(mp_sint32 index, const mp_ubyte* nbu)
 	changed = true;
 }
 
+void ModuleEditor::setInstrumentParameter(mp_sint32 index, InstrumentParameter parameter, mp_sint32 value)
+{
+	if (index < 0 || index >= getNumInstruments() || value < 0)
+		return;
+	TEditorInstrument& ins = instruments[index];
+	switch (parameter)
+	{
+		case InstrumentParameter::Fadeout:
+			if (value > 4096) return;
+			ins.volfade = value == 4096 ? 32767 : value;
+			break;
+		case InstrumentParameter::VibratoSpeed:
+			if (value > 255) return;
+			ins.vibrate = value;
+			break;
+		case InstrumentParameter::VibratoDepth:
+			if (value > 15) return;
+			ins.vibdepth = value;
+			break;
+		case InstrumentParameter::VibratoSweep:
+			if (value > 255) return;
+			ins.vibsweep = value;
+			break;
+	}
+	updateInstrumentData(index);
+}
+
 void ModuleEditor::updateInstrumentData(mp_sint32 index)
 {
 

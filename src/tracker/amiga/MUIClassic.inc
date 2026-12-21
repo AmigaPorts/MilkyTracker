@@ -210,11 +210,11 @@ static Object *classicRoot()
 		key(Advanced,"E",14),key(PlayRow,"SP",22),field("CHRD",34,false),switches,
 		ui.number=field("",20),ui.name=field(""),arrow(PrevInstrument,MUII_ArrowLeft,14),
 		arrow(NextInstrument,MUII_ArrowRight,14),field("01/01",52)},0,12);
-	pattern=bindControl(MUI_NewObject(MUIC_Rectangle,MUIA_InputMode,MUIV_InputMode_RelVerify,
+	pattern=bindControl((Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_InputMode,MUIV_InputMode_RelVerify,
 		MUIA_ShowSelState,FALSE,MUIA_Background,MUII_SHADOW,MUIA_FixHeight,120,TAG_DONE),GridSelect);
 	ui.body=group(Pages,{pattern,browser.body()},640,120);
 	Object *info=group(Horizontal,{ui.memory=field("",176,false),banner("",224),ui.title=banner(""),field("NRM",34)},0,11);
-	ui.scope=MUI_NewObject(MUIC_Rectangle,MUIA_Background,MUII_BACKGROUND,TAG_DONE);
+	ui.scope=(Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_Background,MUII_BACKGROUND,TAG_DONE);
 	return group(Vertical,{head,toolbar,status,ui.body,info,ui.scope},640,256);
 }
 
@@ -597,11 +597,10 @@ static void paintClassic(const View &v,bool all)
 	struct Window *w=nativeWindow();
 	if (!w) return;
 	syncControls(v,all);
-	struct RastPort rp=*w->RPort;
-	if (ui.welcome) {
-		if (all) paintWelcome(rp);
-	} else if (ui.page!=FilePage-PlayPage) paintGrid(rp,v,all);
-	paintScope(rp,v,all);
+	ULONG flags=all ? MADF_DRAWOBJECT : MADF_DRAWUPDATE;
+	if (ui.page!=FilePage-PlayPage && (!ui.welcome || all))
+		MUI_Redraw(pattern,flags);
+	if (all || v.playing || ui.last.playing) MUI_Redraw(ui.scope,flags);
 	ui.last=v;
 }
 } // namespace

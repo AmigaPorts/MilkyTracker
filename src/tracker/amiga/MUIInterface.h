@@ -2,6 +2,7 @@
 #define MILKYTRACKER_MUI_INTERFACE_H
 
 class ModuleEditor;
+enum class TrackerSection;
 namespace MUIInterface
 {
 	enum Action {
@@ -15,7 +16,7 @@ namespace MUIInterface
 		InsertLine, DeleteLine, Expand, Shrink, PlayRow,
 		PlayPage, FilePage, BlockPage, EditPage, InstrumentPage, MiscPage,
 		Hex, Decimal, Open, Save, Instruments, Settings, Samples, Transpose, Advanced,
-		SynthEditor, SynthApplied, Volume, Quick, SampleFilter,
+		OpenSection, SectionApplied, SynthEditor, SynthApplied, Volume, Quick, SampleFilter,
 		Directory, SelectEntry, EnterEntry, SelectVolume, Parent, Rescan, FormatMED, FormatXM, FormatMOD,
 		SetSample, SetTitle, Longer, Shorter, IncRepeat, DecRepeat, MoreRows, FewerRows, PrevBlock, NextBlock,
 		MoreChannels, FewerChannels, CloneOrder, SeqOrder, NextOctave, PrevOctave, MoreStep, LessStep,
@@ -24,7 +25,7 @@ namespace MUIInterface
 		SetFirstTrack, MuteVisible, ToggleEntry, EnterNote, CursorUp, CursorDown, CursorLeft, CursorRight, EraseNote, Quit, Run
 	};
 	// Standard grid columns use 11 cells per channel after the row number.
-	enum { GridTracks=7, GridRows=33, GridLeft=3, GridStride=11 };
+	enum { GridTracks=7, GridRows=35, GridLeft=3, GridStride=11 };
 	struct View {
 		char title[24], instrument[24], rows[12][4][10];
 		int firstTrack, tracks, block, row, levels[GridTracks], rowCount, instruments, cursor;
@@ -50,6 +51,11 @@ namespace MUIInterface
 	Action saveFormat();
 	void refreshFiles();
 	void selectPage(Action page);
+	struct Preferences {
+		int octave=4,step=1;
+		bool follow=true,wrap=true;
+	};
+	void openSection(TrackerSection section,ModuleEditor &module,Preferences &prefs,const char *driver);
 	void editSynth(ModuleEditor &module);
 	void refreshLists(ModuleEditor &module);
 	void waitFrame();

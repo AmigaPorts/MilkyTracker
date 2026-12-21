@@ -35,8 +35,10 @@ public:
 	{
 		if (!valid || panel) return false;
 		for (int id:{MAINMENU_PLAY_SONG,MAINMENU_PLAY_PATTERN,MAINMENU_STOP,MAINMENU_EDIT,
-		             MAINMENU_LOAD,BUTTON_SAMPLE_LOAD,BUTTON_SAMPLE_SAVE,BUTTON_SAMPLE_EDIT_CLEAR})
+		             MAINMENU_LOAD,MAINMENU_CONFIG,MAINMENU_INSEDIT,MAINMENU_SMPEDIT,
+		             BUTTON_SAMPLE_LOAD,BUTTON_SAMPLE_SAVE,BUTTON_SAMPLE_EDIT_CLEAR})
 			if (!find(id,Button)) return false;
+		if (!classic && !find(MAINMENU_HELP,Button)) return false;
 		for (int id:{LISTBOX_ORDERLIST,LISTBOX_SONGTITLE,LISTBOX_INSTRUMENTS,LISTBOX_SAMPLES})
 			if (!find(id,List)) return false;
 		const Item *menu=find(CONTAINER_MENU,Panel);
@@ -51,6 +53,14 @@ public:
 
 int main()
 {
+	if (trackerSectionFor(MAINMENU_CONFIG)!=TrackerSection::Configuration ||
+	    trackerSectionFor(MAINMENU_HELP)!=TrackerSection::Help ||
+	    trackerSectionFor(MAINMENU_INSEDIT)!=TrackerSection::Instrument ||
+	    trackerSectionFor(MAINMENU_SMPEDIT)!=TrackerSection::Sample ||
+	    trackerSectionFor(BUTTON_SAMPLE_LOAD)!=TrackerSection::None) {
+		std::fprintf(stderr,"Incorrect tracker section binding\n");
+		return 1;
+	}
 	for (bool classic:{false,true}) for (int scopeHeight:{0,48}) {
 		LayoutRecorder ui;
 		buildTrackerLayout(ui,640,480,classic,scopeHeight);

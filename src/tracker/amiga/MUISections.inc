@@ -1,0 +1,230 @@
+// Native section views use the same document, sample editor and manual as
+// the desktop sections. The MUI application keeps servicing audio and input.
+namespace {
+class NativeSections
+{
+	enum { Done=0x40000, Cancel, Synth, Load, Save };
+	Object *dialog=NULL,*name,*list,*loop,*fields[6];
+	ModuleEditor *doc;
+	Preferences *prefs;
+	TrackerSection section;
+	int instrument,index;
+	char original[ModuleEditor::MAX_INSTEXT+1];
+	static Object *caption(const char *text)
+	{
+		return MUI_NewObject(MUIC_Text,MUIA_Font,(ULONG)font,MUIA_Text_Contents,(ULONG)text,TAG_DONE);
+	}
+	static Object *action(const char *title,ULONG id)
+	{
+		Object *obj=button(title);
+		if (obj) DoMethod(obj,MUIM_Notify,MUIA_Pressed,FALSE,application,2,MUIM_Application_ReturnID,id);
+		return obj;
+	}
+	Object *slider(int n,const char *label,int lo,int hi,int current)
+	{
+		fields[n]=MUI_NewObject(MUIC_Slider,SliderFrame,MUIA_Font,(ULONG)font,
+			MUIA_Slider_Horiz,TRUE,MUIA_Numeric_Min,lo,MUIA_Numeric_Max,hi,
+			MUIA_Numeric_Value,current,MUIA_FixWidth,250,TAG_DONE);
+		return MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
+			Child,(ULONG)caption(label),Child,(ULONG)fields[n],TAG_DONE);
+	}
+	int number(int n) { return int(value(fields[n],MUIA_Numeric_Value)); }
+
+	Object *settings(const char *driver)
+	{
+		char audio[100];
+		snprintf(audio,sizeof(audio),"Audio driver    %s",driver?driver:"None");
+		static const char *states[]={"Off","On",NULL};
+		fields[2]=cycle(states,prefs->follow);
+		fields[3]=cycle(states,prefs->wrap);
+		return MUI_NewObject(MUIC_Group,
+			Child,(ULONG)caption(audio),
+			Child,(ULONG)caption("Editor settings for this session"),
+			Child,(ULONG)slider(0,"Octave",0,7,prefs->octave),
+			Child,(ULONG)slider(1,"Row step",0,16,prefs->step),
+			Child,(ULONG)MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
+				Child,(ULONG)caption("Follow song"),Child,(ULONG)fields[2],
+				Child,(ULONG)caption("Wrap cursor"),Child,(ULONG)fields[3],TAG_DONE),TAG_DONE);
+	}
+	Object *manual()
+	{
+		list=MUI_NewObject(MUIC_List,InputListFrame,MUIA_Font,(ULONG)font,
+			MUIA_List_ConstructHook,MUIV_List_ConstructHook_String,
+			MUIA_List_DestructHook,MUIV_List_DestructHook_String,TAG_DONE);
+		return MUI_NewObject(MUIC_Listview,MUIA_Listview_List,(ULONG)list,
+			MUIA_FixWidth,600,MUIA_FixHeight,isClassic()?150:330,TAG_DONE);
+	}
+	void fillManual()
+	{
+		SetAttrs(list,MUIA_List_Quiet,TRUE,TAG_DONE);
+		auto add=[this](const char *line) {
+			DoMethod(list,MUIM_List_InsertSingle,(ULONG)line,MUIV_List_Insert_Bottom);
+		};
+		add("MilkyTracker on Amiga    /    Native MUI shortcuts");
+		add("Ctrl-O   Load     Ctrl-S   Save     Ctrl-Q   Quit");
+		add("Space    Step entry     Z / Q   Note rows     Arrows   Move");
+		add("Ctrl-Z   Undo     Ctrl-Y   Redo     Click a scope to mute");
+		add("Use Instr or Sample to open the corresponding editor.");
+		add("Choose Synth there to edit a MED program or generate PCM.");
+		add("The desktop manual below also describes PPUI-only tools.");
+		char line[72];
+		unsigned n=0;
+		for (unsigned i=0;i<milkytracker_help_len;++i) {
+			char c=milkytracker_help[i];
+			if (c=='\r') continue;
+			if (c=='\n' || n==sizeof(line)-1) {
+				unsigned split=n;
+				if (c!='\n') {
+					while (split && line[split-1]!=' ') --split;
+					if (!split) split=n;
+				}
+				char saved=split<n?line[split]:0;
+				line[split]=0;
+				add(line);
+				line[split]=saved;
+				n-=split;
+				memmove(line,line+split,n);
+			}
+			if (c!='\n') line[n++]=c;
+		}
+		if (n) { line[n]=0; add(line); }
+		SetAttrs(list,MUIA_List_Quiet,FALSE,TAG_DONE);
+	}
+	Object *editor(bool sample)
+	{
+		memset(original,0,sizeof(original));
+		if (sample) doc->getSampleName(instrument,index,original,ModuleEditor::MAX_SMPTEXT);
+		else doc->getInstrumentName(instrument,original,ModuleEditor::MAX_INSTEXT);
+		name=MUI_NewObject(MUIC_String,StringFrame,MUIA_String_MaxLen,sizeof(original),
+			MUIA_String_Contents,(ULONG)original,MUIA_Font,(ULONG)font,MUIA_CycleChain,TRUE,TAG_DONE);
+		char head[96];
+		Object *controls;
+		if (sample) {
+			auto &s=*doc->getSampleEditor();
+			snprintf(head,sizeof(head),"Sample %02X    %lu frames    %d bit",index,
+				(unsigned long)s.getSample()->samplen,s.is16Bit()?16:8);
+			static const char *modes[]={"Loop off","Forward loop","Ping-pong loop","One-shot loop",NULL};
+			loop=cycle(modes,s.getLoopType());
+			controls=MUI_NewObject(MUIC_Group,
+				Child,(ULONG)slider(0,"Volume",0,64,s.getFT2Volume()),
+				Child,(ULONG)slider(1,"Panning",0,255,s.getPanning()),
+				Child,(ULONG)slider(2,"Finetune",-128,127,s.getFinetune()),
+				Child,(ULONG)loop,TAG_DONE);
+		} else {
+			const auto *ins=doc->getInstrumentInfo(instrument);
+			snprintf(head,sizeof(head),"Instrument %02X    %d sample slots",instrument+1,ins->numUsedSamples);
+			controls=MUI_NewObject(MUIC_Group,
+				Child,(ULONG)slider(0,"Fadeout",0,4096,std::min<int>(ins->volfade,4096)),
+				Child,(ULONG)slider(1,"Vibrato speed",0,255,ins->vibrate),
+				Child,(ULONG)slider(2,"Vibrato depth",0,15,ins->vibdepth),
+				Child,(ULONG)slider(3,"Vibrato sweep",0,255,ins->vibsweep),TAG_DONE);
+		}
+		return MUI_NewObject(MUIC_Group,Child,(ULONG)caption(head),Child,(ULONG)name,
+			Child,(ULONG)controls,Child,(ULONG)MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
+				Child,(ULONG)action("_Load",Load),Child,(ULONG)action("_Save",Save),
+#ifdef SYNTH
+				Child,(ULONG)action("S_ynth",Synth),
+#endif
+				TAG_DONE),TAG_DONE);
+	}
+	void apply()
+	{
+		if (section==TrackerSection::Configuration) {
+			prefs->octave=number(0);
+			prefs->step=number(1);
+			prefs->follow=value(fields[2],MUIA_Cycle_Active)!=0;
+			prefs->wrap=value(fields[3],MUIA_Cycle_Active)!=0;
+			return;
+		}
+		if (section==TrackerSection::Help) return;
+		const char *text=(const char *)value(name,MUIA_String_Contents);
+		if (section==TrackerSection::Sample) {
+			auto &s=*doc->getSampleEditor();
+			if (strcmp(original,text)) doc->setSampleName(instrument,index,text,ModuleEditor::MAX_SMPTEXT);
+			if (number(0)!=s.getFT2Volume()) s.setFT2Volume(number(0));
+			if (number(1)!=s.getPanning()) s.setPanning(number(1));
+			if (number(2)!=s.getFinetune()) s.setFinetune(number(2));
+			int type=value(loop,MUIA_Cycle_Active);
+			if (s.isEditableSample() && type!=s.getLoopType()) s.setLoopType(type);
+		} else {
+			if (strcmp(original,text)) doc->setInstrumentName(instrument,text,ModuleEditor::MAX_INSTEXT);
+			auto *ins=doc->getInstrumentInfo(instrument);
+			using Parameter=ModuleEditor::InstrumentParameter;
+			if (number(0)!=std::min<int>(ins->volfade,4096))
+				doc->setInstrumentParameter(instrument,Parameter::Fadeout,number(0));
+			if (number(1)!=ins->vibrate)
+				doc->setInstrumentParameter(instrument,Parameter::VibratoSpeed,number(1));
+			if (number(2)!=ins->vibdepth)
+				doc->setInstrumentParameter(instrument,Parameter::VibratoDepth,number(2));
+			if (number(3)!=ins->vibsweep)
+				doc->setInstrumentParameter(instrument,Parameter::VibratoSweep,number(3));
+		}
+	}
+public:
+	bool active() const { return dialog!=NULL; }
+	void open(TrackerSection request,ModuleEditor &module,Preferences &options,const char *driver)
+	{
+		if (active()) return;
+		doc=&module;
+		prefs=&options;
+		section=request;
+		instrument=doc->getCurrentInstrumentIndex();
+		index=doc->getCurrentSampleIndex();
+		Object *body;
+		const char *title;
+		switch (section) {
+		case TrackerSection::Configuration:
+			title="MilkyTracker - Configuration";
+			body=settings(driver);
+			break;
+		case TrackerSection::Help:
+			title="MilkyTracker - Help";
+			body=manual();
+			break;
+		case TrackerSection::Instrument: case TrackerSection::Sample:
+			if (instrument<0 || instrument>=doc->getNumInstruments() ||
+			    (section==TrackerSection::Sample && (index<0 || index>=doc->getNumSamples(instrument) ||
+			    !doc->getSampleEditor()->getSample()))) { message("Select an instrument first."); return; }
+			title=section==TrackerSection::Sample?"MilkyTracker - Sample editor":"MilkyTracker - Instrument editor";
+			body=editor(section==TrackerSection::Sample);
+			break;
+		default: return;
+		}
+		Object *footer=section==TrackerSection::Help ? action("_Close",Cancel) :
+			MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,Child,(ULONG)action("_Apply",Done),
+				Child,(ULONG)action("_Cancel",Cancel),TAG_DONE);
+		Object *root=MUI_NewObject(MUIC_Group,Child,(ULONG)body,Child,(ULONG)footer,TAG_DONE);
+		if (!root) { message("Could not create section controls."); return; }
+		dialog=MUI_NewObject(MUIC_Window,MUIA_Window_Screen,(ULONG)classicScreen,
+			MUIA_Window_Title,(ULONG)title,MUIA_Window_SizeGadget,FALSE,
+			MUIA_Window_RootObject,(ULONG)root,TAG_DONE);
+		if (!dialog) { MUI_DisposeObject(root); message("Could not create window."); return; }
+		DoMethod(application,OM_ADDMEMBER,(ULONG)dialog);
+		DoMethod(dialog,MUIM_Notify,MUIA_Window_CloseRequest,TRUE,application,2,MUIM_Application_ReturnID,Cancel);
+		if (section==TrackerSection::Help) fillManual();
+		SetAttrs(window,MUIA_Window_Sleep,TRUE,TAG_DONE);
+		SetAttrs(dialog,MUIA_Window_Open,TRUE,TAG_DONE);
+		if (!value(dialog,MUIA_Window_Open)) { close(); message("Could not open section."); }
+	}
+	void close()
+	{
+		if (!dialog) return;
+		SetAttrs(dialog,MUIA_Window_Open,FALSE,TAG_DONE);
+		DoMethod(application,OM_REMMEMBER,(ULONG)dialog);
+		MUI_DisposeObject(dialog);
+		dialog=NULL;
+		SetAttrs(window,MUIA_Window_Sleep,FALSE,MUIA_Window_Activate,TRUE,TAG_DONE);
+		redraw=true;
+	}
+	Action handle(ULONG id)
+	{
+		if (id<Done || id>Save) return None;
+		if (id==Done || id==Save || id==Synth) apply();
+		close();
+		if (id==Synth) return SynthEditor;
+		if (id==Load) return section==TrackerSection::Sample?LoadSample:LoadInstrument;
+		if (id==Save) return section==TrackerSection::Sample?SaveSample:SaveInstrument;
+		return id==Done ? SectionApplied : None;
+	}
+} sections;
+}

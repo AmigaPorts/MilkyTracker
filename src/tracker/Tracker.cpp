@@ -21,6 +21,7 @@
  */
 
 #include "Tracker.h"
+#include "TrackerUI.h"
 #include "TrackerConfig.h"
 #include "TabManager.h"
 #include "PlayerController.h"
@@ -577,7 +578,15 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 #endif
 	else if (event->getID() == eCommand)
 	{
-		switch (reinterpret_cast<PPControl*>(sender)->getID())
+		const int control=reinterpret_cast<PPControl*>(sender)->getID();
+		switch (trackerSectionFor(control)) {
+		case TrackerSection::Configuration: eventKeyDownBinding_InvokeSectionSettings(); return 0;
+		case TrackerSection::Help: eventKeyDownBinding_InvokeHelp(); return 0;
+		case TrackerSection::Instrument: eventKeyDownBinding_InvokeSectionInstruments(); return 0;
+		case TrackerSection::Sample: eventKeyDownBinding_InvokeSectionSamples(); return 0;
+		case TrackerSection::None: break;
+		}
+		switch (control)
 		{
 			// test
 			/*case BUTTON_MENU_ITEM_0+8:
@@ -775,10 +784,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				playerLogic->stopSong();
 				break;
 
-			case MAINMENU_HELP:
-				eventKeyDownBinding_InvokeHelp();
-				break;
-
 			// -------- ZAP message box ---------------------
 			case MAINMENU_ZAP:
 				if (event->getID() != eCommand)
@@ -856,16 +861,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 			}
 
-			// instrument editor
-			case MAINMENU_INSEDIT:
-			{
-				if (event->getID() != eCommand)
-					break;
-
-				eventKeyDownBinding_InvokeSectionInstruments();
-				break;
-			}
-
 			case BUTTON_INSTRUMENTEDITOR_EXIT:
 			case BUTTON_SAMPLEEDITOR_EXIT:
 			{
@@ -874,16 +869,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 
 				sectionSwitcher->showBottomSection(SectionSwitcher::ActiveBottomSectionNone);
 				screen->paint(true, true);
-				break;
-			}
-
-			// sample editor
-			case MAINMENU_SMPEDIT:
-			{
-				if (event->getID() != eCommand)
-					break;
-
-				eventKeyDownBinding_InvokeSectionSamples();
 				break;
 			}
 
@@ -904,16 +889,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 					break;
 
 				eventKeyDownBinding_InvokeSectionTranspose();
-				break;
-			}
-
-			// settings
-			case MAINMENU_CONFIG:
-			{
-				if (event->getID() != eCommand)
-					break;
-
-				eventKeyDownBinding_InvokeSectionSettings();
 				break;
 			}
 

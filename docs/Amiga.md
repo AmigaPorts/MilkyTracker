@@ -48,7 +48,16 @@ MUI implementations. Both use the saved CLASSIC preference to select
 the compact or older MilkyTracker toolbar. This is separate from the
 OCTAMED switch. The Amiga editor uses the space below the toolbar for
 the pattern grid. MUI creates native buttons, lists, strings and a
-horizontal scrollbar for channels. Click a channel number to mute it.
+horizontal scrollbar for channels. Each numbered scope is a clickable
+MUI Area that toggles mute. The pattern Area uses graphics.library ClipBlit
+on the text plane, keeping the cursor and dividers stationary.
+
+Config adjusts octave, row step, follow and wrapping for the session.
+Help opens the built-in manual. Instr edits the instrument name, fadeout
+and autovibrato. Sample edits the name, volume, pan, finetune and loop type.
+Use Synth in either editor to open the synthesizer explicitly. These native
+sections cover a subset of the desktop controls.
+
 Use File or Ctrl-O to load and Ctrl-S to save. Both open an Amiga
 ASL requester on the editor screen. Use the filename extension to choose
 MED, MOD or XM. The default is XM. The sample list has its own Load, Save
@@ -118,9 +127,14 @@ MilkyTracker RTG HYBRID Work:Modules/Studio.med
   The driver checks ENV:Sys/ahi.prefs and refuses a missing or Paula mode.
   Connect both physical outputs to hear all tracks. AHI latency can shift
   their relative timing. The 68k pump is designed for PAL 50 Hz, using
-  two 480-frame stereo buffers at 24 kHz. NTSC timing needs testing.
+  480-frame stereo mixer blocks at 24 kHz. NTSC timing needs testing.
+  In MUI with AHI alone, two linked requests each hold two blocks
+  (40 ms per write). Transport changes cancel pending writes. Hybrid
+  and PPUI still submit one block per write.
 * For diagnostics, configure with `-DMILKY_AUDIO_TRACE=ON` and redirect
-  console output. A completed full AHI write is 1,920 bytes. DMA mask
+  console output. A full write is 3,840 bytes for MUI with AHI alone
+  or 1,920 bytes for one block. The trace reports elapsed time per
+  25 completions and how often the other write had already finished. DMA mask
   `f` indicates all four Paula channels are enabled.
 
 ### Build the 68k executables

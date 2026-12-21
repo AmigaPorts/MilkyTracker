@@ -19,9 +19,9 @@ static void prepareTiny()
 	for (int i=0;i<96;++i) tinyLoc[i]=(ULONG(i*8)<<16)|5;
 }
 
-enum { TrackScroll=0x10000, TrackButton, ScopeButton=TrackButton+GridTracks,
-       ScopeTop=118, ScopeHeight=48, GridTop=ScopeTop+ScopeHeight, HeaderHeight=18,
-       GridStart=GridTop+HeaderHeight+16, ScrollHeight=16 };
+enum { TrackScroll=0x10000, ScopeButton,
+       ScopeTop=118, ScopeHeight=48, GridTop=ScopeTop+ScopeHeight,
+       GridStart=GridTop+18, ScrollHeight=16 };
 static_assert(GridStart+GridRows*8+ScrollHeight==480,"Pattern must fit the screen");
 static int trackEdge(int column) { return (GridLeft+GridStride*column)*8; }
 class MUIBackend : public TrackerUI
@@ -99,7 +99,8 @@ public:
 			// each frame is drawn directly.
 			if (count+GridTracks>sizeof(slots)/sizeof(slots[0])) { failed=true; return; }
 			for (int c=0;c<GridTracks;++c) {
-				obj=MUI_NewObject(MUIC_Rectangle,MUIA_Frame,MUIV_Frame_Text,InnerSpacing(0,0),
+				obj=(Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_UserData,ScopeButton+c,
+					MUIA_Frame,MUIV_Frame_Text,InnerSpacing(0,0),
 					MUIA_InputMode,MUIV_InputMode_RelVerify,MUIA_ShowSelState,FALSE,
 					MUIA_Background,MUII_SHADOW,TAG_DONE);
 				if (!obj) { failed=true; return; }
@@ -107,16 +108,12 @@ public:
 			}
 			return;
 		case Pattern: {
-			// Keep the mute buttons outside the RastPort drawing area. Their
-			// frames, hit testing and pressed state belong to MUI.
-			for (int c=0;c<GridTracks;++c)
-				create({Button,TrackButton+c,trackEdge(c),item.y,GridStride*8,HeaderHeight,"",0});
 			if (failed || count+2>sizeof(slots)/sizeof(slots[0])) { failed=true; return; }
 			Object *scroll=MUI_NewObject(MUIC_Prop,MUIA_Prop_Horiz,TRUE,
 				MUIA_Prop_Entries,GridTracks,MUIA_Prop_Visible,GridTracks,TAG_DONE);
 			if (!scroll) { failed=true; return; }
 			slots[count++]={{List,TrackScroll,item.x,item.y+item.height-ScrollHeight,item.width,ScrollHeight,"",0},scroll};
-			obj=MUI_NewObject(MUIC_Rectangle,MUIA_InputMode,MUIV_InputMode_RelVerify,
+			obj=(Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_UserData,PATTERN_EDITOR,MUIA_InputMode,MUIV_InputMode_RelVerify,
 				MUIA_ShowSelState,FALSE,MUIA_Background,MUII_SHADOW,TAG_DONE);
 			break;
 		}
@@ -129,8 +126,7 @@ public:
 		slots[count++]={item,obj};
 		if (item.kind==Pattern) {
 			auto &area=slots[count-1].geometry;
-			area.y+=HeaderHeight;
-			area.height-=HeaderHeight+ScrollHeight;
+			area.height-=ScrollHeight;
 		}
 	}
 
@@ -187,8 +183,9 @@ static bool openStandard(bool classicLayout)
 		SA_Width,640,SA_Height,480,SA_Depth,4,SA_Type,CUSTOMSCREEN,
 		SA_Quiet,TRUE,SA_ShowTitle,FALSE,SA_Title,(ULONG)MILKYTRACKER_VERSION_STRING,TAG_DONE);
 	if (!classicScreen) return false;
-	UWORD palette[]={0x99a,0x000,0xeee,0x445,0xadf,0xfc8,0x9ec,0x8be};
-	LoadRGB4(&classicScreen->ViewPort,palette,8);
+	UWORD palette[]={0x99a,0x000,0xeee,0x445,0xadf,0xfc8,0x9ec,0x000,
+	                 0x99a,0xeee,0xeee,0x445,0x000,0x000,0x000,0xadf};
+	LoadRGB4(&classicScreen->ViewPort,palette,16);
 	if (!show(normal.root(classicLayout),MILKYTRACKER_VERSION_STRING,classicScreen)) return false;
 	normal.connect();
 	return true;
@@ -215,8 +212,13 @@ static void showList(int id,const char *entries,int count,int stride,int active)
 
 static Action standardAction(ULONG id)
 {
-	if (id>=TrackButton && id<ScopeButton+GridTracks) {
-		input=(id-TrackButton)%GridTracks;
+	auto section=trackerSectionFor(id);
+	if (section!=TrackerSection::None) {
+		input=int(section);
+		return OpenSection;
+	}
+	if (id>=ScopeButton && id<ScopeButton+GridTracks) {
+		input=id-ScopeButton;
 		return MuteVisible;
 	}
 	switch (id) {
@@ -264,7 +266,7 @@ static Action standardAction(ULONG id)
 	case BUTTON_MENU_ITEM_SUBCHANNELS: return FewerChannels;
 	case BUTTON_INSTRUMENTS_PLUS: return NextInstrument;
 	case BUTTON_INSTRUMENTS_MINUS: return PrevInstrument;
-	case MAINMENU_SMPEDIT: case MAINMENU_INSEDIT: return SynthEditor;
+
 	case LISTBOX_SONGTITLE: return SetTitle;
 	case LISTBOX_INSTRUMENTS: input=1+value(normal.find(id),MUIA_List_Active); return SetInstrument;
 	case LISTBOX_ORDERLIST: input=value(normal.find(id),MUIA_List_Active); return SetOrder;
@@ -299,38 +301,57 @@ static void standardLists(ModuleEditor &module)
 	showList(LISTBOX_SAMPLES,list[0],module.getNumSamples(ins),24,module.getCurrentSampleIndex());
 }
 
-static void paintScopes(RastPort &rp,const View &v,const View &last,bool all)
+static View lastNormal;
+
+static void paintSignal(RastPort &rp,Object *object,const View &v,int c,bool all)
 {
-	const int top=ScopeTop+2,bottom=GridTop-3,mid=(top+bottom)/2;
-	for (int c=0;c<GridTracks;++c) {
-		if (!all && v.firstTrack==last.firstTrack && v.tracks==last.tracks &&
-		    v.muted[c]==last.muted[c] && v.levels[c]==last.levels[c] &&
-		    !memcmp(v.trace[c],last.trace[c],sizeof(v.trace[c]))) continue;
-		int left=trackEdge(c)+2,right=trackEdge(c+1)-3;
-		SetAPen(&rp,1);
+	const int top=_mtop(object),bottom=_mbottom(object);
+	const int left=_mleft(object),right=_mright(object);
+	if (right-left<32 || bottom-top<18) return;
+	const bool visible=v.firstTrack+c<v.tracks;
+	const int mid=(top+10+bottom)/2;
+	if (all || lastNormal.firstTrack!=v.firstTrack || lastNormal.tracks!=v.tracks ||
+	    v.muted[c]!=lastNormal.muted[c]) {
+		SetAPen(&rp,7);
 		RectFill(&rp,left,top,right,bottom);
-		if (v.firstTrack+c>=v.tracks) continue;
-		SetAPen(&rp,v.muted[c]?3:4);
-		if (!v.levels[c] || v.muted[c]) {
-			RectFill(&rp,left+1,mid,right-1,mid);
-			continue;
-		}
+		if (!visible) return;
+		SetBPen(&rp,7);
+		SetAPen(&rp,v.muted[c]?5:4);
+		char label[12];
+		snprintf(label,sizeof(label),v.muted[c]?"%02d MUTE":"%02d",v.firstTrack+c+1);
+		Move(&rp,left+2,top+font->tf_Baseline+1);
+		Text(&rp,label,strlen(label));
+	}
+	if (!visible) return;
+	// Pens 7 and 15 differ in one bit. Only redraw that bitplane for the trace.
+	SetWriteMask(&rp,8);
+	SetAPen(&rp,7);
+	RectFill(&rp,left,top+10,right-5,bottom);
+	SetAPen(&rp,15);
+	SetBPen(&rp,7);
+	if (!v.levels[c] || v.muted[c]) {
+		RectFill(&rp,left+1,mid,right-1,mid);
+	} else {
 		WORD points[48*2];
 		for (int i=0;i<48;++i) {
 			points[i*2]=left+1+i*(right-left-8)/47;
-			points[i*2+1]=mid-v.trace[c][i]*(mid-top)/32;
+			points[i*2+1]=mid-v.trace[c][i]*(bottom-mid-1)/32;
 		}
 		Move(&rp,points[0],points[1]);
 		PolyDraw(&rp,47,points+2);
-		int level=std::min(512,v.levels[c]);
-		SetAPen(&rp,6);
-		RectFill(&rp,right-4,bottom-level*(bottom-top)/512,right-1,bottom);
 	}
+	SetWriteMask(&rp,0xff);
+	int level=std::min(512,v.levels[c]);
+	int y=bottom-level*(bottom-top)/512;
+	SetAPen(&rp,7);
+	if (y>top) RectFill(&rp,right-4,top,right-1,y-1);
+	SetAPen(&rp,6);
+	RectFill(&rp,right-4,y,right-1,bottom);
 }
 
 static void paintNormal(const View &v,bool all)
 {
-	static View last;
+	View &last=lastNormal;
 	struct Window *w=nativeWindow();
 	if (!w) return;
 	if (all || v.bpm!=last.bpm) number(STATICTEXT_SPEED_BPM,v.bpm);
@@ -349,10 +370,6 @@ static void paintNormal(const View &v,bool all)
 		showList(LISTBOX_ORDERLIST,list[0],v.orderCount,6,v.order);
 	} else if (v.order!=last.order)
 		DoMethod(normal.find(LISTBOX_ORDERLIST),MUIM_NoNotifySet,MUIA_List_Active,v.order);
-	struct RastPort rp=*w->RPort;
-	SetFont(&rp,font);
-	SetDrMd(&rp,JAM2);
-	paintScopes(rp,v,last,all);
 	if (all || last.entry!=v.entry)
 		SetAttrs(normal.find(MAINMENU_EDIT),MUIA_Selected,v.entry,TAG_DONE);
 	if (all || last.firstTrack!=v.firstTrack || last.tracks!=v.tracks ||
@@ -360,59 +377,73 @@ static void paintNormal(const View &v,bool all)
 		SetAttrs(normal.find(TrackScroll),MUIA_NoNotify,TRUE,
 			MUIA_Prop_Entries,v.tracks<GridTracks?GridTracks:v.tracks,
 			MUIA_Prop_Visible,GridTracks,MUIA_Prop_First,v.firstTrack,TAG_DONE);
+	}
+	for (int c=0;c<GridTracks;++c)
+		if (all || v.firstTrack!=last.firstTrack || v.tracks!=last.tracks ||
+		    v.muted[c]!=last.muted[c] || v.levels[c]!=last.levels[c] ||
+		    memcmp(v.trace[c],last.trace[c],sizeof(v.trace[c])))
+			MUI_Redraw(normal.find(ScopeButton+c),all?MADF_DRAWOBJECT:MADF_DRAWUPDATE);
+	if (all || v.entry!=last.entry || v.firstTrack!=last.firstTrack || v.tracks!=last.tracks ||
+	    v.cursor!=last.cursor || v.row!=last.row || memcmp(v.lines,last.lines,sizeof(v.lines)))
+		MUI_Redraw(normal.find(PATTERN_EDITOR),all?MADF_DRAWOBJECT:MADF_DRAWUPDATE);
+	last=v;
+}
+
+static void paintPattern(RastPort &rp,const View &v,const View &last,bool all)
+{
+	if (all || last.entry!=v.entry) {
 		SetAPen(&rp,1);
-		RectFill(&rp,0,GridTop+HeaderHeight,639,GridStart-1);
+		RectFill(&rp,0,GridTop,639,GridStart-1);
 		SetBPen(&rp,1);
 		SetAPen(&rp,4);
-		for (int c=0;c<GridTracks;++c) {
-			bool active=c+v.firstTrack<v.tracks;
-			char label[20]="";
-			if (active) snprintf(label,sizeof(label),v.muted[c]?"%02d MUTE":"%02d",c+v.firstTrack+1);
-			SetAttrs(normal.find(TrackButton+c),MUIA_Text_Contents,(ULONG)label,
-				MUIA_Disabled,!active,MUIA_Selected,active && v.muted[c],TAG_DONE);
-		}
 		const char *hint=v.entry?"EDIT  /  SPACE TO STOP EDITING":"NOTE  /  USE SPACE TO RECORD";
 		Move(&rp,32,GridStart-4);
 		Text(&rp,hint,strlen(hint));
 	}
 	const bool rebuild=all || v.tracks!=last.tracks || v.firstTrack!=last.firstTrack;
 	const int center=GridRows/2;
+	const int middle=GridStart+center*8;
+	// Keep the background, selection and separators in the lower three
+	// planes. One native Text call then updates a full row in plane 3.
 	if (rebuild) {
-		// The first character of each column is a permanent gutter. Leave
-		// it outside every JAM2 text blit, including the highlighted row.
-		for (int c=0;c<GridTracks;++c) {
+		SetAPen(&rp,1);
+		RectFill(&rp,0,GridStart,639,GridStart+GridRows*8-1);
+	}
+	if (rebuild || last.cursor!=v.cursor || last.entry!=v.entry) {
+		SetWriteMask(&rp,7);
+		SetAPen(&rp,4);
+		RectFill(&rp,0,middle,639,middle+7);
+		if (v.cursor>=v.firstTrack && v.cursor<v.firstTrack+GridTracks) {
+			int x=trackEdge(v.cursor-v.firstTrack)+8;
+			SetAPen(&rp,v.entry?5:6);
+			RectFill(&rp,x,middle,x+23,middle+7);
+		}
+		SetAPen(&rp,0);
+		for (int c=0;c<GridTracks && v.firstTrack+c<=v.tracks;++c) {
 			int x=trackEdge(c);
-			SetAPen(&rp,1);
-			RectFill(&rp,x,GridStart,x+7,GridStart+GridRows*8-1);
-			SetAPen(&rp,4);
-			RectFill(&rp,x,GridStart+center*8,x+7,GridStart+center*8+7);
-			if (v.firstTrack+c<=v.tracks) {
-				SetAPen(&rp,0);
-				RectFill(&rp,x,GridStart,x,GridStart+GridRows*8-1);
-			}
+			RectFill(&rp,x,rebuild?GridStart:middle,x,rebuild?GridStart+GridRows*8-1:middle+7);
 		}
 	}
-	for (int r=0;r<GridRows;++r) {
-		const bool cursor=r==center && (last.cursor!=v.cursor || last.entry!=v.entry);
-		if (!rebuild && !cursor && !memcmp(v.lines[r],last.lines[r],80)) continue;
-		SetAPen(&rp,r==center ? 1 : 2);
-		SetBPen(&rp,r==center ? 4 : 1);
-		int y=GridStart+8*r+font->tf_Baseline;
-		Move(&rp,0,y);
-		Text(&rp,v.lines[r],GridLeft);
-		for (int c=0;c<GridTracks;++c) {
-			int x=GridLeft+1+c*GridStride;
-			if (!rebuild && !cursor && !memcmp(v.lines[r]+x,last.lines[r]+x,GridStride-1)) continue;
-			Move(&rp,x*8,y);
-			Text(&rp,v.lines[r]+x,GridStride-1);
-		}
-		if (r==center && v.cursor>=v.firstTrack && v.cursor<v.firstTrack+GridTracks) {
-			int x=GridLeft+1+(v.cursor-v.firstTrack)*GridStride;
-			SetBPen(&rp,v.entry?5:6);
-			Move(&rp,x*8,y);
-			Text(&rp,v.lines[r]+x,3);
+	SetWriteMask(&rp,8);
+	SetAPen(&rp,9);
+	SetBPen(&rp,1);
+	// Scroll just the glyph plane. A jump, edit or repaint may have
+	// invalidated the overlap, so verify it before reusing screen pixels.
+	int delta=v.row-last.row;
+	int first=0, end=GridRows;
+	if (!rebuild && delta && delta>-GridRows && delta<GridRows) {
+		int from=std::max(delta,0),to=std::max(-delta,0);
+		int rows=GridRows-from-to;
+		if (!memcmp(v.lines+to,last.lines+from,rows*sizeof(v.lines[0]))) {
+			ClipBlit(&rp,0,GridStart+from*8,&rp,0,GridStart+to*8,640,rows*8,0xc0);
+			if (delta>0) first=rows;
+			else end=to;
 		}
 	}
-	last=v;
+	for (int r=first;r<end;++r) {
+		if (!rebuild && !memcmp(v.lines[r],last.lines[r],80)) continue;
+		Move(&rp,0,GridStart+8*r+font->tf_Baseline);
+		Text(&rp,v.lines[r],80);
+	}
 }
 }

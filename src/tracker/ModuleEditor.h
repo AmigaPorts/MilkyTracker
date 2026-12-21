@@ -372,6 +372,8 @@ public:
 
 	// update instrument autovibrato / volume fadeout stuff
 	void updateInstrumentData(mp_sint32 index);
+	enum class InstrumentParameter { Fadeout, VibratoSpeed, VibratoDepth, VibratoSweep };
+	void setInstrumentParameter(mp_sint32 index, InstrumentParameter parameter, mp_sint32 value);
 
 	// remap instruments in entire song
 	pp_int32 insRemapSong(pp_int32 oldIns, pp_int32 newIns);

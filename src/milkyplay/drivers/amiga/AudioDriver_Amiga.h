@@ -47,6 +47,10 @@ protected:
 	virtual ~AudioDriverInterface_Amiga();
 public:
 	virtual void bufferAudio();
+	// A device with its own completion signal can pace the application.
+	// DMA drivers continue to use vertical blank.
+	virtual bool serviceAudioFrame() { return false; }
+	virtual void discardQueuedAudio() {}
 };
 
 class AudioDriver_Amiga : public AudioDriverInterface_Amiga, public ProxyProcessor
