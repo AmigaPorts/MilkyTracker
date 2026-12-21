@@ -177,7 +177,7 @@ struct ClassicPanel {
 		hook.h_SubEntry=(HOOKFUNC)layout;
 #endif
 		hook.h_Data=this;
-		TagItem tags[Capacity+7]={{MUIA_Group_LayoutHook,(ULONG)&hook},{MUIA_Frame,ULONG(frame)},
+		TagItem tags[Capacity+6]={{MUIA_Group_LayoutHook,(ULONG)&hook},
 			{MUIA_InnerTop,0},{MUIA_InnerBottom,0},{MUIA_InnerLeft,0},{MUIA_InnerRight,0}};
 		for (auto s:children) {
 			if (!s.object || count==Capacity) {
@@ -186,10 +186,14 @@ struct ClassicPanel {
 			}
 			s.x-=x;
 			s.y-=y;
-			tags[6+count]={MUIA_Group_Child,(ULONG)s.object};
+			tags[5+count]={MUIA_Group_Child,(ULONG)s.object};
 			slots[count++]=s;
 		}
-		return MUI_NewObjectA(MUIC_Group,tags);
+		// Inside a scrolling Virtgroup, MUI 3.8 can clip almost all children
+		// of a framed layout hook. Let an ordinary parent own the frame.
+		Object *panel=MUI_NewObjectA(MUIC_Group,tags);
+		if (!panel || frame==MUIV_Frame_None) return panel;
+		return MUI_NewObject(MUIC_Group,MUIA_Frame,frame,InnerSpacing(0,0),Child,(ULONG)panel,TAG_DONE);
 	}
 };
 
