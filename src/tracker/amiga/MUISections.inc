@@ -148,6 +148,36 @@ class NativeSections
 #endif
 				TAG_DONE),TAG_DONE);
 	}
+	Object *patternTools()
+	{
+		static const char *targets[]={"Current track","Current pattern","Whole song",NULL};
+		fields[0]=cycle(targets,PatternEdit::Pattern);
+		int selected=instrument+1;
+		if (section==TrackerSection::Advanced)
+			return MUI_NewObject(MUIC_Group,
+				Child,(ULONG)caption("Remap instrument numbers"),
+				Child,(ULONG)fields[0],
+				Child,(ULONG)slider(1,"From",1,ModuleEditor::MAX_INSTRUMENTS,selected),
+				Child,(ULONG)slider(2,"To",1,ModuleEditor::MAX_INSTRUMENTS,selected),TAG_DONE);
+		static const char *instruments[]={"All instruments","Selected instrument",NULL};
+		fields[4]=cycle(instruments,0);
+		return MUI_NewObject(MUIC_Group,
+			Child,(ULONG)fields[0],Child,(ULONG)fields[4],
+			Child,(ULONG)slider(1,"Semitones",-48,48,1),
+			Child,(ULONG)slider(2,"First note",1,ModuleEditor::MAX_NOTE,1),
+			Child,(ULONG)slider(3,"Last note",1,ModuleEditor::MAX_NOTE,ModuleEditor::MAX_NOTE),TAG_DONE);
+	}
+	Object *optimizer()
+	{
+		int unused=doc->removeUnusedPatterns(true);
+		char count[48];
+		snprintf(count,sizeof(count),"Unused patterns  %d",unused);
+		return MUI_NewObject(MUIC_Group,
+			Child,(ULONG)caption(count),
+			Child,(ULONG)caption("Remove unused patterns and"),
+			Child,(ULONG)caption("renumber the order list."),
+			Child,(ULONG)caption("This clears pattern undo."),TAG_DONE);
+	}
 	void apply()
 	{
 		if (section==TrackerSection::Configuration) {
@@ -182,6 +212,7 @@ class NativeSections
 		}
 	}
 public:
+	PatternEdit edit;
 	bool active() const { return dialog!=NULL; }
 	void open(TrackerSection request,ModuleEditor &module,Preferences &options,const char *driver)
 	{
@@ -194,6 +225,14 @@ public:
 		Object *body;
 		const char *title;
 		switch (section) {
+		case TrackerSection::Advanced: case TrackerSection::Transpose:
+			title=section==TrackerSection::Advanced?"Advanced edit":"Transpose";
+			body=patternTools();
+			break;
+		case TrackerSection::Optimize:
+			title="Optimize";
+			body=optimizer();
+			break;
 		case TrackerSection::Configuration:
 			title=smallLayout?"Configuration":"MilkyTracker - Configuration";
 			body=settings(driver);
@@ -206,7 +245,9 @@ public:
 			if (instrument<0 || instrument>=doc->getNumInstruments() ||
 			    (section==TrackerSection::Sample && (index<0 || index>=doc->getNumSamples(instrument) ||
 			    !doc->getSampleEditor()->getSample()))) { message("Select an instrument first."); return; }
-			title=section==TrackerSection::Sample?"MilkyTracker - Sample editor":"MilkyTracker - Instrument editor";
+			title=section==TrackerSection::Sample ?
+				(smallLayout?"Sample editor":"MilkyTracker - Sample editor") :
+				(smallLayout?"Instrument editor":"MilkyTracker - Instrument editor");
 			body=editor(section==TrackerSection::Sample);
 			break;
 		default: return;
@@ -240,6 +281,29 @@ public:
 	Action handle(ULONG id)
 	{
 		if (id<Done || id>Save) return None;
+		if (id==Done && (section==TrackerSection::Advanced || section==TrackerSection::Transpose ||
+		                 section==TrackerSection::Optimize)) {
+			edit={};
+			edit.operation=section;
+			if (section!=TrackerSection::Optimize)
+				edit.scope=PatternEdit::Scope(value(fields[0],MUIA_Cycle_Active));
+			if (section==TrackerSection::Advanced) {
+				edit.from=number(1);
+				edit.to=number(2);
+			} else if (section==TrackerSection::Transpose) {
+				edit.semitones=number(1);
+				edit.firstNote=number(2);
+				edit.lastNote=number(3);
+				if (edit.firstNote>edit.lastNote) {
+					MUI_RequestA(application,dialog,0,(STRPTR)"Transpose",(STRPTR)"_OK",
+						(STRPTR)"Invalid note range.",NULL);
+					return None;
+				}
+				if (value(fields[4],MUIA_Cycle_Active)) edit.from=instrument+1;
+			}
+			close();
+			return ApplyPatternEdit;
+		}
 		if (id==Done || id==Save || id==Synth) apply();
 		close();
 		if (id==Synth) return SynthEditor;

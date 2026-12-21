@@ -8,6 +8,7 @@
 #include "PlayerMaster.h"
 #include "PatternEditor.h"
 #include "SampleEditor.h"
+#include "SongLengthEstimator.h"
 #include "PatternTools.h"
 #include "XMFile.h"
 #include "version.h"
@@ -72,6 +73,8 @@ class Session
 	Preferences prefs;
 	int nextScope=0,previewChannel=-1;
 	unsigned start=0, elapsed=0;
+	unsigned lastPeak=0;
+	int estimate=-1;
 	bool wasPlaying=false, decimal=false;
 	// Only the classic sequence view has a selectable blank row. The
 	// document and replayer must always hold an actual order index.
@@ -95,6 +98,7 @@ class Session
 		afterLast=entry=false;
 		firstTrack=0;
 		elapsed=0;
+		estimate=-1;
 		wasPlaying=false;
 		refreshLists(*editor);
 	}
@@ -138,7 +142,6 @@ class Session
 		}
 		if (save && XMFile::exists(name) && !confirm("Replace the existing file?")) return;
 		if (action==Open && editor->hasChanged() && !confirm("Discard unsaved changes?")) return;
-		player->stop();
 		bool ok;
 		if (action==Open) {
 			// A failed load must leave the current document and its player intact.
@@ -186,6 +189,51 @@ class Session
 		edit.getCursor().row=prefs.wrap ? (row+n)%n : (row<0?0:row>=n?n-1:row);
 	}
 
+	void applyPatternEdit(const PatternEdit &request)
+	{
+		ModuleEditor &doc=*editor;
+		PatternEditor &edit=*doc.getPatternEditor();
+		if (request.operation==TrackerSection::Optimize) {
+			if (doc.removeUnusedPatterns(false)) {
+				edit.reset();
+				selectBlock(doc.getOrderPosition(doc.getCurrentOrderIndex()));
+			} else message("No unused patterns.");
+			return;
+		}
+		const bool song=request.scope==PatternEdit::Song;
+		const bool track=request.scope==PatternEdit::Track;
+		if (song && !confirm("Change the entire song?\nThis clears pattern undo.")) return;
+		int changed=0;
+		if (request.operation==TrackerSection::Advanced) {
+			if (request.from==request.to) return;
+			changed=song ? doc.insRemapSong(request.from,request.to) :
+				track ? edit.insRemapTrack(request.from,request.to) : edit.insRemapPattern(request.from,request.to);
+		} else {
+			if (!request.semitones) return;
+			PatternEditorTools::TransposeParameters params;
+			params.amount=request.semitones;
+			params.insRangeStart=request.from;
+			params.insRangeEnd=request.from ? request.from : ModuleEditor::MAX_INSTRUMENTS;
+			params.noteRangeStart=request.firstNote;
+			params.noteRangeEnd=request.lastNote;
+			auto transpose=[&](bool evaluate) {
+				return song ? doc.noteTransposeSong(params,evaluate) :
+					track ? edit.noteTransposeTrackCore(params,evaluate) : edit.noteTransposePatternCore(params,evaluate);
+			};
+			int outside=transpose(true);
+			if (outside) {
+				char warning[96];
+				snprintf(warning,sizeof(warning),"Clear %d notes outside\nthe playable range?",outside);
+				if (!confirm(warning)) return;
+			}
+			changed=transpose(false)+outside;
+		}
+		if (changed) {
+			if (song) edit.reset();
+			doc.setChanged();
+		} else message("No matching notes.");
+	}
+
 	void command(Action action)
 	{
 		ModuleEditor &doc=*editor;
@@ -200,14 +248,12 @@ class Session
 			return;
 		case ClearSong:
 			if (confirm("Clear the song and all instruments?")) {
-				player->stop();
 				std::unique_ptr<ModuleEditor> blank(new ModuleEditor);
 				attach(blank);
 			}
 			return;
 		case ClearInstrument:
 			if (ins>=0 && ins<doc.getNumInstruments() && confirm("Clear this instrument and its samples?")) {
-				player->stop();
 				if (!doc.zapInstrument(ins)) { message("Could not clear the instrument."); return; }
 				doc.setCurrentSampleIndex(0);
 				doc.reloadSample(ins,0);
@@ -216,7 +262,6 @@ class Session
 			return;
 		case ClearSample:
 			if (doc.getSampleEditor()->isEditableSample() && confirm("Clear the selected sample?")) {
-				player->stop();
 				doc.getSampleEditor()->clearSample();
 				doc.setChanged();
 				refreshLists(doc);
@@ -231,10 +276,15 @@ class Session
 		case Hex: decimal=false; return;
 		case Decimal: decimal=true; return;
 		case SetTitle: doc.setTitle(songTitle(),20); return;
+		case EstimateTime:
+			estimate=SongLengthEstimator(doc.getModule()).estimateSongLengthInSeconds();
+			if (estimate<0) message("Could not estimate length.");
+			return;
 		case SetFirstTrack:
 			if (inputValue()>=0 && inputValue()<int(doc.getNumChannels())) firstTrack=inputValue();
 			return;
 		case ToggleEntry: entry=!entry; return;
+		case ToggleInstrument: edit.enableInstrument(!edit.isInstrumentEnabled()); return;
 		case ToggleFollow: prefs.follow=!prefs.follow; return;
 		case ToggleWrap: prefs.wrap=!prefs.wrap; return;
 		case ReleaseNote:
@@ -303,6 +353,22 @@ class Session
 			}
 			return;
 		}
+		case AddInstrument: case RemoveInstrument: {
+			if (action==AddInstrument) {
+				if (doc.allocateInstrument()<0) { message("Instrument limit reached."); return; }
+			} else {
+				if (doc.getNumInstruments()<=1) { message("Keep at least one instrument."); return; }
+				if (!confirm("Remove the last instrument?")) return;
+				doc.freeInstrument();
+			}
+			if (ins<0 || ins>=doc.getNumInstruments()) {
+				doc.setCurrentInstrumentIndex(doc.getNumInstruments()-1);
+				doc.setCurrentSampleIndex(0);
+				doc.reloadSample(doc.getCurrentInstrumentIndex(),0);
+			}
+			refreshLists(doc);
+			return;
+		}
 		case SetInstrument: case PrevInstrument: case NextInstrument: {
 			int i=action==SetInstrument ? inputValue()-1 : ins+(action==NextInstrument ? 1:-1);
 			if (i!=ins && i>=0 && i<doc.getNumInstruments()) {
@@ -322,6 +388,7 @@ class Session
 		case PrevTracks: if (firstTrack>=4) firstTrack-=4; return;
 		case NextTracks: if (firstTrack+4<int(doc.getNumChannels())) firstTrack+=4; return;
 		case SetBPM: case SetTicks: case Slower: case Faster: case FewerTicks: case MoreTicks:
+			estimate=-1;
 			player->getSpeed(bpm,ticks);
 			if (isClassic() && doc.getModule()->header.medRowsPerBeat) {
 				auto &h=doc.getModule()->header;
@@ -350,7 +417,7 @@ class Session
 		}
 		case MoreRows: case FewerRows: {
 			int n=edit.getNumRows()+(action==MoreRows?1:-1);
-			if (n>=1 && n<=256) edit.resizePattern(n);
+			if (n>=1 && n<=256) { edit.resizePattern(n); estimate=-1; }
 			return;
 		}
 		case NextOctave: if (prefs.octave<7) ++prefs.octave; return;
@@ -408,12 +475,19 @@ class Session
 		}
 		case InsertLine: edit.insertLine(edit.getCursor().row); return;
 		case DeleteLine: edit.deleteLine(edit.getCursor().row); return;
-		case Expand: edit.expandPattern(); return;
-		case Shrink: edit.shrinkPattern(); return;
+		case Expand: edit.expandPattern(); estimate=-1; return;
+		case Shrink: edit.shrinkPattern(); estimate=-1; return;
+		case ApplyPatternEdit: applyPatternEdit(patternEdit()); return;
+		case Advanced: case Transpose: case Optimize:
 		case OpenSection: case Instruments: case Samples: case Settings: case Quick: {
 			TrackerSection request=action==OpenSection ? TrackerSection(inputValue()) :
+				action==Advanced ? TrackerSection::Advanced : action==Transpose ? TrackerSection::Transpose :
+				action==Optimize ? TrackerSection::Optimize :
 				action==Samples ? TrackerSection::Sample : action==Instruments ?
 				TrackerSection::Instrument : TrackerSection::Configuration;
+			// Keep the target pattern and track fixed until Apply or Cancel.
+			if (request==TrackerSection::Advanced || request==TrackerSection::Transpose ||
+			    request==TrackerSection::Optimize) player->stop();
 			openSection(request,doc,prefs,master.getCurrentDriverName());
 			return;
 		}
@@ -442,6 +516,9 @@ class Session
 			}
 			return;
 		}
+		if (action==Longer || action==Shorter || action==SeqOrder || action==CloneOrder ||
+		    action==InsertOrder || action==InsertAdvance || action==DeleteOrder ||
+		    action==IncBlock || action==DecBlock) estimate=-1;
 		afterLast=isClassic() && index>=doc.getNumOrders();
 		if (index<0) index=0;
 		if (index>=doc.getNumOrders()) index=doc.getNumOrders()-1;
@@ -496,6 +573,8 @@ class Session
 		view.firstTrack=firstTrack;
 		player->getSpeed(bpm,ticks);
 		view.seconds=elapsed/1000;
+		view.estimate=estimate;
+		view.mainVolume=player->getSongMainVolume()*64/255;
 		view.follow=prefs.follow;
 		view.wrap=prefs.wrap;
 		view.order=order+int(afterLast);
@@ -512,6 +591,7 @@ class Session
 		view.patternPlay=player->isPlayingPattern();
 		view.decimal=decimal;
 		view.entry=entry;
+		view.instrumentEnabled=edit.isInstrumentEnabled();
 		view.repeat=editor->getRepeatPos();
 		view.octave=prefs.octave;
 		view.step=prefs.step;
@@ -524,6 +604,20 @@ class Session
 			for (int c=0;playing && c<4 && firstTrack+c<view.tracks;++c)
 				view.levels[c]=player->getChannelLevel(firstTrack+c,showTrace()?view.trace[c]:NULL);
 		} else {
+			// Direct DMA voices have no PCM mix buffer. Use short source peaks
+			// for both sides, and only sample while the gauges are visible.
+			if (!playing || !showPeaks()) view.peaks[0]=view.peaks[1]=0;
+			else if (now-lastPeak>=60) {
+				lastPeak=now;
+				for (int &peak:view.peaks) peak=peak>64?peak-64:0;
+				for (int c=0;c<view.tracks;++c) {
+					int pan=128;
+					int level=player->getChannelLevel(c,NULL,&pan);
+					int left=level*(255-pan)/255,right=level*pan/255;
+					if (left>view.peaks[0]) view.peaks[0]=left;
+					if (right>view.peaks[1]) view.peaks[1]=right;
+				}
+			}
 			int remaining=spread ? 2 : gridTracks();
 			for (int i=0;i<gridTracks() && firstTrack+i<view.tracks;++i)
 				view.muted[i]=muted[firstTrack+i];
@@ -613,14 +707,30 @@ public:
 			}
 #endif
 			Action action=poll();
-			if (action==Quit && (!editor->hasChanged() || confirm("Discard unsaved changes and quit?"))) break;
+			if (action==Quit && !editor->hasChanged()) break;
+			// ASL, disk I/O, confirmations and the length estimator can block
+			// this thread. Stop both clocks before leaving the audio loop.
+			const bool blocking=action==Open || action==Save || action==LoadInstrument ||
+				action==SaveInstrument || action==LoadSample || action==SaveSample ||
+				action==ClearSong || action==ClearInstrument || action==ClearSample ||
+				action==RemoveInstrument || action==ApplyPatternEdit || action==EstimateTime ||
+				action==About || action==Quit;
+			if (blocking) {
+				player->stop();
+				master.stop(false);
+				if (action==Quit && confirm("Discard unsaved changes and quit?")) break;
+			}
 #ifndef MILKY_AMIGA_PPC
 			// A transport change invalidates already mixed output.
 			if (driver && (action==Stop || action==Play || action==PlayBlock ||
 			               action==ContinueSong || action==ContinueBlock))
 				driver->discardQueuedAudio();
 #endif
-			if (action!=None) command(action);
+			if (action!=None && action!=Quit) command(action);
+			if (blocking && !master.start()) {
+				message("Could not restart the audio driver.");
+				return -1;
+			}
 			update(PPGetTickCount(),action!=None);
 		}
 		player->stop();

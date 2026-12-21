@@ -827,10 +827,11 @@ void PlayerController::muteChannel(mp_sint32 c, bool m)
 }
 
 #ifdef MILKY_MUI
-mp_sint32 PlayerController::getChannelLevel(mp_sint32 c, signed char *trace) const
+mp_sint32 PlayerController::getChannelLevel(mp_sint32 c, signed char *trace, int *pan) const
 {
 	if (!player || c<0 || c>=player->initialNumChannels) return 0;
 	const ChannelMixer::TMixerChannel &ch=player->channel[c];
+	if (pan) *pan=ch.pan;
 	if (!(ch.flags & ChannelMixer::MP_SAMPLE_PLAY) || (ch.flags & ChannelMixer::MP_SAMPLE_MUTE))
 		return 0;
 	// Estimate the peak at the current source position. Reading a short

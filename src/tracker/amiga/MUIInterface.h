@@ -16,9 +16,10 @@ namespace MUIInterface
 		InsertLine, DeleteLine, Expand, Shrink, PlayRow,
 		PlayPage, FilePage, BlockPage, EditPage, InstrumentPage, MiscPage,
 		Hex, Decimal, Open, Save, Instruments, Settings, Samples, Transpose, Advanced,
-		OpenSection, SectionApplied, SynthEditor, SynthApplied, Volume, Quick, SampleFilter,
+		OpenSection, SectionApplied, ApplyPatternEdit, AddInstrument, RemoveInstrument, ToggleInstrument,
+		SynthEditor, SynthApplied, Volume, Quick, SampleFilter,
 		Directory, SelectEntry, EnterEntry, AcceptFile, SelectVolume, Parent, Rescan, FormatMED, FormatXM, FormatMOD,
-		SetSample, SetTitle, Longer, Shorter, IncRepeat, DecRepeat, MoreRows, FewerRows, PrevBlock, NextBlock,
+		SetSample, SetTitle, EstimateTime, Longer, Shorter, IncRepeat, DecRepeat, MoreRows, FewerRows, PrevBlock, NextBlock,
 		MoreChannels, FewerChannels, CloneOrder, SeqOrder, NextOctave, PrevOctave, MoreStep, LessStep,
 		History, Meters, Trace, FromRow, Disk, SaveInstrument, LoadInstrument, Optimize, About, Editor,
 		ClearSong, ClearInstrument, LoadSample, SaveSample, ClearSample, SwitchMode,
@@ -31,9 +32,9 @@ namespace MUIInterface
 		int firstTrack, tracks, block, row, levels[GridTracks], rowCount, instruments, cursor;
 		unsigned char orders[256];
 		int order, orderCount, blockCount, bpm, ticks, ins, seconds;
-		bool playing, patternPlay, decimal, entry, follow, wrap, muted[16];
+		bool playing, patternPlay, decimal, entry, follow, wrap, instrumentEnabled, muted[16];
 		char lines[GridRows][80];
-		int repeat,octave,step;
+		int repeat,octave,step,mainVolume,estimate,peaks[2];
 		signed char trace[GridTracks][48];
 	};
 
@@ -60,6 +61,12 @@ namespace MUIInterface
 		int octave=4,step=1;
 		bool follow=true,wrap=true;
 	};
+	struct PatternEdit {
+		enum Scope { Track, Pattern, Song } scope;
+		TrackerSection operation;
+		int from, to, semitones, firstNote, lastNote;
+	};
+	const PatternEdit &patternEdit();
 	void openSection(TrackerSection section,ModuleEditor &module,Preferences &prefs,const char *driver);
 	void editSynth(ModuleEditor &module);
 	void refreshLists(ModuleEditor &module);
@@ -68,6 +75,7 @@ namespace MUIInterface
 	int inputValue();
 	bool needsUpdate(unsigned now,bool playing,bool edited);
 	bool showScopes();
+	bool showPeaks();
 	bool showTrace();
 	void draw(const View &view);
 	void dispose();

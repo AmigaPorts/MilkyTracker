@@ -585,6 +585,9 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 		case TrackerSection::Help: eventKeyDownBinding_InvokeHelp(); return 0;
 		case TrackerSection::Instrument: eventKeyDownBinding_InvokeSectionInstruments(); return 0;
 		case TrackerSection::Sample: eventKeyDownBinding_InvokeSectionSamples(); return 0;
+		case TrackerSection::Advanced: eventKeyDownBinding_InvokeSectionAdvancedEdit(); return 0;
+		case TrackerSection::Transpose: eventKeyDownBinding_InvokeSectionTranspose(); return 0;
+		case TrackerSection::Optimize: eventKeyDownBinding_InvokeSectionOptimize(); return 0;
 		case TrackerSection::None: break;
 		}
 		switch (control)
@@ -871,26 +874,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 			}
 
-			// settings
-			case MAINMENU_ADVEDIT:
-			{
-				if (event->getID() != eCommand)
-					break;
-
-				eventKeyDownBinding_InvokeSectionAdvancedEdit();
-				break;
-			}
-
-			// transpose
-			case MAINMENU_TRANSPOSE:
-			{
-				if (event->getID() != eCommand)
-					break;
-
-				eventKeyDownBinding_InvokeSectionTranspose();
-				break;
-			}
-
 			// quick options
 			case MAINMENU_QUICKOPTIONS:
 			{
@@ -898,16 +881,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 					break;
 
 				eventKeyDownBinding_InvokeSectionQuickOptions();
-				break;
-			}
-
-			// optimize
-			case MAINMENU_OPTIMIZE:
-			{
-				if (event->getID() != eCommand)
-					break;
-
-				eventKeyDownBinding_InvokeSectionOptimize();
 				break;
 			}
 

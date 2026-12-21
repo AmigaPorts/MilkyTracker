@@ -44,14 +44,33 @@ public:
 		auto keyboard=find(CONTAINER_INPUTDEFAULT,InputPanel);
 		auto scopes=find(SCOPES_CONTROL,Scopes);
 		auto menu=find(CONTAINER_MENU,Panel);
-		return grid && keyboard && scopes && menu && grid->y==0 && grid->width==320 &&
+		return checkPanels() && grid && keyboard && scopes && menu && grid->y==0 && grid->width==320 &&
 		       grid->height==keyboard->y && keyboard->y+keyboard->height==menu->y &&
 		       menu->y==160 && scopes->y==menu->y && find(PIANO_CONTROL,Piano) &&
+		       find(MAINMENU_ADVEDIT,Button) && find(MAINMENU_TRANSPOSE,Button) && find(MAINMENU_OPTIMIZE,Button) &&
 		       find(MAINMENU_CONFIG,Button) && find(MAINMENU_INSEDIT,Button) && find(MAINMENU_SMPEDIT,Button);
+	}
+	bool checkPanels() const
+	{
+		const auto *orders=find(LISTBOX_ORDERLIST,List);
+		const auto *repeat=find(BUTTON_ORDERLIST_REPEAT_PLUS,Button);
+		const auto *speed=find(BUTTON_BPM_PLUS,Button);
+		const auto *step=find(BUTTON_ADD_PLUS,Button);
+		if (!orders || !repeat || !speed || !step || !find(BUTTON_ORDERLIST_EXTENT,Button) ||
+		    !find(BUTTON_SPEEDCONTAINERFLIP,Button) || !find(BUTTON_ABOUT_ESTIMATESONGLENGTH,Button) ||
+		    !find(PEAKLEVEL_CONTROL,Peak)) return false;
+		TrackerPanelState alternate;
+		alternate.extendedOrders=alternate.flippedSpeed=true;
+		return orders->height==36 &&
+		       alternate.resolve(CONTAINER_ORDERLIST,*orders).height==60 &&
+		       (alternate.resolve(CONTAINER_ORDERLIST,*repeat).style&Hidden) &&
+		       (alternate.resolve(CONTAINER_SPEED,*speed).style&Hidden) &&
+		       alternate.resolve(CONTAINER_SPEED,*step).y==step->y-12 &&
+		       TrackerPanelState().resolve(CONTAINER_SPEED,*step).y==step->y;
 	}
 	bool check(bool classic,int scopeHeight) const
 	{
-		if (!valid || panel) return false;
+		if (!valid || panel || (classic && !checkPanels())) return false;
 		for (int id:{MAINMENU_PLAY_SONG,MAINMENU_PLAY_PATTERN,MAINMENU_STOP,MAINMENU_EDIT,
 		             MAINMENU_LOAD,MAINMENU_CONFIG,MAINMENU_INSEDIT,MAINMENU_SMPEDIT,
 		             BUTTON_SAMPLE_LOAD,BUTTON_SAMPLE_SAVE,BUTTON_SAMPLE_EDIT_CLEAR})
@@ -75,6 +94,9 @@ int main()
 	    trackerSectionFor(MAINMENU_HELP)!=TrackerSection::Help ||
 	    trackerSectionFor(MAINMENU_INSEDIT)!=TrackerSection::Instrument ||
 	    trackerSectionFor(MAINMENU_SMPEDIT)!=TrackerSection::Sample ||
+	    trackerSectionFor(MAINMENU_ADVEDIT)!=TrackerSection::Advanced ||
+	    trackerSectionFor(MAINMENU_TRANSPOSE)!=TrackerSection::Transpose ||
+	    trackerSectionFor(MAINMENU_OPTIMIZE)!=TrackerSection::Optimize ||
 	    trackerSectionFor(BUTTON_SAMPLE_LOAD)!=TrackerSection::None) {
 		std::fprintf(stderr,"Incorrect tracker section binding\n");
 		return 1;

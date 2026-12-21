@@ -1443,15 +1443,13 @@ void ModuleEditor::freeInstrument()
 
 	enterCriticalSection();
 
+	TEditorInstrument& removed = instruments[--module->header.insnum];
 	for (mp_sint32 j = 0; j < 16; j++)
-		instruments[module->header.insnum].usedSamples[j] = -1;
+		removed.usedSamples[j] = -1;
 
-	instruments[module->header.insnum].volumeEnvelope = -1;
-	instruments[module->header.insnum].panningEnvelope = -1;
-
-	memset(instruments[module->header.insnum].nbu, 0, MAX_NOTE);
-
-	module->header.insnum--;
+	removed.volumeEnvelope = -1;
+	removed.panningEnvelope = -1;
+	memset(removed.nbu, 0, MAX_NOTE);
 
 	module->header.smpnum-=16;
 

@@ -5,7 +5,7 @@
 
 // Shared section routing. A control chooses a section, never a toolkit
 // window. Synth editing is an explicit action within the editors.
-enum class TrackerSection { None, Configuration, Help, Instrument, Sample };
+enum class TrackerSection { None, Configuration, Help, Instrument, Sample, Advanced, Transpose, Optimize };
 TrackerSection trackerSectionFor(int control);
 
 class TrackerUI
@@ -30,4 +30,10 @@ public:
 };
 
 void buildTrackerLayout(TrackerUI &ui, int width, int height, bool classic, int scopeHeight);
+
+// Resolve alternate toolbar positions from the original layout each time.
+struct TrackerPanelState {
+	bool extendedOrders=false, flippedSpeed=false;
+	TrackerUI::Item resolve(int panel,TrackerUI::Item item) const;
+};
 #endif

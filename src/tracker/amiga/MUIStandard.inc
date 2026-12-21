@@ -37,7 +37,24 @@ class MUIBackend : public TrackerUI
 	Hook hooks[RegionCount];
 	Region page;
 	bool samples,solo;
-	Object *pages,*lower,*lists;
+	Object *pages,*lower,*lists,*toolbar,*gauges[2];
+	TrackerPanelState panelsState;
+	int titleTab;
+
+	Item currentItem(unsigned i) const
+	{
+		Item item=panelsState.resolve(panels[i],slots[i].geometry);
+		if (panels[i]==CONTAINER_ABOUT) {
+			int tab=0;
+			switch (item.id) {
+			case LISTBOX_SONGTITLE: tab=BUTTON_ABOUT_SHOWTITLE; break;
+			case STATICTEXT_ABOUT_TIME: case BUTTON_ABOUT_ESTIMATESONGLENGTH: tab=BUTTON_ABOUT_SHOWTIME; break;
+			case PEAKLEVEL_CONTROL: tab=BUTTON_ABOUT_SHOWPEAK; break;
+			}
+			if (tab && tab!=titleTab) item.style|=Hidden;
+		}
+		return item;
+	}
 
 	Region region(int panel) const
 	{
@@ -83,8 +100,9 @@ class MUIBackend : public TrackerUI
 		for (unsigned i=0;i<b.count;++i) {
 			if (b.region(b.panels[i])!=part) continue;
 			const auto &s=b.slots[i];
-			const Item &r=s.geometry;
+			Item r=b.currentItem(i);
 			if (part==Instruments && r.id==LISTBOX_SAMPLES) continue;
+			if ((r.style&Hidden) && r.id!=LISTBOX_SAMPLES) continue;
 			Object *child=part==Instruments && r.id==LISTBOX_INSTRUMENTS ? b.lists : s.object;
 			MUI_Layout(child,r.x,r.y-top(part),r.width,r.height,0);
 		}
@@ -114,9 +132,37 @@ class MUIBackend : public TrackerUI
 			tags[n++]={MUIA_Group_Child,(ULONG)child};
 		}
 		if (extra) tags[n++]={MUIA_Group_Child,(ULONG)extra};
-		return MUI_NewObjectA(MUIC_Group,tags);
+		Object *group=MUI_NewObjectA(MUIC_Group,tags);
+		if (part==(smallLayout?Song:Root)) toolbar=group;
+		return group;
 	}
 public:
+	void togglePanel(int id)
+	{
+		if (!DoMethod(toolbar,MUIM_Group_InitChange)) return;
+		int panel=CONTAINER_ABOUT;
+		if (id==BUTTON_ORDERLIST_EXTENT) {
+			panel=CONTAINER_ORDERLIST;
+			panelsState.extendedOrders=!panelsState.extendedOrders;
+			SetAttrs(find(id),MUIA_Text_Contents,(ULONG)(panelsState.extendedOrders?"-":"="),TAG_DONE);
+		} else if (id==BUTTON_SPEEDCONTAINERFLIP) {
+			panel=CONTAINER_SPEED;
+			panelsState.flippedSpeed=!panelsState.flippedSpeed;
+		} else {
+			SetAttrs(find(titleTab),MUIA_Selected,FALSE,TAG_DONE);
+			titleTab=id;
+			SetAttrs(find(titleTab),MUIA_Selected,TRUE,TAG_DONE);
+			const char *heading=id==BUTTON_ABOUT_SHOWPEAK?"Peak:":id==BUTTON_ABOUT_SHOWTIME?"Time:":"Title:";
+			SetAttrs(find(STATICTEXT_ABOUT_HEADING),MUIA_Text_Contents,(ULONG)heading,TAG_DONE);
+		}
+		for (unsigned i=0;i<count;++i)
+			if (panels[i]==panel)
+				SetAttrs(slots[i].object,MUIA_ShowMe,!(currentItem(i).style&Hidden),TAG_DONE);
+		DoMethod(toolbar,MUIM_Group_ExitChange);
+		redraw=true;
+	}
+	bool peaksShown() const { return titleTab==BUTTON_ABOUT_SHOWPEAK && (!smallLayout || page==Song); }
+	void peak(int channel,int level) { SetAttrs(gauges[channel],MUIA_Gauge_Current,level,TAG_DONE); }
 	void switchPage(int n) {
 		if (page==n) return;
 		SetAttrs(find(BUTTON_0+page),MUIA_Selected,FALSE,TAG_DONE);
@@ -127,7 +173,8 @@ public:
 	}
 	void flipList() {
 		samples=!samples;
-		SetAttrs(find(BUTTON_INSTRUMENT),MUIA_Text_Contents,(ULONG)(samples?"Samples":"Instruments"),TAG_DONE);
+		SetAttrs(find(BUTTON_INSTRUMENT),MUIA_Text_Contents,(ULONG)(samples?"Samples":"Instruments"),
+			MUIA_Disabled,samples,TAG_DONE);
 		SetAttrs(lists,MUIA_Group_ActivePage,samples?1:0,TAG_DONE);
 	}
 	bool scopesShown() const { return !smallLayout || page==Signals; }
@@ -153,13 +200,20 @@ public:
 	{
 		int id=item.id;
 		if (item.kind==Panel) { currentPanel=id; return; }
-		if (((item.style&Hidden) && !(smallLayout && id==LISTBOX_SAMPLES)) || currentPanel==CONTAINER_OPENREMOVETABS || item.kind==Tabs ||
-		    id==STATICTEXT_ABOUT_TIME || id==BUTTON_ABOUT_ESTIMATESONGLENGTH || item.kind==Peak)
+		if (((item.style&Hidden) && !(smallLayout && id==LISTBOX_SAMPLES) &&
+		     currentPanel!=CONTAINER_SPEED && currentPanel!=CONTAINER_ORDERLIST) ||
+		    currentPanel==CONTAINER_OPENREMOVETABS || item.kind==Tabs)
 			return;
 		if (count>=sizeof(slots)/sizeof(slots[0])) { failed=true; return; }
 		Object *obj=NULL;
 		TextFont *face=(item.style&Tiny) || (item.text && strlen(item.text)*8+2>unsigned(item.width)) ? &tiny:font;
 		switch (item.kind) {
+		case Peak:
+			for (auto &g:gauges)
+				g=MUI_NewObject(MUIC_Gauge,InnerSpacing(0,0),MUIA_Gauge_Horiz,TRUE,MUIA_Gauge_Max,512,TAG_DONE);
+			obj=MUI_NewObject(MUIC_Group,InnerSpacing(0,0),MUIA_Group_Spacing,1,
+				Child,(ULONG)gauges[0],Child,(ULONG)gauges[1],TAG_DONE);
+			break;
 		case Button:
 			if (item.height==28 && (id==MAINMENU_PLAY_SONG || id==MAINMENU_STOP || id==MAINMENU_EDIT)) {
 				ULONG symbol=id==MAINMENU_STOP ? MUII_TapeStop : id==MAINMENU_EDIT ? MUII_TapeRecord : MUII_TapePlay;
@@ -242,6 +296,8 @@ public:
 		if (!obj) { failed=true; return; }
 		panels[count]=currentPanel;
 		slots[count++]={item,obj};
+		if ((currentItem(count-1).style&Hidden) && id!=LISTBOX_SAMPLES)
+			SetAttrs(obj,MUIA_ShowMe,FALSE,TAG_DONE);
 		if (item.kind==Pattern) {
 			auto &area=slots[count-1].geometry;
 			area.height-=ScrollHeight;
@@ -253,6 +309,8 @@ public:
 	Object *root(bool classicLayout)
 	{
 		failed=samples=solo=false;
+		titleTab=BUTTON_ABOUT_SHOWTITLE;
+		panelsState={};
 		page=Main;
 		count=currentPanel=0;
 		buildTrackerLayout(*this,smallLayout?320:640,smallLayout?240:480,classicLayout,ScopeHeight);
@@ -278,7 +336,7 @@ public:
 		for (unsigned i=0;i<count;++i) {
 			auto &s=slots[i];
 			int id=s.geometry.id;
-			if (s.geometry.kind==Label) continue;
+			if (s.geometry.kind==Label || s.geometry.kind==Peak) continue;
 			if (id>=PianoKey && id<PianoRelease) {
 				DoMethod(s.object,MUIM_Notify,MUIA_Pressed,TRUE,application,2,MUIM_Application_ReturnID,id);
 				DoMethod(s.object,MUIM_Notify,MUIA_Pressed,FALSE,application,2,MUIM_Application_ReturnID,PianoRelease);
@@ -305,6 +363,7 @@ static bool openStandard(bool classicLayout)
 	if (!editorScreen(pens,palette,smallLayout?240:480)) return false;
 	if (!show(normal.root(classicLayout),MILKYTRACKER_VERSION_STRING,classicScreen)) return false;
 	normal.connect();
+	SetAttrs(normal.find(BUTTON_ABOUT_SHOWTITLE),MUIA_Selected,TRUE,TAG_DONE);
 	if (smallLayout) { SetAttrs(normal.find(BUTTON_0),MUIA_Selected,TRUE,TAG_DONE); normal.setSolo(false); }
 	return true;
 }
@@ -312,7 +371,14 @@ static bool openStandard(bool classicLayout)
 static void number(int id,int n)
 {
 	char buf[16];
-	snprintf(buf,sizeof(buf),"%d",n);
+	switch (id) {
+	case STATICTEXT_SPEED_BPM: snprintf(buf,sizeof(buf),"%03d",n); break;
+	case STATICTEXT_SPEED_SPEED: case STATICTEXT_SPEED_OCTAVE: case STATICTEXT_SPEED_PATTERNADD:
+		snprintf(buf,sizeof(buf),"%02d",n);
+		break;
+	case STATICTEXT_PATTERN_LENGTH: snprintf(buf,sizeof(buf),"%03X",n); break;
+	default: snprintf(buf,sizeof(buf),"%02X",n); break;
+	}
 	Object *obj=normal.find(id);
 	if (obj) SetAttrs(obj,MUIA_Text_Contents,(ULONG)buf,TAG_DONE);
 }
@@ -345,8 +411,14 @@ static Action standardAction(ULONG id)
 	if (id>=INPUT_BUTTON_0 && id<=INPUT_BUTTON_F) { input=id-INPUT_BUTTON_0; return EnterHex; }
 	switch (id) {
 	case BUTTON_APP_EXIT: return Quit;
+	case BUTTON_ABOUT_SHOWTITLE: case BUTTON_ABOUT_SHOWTIME: case BUTTON_ABOUT_SHOWPEAK:
+	case BUTTON_SPEEDCONTAINERFLIP: case BUTTON_ORDERLIST_EXTENT:
+		normal.togglePanel(id);
+		return None;
+	case BUTTON_ABOUT_ESTIMATESONGLENGTH: return EstimateTime;
 	case BUTTON_ABOUT_FOLLOWSONG: return ToggleFollow;
 	case BUTTON_ABOUT_WRAPCURSOR: return ToggleWrap;
+	case BUTTON_INSTRUMENT: return ToggleInstrument;
 	case BUTTON_INSTRUMENTS_FLIP: normal.flipList(); return None;
 	case BUTTON_JAMMENU_NEXTORDERLIST: return NextOrder;
 	case BUTTON_JAMMENU_PREVORDERLIST: return PrevOrder;
@@ -404,8 +476,8 @@ static Action standardAction(ULONG id)
 	case BUTTON_PATTERN_SHRINK: return Shrink;
 	case BUTTON_MENU_ITEM_ADDCHANNELS: return MoreChannels;
 	case BUTTON_MENU_ITEM_SUBCHANNELS: return FewerChannels;
-	case BUTTON_INSTRUMENTS_PLUS: return NextInstrument;
-	case BUTTON_INSTRUMENTS_MINUS: return PrevInstrument;
+	case BUTTON_INSTRUMENTS_PLUS: return AddInstrument;
+	case BUTTON_INSTRUMENTS_MINUS: return RemoveInstrument;
 
 	case LISTBOX_SONGTITLE: return SetTitle;
 	case LISTBOX_INSTRUMENTS: input=1+value(normal.find(id),MUIA_List_Active); return SetInstrument;
@@ -505,6 +577,16 @@ static void paintNormal(const View &v,bool all)
 	if (all || v.repeat!=last.repeat) number(STATICTEXT_ORDERLIST_REPEAT,v.repeat);
 	if (all || v.octave!=last.octave) number(STATICTEXT_SPEED_OCTAVE,v.octave);
 	if (all || v.step!=last.step) number(STATICTEXT_SPEED_PATTERNADD,v.step);
+	if (all || v.mainVolume!=last.mainVolume) number(STATICTEXT_SPEED_MAINVOL,v.mainVolume);
+	if (all || v.seconds!=last.seconds || v.estimate!=last.estimate) {
+		char time[32];
+		snprintf(time,sizeof(time),"%02d:%02d",v.seconds/60,v.seconds%60);
+		if (v.estimate>=0)
+			snprintf(time+strlen(time),sizeof(time)-strlen(time)," / %02d:%02d",v.estimate/60,v.estimate%60);
+		SetAttrs(normal.find(STATICTEXT_ABOUT_TIME),MUIA_Text_Contents,(ULONG)time,TAG_DONE);
+	}
+	if (normal.peaksShown())
+		for (int c=0;c<2;++c) if (all || v.peaks[c]!=last.peaks[c]) normal.peak(c,v.peaks[c]);
 	if (strcmp(v.title,last.title))
 		SetAttrs(normal.find(LISTBOX_SONGTITLE),MUIA_String_Contents,(ULONG)v.title,TAG_DONE);
 	if (v.orderCount!=last.orderCount || memcmp(v.orders,last.orders,sizeof(v.orders))) {
@@ -514,6 +596,8 @@ static void paintNormal(const View &v,bool all)
 	} else if (v.order!=last.order)
 		DoMethod(normal.find(LISTBOX_ORDERLIST),MUIM_NoNotifySet,MUIA_List_Active,v.order);
 	if (all || last.entry!=v.entry) normal.recordState(v.entry);
+	if (all || last.instrumentEnabled!=v.instrumentEnabled)
+		SetAttrs(normal.find(BUTTON_INSTRUMENT),MUIA_Selected,v.instrumentEnabled,TAG_DONE);
 	if (all || last.follow!=v.follow)
 		SetAttrs(normal.find(BUTTON_ABOUT_FOLLOWSONG),MUIA_Selected,v.follow,TAG_DONE);
 	if (all || last.wrap!=v.wrap) {

@@ -289,6 +289,7 @@ void message(const char *text)
 #endif
 
 #include "MUISections.inc"
+const PatternEdit &patternEdit() { return sections.edit; }
 void openSection(TrackerSection section,ModuleEditor &module,Preferences &prefs,const char *driver)
 {
 	sections.open(section,module,prefs,driver);
@@ -415,6 +416,15 @@ bool showScopes()
 {
 #ifdef MILKY_MUI_STANDARD
 	return !classic && normal.scopesShown();
+#else
+	return false;
+#endif
+}
+
+bool showPeaks()
+{
+#ifdef MILKY_MUI_STANDARD
+	return !classic && normal.peaksShown();
 #else
 	return false;
 #endif

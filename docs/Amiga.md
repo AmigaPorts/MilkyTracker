@@ -67,6 +67,28 @@ and autovibrato. Sample edits the name, volume, pan, finetune and loop type.
 Use Synth in either editor to open the synthesizer explicitly. These native
 sections cover a subset of the desktop controls.
 
+In standard MUI, Title, Time and Peak switch the song display. Time can
+estimate duration using the tracker replayer. Peak shows native left and
+right gauges estimated from channel levels and panning, including DMA
+voices. These are activity indicators and cannot measure clipping at the
+physical outputs. Use = to expand the order list. The vertical F beside
+the tempo controls switches to octave, step and main volume. The instrument
+heading toggles writing the instrument number with each note. Use + and −
+to add or remove the last instrument slot. The arrows select an instrument.
+
+Adv. Edit remaps instrument numbers. Transpose accepts a semitone offset,
+note range and optional instrument filter. Select track, pattern or whole
+song in either dialog. Track and pattern changes support Ctrl-Z. Whole-song
+operations clear pattern undo. Optimize counts and removes unused patterns
+and renumbers the order list. It leaves samples and instruments alone.
+In classic MUI use EDIT → ADVANCED EDIT, TRANS and MISC → OPTIMIZE.
+
+Opening these editing tools stops playback to keep the target fixed.
+The native file requester, file transfers, duration estimate and destructive
+confirmations also stop playback, including when you cancel. The 68k
+hybrid driver stops both DMA and the AHI card during blocking operations.
+Use Pos or CONT. SONG to play from the cursor again.
+
 In standard MUI use Load or Ctrl-O to load and Ctrl-S to save. Both open an Amiga
 ASL requester on the editor screen. Use the filename extension to choose
 MED, MOD or XM. The default is XM. The sample list has its own Load, Save

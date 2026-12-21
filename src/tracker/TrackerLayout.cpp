@@ -4,6 +4,9 @@
 TrackerSection trackerSectionFor(int control)
 {
 	switch (control) {
+	case MAINMENU_ADVEDIT: return TrackerSection::Advanced;
+	case MAINMENU_TRANSPOSE: return TrackerSection::Transpose;
+	case MAINMENU_OPTIMIZE: return TrackerSection::Optimize;
 	case MAINMENU_CONFIG: return TrackerSection::Configuration;
 	case MAINMENU_HELP: return TrackerSection::Help;
 	case MAINMENU_INSEDIT: return TrackerSection::Instrument;
@@ -73,8 +76,8 @@ class EditorLayout
 		pair(BUTTON_ORDERLIST_SONGLENGTH_PLUS,BUTTON_ORDERLIST_SONGLENGTH_MINUS,78,38,16,16);
 		pair(BUTTON_ORDERLIST_REPEAT_PLUS,BUTTON_ORDERLIST_REPEAT_MINUS,78,50,16,16);
 		text(0,2,40,52,"Length",U::Caption);
-		text(1,56,52,32,classic?"Len.":"",U::Caption|U::Hidden);
-		text(STATICTEXT_ORDERLIST_SONGLENGTH,58,40,20,"",classic?0:U::Hidden);
+		text(1,56,52,32,"Len.",U::Caption|U::Hidden);
+		text(STATICTEXT_ORDERLIST_SONGLENGTH,58,40,20);
 		text(2,2,52,52,"Repeat",U::Caption);
 		text(STATICTEXT_ORDERLIST_REPEAT,58,52,20);
 		ui.create({U::List,LISTBOX_ORDERLIST,2,top+2,51,36,"",0});
@@ -296,4 +299,42 @@ public:
 void buildTrackerLayout(TrackerUI &ui,int width,int height,bool classic,int scopeHeight)
 {
 	EditorLayout(ui,width,height,classic).build(scopeHeight);
+}
+
+TrackerUI::Item TrackerPanelState::resolve(int panel,TrackerUI::Item item) const
+{
+	if (panel==CONTAINER_ORDERLIST && extendedOrders) {
+		switch (item.id) {
+		case LISTBOX_ORDERLIST: item.height=60; break;
+		case STATICTEXT_ORDERLIST_SONGLENGTH:
+			item.style&=~TrackerUI::Hidden;
+			item.x=94;
+			item.y+=12;
+			break;
+		case 1: item.style&=~TrackerUI::Hidden; break;
+		case 0: case 2: case STATICTEXT_ORDERLIST_REPEAT:
+		case BUTTON_ORDERLIST_REPEAT_PLUS: case BUTTON_ORDERLIST_REPEAT_MINUS:
+			item.style|=TrackerUI::Hidden;
+			break;
+		}
+	}
+	if (panel==CONTAINER_SPEED && flippedSpeed) {
+		switch (item.id) {
+		case STATICTEXT_SPEED_BPM: case STATICTEXT_SPEED_BPM_DESC:
+		case STATICTEXT_SPEED_SPEED: case STATICTEXT_SPEED_SPEED_DESC:
+		case BUTTON_BPM_PLUS: case BUTTON_BPM_MINUS: case BUTTON_SPEED_PLUS: case BUTTON_SPEED_MINUS:
+			item.style|=TrackerUI::Hidden;
+			break;
+		case STATICTEXT_SPEED_OCTAVE: case STATICTEXT_SPEED_OCTAVE_DESC:
+		case BUTTON_OCTAVE_PLUS: case BUTTON_OCTAVE_MINUS:
+		case STATICTEXT_SPEED_MAINVOL: case STATICTEXT_SPEED_MAINVOL_DESC:
+			item.style&=~TrackerUI::Hidden;
+			break;
+		case STATICTEXT_SPEED_PATTERNADD: case STATICTEXT_SPEED_PATTERNADD_DESC:
+		case BUTTON_ADD_PLUS: case BUTTON_ADD_MINUS:
+			item.y-=12;
+			break;
+		}
+	}
+	return item;
 }
