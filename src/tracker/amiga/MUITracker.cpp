@@ -1,6 +1,7 @@
 // Application-thread controller for the native backend. The document, pattern
 // editor and audio engine are shared with the desktop tracker.
 #include "MUIInterface.h"
+#include "MEDShortcuts.h"
 #include "TrackerUI.h"
 #include "ModuleEditor.h"
 #include "TrackerSettingsDatabase.h"
@@ -71,6 +72,8 @@ class Session
 	bool muted[TrackerConfig::MAXCHANNELS]={};
 	int firstTrack=0;
 	Preferences prefs;
+	int savedStep=1;
+	bool chord=false;
 	int nextScope=0,previewChannel=-1;
 	unsigned start=0, elapsed=0;
 	unsigned lastPeak=0;
@@ -317,6 +320,28 @@ class Session
 		case SetFirstTrack:
 			if (inputValue()>=0 && inputValue()<int(doc.getNumChannels())) firstTrack=inputValue();
 			return;
+		case Octave12: case Octave23: case Octave34: case Octave45: case Octave56:
+			prefs.octave=1+(action-Octave12);
+			return;
+		case CycleOctave: prefs.octave=prefs.octave>=5 ? 1 : prefs.octave+1; return;
+		case AutoSpace:
+			if (prefs.step) { savedStep=prefs.step; prefs.step=0; }
+			else prefs.step=savedStep;
+			return;
+		case ToggleChord: chord=!chord; return;
+		case FirstBlock: case LastBlock:
+			if (!player->isPlaying()) selectBlock(action==FirstBlock?0:doc.getModule()->header.patnum-1);
+			return;
+		case RowStart: case RowQuarter: case RowMiddle: case RowThreeQuarters: case RowLast:
+			if (!player->isPlaying() && edit.getNumRows())
+				edit.getCursor().row=MEDKeys::destination(action,edit.getNumRows());
+			return;
+		case EraseCell:
+			if (entry && !player->isPlaying() && edit.getNumRows()) {
+				edit.deleteCursorSlotDataEntire();
+				moveRow(edit,prefs.step);
+			}
+			return;
 		case ToggleEntry: entry=!entry; return;
 		case ToggleInstrument: edit.enableInstrument(!edit.isInstrumentEnabled()); return;
 		case ToggleFollow: prefs.follow=!prefs.follow; return;
@@ -326,9 +351,12 @@ class Session
 				player->playNote(previewChannel,PatternTools::getNoteOffNote(),ins+1);
 			previewChannel=-1;
 			return;
-		case CursorLeft: case CursorRight: {
+		case ScreenLeft: case ScreenRight: case CursorLeft: case CursorRight: {
 			auto &cursor=edit.getCursor();
-			int c=cursor.channel+(action==CursorRight?1:-1);
+			const int width=isClassic()?classicColumns(view.tracks):gridTracks();
+			int c=cursor.channel+(action==ScreenRight?width:action==ScreenLeft?-width:action==CursorRight?1:-1);
+			if (action==ScreenRight && c>=view.tracks) c=view.tracks-1;
+			if (action==ScreenLeft && c<0) c=0;
 			if (c<0 || c>=(isClassic()?view.tracks:int(doc.getNumChannels()))) return;
 			cursor.channel=c;
 			if (isClassic()) firstTrack=c&~15;
@@ -350,26 +378,33 @@ class Session
 			return;
 		}
 		case InsertCell: case DeleteCell:
+			if (prefs.medKeys && (!entry || player->isPlaying())) return;
 			if (action==InsertCell) edit.insertNote(edit.getCursor().channel,edit.getCursor().row);
 			else edit.deleteNote(edit.getCursor().channel,edit.getCursor().row);
 			return;
 		case PreviewNote: case NoteOff: case EraseNote: case EnterNote: {
-			if (action==PreviewNote || action==NoteOff) {
-				int key=action==NoteOff ? PatternTools::getNoteOffNote() : prefs.octave*12+inputValue()+1;
-				if (key>PatternTools::getNoteOffNote() || edit.getCursor().channel>=int(doc.getNumChannels())) return;
+			const int transpose=isClassic() && prefs.medKeys && (doc.getModule()->header.flags&XModule::MODULE_MEDTIMING) ? 24 : 0;
+			const int pitch=prefs.octave*12+inputValue()+1+transpose;
+			if (action==EnterNote && player->isPlaying()) return;
+			if (action==PreviewNote || action==NoteOff || (prefs.medKeys && action==EnterNote)) {
+				int key=action==NoteOff ? PatternTools::getNoteOffNote() : pitch;
+				if ((action!=NoteOff && key>=PatternTools::getNoteOffNote()) || edit.getCursor().channel>=int(doc.getNumChannels())) return;
 				previewChannel=action==PreviewNote ? edit.getCursor().channel : -1;
 				player->playNote(edit.getCursor().channel,key,ins+1);
 				if (!entry) return;
 			}
-			if ((!isClassic() && !entry) || player->isPlaying() || !edit.getNumRows()) return;
+			if (((prefs.medKeys || !isClassic()) && !entry) || player->isPlaying() || !edit.getNumRows()) return;
 			if (edit.getCursor().channel>=int(doc.getNumChannels())) return;
-			int note=prefs.octave*12+inputValue()+1;
+			int note=pitch;
 			if (action==EraseNote) note=0xff;
 			else if (action==NoteOff) note=PatternTools::getNoteOffNote();
 			else if (note>=PatternTools::getNoteOffNote()) return;
 			edit.setCurrentInstrument(ins+1);
-			if (edit.writeNote(note,true))
-				moveRow(edit,prefs.step);
+			if (edit.writeNote(note,true)) {
+				if (chord && action==EnterNote && edit.getCursor().channel+1<view.tracks)
+					command(CursorRight);
+				else moveRow(edit,prefs.step);
+			}
 			return;
 		}
 		case SetRow: case GridSelect: {
@@ -403,8 +438,13 @@ class Session
 			refreshLists(doc);
 			return;
 		}
+		case FirstInstrument: case LastInstrument: case InstrumentUp: case InstrumentDown:
 		case SetInstrument: case PrevInstrument: case NextInstrument: {
 			int i=action==SetInstrument ? inputValue()-1 : ins+(action==NextInstrument ? 1:-1);
+			if (action==FirstInstrument) i=0;
+			if (action==LastInstrument) i=doc.getNumInstruments()-1;
+			if (action==InstrumentUp) i=ins>16 ? ins-16 : 0;
+			if (action==InstrumentDown) i=ins+16<doc.getNumInstruments() ? ins+16 : doc.getNumInstruments()-1;
 			if (i!=ins && i>=0 && i<doc.getNumInstruments()) {
 				doc.setCurrentInstrumentIndex(i);
 				doc.setCurrentSampleIndex(0);
@@ -544,11 +584,11 @@ class Session
 		case Shrink: edit.shrinkPattern(); estimate=-1; return;
 		case ApplyPatternEdit: applyPatternEdit(patternEdit()); return;
 		case Advanced: case Transpose: case Optimize:
-		case OpenSection: case Instruments: case Samples: case Settings: case Quick: {
+		case Volume: case OpenSection: case Instruments: case Samples: case Settings: case Quick: {
 			TrackerSection request=action==OpenSection ? TrackerSection(inputValue()) :
 				action==Advanced ? TrackerSection::Advanced : action==Transpose ? TrackerSection::Transpose :
 				action==Optimize ? TrackerSection::Optimize :
-				action==Samples ? TrackerSection::Sample : action==Instruments ?
+				(action==Samples || action==Volume) ? TrackerSection::Sample : action==Instruments ?
 				TrackerSection::Instrument : TrackerSection::Configuration;
 			// Keep the target pattern and track fixed until Apply or Cancel.
 			if (request==TrackerSection::Advanced || request==TrackerSection::Transpose ||
@@ -671,6 +711,8 @@ class Session
 		view.patternPlay=player->isPlayingPattern();
 		view.decimal=decimal;
 		view.entry=entry;
+		view.medKeys=prefs.medKeys;
+		view.chord=chord;
 		view.instrumentEnabled=edit.isInstrumentEnabled();
 		view.repeat=editor->getRepeatPos();
 		view.octave=prefs.octave;
@@ -742,6 +784,8 @@ public:
 	Session() : master(1),player(master.createPlayerController(false)),view() {}
 	int loop(const char *file)
 	{
+		prefs.medKeys=initialMedKeys();
+		if (prefs.medKeys) prefs.octave=1;
 		bool classicLayout=false;
 #ifdef MILKY_MUI_STANDARD
 		if (!isClassic() && XMFile::exists(System::getConfigFileName())) {

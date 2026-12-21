@@ -63,6 +63,7 @@ class FileBrowser
 	}
 public:
 	Action format;
+	bool editing(ULONG active) const { return active==(ULONG)file || active==(ULONG)drawer; }
 	Object *toolbar()
 	{
 		directory[0]=0;

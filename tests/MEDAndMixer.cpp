@@ -1,5 +1,6 @@
 // Self-contained fixtures. No copyrighted modules or Amiga runtime required.
 #include "XModule.h"
+#include "../src/tracker/amiga/MEDShortcuts.h"
 #include "MEDEditorState.h"
 #include "ChannelMixer.h"
 #include "PlayerSTD.h"
@@ -636,8 +637,37 @@ void testSplit(unsigned n, unsigned hardware, bool ramping)
 }
 }
 
+static void checkMEDShortcuts()
+{
+	using namespace MUIInterface;
+	using MEDKeys::lookup;
+	CHECK(lookup(0x40,0,true)==Stop);
+	CHECK(lookup(0x40,2,true)==ContinueSong);
+	CHECK(lookup(0x40,32,false)==ContinueBlock);
+	CHECK(lookup(0x40,17,false)==Play);
+	CHECK(lookup(0x40,64,true)==PlayBlock);
+	CHECK(lookup(0x19,128,true)==Play);
+	CHECK(lookup(0x45,0,false)==ToggleEntry);
+	CHECK(lookup(0xc5,0,true)==None);
+	CHECK(lookup(0x50,8,true)==FilePage && lookup(0x50,8,false)==Open);
+	CHECK(lookup(0x50,0,true)==Octave12 && lookup(0x54,0,true)==Octave56);
+	CHECK(lookup(0x33,128,true)==CopyTrack && lookup(0x33,65,true)==CopyBlock);
+	CHECK(lookup(0x2e,8,true)==InsertAdvance && lookup(0x05,8,true)==None);
+	CHECK(lookup(0x2e,4,true)==InsertAdvance && lookup(0x2e,0,true)==None);
+	CHECK(lookup(0x4f,1,true)==NextInstrument && lookup(0x4e,2,true)==PrevInstrument);
+	CHECK(lookup(0x46,1,true)==EraseCell && lookup(0x46,0,true)==EraseNote);
+	const int positions[]={0,15,31,47,62};
+	for (int i=0;i<5;++i) {
+		const Action key=lookup(0x55+i,0,true);
+		CHECK(key==RowStart+i);
+		CHECK(MEDKeys::destination(key,63)==positions[i]);
+		CHECK(MEDKeys::destination(key,1)==0);
+	}
+}
+
 int main(int argc, char **argv)
 {
+	checkMEDShortcuts();
 	if (argc==3 || (argc==4 && !std::strcmp(argv[3],"--editor"))) {
 		XModule m;
 		CHECK(m.loadModule(argv[1])==MP_OK);

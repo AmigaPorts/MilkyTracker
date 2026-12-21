@@ -343,17 +343,6 @@ static bool openClassic(bool welcome)
 		const Binding &b=ui.bindings[i];
 		notify(b.object,b.attr,b.trigger,b.action);
 	}
-	static const struct { const char *key; Action action; } shortcuts[]={
-		{"control f1",FilePage},{"control f2",PlayPage},{"control f3",InstrumentPage},
-		{"control f4",BlockPage},{"control f5",EditPage},{"control f6",MiscPage},
-		{"control numericpad 1",LastOrder},{"control numericpad 2",NextOrder},
-		{"control numericpad 4",DecBlock},{"control numericpad 5",InsertAdvance},
-		{"control numericpad 6",IncBlock},{"control numericpad 7",FirstOrder},
-		{"control numericpad 8",PrevOrder},{"control numericpad 0",InsertOrder},
-		{"control numericpad .",DeleteOrder}
-	};
-	for (const auto &entry:shortcuts)
-		notify(window,MUIA_Window_InputEvent,(ULONG)entry.key,entry.action);
 	return nativeWindow()!=NULL;
 }
 

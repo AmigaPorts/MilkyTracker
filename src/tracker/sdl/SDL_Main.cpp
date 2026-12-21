@@ -968,6 +968,9 @@ int main(int argc, char *argv[])
 	parser.addOption("-windowed",false,"Open a desktop window");
 	parser.addOption("-fullscreen",false,"Use the entire screen");
 #endif
+#ifdef MILKY_MUI
+	parser.addOption("-medkeys", false, "Use OctaMED keyboard shortcuts in MUI");
+#endif
 #ifdef MILKY_MUI_STANDARD
 	parser.addOption("-mui", false, "Show MUI controls");
 #endif
@@ -1055,7 +1058,7 @@ int main(int argc, char *argv[])
 	globalMutex = new PPMutex();
 #ifdef MILKY_MUI
 	if (parser.hasOption("-mui") || parser.hasOption("-octamed")) {
-		MUIInterface::configure(parser.hasOption("-mui"),parser.hasOption("-octamed"),parser.hasOption("-windowed"));
+		MUIInterface::configure(parser.hasOption("-mui"),parser.hasOption("-octamed"),parser.hasOption("-windowed"),parser.hasOption("-medkeys"));
 		int result=MUIInterface::enabled() ? MUIInterface::run(loadFile) : -1;
 		MUIInterface::dispose();
 		free(loadFile);

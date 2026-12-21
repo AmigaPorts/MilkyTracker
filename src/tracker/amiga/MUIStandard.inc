@@ -634,12 +634,12 @@ static void paintPattern(RastPort &rp,const View &v,const View &last,bool all)
 	const int width=smallLayout?320:640;
 	const int chars=width/cellWidth();
 	const int baseline=smallLayout?6:font->tf_Baseline;
-	if (all || last.entry!=v.entry) {
+	if (all || last.entry!=v.entry || last.medKeys!=v.medKeys) {
 		SetAPen(&rp,pen(1));
 		RectFill(&rp,left,top,left+width-1,base-1);
 		SetBPen(&rp,pen(1));
 		SetAPen(&rp,pen(4));
-		const char *hint=v.entry?"EDIT  /  SPACE TO STOP EDITING":"NOTE  /  USE SPACE TO RECORD";
+		const char *hint=v.medKeys ? (v.entry?"EDIT  /  ESC TO STOP EDITING":"NOTE  /  USE ESC TO RECORD") : v.entry?"EDIT  /  SPACE TO STOP EDITING":"NOTE  /  USE SPACE TO RECORD";
 		Move(&rp,left+32,base-4);
 		Text(&rp,hint,strlen(hint));
 	}

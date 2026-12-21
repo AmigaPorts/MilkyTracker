@@ -1,5 +1,6 @@
 // Native MUI windows and notifications. Tracker commands run on the application thread.
 #include "MUIInterface.h"
+#include "MEDShortcuts.h"
 #include "version.h"
 #include "TrackerUI.h"
 #include "ControlIDs.h"
@@ -48,7 +49,10 @@ namespace MUIInterface
 {
 static Object *application, *window;
 static struct MUI_CustomClass *areaClass;
+enum { KeyCommand=0x30000, MedCommand=0x30800, NoteKey=0x31000 };
 static const View *activeView;
+static MUI_EventHandlerNode keyboard;
+static bool handleKey(const IntuiMessage *event);
 static void renderArea(Object *obj,const View &frame,bool full);
 
 #ifdef MILKY_AMIGA_PPC
@@ -59,6 +63,11 @@ static ULONG dispatchArea(register struct IClass *cl __asm("a0"),
                           register Object *obj __asm("a2"),register Msg msg __asm("a1"))
 #endif
 {
+	if (msg->MethodID==MUIM_HandleEvent) {
+		const MUIP_HandleEvent *ev=reinterpret_cast<MUIP_HandleEvent *>(msg);
+		// MUI 3.8 passes the message and key but lacks the later ehn field.
+		if (obj==keyboard.ehn_Object && handleKey(ev->imsg)) return MUI_EventHandlerRC_Eat;
+	}
 	ULONG result=DoSuperMethodA(cl,obj,msg);
 	if (msg->MethodID==MUIM_Draw && activeView) {
 		ULONG flags=((struct MUIP_Draw *)msg)->flags;
@@ -98,8 +107,12 @@ int inputValue() { return input; }
 static TextFont *font;
 static BitMap *meter;
 
-void configure(bool standard, bool octamed, bool inWindow)
+static bool startWithMedKeys;
+bool initialMedKeys() { return startWithMedKeys; }
+
+void configure(bool standard, bool octamed, bool inWindow, bool medKeys)
 {
+	startWithMedKeys=medKeys;
 	setWindowed(inWindow);
 #ifdef MILKY_MUI_OCTAMED
 	classic=octamed;
@@ -223,6 +236,10 @@ static bool show(Object *contents, const char *title, struct Screen *target=NULL
 static void closeWindow()
 {
 	activeView=NULL;
+	if (keyboard.ehn_Object) {
+		DoMethod(window,MUIM_Window_RemEventHandler,&keyboard);
+		keyboard={};
+	}
 	if (application) {
 		SetAttrs(window,MUIA_Window_Open,FALSE,TAG_DONE);
 		MUI_DisposeObject(application);
@@ -316,7 +333,40 @@ void editSynth(ModuleEditor &module)
 #endif
 }
 
-enum { KeyCommand=0x30000, NoteKey=0x31000 };
+
+static bool enteringText()
+{
+	const ULONG active=value(window,MUIA_Window_ActiveObject);
+	if (!active) return false;
+#ifdef MILKY_MUI_STANDARD
+	if (!classic) return active==(ULONG)normal.find(LISTBOX_SONGTITLE);
+#endif
+#ifdef MILKY_MUI_OCTAMED
+	if (classic) return browser.editing(active);
+#endif
+	return false;
+}
+
+static bool handleKey(const IntuiMessage *event)
+{
+	if (!event || event->Class!=IDCMP_RAWKEY || !activeView ||
+	    sections.active() || enteringText()) return false;
+#ifdef SYNTH
+	if (synth.active()) return false;
+#endif
+	Action action=MEDKeys::lookup(event->Code,event->Qualifier,classic);
+	if (action==None) return false;
+	// Classic already offered Ctrl-F1..F6 and the Ctrl-keypad sequence keys.
+	if (!activeView->medKeys && !(classic && (event->Qualifier&IEQUALIFIER_CONTROL) &&
+	    ((action>=PlayPage && action<=MiscPage) || (action>=FirstOrder && action<=InsertAdvance) ||
+	     (action>=InsertOrder && action<=DecBlock)))) return false;
+	// Never let key repeat retrigger transport or destructive clipboard operations.
+	if (!(event->Qualifier&IEQUALIFIER_REPEAT) || action==CursorUp || action==CursorDown ||
+	    action==CursorLeft || action==CursorRight || action==PrevOrder || action==NextOrder ||
+	    action==PrevInstrument || action==NextInstrument)
+		DoMethod(application,MUIM_Application_ReturnID,MedCommand+action);
+	return true;
+}
 
 bool openInterface(bool welcome,bool classicLayout)
 {
@@ -336,7 +386,17 @@ bool openInterface(bool welcome,bool classicLayout)
 	struct Window *w=nativeWindow();
 	ScreenToFront(w->WScreen);
 	ActivateWindow(w);
-	DoMethod(window,MUIM_Notify,MUIA_Window_InputEvent,(ULONG)"control q",application,2,MUIM_Application_ReturnID,Quit);
+	// A single native window handler sees raw keypad and modifier combinations
+	// before MUI navigation. Unhandled keys still go to the active gadget.
+	keyboard.ehn_Object=pattern;
+#ifdef MILKY_MUI_STANDARD
+	if (!classic) keyboard.ehn_Object=normal.find(PATTERN_EDITOR);
+#endif
+	keyboard.ehn_Class=areaClass->mcc_Class;
+	keyboard.ehn_Events=IDCMP_RAWKEY;
+	keyboard.ehn_Priority=10;
+	DoMethod(window,MUIM_Window_AddEventHandler,&keyboard);
+	DoMethod(window,MUIM_Notify,MUIA_Window_InputEvent,(ULONG)"control q",application,2,MUIM_Application_ReturnID,KeyCommand+Quit);
 	// Use native input expressions so MUI keeps ownership of the window
 	// events. String fields and subwindows handle their own keystrokes.
 	static const char *notes[]={"z","s","x","d","c","v","g","b","h","n","j","m",
@@ -389,17 +449,23 @@ Action poll()
 #endif
 	if (classic) redraw=true;
 	if (id>=KeyCommand) {
-		const Action key=id>=NoteKey ? EnterNote : Action(id-KeyCommand);
-#ifdef MILKY_MUI_STANDARD
-		if (!classic && value(window,MUIA_Window_ActiveObject)==(ULONG)normal.find(LISTBOX_SONGTITLE)) return None;
-#endif
+		if (enteringText()) return None;
+		const bool med=activeView && activeView->medKeys;
+		const bool shortcut=id>=MedCommand && id<NoteKey;
+		const Action key=id>=NoteKey ? EnterNote : Action(id-(shortcut?MedCommand:KeyCommand));
+		if (key==Quit) return Quit;
+		if (med && !shortcut && (key==ToggleEntry || key==EraseNote ||
+		    (key>=CursorUp && key<=CursorRight))) return None;
+		if (key==EnterNote) input=id-NoteKey;
 #ifdef MILKY_MUI_OCTAMED
 		if (classic) {
 			if (key==Open || key==Save) return classicAction(FilePage,key);
-			if (ui.page!=EditPage-PlayPage || key==ToggleEntry) return None;
+			if (key>=PlayPage && key<=MiscPage) return classicAction(key);
+			if (!med && (ui.page!=EditPage-PlayPage || key==ToggleEntry)) return None;
+			if (ui.page==FilePage-PlayPage && key==EnterNote) return None;
+			return classicAction(key);
 		}
 #endif
-		if (key==EnterNote) input=id-NoteKey;
 		return key;
 	}
 #ifdef MILKY_MUI_OCTAMED
@@ -480,6 +546,13 @@ static void renderArea(Object *obj,const View &v,bool all)
 
 void draw(const View &view)
 {
+	// Escape belongs to the MED editor. Suppress only MUI's keyboard close
+	// binding on this window, preserving the close gadget and modal dialogs.
+	static bool medKeys=false;
+	if (!activeView || medKeys!=view.medKeys) {
+		medKeys=view.medKeys;
+		SetAttrs(window,MUIA_Window_DisableKeys,medKeys ? MUIKEYF_WINDOW_CLOSE : 0,TAG_DONE);
+	}
 	activeView=&view;
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) paintClassic(view,redraw);

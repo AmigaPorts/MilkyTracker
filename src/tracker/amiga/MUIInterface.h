@@ -25,7 +25,10 @@ namespace MUIInterface
 		MoreChannels, FewerChannels, CloneOrder, SeqOrder, NextOctave, PrevOctave, MoreStep, LessStep,
 		History, Meters, Trace, FromRow, Disk, SaveInstrument, LoadInstrument, Optimize, About, Editor,
 		ClearSong, ClearInstrument, LoadSample, SaveSample, ClearSample, SwitchMode,
-		PreviewNote, ReleaseNote, NoteOff, ToggleFollow, ToggleWrap, EnterHex, SoloVisible, InsertCell, DeleteCell, SetFirstTrack, MuteVisible, ToggleEntry, EnterNote, CursorUp, CursorDown, CursorLeft, CursorRight, EraseNote, Quit, Run
+		PreviewNote, ReleaseNote, NoteOff, ToggleFollow, ToggleWrap, EnterHex, SoloVisible, InsertCell, DeleteCell, SetFirstTrack, MuteVisible, ToggleEntry, EnterNote, CursorUp, CursorDown, CursorLeft, CursorRight, EraseNote,
+		Octave12, Octave23, Octave34, Octave45, Octave56, RowStart, RowQuarter, RowMiddle, RowThreeQuarters, RowLast,
+		FirstBlock, LastBlock, ScreenLeft, ScreenRight, FirstInstrument, LastInstrument, InstrumentUp, InstrumentDown,
+		EraseCell, AutoSpace, CycleOctave, ToggleChord, Quit, Run
 	};
 	// Standard grid columns use 11 cells per channel after the row number.
 	enum { GridTracks=7, GridRows=35, GridLeft=3, GridStride=11 };
@@ -34,7 +37,7 @@ namespace MUIInterface
 		int soundMode, firstTrack, tracks, block, row, levels[16], rowCount, instruments, cursor;
 		unsigned char orders[256];
 		int order, orderCount, blockCount, bpm, ticks, ins, seconds;
-		bool splitHQ, splitTiming, playing, patternPlay, decimal, entry, follow, wrap, instrumentEnabled, muted[16];
+		bool medKeys, chord, splitHQ, splitTiming, playing, patternPlay, decimal, entry, follow, wrap, instrumentEnabled, muted[16];
 		char lines[GridRows][80];
 		int repeat,octave,step,mainVolume,estimate,peaks[2];
 		signed char trace[16][48];
@@ -44,7 +47,8 @@ namespace MUIInterface
 	void loadColors(const unsigned short *rgb);
 	void readColors(unsigned short *rgb);
 	bool saveInfo();
-	void configure(bool standard, bool octamed, bool inWindow=false);
+	void configure(bool standard, bool octamed, bool inWindow=false,bool medKeys=false);
+	bool initialMedKeys();
 	void setWindowed(bool inWindow);
 	void setSmall(bool small);
 	bool isSmall();
@@ -65,7 +69,7 @@ namespace MUIInterface
 	void selectPage(Action page);
 	struct Preferences {
 		int octave=4,step=1;
-		bool follow=true,wrap=true;
+		bool follow=true,wrap=true,medKeys=false;
 	};
 	struct PatternEdit {
 		enum Scope { Track, Pattern, Song } scope;

@@ -156,7 +156,7 @@ static struct {
 	long aga;
 	long rtg;
 	long mui;
-	long octamed;
+	long octamed, medkeys;
 	long windowed, fullscreen, interlaced, small;
 	LONG *dmaDelay, *dmaLevel;
 	char *file;
@@ -993,7 +993,7 @@ static int boot(int argc, char * argv[])
 #ifdef MILKY_MUI_DEFAULT
 	args.mui = 1;
 #endif
-	MUIInterface::configure(args.mui,args.octamed,args.windowed);
+	MUIInterface::configure(args.mui,args.octamed,args.windowed,args.medkeys);
 	if (args.mui || args.octamed) {
 		ret=MUIInterface::enabled() ? setup(app) : -1;
 		if (!ret) {
@@ -1047,7 +1047,7 @@ int main2(int argc, char * argv[])
 	struct RDArgs * rd;
 	int ret = 0;
 
-	rd = ReadArgs("SETUP/S,AHI/S,HYBRID/S,PAULA/S,PLANAR/S,AGA/S,RTG/S,MUI/S,OCTAMED/S,WINDOWED/S,FULLSCREEN/S,INTERLACED/S,SMALL/S,DMADELAY/K/N,DMALEVEL/K/N,FILE", (LONG *) &args, NULL);
+	rd = ReadArgs("SETUP/S,AHI/S,HYBRID/S,PAULA/S,PLANAR/S,AGA/S,RTG/S,MUI/S,OCTAMED/S,MEDKEYS/S,WINDOWED/S,FULLSCREEN/S,INTERLACED/S,SMALL/S,DMADELAY/K/N,DMALEVEL/K/N,FILE", (LONG *) &args, NULL);
 
 	INFO("Checking hardware", NULL);
 

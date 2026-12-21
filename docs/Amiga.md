@@ -127,6 +127,36 @@ keypad 7, 8, 2 and 1 moves to first, previous, next and last. Use Ctrl
 with keypad 4 and 6 for − and +, 0 to insert zero, 5 to insert the
 edited block and the decimal key to delete.
 
+### Optional OctaMED shortcuts
+
+In either native MUI layout, open Configuration, set Shortcuts to OctaMED
+and choose Apply. Choose MilkyTracker to switch back. The setting lasts
+for the session. To start in this mode use `MilkyTracker OCTAMED MEDKEYS`
+or `MilkyTracker MUI MEDKEYS` on 68k. On PPC add `-medkeys` to `-mui`
+or `-octamed`. PPUI keeps its own key bindings.
+
+| Keys | Action |
+| --- | --- |
+| Space, Shift-Space, Alt-Space | Stop, continue song, continue block |
+| Amiga-P or Shift-Alt-Space, Amiga-Space | Play song, play block |
+| Escape, key left of 1 | Toggle note entry, toggle row step between zero and the previous step |
+| F1–F5 | Select octave pairs 12 through 56 |
+| F6–F10 | Go to the start, quarter, middle, three quarters or final row of the block |
+| Shift-Up/Down, Alt-Up/Down | Previous/next block, first/last block |
+| Alt-Left/Right, Ctrl-Left/Right | Move by track or screen |
+| Shift-Left/Right, Shift-Alt-Left/Right | Next/previous instrument, jump back/forward 16 instruments |
+| Alt with keypad 7/8/2/1 | First, previous, next or last instrument |
+| Del, Shift-Del | Erase note or whole cell in edit mode |
+| Backspace, Shift-Backspace | Delete or insert a cell in edit mode |
+| Amiga-X/C/V, add Shift for a block | Cut, copy or paste a track or block |
+
+Classic panel and sequence shortcuts above remain available. Ctrl-F7 opens
+the sample volume controls, Ctrl-F9 transpose and Ctrl-F10 advanced editing.
+The map covers the principal editing and playback keys. MIDI commands,
+programmed notes, slide generators and the separate PTKEY map are absent.
+
+### Default shortcuts
+
 For step entry in standard mode, press Space or click Record. In classic
 mode, select EDIT. With playback stopped, move with the cursor keys and
 play the two keyboard rows starting on Z and Q to enter notes with the

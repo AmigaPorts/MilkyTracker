@@ -37,9 +37,12 @@ class NativeSections
 		static const char *states[]={"Off","On",NULL};
 		fields[2]=cycle(states,prefs->follow);
 		fields[3]=cycle(states,prefs->wrap);
+		static const char *keys[]={"MilkyTracker","OctaMED",NULL};
+		fields[4]=cycle(keys,prefs->medKeys);
 		return MUI_NewObject(MUIC_Group,
 			Child,(ULONG)caption(audio),
-			Child,(ULONG)caption("Editor settings for this session"),
+			Child,(ULONG)MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
+				Child,(ULONG)caption("Shortcuts"),Child,(ULONG)fields[4],TAG_DONE),
 			Child,(ULONG)slider(0,"Octave",0,7,prefs->octave),
 			Child,(ULONG)slider(1,"Row step",0,16,prefs->step),
 			Child,(ULONG)MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
@@ -185,6 +188,7 @@ class NativeSections
 			prefs->step=number(1);
 			prefs->follow=value(fields[2],MUIA_Cycle_Active)!=0;
 			prefs->wrap=value(fields[3],MUIA_Cycle_Active)!=0;
+			prefs->medKeys=value(fields[4],MUIA_Cycle_Active)!=0;
 			return;
 		}
 		if (section==TrackerSection::Help) return;
