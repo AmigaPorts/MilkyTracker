@@ -617,7 +617,7 @@ const char *fileName(Action action)
 	case LoadInstrument: title="Load instrument"; break;
 	case SaveSample: title="Save sample (.wav, .iff)"; break;
 	case LoadSample: title="Load sample"; break;
-	case Save: title="Save module (.med, .xm, .mod)"; break;
+	case Save: title="Save module (.med, .xm, .tmm, .mod)"; break;
 	default: title="Load module"; break;
 	}
 	TagItem tags[]={{ASLFR_Window,(ULONG)nativeWindow()},{ASLFR_TitleText,(ULONG)title},
@@ -661,6 +661,15 @@ bool saveInfo()
 	if (classic) return ui.includeInfo;
 #endif
 	return true;
+}
+
+bool saveSampleAsIFF()
+{
+#ifdef MILKY_MUI_OCTAMED
+	return classic && browser.sampleIFF;
+#else
+	return false;
+#endif
 }
 
 Action saveFormat()

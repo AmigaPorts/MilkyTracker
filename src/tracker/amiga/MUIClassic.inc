@@ -97,9 +97,11 @@ static Object *key(Action action,const char *label,int width=0,int height=0)
 		action==Hex || action==Decimal || action==SampleFilter || action==InsertOrder ||
 		action==DeleteOrder || action==InsertAdvance || action==ToggleSTSlides || action==ToggleTempoMode ||
 		action==Open || action==Save || action==SaveInstrument || action==LoadInstrument ||
-		action==LoadSample || action==SaveSample || action==Rescan || action==Settings || action==Advanced ||
+		action==Settings || action==Advanced || (action>=FormatMED && action<=FormatMOD) ||
 		(action>=History && action<=Trace);
-	TextFont *face=action==FileInfo || action==ToggleChord ? &captionFont : compact ? &small : font;
+	const bool shortKey=action==FileInfo || action==ToggleChord || action==Rescan ||
+		action==LoadSample || action==SaveSample || action==SampleWAV || action==SampleIFF;
+	TextFont *face=shortKey ? &captionFont : compact ? &small : font;
 	Object *obj=(Object *)NewObject(frameTextClass->mcc_Class,NULL,NoFrame,InnerSpacing(2,1),
 		MUIA_InputMode,MUIV_InputMode_RelVerify,MUIA_Background,MUII_ButtonBack,
 		MUIA_Font,(ULONG)face,MUIA_Text_PreParse,(ULONG)(action==Stop?"\33c\33b":"\33c"),
@@ -154,15 +156,20 @@ static Object *muteKey(int channel)
 	return bindControl(obj,Action(Mute0+channel));
 }
 
-static Object *arrow(Action action,int image,int width=18)
+static Object *arrowButton(int image,int width)
 {
 	const char *symbol=image==MUII_TapeUp?"A":image==MUII_ArrowUp?"B":
 		image==MUII_ArrowDown?"C":image==MUII_TapeDown?"D":image==MUII_ArrowLeft?"E":"F";
-	return bindControl((Object *)NewObject(frameTextClass->mcc_Class,NULL,NoFrame,InnerSpacing(2,1),
+	return (Object *)NewObject(frameTextClass->mcc_Class,NULL,NoFrame,InnerSpacing(2,1),
 		MUIA_Text_SetVMax,FALSE,MUIA_Text_SetMin,FALSE,MUIA_Text_PreParse,(ULONG)"\33c",
 		MUIA_Text_Contents,(ULONG)symbol,MUIA_Font,(ULONG)(width<16 ? &sideArrowFont : &arrowFont),
 		MUIA_FixWidth,width,MUIA_Background,MUII_ButtonBack,
-		MUIA_InputMode,MUIV_InputMode_RelVerify,TAG_DONE),action);
+		MUIA_InputMode,MUIV_InputMode_RelVerify,TAG_DONE);
+}
+
+static Object *arrow(Action action,int image,int width=18)
+{
+	return bindControl(arrowButton(image,width),action);
 }
 
 // Use the original panel's coordinate system at layout time. Native MUI

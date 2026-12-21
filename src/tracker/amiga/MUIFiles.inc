@@ -9,7 +9,9 @@ class FileBrowser
 	};
 	std::vector<Entry> entries;
 	std::vector<std::string> volumes;
-	Object *drawer, *file, *files, *roots, *disk, *formats[3];
+	Object *drawer, *file, *files, *roots, *disk, *formats[4], *wav, *iff;
+	Object *fileProp, *rootProp;
+	TextFont listFont;
 	struct Command { Action action; Object *button; };
 	Command commands[6];
 	Action pending;
@@ -17,19 +19,56 @@ class FileBrowser
 
 	static Object *stringField(Action action,int size)
 	{
-		return bindControl(MUI_NewObject(MUIC_String,StringFrame,InnerSpacing(0,0),
+		return bindControl(MUI_NewObject(MUIC_String,NoFrame,InnerSpacing(0,0),
 			MUIA_String_MaxLen,size,MUIA_Font,(ULONG)font,TAG_DONE),
 			action,MUIA_String_Acknowledge,MUIV_EveryTime);
 	}
-	static Object *list(Object *&items,Action action,int width)
+	// The prop track and each repeat arrow have their own bounds in the
+	// FILES layout. MUI keeps the scrolling and selection native.
+	Object *list(Object *&items,Action action)
 	{
-		items=MUI_NewObject(MUIC_List,InputListFrame,InnerSpacing(0,0),MUIA_Font,(ULONG)font,
+		items=MUI_NewObject(MUIC_List,NoFrame,InnerSpacing(0,0),MUIA_Font,(ULONG)&listFont,
 			MUIA_List_ConstructHook,MUIV_List_ConstructHook_String,
 			MUIA_List_DestructHook,MUIV_List_DestructHook_String,TAG_DONE);
 		if (!items) return NULL;
 		bindControl(items,action,MUIA_List_Active,MUIV_EveryTime);
-		return MUI_NewObject(MUIC_Listview,MUIA_Listview_List,(ULONG)items,
-			MUIA_FixWidth,width,TAG_DONE);
+		Object *view=MUI_NewObject(MUIC_Listview,MUIA_Listview_List,(ULONG)items,
+			MUIA_Listview_ScrollerPos,MUIV_Listview_ScrollerPos_None,NoFrame,InnerSpacing(0,0),TAG_DONE);
+		if (action==SelectEntry) view=bindControl(view,EnterEntry,MUIA_Listview_DoubleClick,TRUE);
+		return framed(view,Raised);
+	}
+	static Object *scroll(Object *items,Object *&prop,Action action,ClassicPanel<3> &column)
+	{
+		prop=bindControl(MUI_NewObject(MUIC_Prop,NoFrame,InnerSpacing(0,0),MUIA_Prop_Horiz,FALSE,
+		                              MUIA_Prop_Entries,13,MUIA_Prop_Visible,13,TAG_DONE),
+		                 action,MUIA_Prop_First,MUIV_EveryTime);
+		Object *up=arrowButton(MUII_ArrowUp,20), *down=arrowButton(MUII_ArrowDown,20);
+		Object *box=column.make(0,0,20,106,{
+			{framed(prop,Raised),0,0,20,86},{up,0,86,20,10},{down,0,96,20,10}
+		});
+		if (!box || !items) return box;
+		auto link=[&](ULONG attr,ULONG target) {
+			DoMethod(items,MUIM_Notify,attr,MUIV_EveryTime,prop,3,MUIM_NoNotifySet,target,MUIV_TriggerValue);
+		};
+		link(MUIA_List_Entries,MUIA_Prop_Entries);
+		link(MUIA_List_Visible,MUIA_Prop_Visible);
+		link(MUIA_List_First,MUIA_Prop_First);
+		// Timer fires on the initial press as well as on repeats.
+		for (Object *button:{up,down}) {
+			ULONG step=button==up ? MUIM_Prop_Decrease : MUIM_Prop_Increase;
+			DoMethod(button,MUIM_Notify,MUIA_Timer,MUIV_EveryTime,prop,2,step,1);
+		}
+		return box;
+	}
+	// On MUI 3.8 setting List_First directly can leave the list unchanged.
+	// Jump to the leading or trailing entry without changing selection.
+	static void scrollTo(Object *items,Object *prop)
+	{
+		LONG top=value(prop,MUIA_Prop_First);
+		LONG first=value(items,MUIA_List_First);
+		LONG visible=value(items,MUIA_List_Visible);
+		if (first<0 || visible<=0 || top==first) return;
+		DoMethod(items,MUIM_List_Jump,top<first ? top : top+visible-1);
 	}
 	static void fill(Object *list,const char *name)
 	{
@@ -63,47 +102,73 @@ class FileBrowser
 	}
 public:
 	Action format;
+	bool sampleIFF;
 	bool editing(ULONG active) const { return active==(ULONG)file || active==(ULONG)drawer; }
 	Object *toolbar()
 	{
 		directory[0]=0;
 		format=FormatMED;
-		static ClassicPanel<17> panel;
+		sampleIFF=false;
+		static ClassicPanel<13> panel;
+		static ClassicPanel<5> saveTypes, samples;
+		static ClassicPanel<1> pathBox, nameBox;
 		commands[0]={Open,key(Open,"LOAD SONG")};
 		commands[1]={Save,key(Save,"SAVE SONG")};
 		commands[2]={LoadInstrument,key(LoadInstrument,"LOAD INSTR")};
 		commands[3]={SaveInstrument,key(SaveInstrument,"SAVE INSTR")};
-		commands[4]={LoadSample,key(LoadSample,"LOAD SMP")};
-		commands[5]={SaveSample,key(SaveSample,"SAVE SMP")};
-		// Native save formats occupy the left column. Retain the song and
-		// instrument positions and dedicate the right column to sample I/O.
+		commands[4]={LoadSample,key(LoadSample,"LOAD")};
+		commands[5]={SaveSample,key(SaveSample,"SAVE")};
+		// Four nine-line format buttons inside a second bevel. The file
+		// operations use MilkyTracker's own exporters and sample editor.
+		Object *types=saveTypes.make(12,19,86,43,{
+			{field("SAVE FORMAT:",0,false,false,&captionFont),12,19,86,7},
+			{formats[0]=key(FormatMED,"MED"),12,26,86,9},
+			{formats[1]=key(FormatXM,"XM"),12,35,86,9},
+			{formats[2]=key(FormatTMM,"TMM"),12,44,86,9},
+			{formats[3]=key(FormatMOD,"MOD"),12,53,86,9}
+		},Raised);
+		Object *sampleBox=samples.make(359,19,97,20,{
+			{field("SMP",0,false),359,20,31,18},
+			{commands[4].button,390,20,33,9},{commands[5].button,423,20,33,9},
+			{wav=key(SampleWAV,"WAV"),390,29,33,9},{iff=key(SampleIFF,"IFF"),423,29,33,9}
+		},Raised);
+		// The two native 320x8 string gadgets start one row below the
+		// inside of their frames.
+		Object *path=pathBox.make(136,42,320,9,{
+			{drawer=stringField(Directory,sizeof(directory)),136,43,320,8}
+		},Raised);
+		Object *name=nameBox.make(136,53,320,9,{
+			{file=stringField(AcceptFile,256),136,54,320,8}
+		},Raised);
 		return panel.make(10,18,448,45,{
-			{field("SAVE FORMAT:",0,false,false,&captionFont),12,18,86,8},
-			{formats[0]=key(FormatMED,"MED"),12,26,86,12},
-			{formats[1]=key(FormatXM,"XM"),12,38,86,12},
-			{formats[2]=key(FormatMOD,"MOD"),12,50,86,12},
+			{types,10,18,90,45},
 			{ui.info=key(FileInfo,"INFO"),100,18,34,11},{key(Parent,"UP"),100,29,34,11},
 			{commands[0].button,134,18,94,11},{commands[1].button,134,29,94,11},
 			{commands[2].button,228,18,94,11},{commands[3].button,228,29,94,11},
-			{commands[4].button,322,18,94,11},{commands[5].button,322,29,94,11},
-			{key(Rescan,"SCAN"),416,18,42,22},
-			{field("DIR:",0,false,false,&captionFont),100,40,34,11},
-			{drawer=stringField(Directory,sizeof(directory)),134,40,324,11},
-			{field("FILE:",0,false,false,&captionFont),100,51,34,11},
-			{file=stringField(AcceptFile,256),134,51,324,11}
+			{key(Rescan,"SCAN"),322,18,35,22},{sampleBox,357,18,101,22},
+			{field("DIR:",0,false,false,&captionFont),100,41,34,11},{path,134,41,324,11},
+			{field("FILE:",0,false,false,&captionFont),100,52,34,11},{name,134,52,324,11}
 		},Recessed);
 	}
 	Object *body()
 	{
-		Object *left=list(files,SelectEntry,452);
-		if (left) bindControl(left,EnterEntry,MUIA_Listview_DoubleClick,TRUE);
-		disk=field("",0,false,true);
-		return group(Vertical,{group(Horizontal,{disk},640,10),
-			group(Horizontal,{left,list(roots,SelectVolume,188)})},640,120);
+		static ClassicPanel<5> panel;
+		static ClassicPanel<3> fileScroll, volumeScroll;
+		// Topaz 8 has seven ink rows. MUI supplies the final interline gap.
+		listFont=*font;
+		listFont.tf_YSize=7;
+		Object *left=list(files,SelectEntry), *right=list(roots,SelectVolume);
+		return panel.make(2,78,636,118,{
+			{disk=field("",0,false,true),8,80,424,8},
+			{left,6,88,428,106},{scroll(files,fileProp,ScrollFiles,fileScroll),434,88,20,106},
+			{right,454,88,164,106},{scroll(roots,rootProp,ScrollRoots,volumeScroll),618,88,20,106}
+		},Raised);
 	}
 	void begin(Action action)
 	{
 		pending=action;
+		highlight(wav,!sampleIFF);
+		highlight(iff,sampleIFF);
 		for (const auto &command:commands) highlight(command.button,command.action==pending);
 		// Invalidate the previous selection even if the drawer is now unavailable.
 		SetAttrs(file,MUIA_String_Contents,(ULONG)"",TAG_DONE);
@@ -155,7 +220,7 @@ public:
 		struct InfoData info={};
 		char line[100]="Directory loaded";
 		if (Info(lock,&info) && info.id_NumBlocks>0)
-			snprintf(line,sizeof(line)," Disk %3ld %% full (%lld bytes free)",
+			snprintf(line,sizeof(line),"Disk %3ld %% full (%lld bytes free)",
 				long((long long)info.id_NumBlocksUsed*100/info.id_NumBlocks),
 				static_cast<long long>(info.id_NumBlocks-info.id_NumBlocksUsed)*info.id_BytesPerBlock);
 		UnLock(lock);
@@ -168,8 +233,8 @@ public:
 		reset(files);
 		fill(files,"(Parent Dir)");
 		for (const Entry &entry:entries) {
-			if (entry.directory) snprintf(line,sizeof(line),"(dir) %.45s",entry.name.c_str());
-			else snprintf(line,sizeof(line),"%-40.40s %10lld",entry.name.c_str(),entry.size);
+			if (entry.directory) snprintf(line,sizeof(line),"(dir) %.46s",entry.name.c_str());
+			else snprintf(line,sizeof(line),"%-42.42s %10lld",entry.name.c_str(),entry.size);
 			fill(files,line);
 		}
 		SetAttrs(files,MUIA_List_Quiet,FALSE,TAG_DONE);
@@ -179,7 +244,7 @@ public:
 	void selectFormat(Action a)
 	{
 		format=a;
-		for (int i=0;i<3;++i) highlight(formats[i],FormatMED+i==format);
+		for (int i=0;i<4;++i) highlight(formats[i],FormatMED+i==format);
 	}
 	const char *path()
 	{
@@ -191,6 +256,13 @@ public:
 	{
 		if (a==AcceptFile) return pending;
 		if (a==Directory) scan(contents(drawer));
+		else if (a==ScrollFiles) scrollTo(files,fileProp);
+		else if (a==ScrollRoots) scrollTo(roots,rootProp);
+		else if (a==SampleWAV || a==SampleIFF) {
+			sampleIFF=a==SampleIFF;
+			highlight(wav,!sampleIFF);
+			highlight(iff,sampleIFF);
+		}
 		else if (a==Rescan) scan();
 		else if (a==SelectVolume) {
 			unsigned index=value(roots,MUIA_List_Active);

@@ -70,6 +70,29 @@ void cell(char *out, const mp_ubyte *slot, unsigned effects, bool classic, bool 
 
 namespace MUIInterface {
 namespace {
+struct SongFormat {
+	Action action;
+	const char *extension;
+	ModuleEditor::ModSaveTypes type;
+};
+
+static const SongFormat &songFormatFor(const char *name)
+{
+	static const SongFormat formats[]={
+		{FormatXM,".xm",ModuleEditor::ModSaveTypeXM},
+		{FormatMED,".med",ModuleEditor::ModSaveTypeMED},
+		{FormatMOD,".mod",ModuleEditor::ModSaveTypeMOD},
+		{FormatTMM,".tmm",ModuleEditor::ModSaveTypeTMM}
+	};
+	const Action selected=saveFormat();
+	const char *ext=strrchr(name,'.');
+	for (const auto &format:formats) {
+		if (selected==format.action || (selected==None && ext && !strcasecmp(ext,format.extension)))
+			return format;
+	}
+	return formats[0];
+}
+
 class Session
 {
 	std::unique_ptr<ModuleEditor> editor;
@@ -150,12 +173,15 @@ class Session
 			if (isClassic()) message("Select a file or enter a filename.");
 			return;
 		}
+		const SongFormat &songFormat=songFormatFor(name);
 		if (save && isClassic()) {
 			const char *ext=strrchr(name,'.');
-			const char *suffix=instrument?".xi":sample?".wav":
-				saveFormat()==FormatXM?".xm":saveFormat()==FormatMOD?".mod":".med";
-			bool iff=sample && ext && (!strcasecmp(ext,".iff") || !strcasecmp(ext,".8svx"));
-			if (!iff && (!ext || strcasecmp(ext,suffix))) {
+			const char *suffix=songFormat.extension;
+			if (instrument) suffix=".xi";
+			if (sample) suffix=saveSampleAsIFF() ? ".iff" : ".wav";
+			const bool sampleExtension=sample && ext &&
+				(!strcasecmp(ext,".iff") || !strcasecmp(ext,".8svx") || !strcasecmp(ext,".wav"));
+			if (!sampleExtension && (!ext || strcasecmp(ext,suffix))) {
 				path.append(suffix);
 				name=path.getStrBuffer();
 			}
@@ -188,15 +214,7 @@ class Session
 				refreshLists(*editor);
 			}
 		} else {
-			Action format=saveFormat();
-			const char *ext=strrchr(name,'.');
-			if (!isClassic()) {
-				if (ext && !strcasecmp(ext,".med")) format=FormatMED;
-				else if (ext && !strcasecmp(ext,".mod")) format=FormatMOD;
-				else format=FormatXM;
-			}
-			ok=editor->saveSong(name,format==FormatMED ? ModuleEditor::ModSaveTypeMED :
-				format==FormatMOD ? ModuleEditor::ModSaveTypeMOD : ModuleEditor::ModSaveTypeXM,saveInfo());
+			ok=editor->saveSong(name,songFormat.type,saveInfo());
 		}
 		if (!ok) message(save ? "Could not save in this format." : "Could not load this file.");
 		else if (save) refreshFiles();

@@ -1,5 +1,6 @@
-"""Check the fullscreen PLAY panel in four native 640x256 Amiga bitplanes."""
+"""Check the fullscreen PLAY or FILES panel in four native 640x256 Amiga bitplanes."""
 
+import argparse
 from pathlib import Path
 import sys
 
@@ -10,7 +11,7 @@ def rectangle(left, top, width, height):
             yield x, y
 
 
-def panel():
+def panel(files=False):
     # Keep these independent of the MUI layout. Text, switch state and
     # dynamic values inside a control can change without moving its frame.
     expected = dict.fromkeys(rectangle(0, 13, 640, 64), 3)
@@ -44,24 +45,51 @@ def panel():
     for y in range(15, 65, 10):
         row(462, y, 10, [58] * 3)
 
-    row(12, 19, 43, [36])
-    for y, h in [(19, 11), (30, 10), (41, 10), (51, 11)]:
-        row(48, y, h, [20])
-    expected.update(dict.fromkeys(rectangle(48, 40, 20, 1), 0))
-    row(68, 19, 10, [18, 18])
-    for y in (29, 40, 51):
-        row(68, y, 11, [36])
+    if files:
+        bevel(10, 18, 90, 45)
+        omit(12, 19, 86, 7)
+        for y in range(26, 62, 9):
+            row(12, y, 9, [86])
+        for y in (18, 29):
+            row(100, y, 11, [34, 94, 94])
+        row(322, 18, 22, [35])
+        bevel(357, 18, 101, 22)
+        omit(359, 20, 31, 18)
+        for y in (20, 29):
+            row(390, y, 9, [33, 33])
+        for y in (41, 52):
+            omit(100, y, 34, 11)
+            row(134, y, 11, [324])
 
-    row(104, 18, 15, [190, 18, 18, 92, 18, 18])
-    omit(105, 33, 27, 11)  # VOL
-    row(132, 33, 11, [30, 30, 51, 26, 26, 26, 30])
-    row(357, 33, 11, [36, 65])
-    omit(105, 44, 50, 9)  # CH.MODE
-    row(155, 44, 9, [26])
-    row(106, 53, 9, [15] * 5)
-    row(183, 44, 18, [48])
-    row(231, 44, 9, [113, 114])
-    row(231, 53, 9, [95, 18, 114])
+        expected.update(dict.fromkeys(rectangle(0, 77, 640, 120), 3))
+        bevel(0, 77, 640, 120)
+        omit(8, 80, 424, 8)
+        row(6, 88, 106, [428])
+        row(454, 88, 106, [164])
+        for x in (434, 618):
+            row(x, 88, 86, [20])
+            row(x, 174, 10, [20])
+            row(x, 184, 10, [20])
+    else:
+        row(12, 19, 43, [36])
+        for y, h in [(19, 11), (30, 10), (41, 10), (51, 11)]:
+            row(48, y, h, [20])
+        expected.update(dict.fromkeys(rectangle(48, 40, 20, 1), 0))
+        row(68, 19, 10, [18, 18])
+        for y in (29, 40, 51):
+            row(68, y, 11, [36])
+
+        row(104, 18, 15, [190, 18, 18, 92, 18, 18])
+        omit(105, 33, 27, 11)  # VOL
+        row(132, 33, 11, [30, 30, 51, 26, 26, 26, 30])
+        row(357, 33, 11, [36, 65])
+        omit(105, 44, 50, 9)  # CH.MODE
+        row(155, 44, 9, [26])
+        row(106, 53, 9, [15] * 5)
+        row(183, 44, 18, [48])
+        row(231, 44, 9, [113, 114])
+        row(231, 53, 9, [95, 18, 114])
+
     row(3, 65, 11, [84, 68, 22, 14, 22, 35])
     for y in (64, 70):
         row(248, y, 6, [7] * 8)
@@ -69,7 +97,7 @@ def panel():
     return expected
 
 
-def check(path):
+def check(path, files=False):
     data = path.read_bytes()
     size = 80 * 256
     if len(data) != 4 * size:
@@ -80,11 +108,14 @@ def check(path):
         mask = 128 >> (x % 8)
         return sum(1 << p for p in range(4) if data[p * size + offset] & mask)
 
-    expected = panel()
+    expected = panel(files)
     errors = [(x, y, value, pen(x, y)) for (x, y), value in expected.items()
               if value != pen(x, y)]
     if errors:
         raise ValueError(f"{path} has {len(errors)} mismatches (x, y, expected, actual) {errors[:5]}")
+    if files:
+        print(f"{path} passed {len(expected)} FILES frame and margin pixels")
+        return
     for x, width in [(106, 186), (332, 88)]:
         # The native MUI knob can move. Both a knob and an alternating
         # background must be present even at either end of the slider.
@@ -96,10 +127,12 @@ def check(path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        sys.exit("Usage: python3 tests/ClassicPanel.py PLAY.planes [...]")
-    for filename in sys.argv[1:]:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--files", action="store_true", help="check the FILES page instead of PLAY")
+    parser.add_argument("planes", type=Path, nargs="+")
+    args = parser.parse_args()
+    for path in args.planes:
         try:
-            check(Path(filename))
+            check(path, args.files)
         except ValueError as error:
             sys.exit(str(error))

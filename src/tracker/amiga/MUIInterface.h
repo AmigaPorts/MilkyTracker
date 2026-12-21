@@ -23,7 +23,8 @@ namespace MUIInterface
 		Hex, Decimal, Open, Save, Instruments, Settings, Samples, Transpose, Advanced,
 		OpenSection, SectionApplied, ApplyPatternEdit, AddInstrument, RemoveInstrument, ToggleInstrument,
 		SynthEditor, SynthApplied, Volume, Quick, SampleFilter, WriteFilter, ToggleSTSlides, ToggleTempoMode,
-		Directory, SelectEntry, EnterEntry, AcceptFile, SelectVolume, Parent, Rescan, FormatMED, FormatXM, FormatMOD,
+		Directory, SelectEntry, EnterEntry, AcceptFile, SelectVolume, ScrollFiles, ScrollRoots, Parent, Rescan,
+		SampleWAV, SampleIFF, FormatMED, FormatXM, FormatTMM, FormatMOD,
 		SetSample, SetTitle, EstimateTime, Longer, Shorter, IncRepeat, DecRepeat, MoreRows, FewerRows, PrevBlock, NextBlock,
 		MoreChannels, FewerChannels, CloneOrder, SeqOrder, NextOctave, PrevOctave, MoreStep, LessStep,
 		History, Meters, Trace, FromRow, Disk, SaveInstrument, LoadInstrument, Optimize, About, Editor,
@@ -68,6 +69,7 @@ namespace MUIInterface
 	const char *fileName(Action action);
 	const char *songTitle();
 	Action saveFormat();
+	bool saveSampleAsIFF();
 	void refreshFiles();
 	void selectPage(Action page);
 	struct Preferences {

@@ -100,12 +100,14 @@ opens on an in-app MilkyTracker welcome page. The title, transport,
 channel switches, pattern and meters stay on the same screen. Ctrl-Q quits.
 In classic mode Ctrl-O, Ctrl-S and the editors' Load and Save buttons open
 FILES with a fresh filename field. Enter or a double-click uses the highlighted
-operation. SAVE INSTR writes XI. SAVE SMP writes WAV unless you enter an
-.iff or .8svx filename. Existing files require confirmation.
+operation. SAVE INSTR writes XI. In the SMP box, select WAV or IFF before
+pressing SAVE. An explicit .wav, .iff or .8svx extension takes precedence.
+Existing files require confirmation. UP opens the parent directory and SCAN
+refreshes the file and volume lists. Hold a scrollbar arrow to repeat.
 
 | Classic control | Action |
 | --- | --- |
-| FILES | Browse directories, devices and assigns. Choose a file and LOAD SONG or enter a name, choose MED, MOD or XM and SAVE SONG |
+| FILES | Browse directories, devices and assigns. Choose a file and LOAD SONG or enter a name, choose MED, XM, TMM or MOD and SAVE SONG |
 | PLAY SONG, PLAY BLOCK, CONT., STOP | Start, resume or stop song or pattern playback |
 | D | Start PLAY BLOCK at the current row |
 | E1 | Show note activity at the bottom. The left 31 bars are instruments and the right 43 are pitches |
@@ -456,8 +458,10 @@ For a native layout regression check, open PLAY in fullscreen classic MUI.
 Dump the four 640×256 screen bitplanes in order from plane 0 to plane 3,
 80 bytes per row, most significant bit first, without a header or palette.
 Run `python3 tests/ClassicPanel.py PLAY.planes` to check the bevels, margins,
-timer frame and both slider tracks. This check is independent of the text,
-song position and host window scaling. It assumes the default MUI theme.
+timer frame and both slider tracks. For a dump taken on the FILES page, run
+`python3 tests/ClassicPanel.py --files FILES.planes` to check the toolbar,
+path fields, lists and scrollbar frames. Both checks assume the default MUI
+theme and are independent of lettering, song position and host window scaling.
 
 The test executable also accepts a source module and an unused output path for a
 manual round trip. Supply your own copy of the OctaMED example.
