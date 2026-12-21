@@ -3,9 +3,13 @@
 
 #include "ClassicGrid.h"
 #include "ClassicMeters.h"
+#ifdef MILKY_MUI_OCTAMED
+#include "MEDPaths.h"
+#endif
 
 class ModuleEditor;
 enum class TrackerSection;
+
 namespace MUIInterface
 {
 	enum Action {
@@ -65,6 +69,9 @@ namespace MUIInterface
 		RangePasteSelected, RangeClear, RangeSpread2, RangeSpread3, RangeSpread4,
 		RangeSlide1, RangeSlide2, RangeSlideVolume, RangeEcho, EchoDistance, EchoMinimum,
 		ChordMode, ChordReset, ChordReleased,
+		PatternPage, SampleList, ScrollNames, ScrollDirs, SelectName, SelectDir,
+		ForgetName, ForgetDir, ArmDelete, ListAddName, ListAddDir,
+		ListSaveInstrument, ListSaveAll, ListDeleteFile, SavePathsHere, SavePathsSystem,
 		EraseCell, AutoSpace, CycleOctave, ToggleChord, Quit, Run
 	};
 	// Standard grid columns use 11 cells per channel after the row number.
@@ -137,6 +144,12 @@ namespace MUIInterface
 	Action saveFormat();
 	bool saveSampleAsIFF();
 	void refreshFiles();
+#ifdef MILKY_MUI_OCTAMED
+	MEDPaths::Directory *listDirectory();
+	void refreshSampleList();
+	void sampleListDiskCommand(Action action);
+	const char *sampleListEntry();
+#endif
 	void selectPage(Action page);
 	struct Preferences {
 		int octave=4,step=1;

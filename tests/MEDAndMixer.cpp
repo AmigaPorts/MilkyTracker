@@ -3,6 +3,7 @@
 #include "../src/tracker/BlockEditor.h"
 #include "../src/tracker/MEDTranspose.h"
 #include "../src/tracker/MEDRange.h"
+#include "../src/tracker/MEDPaths.h"
 #include "../src/tracker/MEDKeyEditor.h"
 #include "../src/tracker/amiga/MEDShortcuts.h"
 #include "../src/tracker/amiga/ClassicPreferences.h"
@@ -1275,8 +1276,49 @@ static void checkMEDShortcuts()
 	}
 }
 
+static void checkMEDPaths()
+{
+	MEDPaths paths;
+	auto read=[&](const char *text) {
+		FILE *f=std::tmpfile();
+		CHECK(f && std::fputs(text,f)>=0);
+		std::rewind(f);
+		bool ok=paths.read(f);
+		std::fclose(f);
+		return ok;
+	};
+	CHECK(read("*Work:Sounds/\r\nLead::2/80\r\nBass::M1/11\r\n*RAM:\r\nTom"));
+	CHECK(paths.dirs.size()==2);
+	CHECK(paths.dirs[0].file(paths.dirs[0].names[1])=="Work:Sounds/Bass");
+	CHECK(paths.dirs[1].file("Tom")=="RAM:Tom");
+	unsigned start=0,repeat=0;
+	CHECK(MEDPaths::loop(paths.dirs[0].names[0],82,start,repeat) && start==2 && repeat==80);
+	CHECK(MEDPaths::loop("Odd::3/81",82,start,repeat) && start==2 && repeat==80);
+	for (const char *bad:{"Bass::M1/11","No loop","Past end::4/80","Empty::1/","No start::/4",
+	                      "Huge::42949672960/4","Trailing::1/4a","Short::0/1"})
+		CHECK(!MEDPaths::loop(bad,82,start,repeat));
+	CHECK(!paths.addDirectory("work:sounds")->add("lead"));
+	CHECK(paths.dirs.size()==2);
+	for (const char *invalid:{"orphan\n", "*RAM:\nSYS:Startup\n", "*Work://bad\n",
+	                          "*RAM:\n/parent\n", "*../\n", "*RAM:\nfoo\033c\n",
+	                          "*RAM:\n::M1/2\n", "*RAM:\n..\n"}) CHECK(!read(invalid));
+	CHECK(!read(("*RAM:\n"+std::string(512,'x')).c_str()));
+	CHECK(paths.dirs.size()==2 && paths.dirs[0].names.size()==2);
+	FILE *f=std::tmpfile();
+	CHECK(f && paths.write(f));
+	std::rewind(f);
+	char text[128]={};
+	CHECK(std::fread(text,1,sizeof(text)-1,f)>0);
+	std::fclose(f);
+	CHECK(!std::strcmp(text,"*Work:Sounds/\nLead::2/80\nBass::M1/11\n*RAM:\nTom\n"));
+	CHECK(paths.addDirectory("DH0:Samples")->file("Kit.xi")=="DH0:Samples/Kit.xi");
+	CHECK(paths.dirs.back().file("..").empty());
+	CHECK(read("") && paths.dirs.empty());
+}
+
 int main(int argc, char **argv)
 {
+	checkMEDPaths();
 	checkMEDShortcuts();
 	if (argc==3 || (argc==4 && !std::strcmp(argv[3],"--editor"))) {
 		XModule m;

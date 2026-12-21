@@ -105,6 +105,24 @@ pressing SAVE. An explicit .wav, .iff or .8svx extension takes precedence.
 Existing files require confirmation. UP opens the parent directory and SCAN
 refreshes the file and volume lists. Hold a scrollbar arrow to repeat.
 
+SLIST opens the sample library below the current tools. Switch upper panels
+without leaving the list. Click ==== to return to the pattern. With MEDKEYS,
+Alt and keypad 8/2 scroll by one entry, 9/3 by a page and 7/1 jump to the
+first or last page.
+
+* Choose a drawer in FILES, then SLIST → DIR ADD to index its files.
+  Select a drawer on the right, then a sample or XI instrument on the left
+  to load it into the current slot. Use FILES for raw PCM.
+* NAME ADD indexes the current instrument name. NAME DEL and DIR DEL
+  remove the next selected entry from the index. FILE DELETE asks before
+  deleting the selected file on disk.
+* SAVE INST exports an XI instrument to the active drawer. SAVE ALL exports
+  non-empty instruments with their slot numbers and skips existing files.
+* SLIST reads `MED_paths` from the current directory, falling back to
+  `S:MED_paths`. Save edits with >CD or >S: respectively. A sample entry
+  can include `::start/length` in bytes for a forward loop. MIDI suffixes
+  are preserved in the index. MIDI playback is still pending.
+
 | Classic control | Action |
 | --- | --- |
 | FILES | Browse directories, devices and assigns. Choose a file and LOAD SONG or enter a name, choose MED, XM, TMM or MOD and SAVE SONG |
@@ -577,7 +595,9 @@ With DEP2 enabled, dump just planes 0 and 1.
 Run `python3 tests/ClassicPanel.py PLAY.planes` to check the bevels, margins,
 timer frame and both slider tracks. For a dump taken on the FILES page, run
 `python3 tests/ClassicPanel.py --files FILES.planes` to check the toolbar,
-path fields, lists and scrollbar frames. Use `python3 tests/ClassicPanel.py
+path fields, lists and scrollbar frames. For SLIST below PLAY, use
+`python3 tests/ClassicPanel.py --slist SLIST.planes` to check both lists,
+the status line, command bank and scrollbars. Use `python3 tests/ClassicPanel.py
 --instr INSTR.planes` to check the instrument fields, frames and volume
 slider. Use `python3 tests/ClassicPanel.py --block BLOCK.planes` to check the
 BLOCK controls, margins, number fields and single and double length arrows.

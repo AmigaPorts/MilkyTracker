@@ -21,19 +21,22 @@ static const UBYTE capitals[][5]={
 	{0x3e,0x63,0x3e,0x63,0x3e}, {0x3e,0x63,0x3f,0x03,0x3e}
 };
 
-// The six symbols are glyphs on native buttons, including distinct end stops.
-static const UWORD arrows[7][6]={
+// The eight symbols are glyphs on native buttons, including distinct end stops.
+static const UWORD arrows[9][6]={
 	{0xfff0,0x0600,0x0600,0x0f00,0x1f80,0x3fc0},
 	{0x0600,0x0600,0x0f00,0x1f80,0x3fc0,0x7fe0},
 	{0x7fe0,0x3fc0,0x1f80,0x0f00,0x0600,0x0600},
 	{0x3fc0,0x1f80,0x0f00,0x0600,0x0600,0xfff0},
 	{0x0400,0x1c00,0x7c00,0x7c00,0x1c00,0x0400},
 	{0x4000,0x7000,0x7c00,0x7c00,0x7000,0x4000},
+	// FILES and SLIST have wider repeat arrows than the order controls.
+	{0x0600,0x0f00,0x1f80,0x3fc0,0x7fe0,0xfff0},
+	{0xfff0,0x7fe0,0x3fc0,0x1f80,0x0f00,0x0600},
 	{}
 };
 static TextFont arrowFont;
-static UWORD arrowRows[6][7];
-static ULONG arrowLoc[7];
+static UWORD arrowRows[6][9];
+static ULONG arrowLoc[9];
 
 // Short panel captions use proportional spacing. Keep the two-pixel
 // strokes at PAL resolution instead of dropping a column from each stem.
@@ -136,15 +139,15 @@ static void prepareLabels()
 	compact[4]['.'-32]=0x6000;
 	arrowFont=small;
 	arrowFont.tf_LoChar='A';
-	arrowFont.tf_HiChar='F';
+	arrowFont.tf_HiChar='H';
 	arrowFont.tf_XSize=12;
 	arrowFont.tf_YSize=6;
 	arrowFont.tf_Baseline=5;
 	arrowFont.tf_CharData=arrowRows;
 	arrowFont.tf_Modulo=sizeof(arrowRows[0]);
 	arrowFont.tf_CharLoc=arrowLoc;
-	for (int i=0;i<7;++i) {
-		arrowLoc[i]=(ULONG(i*16)<<16)|(i<4?12:8);
+	for (int i=0;i<9;++i) {
+		arrowLoc[i]=(ULONG(i*16)<<16)|(i==4 || i==5 ? 8:12);
 		for (int y=0;y<6;++y) arrowRows[y][i]=arrows[i][y];
 	}
 }

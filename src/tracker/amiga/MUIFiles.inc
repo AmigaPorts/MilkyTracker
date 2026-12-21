@@ -1,31 +1,11 @@
-// The FILES page shares the screen with transport and status controls. Directory
-// locks are temporary. Browsing never changes the tracker's current directory.
-class FileBrowser
+// Both disk panels use native listviews with separate prop and repeat gadgets.
+class ClassicLists
 {
-	struct Entry {
-		std::string name;
-		long long size;
-		bool directory;
-	};
-	std::vector<Entry> entries;
-	std::vector<std::string> volumes;
-	Object *drawer, *file, *files, *roots, *disk, *formats[4], *wav, *iff;
-	Object *fileProp, *rootProp;
+protected:
 	TextFont listFont;
-	struct Command { Action action; Object *button; };
-	Command commands[6];
-	Action pending;
-	char directory[512], selected[768];
-
-	static Object *stringField(Action action,int size)
-	{
-		return bindControl(MUI_NewObject(MUIC_String,NoFrame,InnerSpacing(0,0),
-			MUIA_String_MaxLen,size,MUIA_Font,(ULONG)font,TAG_DONE),
-			action,MUIA_String_Acknowledge,MUIV_EveryTime);
-	}
 	// The prop track and each repeat arrow have their own bounds in the
 	// FILES layout. MUI keeps the scrolling and selection native.
-	Object *list(Object *&items,Action action)
+	Object *list(Object *&items,Action action,Relief border=Raised)
 	{
 		items=MUI_NewObject(MUIC_List,NoFrame,InnerSpacing(0,0),MUIA_Font,(ULONG)&listFont,
 			MUIA_List_ConstructHook,MUIV_List_ConstructHook_String,
@@ -35,14 +15,14 @@ class FileBrowser
 		Object *view=MUI_NewObject(MUIC_Listview,MUIA_Listview_List,(ULONG)items,
 			MUIA_Listview_ScrollerPos,MUIV_Listview_ScrollerPos_None,NoFrame,InnerSpacing(0,0),TAG_DONE);
 		if (action==SelectEntry) view=bindControl(view,EnterEntry,MUIA_Listview_DoubleClick,TRUE);
-		return framed(view,Raised);
+		return framed(view,border);
 	}
 	static Object *scroll(Object *items,Object *&prop,Action action,ClassicPanel<3> &column)
 	{
 		prop=bindControl(MUI_NewObject(MUIC_Prop,NoFrame,InnerSpacing(0,0),MUIA_Prop_Horiz,FALSE,
 		                              MUIA_Prop_Entries,13,MUIA_Prop_Visible,13,TAG_DONE),
 		                 action,MUIA_Prop_First,MUIV_EveryTime);
-		Object *up=arrowButton(MUII_ArrowUp,20), *down=arrowButton(MUII_ArrowDown,20);
+		Object *up=arrowButton(MUII_ArrowUp,20,true), *down=arrowButton(MUII_ArrowDown,20,true);
 		Object *box=column.make(0,0,20,106,{
 			{framed(prop,Raised),0,0,20,86},{up,0,86,20,10},{down,0,96,20,10}
 		});
@@ -78,6 +58,32 @@ class FileBrowser
 	{
 		SetAttrs(list,MUIA_List_Quiet,TRUE,TAG_DONE);
 		DoMethod(list,MUIM_List_Clear);
+	}
+};
+
+// The FILES page shares the screen with transport and status controls. Directory
+// locks are temporary. Browsing never changes the tracker's current directory.
+class FileBrowser : private ClassicLists
+{
+	struct Entry {
+		std::string name;
+		long long size;
+		bool directory;
+	};
+	std::vector<Entry> entries;
+	std::vector<std::string> volumes;
+	Object *drawer, *file, *files, *roots, *disk, *formats[4], *wav, *iff;
+	Object *fileProp, *rootProp;
+	struct Command { Action action; Object *button; };
+	Command commands[6];
+	Action pending;
+	char directory[512], selected[768];
+
+	static Object *stringField(Action action,int size)
+	{
+		return bindControl(MUI_NewObject(MUIC_String,NoFrame,InnerSpacing(0,0),
+			MUIA_String_MaxLen,size,MUIA_Font,(ULONG)font,TAG_DONE),
+			action,MUIA_String_Acknowledge,MUIV_EveryTime);
 	}
 	static const char *contents(Object *obj)
 	{
@@ -174,7 +180,7 @@ public:
 		SetAttrs(file,MUIA_String_Contents,(ULONG)"",TAG_DONE);
 		scan();
 	}
-	void scan(const char *requested=NULL)
+	bool scan(const char *requested=NULL)
 	{
 		if (!*directory) {
 #ifdef __amigaos4__
@@ -214,7 +220,7 @@ public:
 			if (lock) UnLock(lock);
 			SetAttrs(drawer,MUIA_String_Contents,(ULONG)directory,TAG_DONE);
 			message("Could not read the directory.");
-			return;
+			return false;
 		}
 		strcpy(directory,resolved);
 		struct InfoData info={};
@@ -240,6 +246,24 @@ public:
 		SetAttrs(files,MUIA_List_Quiet,FALSE,TAG_DONE);
 		readVolumes();
 		selectFormat(format);
+		return true;
+	}
+	MEDPaths::Directory *addToList(MEDPaths &paths)
+	{
+		if (!scan()) return NULL;
+		auto *dir=paths.addDirectory(directory);
+		if (!dir) return NULL;
+		// The scan already contains unique filesystem names. Avoid a
+		// quadratic duplicate search when indexing a large drawer.
+		std::vector<std::string> existing;
+		for (const auto &name:dir->names) existing.push_back(MEDPaths::leaf(name));
+		auto less=[](const std::string &a,const std::string &b) { return strcasecmp(a.c_str(),b.c_str())<0; };
+		std::sort(existing.begin(),existing.end(),less);
+		for (const auto &entry:entries)
+			if (!entry.directory && MEDPaths::validName(entry.name) &&
+			    !std::binary_search(existing.begin(),existing.end(),entry.name,less))
+				dir->names.push_back(entry.name);
+		return dir;
 	}
 	void selectFormat(Action a)
 	{

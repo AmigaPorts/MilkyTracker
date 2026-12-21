@@ -54,7 +54,7 @@ def volume_letters():
             x += w + 2
 
 
-def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False, ranges=False):
+def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False, ranges=False, slist=False):
     # Keep these independent of the MUI layout. Text, switch state and
     # dynamic values inside a control can change without moving its frame.
     expected = dict.fromkeys(rectangle(0, 13, 640, 64), 3)
@@ -277,10 +277,26 @@ def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=
     for y in (64, 70):
         row(248, y, 6, [7] * 8)
     row(304, 65, 11, [20, 237, 13, 13, 49])
+    if slist:
+        expected.update(dict.fromkeys(rectangle(0, 77, 640, 120), 3))
+        bevel(0, 77, 640, 120)
+        bevel(10, 78, 620, 11, recessed=True)
+        omit(12, 79, 616, 9)
+        for x in (10, 350):
+            bevel(x, 90, 260, 106, recessed=True)
+            omit(x + 2, 91, 256, 104)
+            for y, h in ((90, 86), (176, 10), (186, 10)):
+                row(x + 260, y, h, [20])
+        for y in (90, 109, 128, 169):
+            omit(290, y, 60, 5)
+        for y in (96, 115, 175):
+            row(290, y, 11, [30, 30])
+        for y in (134, 145, 156):
+            row(290, y, 11, [60])
     return expected
 
 
-def check(path, files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False, ranges=False):
+def check(path, files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False, ranges=False, slist=False):
     data = path.read_bytes()
     size = 80 * 256
     if len(data) not in (2 * size, 4 * size):
@@ -292,11 +308,34 @@ def check(path, files=False, instr=False, block=False, edit=False, misc=False, v
         mask = 128 >> (x % 8)
         return sum(1 << p for p in range(depth) if data[p * size + offset] & mask)
 
-    expected = panel(files, instr, block, edit, misc, volume, trans, ranges)
+    expected = panel(files, instr, block, edit, misc, volume, trans, ranges, slist)
     errors = [(x, y, value, pen(x, y)) for (x, y), value in expected.items()
               if value != pen(x, y)]
     if errors:
         raise ValueError(f"{path} has {len(errors)} mismatches (x, y, expected, actual) {errors[:5]}")
+    if files or slist:
+        for x in ((434, 618) if files else (270, 610)):
+            y = 174 if files else 176
+            for j in range(6):
+                for i in range(16):
+                    for row, radius in ((y + 2 + j, j + 1), (y + 12 + j, 6 - j)):
+                        if (pen(x + 2 + i, row) == 0) != (8 - radius <= i < 8 + radius):
+                            raise ValueError(f"{path} incorrect list arrow at {x},{row}")
+    if slist:
+        # Measure the ink separately from the native frames. In particular
+        # the two arrow captions have unequal leading and trailing space.
+        for x, y, w, left, width in (
+                (290, 90, 60, 304, 31), (290, 109, 60, 311, 18),
+                (290, 128, 60, 309, 23), (290, 169, 60, 293, 53),
+                (292, 99, 26, 294, 22), (322, 99, 26, 325, 20),
+                (292, 118, 26, 294, 22), (322, 118, 26, 325, 20),
+                (292, 137, 56, 294, 52), (292, 148, 56, 295, 49),
+                (292, 159, 56, 298, 42), (292, 178, 26, 293, 23),
+                (322, 178, 26, 325, 21)):
+            ink = [(i, j) for i, j in rectangle(x, y, w, 5) if pen(i, j) == 0]
+            if not ink or any((min(axis), max(axis)) != bounds for axis, bounds in
+                              zip(zip(*ink), ((left, left + width - 1), (y, y + 4)))):
+                raise ValueError(f"{path} incorrect SLIST label bounds at {x},{y}")
     if trans:
         # The annotation, numeric fields and scope toggles are dynamic.
         # The six static captions must occupy their full original bounds.
@@ -346,6 +385,7 @@ def check(path, files=False, instr=False, block=False, edit=False, misc=False, v
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     page = parser.add_mutually_exclusive_group()
+    page.add_argument("--slist", action="store_true", help="check SLIST below PLAY")
     page.add_argument("--range", dest="ranges", action="store_true", help="check the RANGE page instead of PLAY")
     page.add_argument("--trans", action="store_true", help="check the TRANS page instead of PLAY")
     page.add_argument("--volume", action="store_true", help="check the VOL page instead of PLAY")
@@ -358,6 +398,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     for path in args.planes:
         try:
-            check(path, args.files, args.instr, args.block, args.edit, args.misc, args.volume, args.trans, args.ranges)
+            check(path, args.files, args.instr, args.block, args.edit, args.misc, args.volume, args.trans, args.ranges, args.slist)
         except ValueError as error:
             sys.exit(str(error))
