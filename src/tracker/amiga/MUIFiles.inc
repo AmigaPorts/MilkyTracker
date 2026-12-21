@@ -77,7 +77,7 @@ public:
 		commands[5]={SaveSample,key(SaveSample,"SAVE SMP")};
 		// Native save formats occupy the left column. Retain the song and
 		// instrument positions and dedicate the right column to sample I/O.
-		return panel.make(10,18,448,44,{
+		return panel.make(10,18,448,45,{
 			{field("SAVE FORMAT:",0,false,false,&captionFont),12,18,86,8},
 			{formats[0]=key(FormatMED,"MED"),12,26,86,12},
 			{formats[1]=key(FormatXM,"XM"),12,38,86,12},
@@ -91,7 +91,7 @@ public:
 			{drawer=stringField(Directory,sizeof(directory)),134,40,324,11},
 			{field("FILE:",0,false,false,&captionFont),100,51,34,11},
 			{file=stringField(AcceptFile,256),134,51,324,11}
-		},MUIV_Frame_Text);
+		},Recessed);
 	}
 	Object *body()
 	{

@@ -49,6 +49,10 @@ namespace MUIInterface
 {
 static Object *application, *window;
 static struct MUI_CustomClass *areaClass;
+#ifdef MILKY_MUI_OCTAMED
+static struct MUI_CustomClass *frameGroupClass,*frameTextClass,*frameSwitchClass,*frameSliderClass;
+namespace { static void drawClassicBorder(Object *obj); }
+#endif
 enum { KeyCommand=0x30000, MedCommand=0x30800, NoteKey=0x31000 };
 static const View *activeView;
 static MUI_EventHandlerNode keyboard;
@@ -70,26 +74,30 @@ static ULONG dispatchArea(register struct IClass *cl __asm("a0"),
 		if (obj==keyboard.ehn_Object && handleKey(ev->imsg)) return MUI_EventHandlerRC_Eat;
 	}
 	ULONG result=DoSuperMethodA(cl,obj,msg);
-	if (msg->MethodID==MUIM_Draw && activeView) {
+	if (msg->MethodID==MUIM_Draw) {
 		ULONG flags=((struct MUIP_Draw *)msg)->flags;
-		if (flags & (MADF_DRAWOBJECT|MADF_DRAWUPDATE))
-			renderArea(obj,*activeView,(flags&MADF_DRAWOBJECT)!=0);
+		if (flags & (MADF_DRAWOBJECT|MADF_DRAWUPDATE)) {
+#ifdef MILKY_MUI_OCTAMED
+			if (cl!=areaClass->mcc_Class) drawClassicBorder(obj);
+			else
+#endif
+			if (activeView) renderArea(obj,*activeView,(flags&MADF_DRAWOBJECT)!=0);
+		}
 	}
 	return result;
 }
 
-static bool createAreaClass()
+static struct MUI_CustomClass *createAreaClass(const char *base)
 {
 #if !defined(__MORPHOS__)
-	areaClass=MUI_CreateCustomClass(NULL,MUIC_Rectangle,NULL,0,(APTR)dispatchArea);
+	return MUI_CreateCustomClass(NULL,(STRPTR)base,NULL,0,(APTR)dispatchArea);
 #else
 	static const auto entry=[]() -> ULONG {
 		return dispatchArea((struct IClass *)REG_A0,(Object *)REG_A2,(Msg)REG_A1);
 	};
 	static struct EmulLibEntry gate={TRAP_LIB,0,reinterpret_cast<void (*)()>(+entry)};
-	areaClass=MUI_CreateCustomClass(NULL,MUIC_Rectangle,NULL,0,(APTR)&gate);
+	return MUI_CreateCustomClass(NULL,(STRPTR)base,NULL,0,(APTR)&gate);
 #endif
-	return areaClass!=NULL;
 }
 
 static bool classic,windowed,smallLayout;
@@ -247,6 +255,12 @@ static void closeWindow()
 		MUI_DisposeObject(application);
 	}
 	window = application = NULL;
+#ifdef MILKY_MUI_OCTAMED
+	for (auto *frame:{&frameGroupClass,&frameTextClass,&frameSwitchClass,&frameSliderClass}) {
+		if (*frame) MUI_DeleteCustomClass(*frame);
+		*frame=NULL;
+	}
+#endif
 	if (areaClass) { MUI_DeleteCustomClass(areaClass); areaClass=NULL; }
 	pattern = NULL;
 	if (patternBitmap) { WaitBlit(); FreeBitMap(patternBitmap); patternBitmap=NULL; }
@@ -380,7 +394,8 @@ static bool handleKey(const IntuiMessage *event)
 
 bool openInterface(bool welcome,bool classicLayout)
 {
-	if (!createAreaClass()) return false;
+	areaClass=createAreaClass(MUIC_Rectangle);
+	if (!areaClass) return false;
 	bool ok=false;
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) ok=openClassic(welcome);

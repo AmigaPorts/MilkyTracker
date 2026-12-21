@@ -452,7 +452,14 @@ cmake --build build-tests --target milkyplay_tests
 ctest --test-dir build-tests --output-on-failure
 ```
 
-The test also accepts a source module and an unused output path for a
+For a native layout regression check, open PLAY in fullscreen classic MUI.
+Dump the four 640×256 screen bitplanes in order from plane 0 to plane 3,
+80 bytes per row, most significant bit first, without a header or palette.
+Run `python3 tests/ClassicPanel.py PLAY.planes` to check the bevels, margins,
+timer frame and both slider tracks. This check is independent of the text,
+song position and host window scaling. It assumes the default MUI theme.
+
+The test executable also accepts a source module and an unused output path for a
 manual round trip. Supply your own copy of the OctaMED example.
 
 ```bash
