@@ -170,7 +170,10 @@ public:
 	void setCurrentPatternIndex(mp_sint32 index) { currentPatternIndex = index; }
 	mp_sint32 getCurrentPatternIndex() const { return currentPatternIndex; }
 
-	void setCurrentInstrumentIndex(mp_sint32 index) { currentInstrumentIndex = index; }
+	void setCurrentInstrumentIndex(mp_sint32 index) { 
+    if( index < 0 ) return;
+    currentInstrumentIndex = index; 
+  }
 	mp_sint32 getCurrentInstrumentIndex() const { return currentInstrumentIndex; }
 
 	void setCurrentSampleIndex(mp_sint32 index) { currentSampleIndex = index; }
@@ -333,7 +336,7 @@ public:
 	void freeInstrument();
 
 	// load instrument
-	bool loadInstrument(const SYSCHAR* fileName, mp_sint32 index);
+	bool loadInstrument(const SYSCHAR* fileName, mp_sint32 index );
 	// save instrument
 	bool saveInstrument(const SYSCHAR* fileName, mp_sint32 index);
 
@@ -411,6 +414,8 @@ public:
 	friend class ChangesListener;
 	friend class DialogSynth;
 	friend class Tracker;
+	friend class SectionSamples;
+
 };
 
 #endif

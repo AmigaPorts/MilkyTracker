@@ -40,6 +40,7 @@
 
 #include "Mixable.h"
 #include "MixerProxy.h"
+#include "Limiter.h"
 
 class MasterMixer
 {
@@ -118,8 +119,10 @@ public:
 	const class AudioDriverManager* getAudioDriverManager() const;
 
 	mp_sint32 getCurrentSample(mp_sint32 position, mp_sint32 channel);
-	mp_sint32 getCurrentSamplePeak(mp_sint32 position, mp_sint32 channel);
+	mp_sint32 getCurrentSamplePeak(mp_sint32 position, mp_sint32 channel);	
 
+	void setLimiterDrive( mp_uint32 drive ){ this->limiterDrive = drive; }
+			
 private:
 	MasterMixerNotificationListener* listener;
 	mp_uint32 sampleRate;
@@ -130,6 +133,8 @@ private:
 	mp_uint32 numDevices;
 	Mixable* filterHook;
 	MixerProxy * mixDownProxy;
+	mp_uint32 limiterDrive = 0;
+	Limiter masteringLimiter;
 
 	struct DeviceDescriptor
 	{

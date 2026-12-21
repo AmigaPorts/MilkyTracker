@@ -1,3 +1,28 @@
+## Install
+
+Typically you'd get the (appimage) binary and double-click the `milkytracker` application, or via the commandline:
+
+```bash
+$ ./milkytracker
+```
+
+> NOTE: in case you've messed up your window resolution (too big to click stuff) try `SCREEN=640x480 NO_SCALE=1 ./milkytracker` to override the config-settings
+
+
+## Environment flags
+
+| env var       | info                                         |
+|---------------|----------------------------------------------|
+| NO_SCALE=1    | disabling resizing/scaling UI                |
+| FULLSCREEN=1  | force fullscreen (ctrl+enter)                |
+| SCREEN=640x480| force window resolution                      |
+| SCALE_NEAREST | sharper pixels (default linear filtering is more blurry) for resizing window|
+| MIDI_IN=2     | select MIDI port 2 (default=0) for midi input (requires portmidi compiled)|
+| HOME          | directory for home-button in filebrowser     |
+| NO_OPENGL     | disable hardware acceleration (embedded devices e.g. |
+| XDG_CONFIG_HOME | for linux: specifies where to store config |
+
+
 # Notes on building MilkyTracker
 
 MilkyTracker now uses CMake to produce the build files. This replaces the
@@ -82,6 +107,9 @@ line.
 Step 2 varies depending on the target OS/build system.
 On Linux and macOS (when using GNU make):
 
+The above steps can be accomplished by running `build.sh`. This will also
+attempt to generate a release package appropriate to the current system.
+
 ```
 $ make
 ```
@@ -101,5 +129,14 @@ recommended way of obtaining these is by using Homebrew or MacPorts.
 - libtool
 - xmlto
 
-The correct way to build a release .DMG for macOS, including
-special document icons, is to run the `build_macos.sh` script.
+The correct way to build a release .DMG for macOS is to run the `build.sh`
+script.
+
+## Rebuilding internal documentation + default addons file 
+
+The following scripts (rarely) need to be run when one of these file changes:
+
+* `doc/Milkytracker.html` needs `src/tool/generateHelp.sh` (to generate `src/tracker/DialogHelpText.h`)
+* `src/tools/addons.txt` needs `src/tool/generateAddons.sh` (to generate `src/tracker/Addons.h`)
+
+> NOTE: don't update `doc/Milkytracker.html`, instead update/mirror https://github.com/milkytracker/manual

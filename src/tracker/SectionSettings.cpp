@@ -34,6 +34,7 @@
 #include "ModuleEditor.h"
 #include "PlayerMaster.h"
 #include "ResamplerHelper.h"
+#include "VolumeRampHelper.h"
 #include "PlayerController.h"
 #include "SystemMessage.h"
 
@@ -146,13 +147,16 @@ enum ControlIDs
 	RADIOGROUP_SETTINGS_FREQTAB,
 	STATICTEXT_SETTINGS_BUFFERSIZE,
 	STATICTEXT_SETTINGS_MIXERVOL,
+	STATICTEXT_SETTINGS_LIMITDRIVE,
+	CHECKBOX_SETTINGS_LIMITRESET,
 	SLIDER_SETTINGS_BUFFERSIZE,
 	SLIDER_SETTINGS_MIXERVOL,
+	SLIDER_SETTINGS_LIMITDRIVE,
 	STATICTEXT_SETTINGS_FORCEPOWER2BUFF,
 	CHECKBOX_SETTINGS_FORCEPOWER2BUFF,
 	RADIOGROUP_SETTINGS_AMPLIFY,
 	BUTTON_SETTINGS_RESAMPLING,
-	CHECKBOX_SETTINGS_RAMPING,
+	BUTTON_SETTINGS_RAMPING,
 	RADIOGROUP_SETTINGS_MIXFREQ,
 	BUTTON_SETTINGS_CHOOSEDRIVER,
     RADIOGROUP_SETTINGS_XMCHANNELLIMIT,
@@ -167,11 +171,14 @@ enum ControlIDs
 	CHECKBOX_SETTINGS_MULTICHN_EDIT,
 	CHECKBOX_SETTINGS_MULTICHN_RECORDKEYOFF,
 	CHECKBOX_SETTINGS_MULTICHN_RECORDNOTEDELAY,
+	CHECKBOX_SETTINGS_BUGFIX_ROUNDTOCLOSESTROW,
 
 	// Page II
 	CHECKBOX_SETTINGS_HEXCOUNT,
 	CHECKBOX_SETTINGS_SHOWZEROEFFECT,
 	CHECKBOX_SETTINGS_FULLSCREEN,
+	CHECKBOX_SETTINGS_FLATCONTROLS,
+	CHECKBOX_SETTINGS_CLASSIC,
 	LISTBOX_SETTINGS_RESOLUTIONS,
 	BUTTON_RESOLUTIONS_CUSTOM,
 	BUTTON_RESOLUTIONS_FULL,
@@ -277,7 +284,8 @@ enum ControlIDs
 	RESPONDMESSAGEBOX_CUSTOMRESOLUTION,
 	RESPONDMESSAGEBOX_RESTOREPALETTES,
 	RESPONDMESSAGEBOX_SELECTAUDIODRV,
-	RESPONDMESSAGEBOX_SELECTRESAMPLER
+	RESPONDMESSAGEBOX_SELECTRESAMPLER,
+	RESPONDMESSAGEBOX_SELECTVOLUMERAMPING
 };
 
 struct TScreenRes
@@ -345,6 +353,12 @@ public:
 			{
 				PPListBox* listBox = reinterpret_cast<DialogListBox*>(sender)->getListBox();
 				section.storeResampler(listBox->getSelectedIndex());
+				break;
+			}
+			case RESPONDMESSAGEBOX_SELECTVOLUMERAMPING:
+			{
+				PPListBox* listBox = reinterpret_cast<DialogListBox*>(sender)->getListBox();
+				section.storeVolumeRamping(listBox->getSelectedIndex());
 				break;
 			}
 		}
@@ -482,10 +496,13 @@ public:
 
 		y2+=12;
 
-		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_RAMPING, screen, this, PPPoint(x + 4 + 17 * 8 + 4, y2 - 1));
-		container->addControl(checkBox);
-		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x + 4, y2), "Volume ramping:", checkBox, true));
-
+		button = new PPButton(BUTTON_SETTINGS_RAMPING, screen, this, PPPoint(x + 4 + 11*11 + 9, y2-1), PPSize(20, 11));
+		button->setFont(PPFont::getFont(PPFont::FONT_TINY));
+		button->setText(PPSTR_PERIODS);
+		container->addControl(button);
+		 
+		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x + 4, y2), "Volume ramping", checkBox, true));
+		
 		//container->addControl(new PPSeperator(0, screen, PPPoint(x + 158, y+4), UPPERFRAMEHEIGHT-8, TrackerConfig::colorThemeMain, false));
 	}
 
@@ -568,9 +585,9 @@ public:
 
 		static_cast<PPRadioGroup*>(container->getControlByID(RADIOGROUP_SETTINGS_AMPLIFY))->setChoice(v);
 
-		// checkboxes
-		v = settingsDatabase->restore("RAMPING")->getIntValue();
-		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_RAMPING))->checkIt(v!=0);
+		//// checkboxes
+		//v = settingsDatabase->restore("RAMPING")->getIntValue();
+		//static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_RAMPING))->checkIt(v!=0);
 	}
 
 };
@@ -890,6 +907,20 @@ public:
 #endif
 
         container->addControl(radioGroup);
+
+        y2 += 60;
+        container->addControl(new PPStaticText(0, NULL, NULL, PPPoint(x2 + 2, y2 + 2), "Mastering limiter", true, true));
+        container->addControl(new PPStaticText(STATICTEXT_SETTINGS_LIMITDRIVE, NULL, NULL, PPPoint(x2 + 4, y2 + 30), "", false));
+        
+        PPSlider *slider = new PPSlider(SLIDER_SETTINGS_LIMITDRIVE, screen, this, PPPoint(x + 4, y2 + 4 + 11), 151, true);
+        slider->setMaxValue(10);
+        slider->setBarSize(8192);
+        container->addControl(slider);
+
+        y2+=44;
+        PPCheckBox *checkBox = new PPCheckBox(CHECKBOX_SETTINGS_LIMITRESET, screen, this, PPPoint(x + 4 + 17 * 8 + 4, y2 - 1));
+        container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x + 4, y2), "Reset on mod.load", checkBox, true));
+        container->addControl(checkBox);
     }
 
     virtual void update(PPScreen* screen, TrackerSettingsDatabase* settingsDatabase, ModuleEditor& moduleEditor)
@@ -909,6 +940,20 @@ public:
                 break;
 
         }
+
+        PPStaticText *text = static_cast<PPStaticText*>(container->getControlByID(STATICTEXT_SETTINGS_LIMITDRIVE));
+        PPSlider *slider = static_cast<PPSlider*>(container->getControlByID(SLIDER_SETTINGS_LIMITDRIVE));
+        v = 0;
+        PPDictionaryKey *k = settingsDatabase->restore("LIMITDRIVE");
+        if( k != NULL ) v = k->getIntValue();
+        char buffer[30];
+        if( v == 0 ) sprintf(buffer, "disabled");
+        else         sprintf(buffer, "Drive: +%i", v);
+        text->setText(buffer);
+        slider->setCurrentValue(v);
+
+        v = settingsDatabase->restore("LIMITRESET")->getIntValue();
+        static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_LIMITRESET))->checkIt(v>0);
     }
 
 };
@@ -1363,12 +1408,29 @@ public:
 		PPCheckBox* checkBox = new PPCheckBox(CHECKBOX_SETTINGS_FULLSCREEN, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 1));
 		container->addControl(checkBox);
 		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 4, y2), "Fullscreen:", checkBox, true));
+
+		y2+=12;
+		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_FLATCONTROLS, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 1));
+		container->addControl(checkBox);
+		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "flat controls", checkBox, true));
+
+		y2+=12;
+		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_CLASSIC, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 1));
+		container->addControl(checkBox);
+		container->addControl( new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "classic UX", checkBox, true));
+
 	}
 
 	virtual void update(PPScreen* screen, TrackerSettingsDatabase* settingsDatabase, ModuleEditor& moduleEditor)
 	{
 		pp_int32 v = settingsDatabase->restore("FULLSCREEN")->getIntValue();
 		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_FULLSCREEN))->checkIt(v!=0);
+
+		v = settingsDatabase->restore("FLATCONTROLS")->getIntValue();
+		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_FLATCONTROLS))->checkIt(v!=0);
+
+		v = settingsDatabase->restore("CLASSIC")->getIntValue();
+		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_CLASSIC))->checkIt(v!=0);
 	}
 
 };
@@ -1418,6 +1480,7 @@ public:
 		container->addControl(new PPSeperator(0, screen, PPPoint(x2, y2), 158, TrackerConfig::colorThemeMain, true));
 
 		y2+=5;
+
 
 		//container->addControl(new PPSeperator(0, screen, PPPoint(x2 + 158, y+4), UPPERFRAMEHEIGHT-8, TrackerConfig::colorThemeMain, false));
 	}
@@ -1601,7 +1664,12 @@ public:
 		y2+=12;
 		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_ADVANCED_DND, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 1));
 		container->addControl(checkBox);
-		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "Advanced dnd:", checkBox, true));
+		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "Advanced dragdrop:", checkBox, true));
+
+		y2+=15;
+		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_BUGFIX_ROUNDTOCLOSESTROW, screen, this, PPPoint(x + 4 + 17 * 8 + 4, y2 - 1));
+		container->addControl(checkBox);
+		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x + 4, y2), "Rec closest row:", checkBox, true));
 	}
 
 	virtual void update(PPScreen* screen, TrackerSettingsDatabase* settingsDatabase, ModuleEditor& moduleEditor)
@@ -1623,6 +1691,9 @@ public:
 
 		v = settingsDatabase->restore("ADVANCEDDND")->getIntValue();
 		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_ADVANCED_DND))->checkIt(v!=0);
+
+		v = settingsDatabase->restore("BUGFIX_ROUNDTOCLOSESTROW")->getIntValue();
+		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_BUGFIX_ROUNDTOCLOSESTROW))->checkIt(v!=0);
 	}
 
 };
@@ -1945,10 +2016,11 @@ void SectionSettings::showRestartMessageBox()
 {
 	if (tracker.settingsDatabase->restore("XRESOLUTION")->getIntValue() != tracker.settingsDatabaseCopy->restore("XRESOLUTION")->getIntValue() ||
 		tracker.settingsDatabase->restore("YRESOLUTION")->getIntValue() != tracker.settingsDatabaseCopy->restore("YRESOLUTION")->getIntValue() ||
-		tracker.settingsDatabase->restore("SCREENSCALEFACTOR")->getIntValue() != tracker.settingsDatabaseCopy->restore("SCREENSCALEFACTOR")->getIntValue() ||
-		tracker.settingsDatabase->restore("SPECIALMAGIC")->getIntValue() != tracker.settingsDatabaseCopy->restore("SPECIALMAGIC")->getIntValue())
+		tracker.settingsDatabase->restore("CLASSIC")->getIntValue() != tracker.settingsDatabaseCopy->restore("CLASSIC")->getIntValue() ||
+		tracker.settingsDatabase->restore("FLATCONTROLS")->getIntValue() != tracker.settingsDatabaseCopy->restore("FLATCONTROLS")->getIntValue() ||
+		tracker.settingsDatabase->restore("SCREENSCALEFACTOR")->getIntValue() != tracker.settingsDatabaseCopy->restore("SCREENSCALEFACTOR")->getIntValue())
 	{
-		SystemMessage message(*tracker.screen, SystemMessage::MessageResChangeRestart);
+		SystemMessage message(*tracker.screen, SystemMessage::MessageChangeRestart);
 		message.show();
 	}
 }
@@ -2066,13 +2138,11 @@ pp_int32 SectionSettings::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 			}
 
-			case CHECKBOX_SETTINGS_RAMPING:
+			case BUTTON_SETTINGS_RAMPING:
 			{
 				if (event->getID() != eCommand)
 					break;
-
-				tracker.settingsDatabase->store("RAMPING", (pp_int32)reinterpret_cast<PPCheckBox*>(sender)->isChecked());
-				update();
+				showVolumeRampingMessageBox();
 				break;
 			}
 
@@ -2176,6 +2246,16 @@ pp_int32 SectionSettings::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 			}
 
+			case CHECKBOX_SETTINGS_BUGFIX_ROUNDTOCLOSESTROW:
+			{
+				if (event->getID() != eCommand)
+					break;
+
+				tracker.settingsDatabase->store("BUGFIX_ROUNDTOCLOSESTROW", (pp_int32)reinterpret_cast<PPCheckBox*>(sender)->isChecked());
+				update();
+				break;
+			}
+
 			case CHECKBOX_SETTINGS_HEXCOUNT:
 			{
 				if (event->getID() != eCommand)
@@ -2206,6 +2286,26 @@ pp_int32 SectionSettings::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 			}
 
+			case CHECKBOX_SETTINGS_FLATCONTROLS:
+			{
+				if (event->getID() != eCommand)
+					break;
+
+				tracker.settingsDatabase->store("FLATCONTROLS", (pp_int32)reinterpret_cast<PPCheckBox*>(sender)->isChecked());
+				update();
+				break;
+			}
+
+			case CHECKBOX_SETTINGS_CLASSIC:
+			{
+				if (event->getID() != eCommand)
+					break;
+        pp_int32 value = (pp_int32)reinterpret_cast<PPCheckBox*>(sender)->isChecked();
+				tracker.settingsDatabase->store("CLASSIC", value);
+				update();
+				break;
+			}
+
 			case CHECKBOX_SETTINGS_INSTRUMENTBACKTRACE:
 			{
 				if (event->getID() != eCommand)
@@ -2232,6 +2332,16 @@ pp_int32 SectionSettings::handleEvent(PPObject* sender, PPEvent* event)
 					break;
 
 				tracker.settingsDatabase->store("TABTONOTE", (pp_int32)reinterpret_cast<PPCheckBox*>(sender)->isChecked());
+				update();
+				break;
+			}
+
+			case CHECKBOX_SETTINGS_LIMITRESET:
+			{
+				if (event->getID() != eCommand)
+					break;
+
+				tracker.settingsDatabase->store("LIMITRESET", (pp_int32)reinterpret_cast<PPCheckBox*>(sender)->isChecked());
 				update();
 				break;
 			}
@@ -2626,6 +2736,14 @@ pp_int32 SectionSettings::handleEvent(PPObject* sender, PPEvent* event)
 			{
 				pp_uint32 v = reinterpret_cast<PPSlider*>(sender)->getCurrentValue();
 				tracker.settingsDatabase->store("MIXERVOLUME", v);
+				update();
+				break;
+			}
+
+			case SLIDER_SETTINGS_LIMITDRIVE:
+			{
+				pp_uint32 v = reinterpret_cast<PPSlider*>(sender)->getCurrentValue();
+				tracker.settingsDatabase->store("LIMITDRIVE", v);
 				update();
 				break;
 			}
@@ -3388,6 +3506,30 @@ void SectionSettings::showResamplerMessageBox()
 	dialog->show();
 }
 
+void SectionSettings::showVolumeRampingMessageBox()
+{
+	if (dialog)
+	{
+		delete dialog;
+		dialog = NULL;
+	}
+
+	dialog = new DialogListBox(tracker.screen,
+							   responder,
+							   RESPONDMESSAGEBOX_SELECTVOLUMERAMPING,
+							   "Volume Ramping Type",
+							   true);
+	PPListBox* listBox = static_cast<DialogListBox*>(dialog)->getListBox();
+
+	VolumeRampHelper volumeRampingHelper;
+	for (pp_uint32 i = 0; i < volumeRampingHelper.getNumVolumeRamps(); i++)
+		listBox->addItem(volumeRampingHelper.getVolumeRampName(i));
+
+	listBox->setSelectedIndex(tracker.settingsDatabase->restore("RAMPING")->getIntValue(), false);
+
+	dialog->show();
+}
+
 void SectionSettings::storeAudioDriver(const char* driverName)
 {
 	const char* curDrvName = tracker.playerMaster->getCurrentDriverName();
@@ -3413,6 +3555,20 @@ void SectionSettings::storeResampler(pp_uint32 resampler)
 
 	TMixerSettings newMixerSettings;
 	newMixerSettings.resampler = resampler;
+	bool res = tracker.playerMaster->applyNewMixerSettings(newMixerSettings, true);
+	if (!res)
+	{
+		SystemMessage message(*tracker.screen, SystemMessage::MessageSoundDriverInitFailed);
+		message.show();
+	}
+}
+
+void SectionSettings::storeVolumeRamping(pp_uint32 ramptype)
+{
+	tracker.settingsDatabase->store("RAMPING", ramptype);
+
+	TMixerSettings newMixerSettings;
+	newMixerSettings.rampin = (MixerSettings::RampTypes)ramptype == MixerSettings::RampTypes::IN_OUT_FT2;
 	bool res = tracker.playerMaster->applyNewMixerSettings(newMixerSettings, true);
 	if (!res)
 	{

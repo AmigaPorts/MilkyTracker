@@ -34,6 +34,12 @@
 #include "EditorBase.h"
 #include "Undo.h"
 #include "Singleton.h"
+#include "Synth.h"
+#include "fx/Filter.h"
+#include "fx/Equalizer.h"
+#include "fx/EQConstants.h"
+#include "fx/Convolver.h"
+#include <math.h>
 
 struct TXMSample;
 
@@ -45,30 +51,31 @@ public:
 	// clipboard
 	class ClipBoard : public PPSingleton<ClipBoard>
 	{
-	private:
+	private:		
 		mp_ubyte numBits;
 		mp_sbyte* buffer;
-
+		
 		pp_int32 selectionStart;
 		pp_int32 selectionEnd;
-
+		
 		pp_int32 selectionWidth;
-
+		
 		ClipBoard();
-
+		
 	public:
 		~ClipBoard();
-
+		
 		void makeCopy(TXMSample& sample, XModule& module, pp_int32 selectionStart, pp_int32 selectionEnd, bool cut = false);
 		void paste(TXMSample& sample, XModule& module, pp_int32 pos);
 		bool isEmpty() const { return buffer == NULL; }
-
+		mp_sbyte * getBuffer(){ return buffer; }
+		
 		pp_int32 getWidth() const { return selectionWidth; }
-
+		
 		mp_sbyte getSampleByte(pp_int32 i) const
 		{
 			if (buffer == NULL || i > selectionWidth)
-				return 0;
+				return 0;				
 			if (numBits == 16)
 				return *((mp_sword*)buffer + i) >> 8;
 			else if (numBits == 8)
@@ -76,11 +83,11 @@ public:
 			else ASSERT(false);
 			return 0;
 		}
-
+		
 		mp_sword getSampleWord(pp_int32 i) const
 		{
 			if (buffer == NULL || i > selectionWidth)
-				return 0;
+				return 0;				
 			if (numBits == 16)
 				return *((mp_sword*)buffer + i);
 			else if (numBits == 8)
@@ -88,7 +95,7 @@ public:
 			else ASSERT(false);
 			return 0;
 		}
-
+		
 		friend class PPSingleton<ClipBoard>;
 	};
 
@@ -99,22 +106,22 @@ public:
 		OperationNew,
 		OperationCut
 	};
-
+	
 private:
 	TXMSample* sample;
 	TXMSample lastSample;
-	pp_int32 lastRelNote;
-	pp_int32 lastFineTune;
-
+	pp_int32 lastRelNote = 0;
+	pp_int32 lastFineTune = 0;
+	
 	// Current selection
 	pp_int32 selectionStart, selectionEnd;
-
+	
 	// undo/redo information
 	bool undoStackEnabled;
 	bool undoStackActivated;
 	UndoStackEntry::UserData undoUserData;
 	SampleUndoStackEntry* before;
-	PPUndoStack<SampleUndoStackEntry>* undoStack;
+	PPUndoStack<SampleUndoStackEntry>* undoStack;	
 	UndoHistory<TXMSample, SampleUndoStackEntry>* undoHistory;
 	bool lastOperationDidChangeSize;
 	Operations lastOperation;
@@ -122,13 +129,21 @@ private:
 	bool drawing;
 	pp_int32 lastSamplePos;
 
+    #ifdef SYNTH
+    Synth *synth;
+    friend class Synth;
+    #endif
+
 	void prepareUndo();
 	void finishUndo();
-
+	
 	bool revoke(const SampleUndoStackEntry* stackEntry);
-
+	
 	void notifyChanges(bool condition, bool lazy = true);
-
+ 
+  friend class Tracker;
+  friend class Addon;
+	
 public:
 	SampleEditor();
 	virtual ~SampleEditor();
@@ -143,9 +158,13 @@ public:
 	TXMSample* getSample() { return sample; }
 	pp_int32 getSampleLen() const { return sample ? sample->samplen : 0; }
 	bool isValidSample() const { return sample != NULL; }
-	bool isEmptySample() const;
+	bool isEmptySample() const;	
 	bool canMinimize() const;
 	bool isEditableSample() const;
+
+    #ifdef SYNTH
+    Synth *getSynth(){ return synth; }
+    #endif
 
 	void setSelectionStart(pp_int32 selectionStart) { this->selectionStart = selectionStart; }
 	pp_int32& getSelectionStart() { return selectionStart; }
@@ -153,22 +172,22 @@ public:
 	void setSelectionEnd(pp_int32 selectionEnd) { this->selectionEnd = selectionEnd; }
 	pp_int32& getSelectionEnd() { return selectionEnd; }
 
-	pp_int32 getLogicalSelectionStart() const
+	pp_int32 getLogicalSelectionStart() const 
 	{
 		if (selectionStart < 0 && selectionEnd < 0)
 			return -1;
-
+			
 		pp_int32 selStart = selectionStart < selectionEnd ? selectionStart : selectionEnd;
 
 		if (selStart < 0)
 			selStart = 0;
 		if (selStart > getSampleLen())
 			selStart = getSampleLen();
-		return selStart;
+		return selStart; 
 	}
-
-	pp_int32 getLogicalSelectionEnd() const
-	{
+	
+	pp_int32 getLogicalSelectionEnd() const 
+	{ 
 		if (selectionStart < 0 && selectionEnd < 0)
 			return -1;
 
@@ -178,13 +197,16 @@ public:
 			selEnd = 0;
 		if (selEnd > getSampleLen())
 			selEnd = getSampleLen();
-		return selEnd;
+		return selEnd; 
 	}
 
 	void resetSelection() { selectionStart = selectionEnd = -1; }
 	pp_int32 getSelectionLength() const { return abs(selectionEnd - selectionStart); }
 	bool hasValidSelection() const { return ((selectionStart >= 0 && selectionEnd >= 0) && (selectionStart != selectionEnd)); }
-
+	bool wasGeneratedByMilkySynth() const { 
+		return sample != NULL && sample->name != NULL && sample->name[0] == 'M' && sample->name[1] == '1'; 
+	}
+	
 	void selectAll();
 	void loopRange();
 
@@ -196,7 +218,7 @@ public:
 
 	void activateUndoStack(bool activate) { undoStackActivated = activate; }
 	bool isUndoStackActivated() const { return undoStackActivated; }
-
+	
 	bool canUndo() const { if (undoStack && undoStackEnabled) return !undoStack->IsEmpty(); else return false; }
 	bool canRedo() const { if (undoStack && undoStackEnabled) return !undoStack->IsTop(); else return false; }
 	// undo last changes
@@ -210,7 +232,7 @@ public:
 	// --- clipboard operations ----------------------------------------------
 	bool canPaste() const;
 	bool clipBoardIsEmpty() const { return ClipBoard::getInstance()->isEmpty(); }
-
+	
 	// work on sample attributes (not on the waveform, only on looping and flags)
 	pp_uint32 getRepeatStart() const;
 	pp_uint32 getRepeatEnd() const;
@@ -219,12 +241,12 @@ public:
 	void setRepeatStart(pp_uint32 start);
 	void setRepeatEnd(pp_uint32 end);
 	void setRepeatLength(pp_uint32 length);
-
+	
 	bool increaseRepeatStart();
 	bool decreaseRepeatStart();
 	bool increaseRepeatLength();
 	bool decreaseRepeatLength();
-
+	
 	bool setLoopType(pp_uint8 type);
 	pp_uint8 getLoopType() const;
 	bool is16Bit() const;
@@ -233,13 +255,13 @@ public:
 	void increaseRelNoteNum(pp_int32 offset);
 	pp_int32 getFinetune() const;
 	void setFinetune(pp_int32 finetune);
-
+	
 	void setFT2Volume(pp_int32 vol);
 	pp_int32 getFT2Volume() const;
 	void setPanning(pp_int32 pan);
 	pp_int32 getPanning() const;
 
-	bool isEmpty() const { if (sample && !sample->sample) return true; else return false; }
+	bool isEmpty() const { if (sample && !sample->sample) return true; else return false; } 
 
 	bool isLastOperationResampling() const;
 	const FilterParameters* getLastParameters() const;
@@ -249,8 +271,8 @@ public:
 	bool isDrawing() const { return drawing; }
 	void drawSample(pp_int32 sampleIndex, float s);
 	void endDrawing();
-
-	// --- operations --------------------------------------------------------
+	
+	// --- operations --------------------------------------------------------	
 	// this is just for convenience, it delegates to the appropriate tool code
 	void minimizeSample();
 	void cropSample();
@@ -277,7 +299,7 @@ public:
 		pp_uint32 numBits;
 		pp_uint32 sampleRate;
 		mp_ubyte* buffer;
-
+		
 		WorkSample(XModule& module, pp_uint32 size, pp_uint8 numBits, pp_uint32 sampleRate) :
 			module(module),
 			size(size),
@@ -287,40 +309,40 @@ public:
 			pp_uint32 dataSize = (size * (pp_uint32)numBits) / 8;
 			buffer = module.allocSampleMem(dataSize);
 		}
-
+		
 	public:
 		~WorkSample()
-		{
+		{	
 			if (buffer)
 				module.freeSampleMem(buffer);
 		}
-
+		
 		void* getBuffer() { return buffer; }
 		pp_uint32 getSize() const { return size; }
 		pp_uint8 getNumBits() const { return numBits; }
 		pp_uint32 getSampleRate() const { return sampleRate; }
-
+		
 		friend class SampleEditor;
 	};
-
+	
 	WorkSample* createWorkSample(pp_uint32 size, pp_uint8 numBits, pp_uint32 sampleRate);
 	void pasteOther(WorkSample& src);
-
+	
 private:
 	// -- sample tool stuff
 	bool cutSampleInternal();
 
 	float getFloatSampleFromWaveform(pp_int32 index, void* source = NULL, pp_int32 size = 0);
 	void setFloatSampleInWaveform(pp_int32 index, float singleSample, void* source = NULL);
-
+	
 	typedef void (SampleEditor::*TFilterFunc)(const FilterParameters* par);
 	FilterParameters* lastParameters;
 	TFilterFunc lastFilterFunc;
-
+		
 	void preFilter(TFilterFunc filterFuncPtr, const FilterParameters* par);
 	void postFilter();
-
-public:
+	
+public: 
 	void tool_newSample(const FilterParameters* par);
 	void tool_minimizeSample(const FilterParameters* par);
 	void tool_cropSample(const FilterParameters* par);
@@ -331,16 +353,17 @@ public:
 	void tool_PHPasteSample(const FilterParameters* par);
 	void tool_FLPasteSample(const FilterParameters* par);
 	void tool_foldSample(const FilterParameters* par);
-
+	
 	// convert sample resolution
 	void tool_convertSampleResolution(const FilterParameters* par);
-
-	// filters
+	
+	// filters 
 	void tool_scaleSample(const FilterParameters* par);
 	void tool_normalizeSample(const FilterParameters* par);
 	void tool_compressSample(const FilterParameters* par);
 	void tool_reverseSample(const FilterParameters* par);
 	void tool_PTboostSample(const FilterParameters* par);
+	void tool_MTboostSample(const FilterParameters* par);
 	bool isValidxFadeSelection();
 	void tool_xFadeSample(const FilterParameters* par);
 	void tool_changeSignSample(const FilterParameters* par);
@@ -352,7 +375,17 @@ public:
 	void tool_triangularSmoothSample(const FilterParameters* par);
 	void tool_eqSample(const FilterParameters* par,bool selective);
 	void tool_eqSample(const FilterParameters* par);
-
+	void tool_reverb(const FilterParameters* par);
+	void tool_convolution(const FilterParameters* par);
+	void tool_filter(const FilterParameters* par);
+	void tool_saturate(const FilterParameters* par);
+	void tool_timestretch(const FilterParameters* par);
+	void tool_delay(const FilterParameters* par);
+	void tool_synth(const FilterParameters* par);
+	void tool_vocodeSample(const FilterParameters* par);
+	void tool_addon(const FilterParameters* par);
+	void tool_soundfont(const FilterParameters* par);
+	
 	// generators
 	void tool_generateSilence(const FilterParameters* par);
 	void tool_generateNoise(const FilterParameters* par);

@@ -66,6 +66,8 @@ private:
 	// ----------------------------------------------------------
 	// remember mixer type
 	ChannelMixer::ResamplerTypes	resamplerType;
+	// whether to ramp-in or not
+	bool rampIn;
 	// remember mixing frequency
 	mp_uint32			frequency;
 	// overwrite default audiodriver
@@ -103,6 +105,8 @@ private:
 	mp_sint32			panningSeparation;
 	// remember maximum amount of virtual channels
 	mp_sint32			numMaxVirChannels;
+	// remember mastering limiter
+	mp_uint32 			limiterDrive;
 
 	void				adjustSettings();
 
@@ -145,7 +149,14 @@ public:
 	void				setResamplerType(ResamplerTypes type);
 
 	/**
-	 * Specify mixer type with two flags indicating whether to interpolate or to do volume ramping.
+	 * Specify ramp-in (FT2) or not (keep transients).
+	 * @param  type		mixer type
+	 * @see				MixerSettings
+	 */
+	void                setRamp(bool rampIn);
+
+	/**
+	 * Specify mixer type with two flags indicating whether to interpolate or to do volume ramping. 
 	 * @param  type		mixer type
 	 * @see				MixerSettings
 	 */
@@ -637,8 +648,9 @@ public:
 									const mp_ubyte* mutingArray = NULL, mp_uint32 mutingNumChannels = 0,
 									const mp_ubyte* customPanningTable = NULL,
 									AudioDriverBase* preferredDriver = NULL,
-									mp_sint32* timingLUT = NULL);
-
+									mp_sint32* timingLUT = NULL,
+									mp_uint32 limiterDrive = 0);
+	
 	/**
 	 * Grab current channel data from a module channel
 	 * @param  chn					the channel index to grab the data from

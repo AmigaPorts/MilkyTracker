@@ -19,11 +19,54 @@
 #  along with MilkyTracker.  If not, see <http://www.gnu.org/licenses/>.
 #
 
+# Create a library for shared functionality
+add_library(commandlib STATIC
+    # Core services
+    ModuleServices.cpp
+    SongLengthEstimator.cpp
+    TrackerSettingsDatabase.cpp
+    
+    # WAV functionality
+    wav/WAVExporter.cpp
+    wav/WAVExportArgs.cpp
+    wav/WAVUtils.cpp
+    
+    # CLI functionality
+    ${PROJECT_SOURCE_DIR}/src/cli/CLIParser.cpp
+)
+
+target_include_directories(commandlib
+    PUBLIC
+        # PPUI is needed for BasicTypes.h and other fundamentals
+        ${PROJECT_SOURCE_DIR}/src/ppui
+        ${PROJECT_SOURCE_DIR}/src/ppui/osinterface
+        ${PROJECT_SOURCE_DIR}/src/tracker
+        ${PROJECT_SOURCE_DIR}/src/cli
+        ${CMAKE_CURRENT_SOURCE_DIR}/wav
+)
+
+if(WIN32)
+    target_include_directories(commandlib PUBLIC
+        ${PROJECT_SOURCE_DIR}/src/ppui/osinterface/win32
+    )
+else()
+    target_include_directories(commandlib PUBLIC
+        ${PROJECT_SOURCE_DIR}/src/ppui/osinterface/posix
+    )
+endif()
+
+target_link_libraries(commandlib
+    PUBLIC
+        milkyplay
+        ppui
+)
+
 add_executable(tracker
     # Sources
     AnimatedFXControl.cpp
     ColorExportImport.cpp
     ColorPaletteContainer.cpp
+    fx/Convolver.cpp
     DialogHelp.cpp
     DialogChannelSelector.cpp
     DialogEQ.cpp
@@ -36,19 +79,19 @@ add_executable(tracker
     DialogSynth.cpp
     DialogWithValues.cpp
     DialogZap.cpp
-    EQConstants.cpp
+    DialogSliders.cpp
+    fx/EQConstants.cpp
     EditorBase.cpp
     EnvelopeContainer.cpp
     EnvelopeEditor.cpp
     EnvelopeEditorControl.cpp
-    Equalizer.cpp
+    fx/Equalizer.cpp
     FileExtProvider.cpp
     FileIdentificator.cpp
     GlobalColorConfig.cpp
     InputControlListener.cpp
     LogoSmall.cpp
     ModuleEditor.cpp
-    ModuleServices.cpp
     PatternEditor.cpp
     PatternEditorClipBoard.cpp
     PatternEditorControl.cpp
@@ -57,6 +100,7 @@ add_executable(tracker
     PatternEditorControlTransposeHandler.cpp
     PatternEditorTools.cpp
     PatternTools.cpp
+	Addon.cpp
     PeakLevelControl.cpp
     Piano.cpp
     PianoControl.cpp
@@ -66,6 +110,7 @@ add_executable(tracker
     RecPosProvider.cpp
     RecorderLogic.cpp
     ResamplerHelper.cpp
+    VolumeRampHelper.cpp
     SampleEditor.cpp
     SampleEditorControl.cpp
     SampleEditorControlToolHandler.cpp
@@ -85,9 +130,8 @@ add_executable(tracker
     SectionSwitcher.cpp
     SectionTranspose.cpp
     SectionUpperLeft.cpp
-    SongLengthEstimator.cpp
-    SynthHarmonica.cpp
     SystemMessage.cpp
+    fx/Filter.cpp
     TabHeaderControl.cpp
     TabManager.cpp
     TabTitleProvider.cpp
@@ -112,6 +156,7 @@ add_executable(tracker
     AnimatedFXControl.h
     ColorExportImport.h
     ColorPaletteContainer.h
+    fx/Convolver.h
     ControlIDs.h
     DialogChannelSelector.h
     DialogEQ.h
@@ -124,13 +169,14 @@ add_executable(tracker
     DialogSynth.h
     DialogWithValues.h
     DialogZap.h
-    EQConstants.h
+    DialogSliders.h
+    fx/EQConstants.h
     EditModes.h
     EditorBase.h
     EnvelopeContainer.h
     EnvelopeEditor.h
     EnvelopeEditorControl.h
-    Equalizer.h
+    fx/Equalizer.h
     FileExtProvider.h
     FileIdentificator.h
     FileTypes.h
@@ -145,6 +191,7 @@ add_executable(tracker
     PatternEditorControl.h
     PatternEditorTools.h
     PatternTools.h
+	Addon.h
     PeakLevelControl.h
     Piano.h
     PianoControl.h
@@ -155,6 +202,8 @@ add_executable(tracker
     RecPosProvider.h
     RecorderLogic.h
     ResamplerHelper.h
+	VolumeRampHelper.h
+    fx/Filter.h
     SIPButtons.h
     SampleEditor.h
     SampleEditorControl.h
@@ -176,6 +225,7 @@ add_executable(tracker
     SectionTranspose.h
     SectionUpperLeft.h
     SongLengthEstimator.h
+    SynthHarmonica.cpp
     SynthHarmonica.h
     SystemMessage.h
     TabHeaderControl.h
@@ -190,6 +240,17 @@ add_executable(tracker
     VRand.h
     Zapper.h
 )
+
+if(SYNTH)
+	target_sources(tracker PRIVATE
+        Synth.h
+        synth/SynthFM.h
+        synth/SynthFM.cpp
+        Synth.cpp
+        Synths.cpp
+    )
+endif()
+
 
 # Set target name for the executable
 if(APPLE OR WIN32)
@@ -209,10 +270,8 @@ target_include_directories(tracker
 
 target_link_libraries(tracker
     fx
-    milkyplay
+    commandlib
     osinterface
-    ppui
-    tmm
 )
 
 if(CMAKE_VERSION GREATER_EQUAL 3.12)
@@ -311,6 +370,29 @@ elseif(AROS OR AMIGA)
     target_include_directories(tracker PRIVATE
         ${PROJECT_SOURCE_DIR}/include/amiga
     )
+elseif(HAIKU)
+    target_sources(tracker PRIVATE
+        haiku/Haiku_main.cpp
+        haiku/Tools.cpp
+        haiku/MilkyApplication.cpp
+    )
+
+    target_include_directories(tracker
+        PRIVATE
+        ${PROJECT_SOURCE_DIR}/src/midi/haiku
+    )
+    target_compile_options(tracker PRIVATE -iquote ${PROJECT_SOURCE_DIR}/src/ppui)
+
+
+    add_executable(settings
+        haiku/MilkySettings/main.cpp
+        haiku/MilkySettings/InterfaceSettingsView.cpp
+        haiku/MilkySettings/MidiSettingsView.cpp
+        haiku/MilkySettings/MilkySettingsApplication.cpp
+        haiku/MilkySettings/SettingsWindow.cpp
+    )
+
+    set_target_properties(settings PROPERTIES OUTPUT_NAME MilkySettings)
 else()
     target_sources(tracker PRIVATE
         # Sources
@@ -387,6 +469,10 @@ elseif(AMIGA)
         target_link_libraries(tracker -ldebug)
     endif()
     set_target_properties(tracker PROPERTIES LINK_FLAGS "-Xlinker -Map=milkytracker.map")
+elseif(HAIKU)
+    target_link_libraries(tracker midi be libtracker.so)
+
+    target_link_libraries(settings midi2 be)
 else()
     if(ALSA_FOUND AND RTMIDI_FOUND)
         target_compile_definitions(tracker PRIVATE -DHAVE_LIBRTMIDI)

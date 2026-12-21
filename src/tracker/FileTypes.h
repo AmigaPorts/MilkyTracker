@@ -50,7 +50,8 @@ struct FileTypes
 		FileTypeInstrumentTMI,
 		FileTypeSongAllSamples,
 		FileTypeSampleWAV,
-		FileTypeSampleIFF
+		FileTypeSampleIFF,
+		FileTypeSampleSF2
 	};
 
 	Types type;

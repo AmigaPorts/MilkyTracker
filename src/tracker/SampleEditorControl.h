@@ -60,13 +60,14 @@ private:
 	PPPoint currentPosition;
 	pp_int32 currentOffset;
 
-	PPScrollbar* hScrollbar;
+	PPScrollbar* hScrollbar;	
 
 	PPControl* caughtControl;
 	bool controlCaughtByLMouseButton, controlCaughtByRMouseButton;
 
 	Tracker* tracker;
 	PPContextMenu* editMenuControl;
+	PPContextMenu* subMenuAddon;
 	PPContextMenu* subMenuFX;
 	PPContextMenu* subMenuAdvanced;
 	PPContextMenu* subMenuXPaste;
@@ -79,7 +80,7 @@ private:
 	pp_int32 selectionStartCopy, selectionEndCopy;
 
 	pp_int32 currentRepeatStart, currentRepeatLength;
-
+	
 	struct ShowMark
 	{
 		pp_int32 pos;
@@ -104,20 +105,20 @@ private:
 
 	// selection
 	pp_int32 selectionTicker;
-
+	
 	// necessary for controlling
 	SampleEditor* sampleEditor;
-
+	
 	pp_int32 relativeNote;
 	OffsetFormats offsetFormat;
 
 	mp_sint32 getVisibleLength();
-
+	
 	float calcScale(mp_sint32 len);
 	float calcScale();
-
+	
 protected:
-	virtual void translateCoordinates(PPPoint& cp)
+	virtual void translateCoordinates(PPPoint& cp) 
 	{
 		PPControl::translateCoordinates(cp);
 		cp.x -= 1;
@@ -142,7 +143,7 @@ public:
 	static void formatMillisFraction(char* buffer, size_t size, pp_uint32 millis, pp_uint32 totalMillis);
 
 	// from PPControl
-	virtual void paint(PPGraphicsAbstract* graphics);
+	virtual void paint(PPGraphicsAbstract* graphics);	
 	virtual pp_int32 dispatchEvent(PPEvent* event);
 	virtual pp_int32 handleEvent(PPObject* sender, PPEvent* event);
 
@@ -151,17 +152,17 @@ public:
 
 public:
 	// controlling editor from outside
-	void attachSampleEditor(SampleEditor* sampleEditor);
-
+	void attachSampleEditor(SampleEditor* sampleEditor);	
+	
 	void setDrawMode(bool b) { drawMode = b; }
 	bool getDrawMode() const { return drawMode; }
 
 	void setOffsetFormat(OffsetFormats offsetFormat) { this->offsetFormat = offsetFormat; }
 	OffsetFormats getOffsetFormat() const { return offsetFormat; }
-
+	
 	void setRelativeNote(pp_int32 relativeNote) { this->relativeNote = relativeNote; }
 	pp_int32 getRelativeNote() const { return relativeNote; }
-
+	
 	// manipulating range (selection)
 	void showRange();
 	void rangeAll(bool updateNotify = false);
@@ -173,19 +174,19 @@ public:
 
 	void increaseRangeEnd();
 	void decreaseRangeEnd();
-
+	
 	bool canZoomOut();
 	void zoomOut(float factor = 2.0f, pp_int32 center = -1);
-
+	
 	void zoomIn(float factor = 0.5f, pp_int32 center = -1);
-
+	
 	void scrollWheelZoomOut(const PPPoint* p = NULL)
 	{
 		if (p)
 			zoomOut(1.25f, positionToSample(*p));
 		else
 			zoomOut(1.25f);
-
+			
 		notifyUpdate();
 	}
 
@@ -200,12 +201,12 @@ public:
 	}
 
 	void setInvertMWheelZoom(bool invert) { invertMWheelZoom = invert; }
-
+	
 	void showAll();
 
 	pp_int32 getCurrentPosition();
 	pp_int32 getCurrentRangeLength() { return sampleEditor->getSelectionLength(); }
-	pp_int32 getCurrentDisplayRange();
+	pp_int32 getCurrentDisplayRange(); 
 
 	pp_int32 getSelectionStart() const { return sampleEditor->getLogicalSelectionStart(); }
 	pp_int32 getSelectionEnd() const { return sampleEditor->getLogicalSelectionEnd(); }
@@ -220,7 +221,7 @@ public:
 	bool showMarksVisible();
 
 	void reset();
-
+	
 	SampleEditor* getSampleEditor() { return sampleEditor; }
 
 private:
@@ -245,7 +246,7 @@ private:
 
 	void notifyUpdate()
 	{
-		PPEvent e(eUpdated);
+		PPEvent e(eUpdated);						
 		eventListener->handleEvent(reinterpret_cast<PPObject*>(this), &e);
 	}
 
@@ -256,17 +257,17 @@ private:
 		float xScale;
 		float minScale;
 		pp_int32 startPos;
-		pp_int32 barPos;
+		pp_int32 barPos; 
 		pp_int32 barScale;
-
+		
 		UndoInfo()
 		{
 		}
 
-		UndoInfo(float xScale,
+		UndoInfo(float xScale, 
 				 float minScale,
 				 pp_int32 startPos,
-				 pp_int32 barPos = -1,
+				 pp_int32 barPos = -1, 
 				 pp_int32 barScale = -1) :
 			xScale(xScale),
 			minScale(minScale),
@@ -289,13 +290,22 @@ private:
 		MenuCommandIDFLPaste,
 		MenuCommandIDNormalize,
 		MenuCommandIDCompress,
+		MenuCommandIDMTBoost,
+		MenuCommandIDVocode,
+		MenuCommandIDReverb,
+		MenuCommandIDSoothen,
+		MenuCommandIDConvolution,
 		MenuCommandIDVolumeBoost,
 		MenuCommandIDVolumeFade,
 		MenuCommandIDVolumeFadeIn,
 		MenuCommandIDVolumeFadeOut,
-		MenuCommandIDVolumeFold,
+		MenuCommandIDFoldSample,
+		MenuCommandIDFoldSampleXfade,
 		MenuCommandIDReverse,
 		MenuCommandIDPTBoost,
+		MenuCommandIDSaturate,
+		MenuCommandIDTimeStretch,
+		MenuCommandIDDelay,
 		MenuCommandIDXFade,
 		MenuCommandIDChangeSign,
 		MenuCommandIDSwapByteOrder,
@@ -304,10 +314,12 @@ private:
 		MenuCommandIDDCOffset,
 		MenuCommandIDRectangularSmooth,
 		MenuCommandIDTriangularSmooth,
+		MenuCommandIDFilter,
 		MenuCommandIDEQ3Band,
 		MenuCommandIDEQ10Band,
 		MenuCommandIDSelectiveEQ10Band,
 		MenuCommandIDCapturePattern,
+		MenuCommandIDCapturePatternOverdub,
 		MenuCommandIDGenerateSilence,
 		MenuCommandIDGenerateNoise,
 		MenuCommandIDGenerateSine,
@@ -316,20 +328,24 @@ private:
 		MenuCommandIDGenerateSawtooth,
 		MenuCommandIDGenerateHalfSine,
 		MenuCommandIDGenerateAbsoluteSine,
-		MenuCommandIDGenerateQuarterSine
+		MenuCommandIDGenerateQuarterSine,
+		MenuCommandIDSynth,
+		MenuCommandIDSoundfont
 	};
-
+	
 	void executeMenuCommand(pp_int32 commandId);
 
 	virtual void editorNotification(EditorBase* sender, EditorBase::EditorNotifications notification);
-
+	
 public:
 	void invokeSetSampleVolume() { executeMenuCommand(MenuCommandIDVolumeBoost); }
-
+	void invokeSynth() { executeMenuCommand(MenuCommandIDSynth); }
+	void invokeSoundfont() { executeMenuCommand(MenuCommandIDSoundfont); }
+	
 	bool contextMenuVisible();
 	void invokeContextMenu(const PPPoint& p, bool translatePoint = true);
 	void hideContextMenu();
-
+	
 	// --- Sample tool responder
 private:
 	class ToolHandlerResponder : public DialogResponder
@@ -344,6 +360,11 @@ private:
 			SampleToolTypeNormalize,
 			SampleToolTypeReverse,
 			SampleToolTypePTBoost,
+			SampleToolTypeMTBoost,
+			SampleToolTypeVocode,
+			SampleToolTypeSaturate,
+			SampleToolTypeTimeStretch,
+			SampleToolTypeDelay,
 			SampleToolTypeXFade,
 			SampleToolTypeChangeSign,
 			SampleToolTypeSwapByteOrder,
@@ -352,6 +373,7 @@ private:
 			SampleToolTypeDCOffset,
 			SampleToolTypeRectangularSmooth,
 			SampleToolTypeTriangularSmooth,
+			SampleToolTypeFilter,
 			SampleToolTypeEQ3Band,
 			SampleToolTypeEQ10Band,
 			SampleToolTypeSelectiveEQ10Band,
@@ -363,19 +385,27 @@ private:
 			SampleToolTypeGenerateSawtooth,
 			SampleToolTypeGenerateHalfSine,
 			SampleToolTypeGenerateAbsoluteSine,
-			SampleToolTypeGenerateQuarterSine
+			SampleToolTypeGenerateQuarterSine,
+			SampleToolTypeReverb,
+			SampleToolTypeSoothen,
+			SampleToolTypeConvolution,
+			SampleToolTypeFoldSample,
+			SampleToolTypeFoldSampleXfade,
+			SampleToolTypeSynth,
+			SampleToolTypeAddon,
+			SampleToolTypeSoundfont
 		};
-
+	
 	private:
 		SampleEditorControl& sampleEditorControl;
 		SampleToolTypes sampleToolType;
-
+		
 	public:
 		ToolHandlerResponder(SampleEditorControl& theSampleEditorControl);
 
 		void setSampleToolType(SampleToolTypes type) { sampleToolType = type; }
 		SampleToolTypes getSampleToolType() { return sampleToolType; }
-
+				
 		virtual pp_int32 ActionOkay(PPObject* sender);
 		virtual pp_int32 ActionCancel(PPObject* sender);
 	};
@@ -385,17 +415,17 @@ private:
 	
 	PPDialogBase* dialog;
 	ToolHandlerResponder* toolHandlerResponder;
-
+	
 	bool invokeToolParameterDialog(ToolHandlerResponder::SampleToolTypes type);
 	bool invokeTool(ToolHandlerResponder::SampleToolTypes type);
-
+	
 	SampleEditorControlLastValues lastValues;
-
+	
 	void resetLastValues()
 	{
 		lastValues.reset();
-	}
-
+	}	
+	
 public:
 	SampleEditorControlLastValues& getLastValues() { return lastValues; }
 };

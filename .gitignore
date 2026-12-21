@@ -33,3 +33,12 @@ build-*/
 cmake-*
 src/submodules/*SDL*
 src/submodules/*sdl*
+build-debug/
+
+# Editor config files
+.vscode/
+.vs/
+
+# Audio files
+*.wav
+*.wav.asd

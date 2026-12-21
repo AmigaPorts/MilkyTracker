@@ -22,12 +22,12 @@
 cmake_minimum_required(VERSION 3.10)
 
 # Additional CMake modules
-list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
+list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 
 project(MilkyTracker C CXX ASM)
 
-# Set C++ standard to C++98
-set(CMAKE_CXX_STANDARD 98)
+# Set C++ standard to C++11
+set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Enable IDE solution folders
@@ -41,6 +41,11 @@ add_definitions(-DMILKYTRACKER)
 
 # Adhere to GNU filesystem layout conventions
 include(GNUInstallDirs)
+
+option(SYNTH "Include milkysynths" ON)
+if(SYNTH)
+	add_definitions(-DSYNTH)
+endif()
 
 # Force SDL if requested
 option(FORCESDL "Force SDL instead of native" OFF)
@@ -56,8 +61,8 @@ string(TOLOWER ${CMAKE_SYSTEM_NAME} SYSTEM_NAME_LOWER)
 
 # Version number in format X.YY.ZZ
 set(VER_X  1)
-set(VER_YY 04)
-set(VER_ZZ 00)
+set(VER_YY 05)
+set(VER_ZZ 01)
 set(VER_FULL "${VER_X}.${VER_YY}.${VER_ZZ}")
 
 # Build date Information
@@ -79,7 +84,9 @@ configure_file(
 )
 
 # Packaging
-if(APPLE)
+option(BUILD_DMG "Build DMG package on macOS" ON)
+
+if(APPLE AND BUILD_DMG)
     set(CPACK_GENERATOR DragNDrop)
     set(CPACK_DMG_VOLUME_NAME "${PROJECT_NAME} ${VER_FULL}")
     set(
@@ -107,17 +114,6 @@ set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "FastTracker II compatible music tracker")
 include(CPack)
 
 if(APPLE)
-    # Warn if deployment target isn't set to Lion
-    if(NOT CMAKE_OSX_DEPLOYMENT_TARGET MATCHES "10.7")
-        message(WARNING
-            "Your deployment target is either unset or not set to \"10.7\", "
-            "which means that the binaries produced may not run on earlier "
-            "versions of macOS.\n"
-            "Please re-run CMake with '-DCMAKE_OSX_DEPLOYMENT_TARGET=10.7' "
-            "or change the variable in the CMake GUI to target Lion and newer."
-        )
-    endif()
-
 	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -stdlib=libc++")
 
     # Set variables for generating the Info.plist file
@@ -191,6 +187,9 @@ elseif(WIN32)
         set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DWIN32")
     endif()
 elseif(AMIGA OR AROS)
+    if(AMIGAOS3)
+        add_definitions(-DAMIGA_ARCH=${M68K_CPU})
+    endif()
     install(FILES ${PROJECT_SOURCE_DIR}/resources/packaging/amigaos/milkytracker.info DESTINATION .)
 	
 	if(AMIGAOS4 OR MORPHOS)
@@ -203,10 +202,16 @@ elseif(AMIGA OR AROS)
 	endif()
 
     # AROS will provide the SDL dependency via makefile.
+elseif(HAIKU)
+    # Haiku MIDI support requires no external libraries
+    message(STATUS "Enabled MIDI support (Haiku)")
+    add_subdirectory(src/midi)
 else()
     # Workaround for SDL bug #3295, which occurs in SDL2 <2.0.5
     # https://bugzilla.libsdl.org/show_bug.cgi?id=3295
-    cmake_policy(SET CMP0004 OLD)
+    if(${CMAKE_VERSION} VERSION_LESS "4.0.0")
+        cmake_policy(SET CMP0004 OLD)
+    endif()
 
     find_package(SDL2 REQUIRED)
 endif()
@@ -218,7 +223,7 @@ if(APPLE)
 endif()
 
 # Under macOS and Windows we use Git Submodules to locate the decompression libs
-if(UNIX AND AMIGA)
+if(UNIX AND NOT AMIGA)
     # zlib is provided by Linux and macOS
     find_package(ZLIB)
 
@@ -246,6 +251,14 @@ if(UNIX AND AMIGA)
         else()
             message("MIDI support disabled (ALSA unavailable)")
         endif()
+
+        # Metainfo version and timestamp configuration, mandatory for flathub
+        string( TIMESTAMP METAINFO_DATE "%Y-%m-%d" UTC )
+        configure_file(
+            ${PROJECT_SOURCE_DIR}/resources/org.milkytracker.MilkyTracker.metainfo.xml.in
+            ${PROJECT_BINARY_DIR}/resources/org.milkytracker.MilkyTracker.metainfo.xml
+            @ONLY
+        )
     endif()
 endif()
 
@@ -262,6 +275,9 @@ add_subdirectory(src/tmm)
 add_subdirectory(src/milkyplay)
 add_subdirectory(src/ppui)
 add_subdirectory(src/tracker)
+if(NOT AMIGA)
+    add_subdirectory(src/tools/milkycli)
+endif()
 
 # Set MilkyTracker target as startup project in Visual Studio
 set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT tracker)

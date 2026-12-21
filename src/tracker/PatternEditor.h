@@ -34,6 +34,7 @@
 #include "EditorBase.h"
 #include "PatternEditorTools.h"
 #include "Undo.h"
+#include "Button.h"
 
 struct TXMPattern;
 class XModule;
@@ -269,6 +270,7 @@ public:
 	bool selectionContains(const PatternEditorTools::Position& pos);
 	void selectChannel(pp_int32 channel);
 	void selectAll();
+	void selectColumn();
 
 	// dealing with instrument
 	void setCurrentInstrument(pp_int32 ins) { currentInstrument = ins; }
@@ -277,6 +279,7 @@ public:
 	bool isInstrumentEnabled() { return instrumentEnabled; }	
 	// Intelligent instrument backtrace?
 	void setInstrumentBackTrace(bool instrumentBackTrace) { this->instrumentBackTrace = instrumentBackTrace; }
+	bool getInstrumentBackTrace(){ return this->instrumentBackTrace; }
 
 	void setCurrentOctave(pp_int32 octave) { currentOctave = octave; }
 	pp_int32 getCurrentOctave() const { return currentOctave; }
@@ -370,6 +373,12 @@ public:
 	bool writeNote(pp_int32 note, 
 				   bool withUndo = false,
 				   PatternAdvanceInterface* advanceImpl = NULL);
+
+	bool writeStep(pp_uint32 channel,
+				   pp_uint32 stup,
+				   pp_uint32 note,
+				   pp_uint32 barRow,								
+				   bool withUndo/* = false*/);	
 				   
 	// --- write through, without undo etc. ----------------------------------
 	void writeDirectNote(pp_int32 note,
@@ -421,6 +430,9 @@ public:
 	// --- moving entire selection -------------------------------------------
 	void moveSelection(pp_int32 channels, pp_int32 rows);
 	void cloneSelection(pp_int32 channels, pp_int32 rows);
+
+  //  -- improved UX by linking context-menu items to button-clicks
+  void triggerButton( pp_uint32 id, PPScreen *s, EventListenerInterface *e );
 
 };
 

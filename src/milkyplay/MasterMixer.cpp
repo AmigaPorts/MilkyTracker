@@ -120,6 +120,7 @@ mp_sint32 MasterMixer::openAudioDevice()
 		notifyListener(MasterMixerNotificationSampleRateChanged);
 	}
 
+	masteringLimiter.init(sampleRate, bufferSize);
 	initialized = true;
 	return 0;
 }
@@ -430,6 +431,10 @@ void MasterMixer::mixerHandler(mp_sword* buffer, MixerProxy * mixerProxy)
 
 	// Unlock and obtain mix buffer
 	if (!disableMixing) {
+		if (mixDown && limiterDrive) {
+			masteringLimiter.ingain = 3.0f * limiterDrive;
+			masteringLimiter.mix(mixerProxy->getBuffer<mp_sint32>(MixerProxyMixDown::MixBuffer), bufferSize);
+		}
 		mixerProxy->unlock(filterHook);
 
 		if(mixDown) {

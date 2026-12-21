@@ -35,12 +35,14 @@
 #include "PlayerLogic.h"
 #include "RecorderLogic.h"
 #include "ModuleEditor.h"
+#include "SampleEditor.h"
 
 #include "PPUIConfig.h"
 #include "Container.h"
 #include "ListBox.h"
 #include "ListBoxFileBrowser.h"
 #include "PatternEditorControl.h"
+#include "PatternTools.h"
 
 #include "ControlIDs.h"
 #include "TrackerConfig.h"
@@ -76,7 +78,7 @@ bool Tracker::executeBinding(const PPKeyBindings<TTrackerKeyBindingHandler>* bin
 
 	if (res)
 	{
-		(this->*handlerFunc)();
+		(this->*handlerFunc)();		
 		return true;
 	}
 	return false;
@@ -92,7 +94,7 @@ void Tracker::initKeyBindings()
 	eventKeyDownBindingsMilkyTracker->addBinding('T', KeyModifierCTRL|KeyModifierSHIFT, &Tracker::eventKeyDownBinding_OpenTab);
 	eventKeyDownBindingsMilkyTracker->addBinding('W', KeyModifierCTRL|KeyModifierSHIFT, &Tracker::eventKeyDownBinding_CloseTab);
 	eventKeyDownBindingsMilkyTracker->addBinding(VK_LEFT, KeyModifierCTRL|KeyModifierSHIFT, &Tracker::eventKeyDownBinding_SwitchToPreviousTab);
-	eventKeyDownBindingsMilkyTracker->addBinding(VK_RIGHT, KeyModifierCTRL|KeyModifierSHIFT, &Tracker::eventKeyDownBinding_SwitchToNextTab);
+	eventKeyDownBindingsMilkyTracker->addBinding(VK_RIGHT, KeyModifierCTRL|KeyModifierSHIFT, &Tracker::eventKeyDownBinding_SwitchToNextTab);	
 
 	eventKeyDownBindingsMilkyTracker->addBinding('1', KeyModifierCTRL|KeyModifierSHIFT, &Tracker::eventKeyDownBinding_SelectOctave1);
 	eventKeyDownBindingsMilkyTracker->addBinding('2', KeyModifierCTRL|KeyModifierSHIFT, &Tracker::eventKeyDownBinding_SelectOctave2);
@@ -118,31 +120,31 @@ void Tracker::initKeyBindings()
 	eventKeyDownBindingsMilkyTracker->addBinding(VK_SPACE, 0, &Tracker::eventKeyDownBinding_Edit);
 	eventKeyDownBindingsMilkyTracker->addBinding('U', KeyModifierSHIFT, &Tracker::eventKeyDownBinding_UnmuteAll);
 	eventKeyDownBindingsMilkyTracker->addBinding(VK_F4, KeyModifierALT, &Tracker::eventKeyDownBinding_ExitApplication);
-
+	
 	eventKeyDownBindingsMilkyTracker->addBinding('Q', KeyModifierCTRL, &Tracker::eventKeyDownBinding_ExitApplication);
 
 	eventKeyDownBindingsMilkyTracker->addBinding('O', KeyModifierCTRL, &Tracker::eventKeyDownBinding_Open);
 	eventKeyDownBindingsMilkyTracker->addBinding('S', KeyModifierCTRL, &Tracker::eventKeyDownBinding_Save);
 	eventKeyDownBindingsMilkyTracker->addBinding('S', KeyModifierCTRL|KeyModifierSHIFT, &Tracker::eventKeyDownBinding_SaveAs);
-
+	
 	// Sections always with CTRL+ALT
-	eventKeyDownBindingsMilkyTracker->addBinding('X', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_InvokeMainScreen);
-	eventKeyDownBindingsMilkyTracker->addBinding('I', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_InvokeSectionInstruments);
-	eventKeyDownBindingsMilkyTracker->addBinding('S', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_InvokeSectionSamples);
-	eventKeyDownBindingsMilkyTracker->addBinding('C', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_InvokeSectionSettings);
-	eventKeyDownBindingsMilkyTracker->addBinding('A', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_InvokeSectionAdvancedEdit);
-	eventKeyDownBindingsMilkyTracker->addBinding('D', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_InvokeSectionDiskMenu);
-	eventKeyDownBindingsMilkyTracker->addBinding('T', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_InvokeSectionTranspose);
-	eventKeyDownBindingsMilkyTracker->addBinding('R', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_InvokeSectionHDRecorder);
-	eventKeyDownBindingsMilkyTracker->addBinding('O', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_InvokeSectionQuickOptions);
-	eventKeyDownBindingsMilkyTracker->addBinding('Z', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_ToggleScopes);
-	eventKeyDownBindingsMilkyTracker->addBinding('H', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeHelp);
+	eventKeyDownBindingsMilkyTracker->addBinding('X', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_InvokeMainScreen);	
+	eventKeyDownBindingsMilkyTracker->addBinding('I', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_InvokeSectionInstruments);	
+	eventKeyDownBindingsMilkyTracker->addBinding('S', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_InvokeSectionSamples);	
+	eventKeyDownBindingsMilkyTracker->addBinding('C', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_InvokeSectionSettings);	
+	eventKeyDownBindingsMilkyTracker->addBinding('A', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_InvokeSectionAdvancedEdit);	
+	eventKeyDownBindingsMilkyTracker->addBinding('D', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_InvokeSectionDiskMenu);	
+	eventKeyDownBindingsMilkyTracker->addBinding('T', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_InvokeSectionTranspose);	
+	eventKeyDownBindingsMilkyTracker->addBinding('R', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_InvokeSectionHDRecorder);	
+	eventKeyDownBindingsMilkyTracker->addBinding('O', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_InvokeSectionQuickOptions);	
+	eventKeyDownBindingsMilkyTracker->addBinding('Z', KeyModifierCTRL|KeyModifierALT, &Tracker::eventKeyDownBinding_ToggleScopes);	
+  eventKeyDownBindingsMilkyTracker->addBinding('H', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeHelp);
 
 	// handy toggle shortcuts
-	eventKeyDownBindingsMilkyTracker->addBinding('F', KeyModifierCTRL, &Tracker::eventKeyDownBinding_ToggleFollowSong);
-	eventKeyDownBindingsMilkyTracker->addBinding('P', KeyModifierCTRL, &Tracker::eventKeyDownBinding_ToggleProspectiveMode);
-	eventKeyDownBindingsMilkyTracker->addBinding('W', KeyModifierCTRL, &Tracker::eventKeyDownBinding_ToggleCursorWrapAround);
-	eventKeyDownBindingsMilkyTracker->addBinding('L', KeyModifierCTRL, &Tracker::eventKeyDownBinding_ToggleLiveSwitch);
+	eventKeyDownBindingsMilkyTracker->addBinding('F', KeyModifierCTRL, &Tracker::eventKeyDownBinding_ToggleFollowSong);	
+	eventKeyDownBindingsMilkyTracker->addBinding('P', KeyModifierCTRL, &Tracker::eventKeyDownBinding_ToggleProspectiveMode);	
+	eventKeyDownBindingsMilkyTracker->addBinding('W', KeyModifierCTRL, &Tracker::eventKeyDownBinding_ToggleCursorWrapAround);	
+	eventKeyDownBindingsMilkyTracker->addBinding('L', KeyModifierCTRL, &Tracker::eventKeyDownBinding_ToggleLiveSwitch);	
 
 	eventKeyDownBindingsMilkyTracker->addBinding(VK_F1, 0, &Tracker::eventKeyDownBinding_InvokeHelp);
 
@@ -161,26 +163,27 @@ void Tracker::initKeyBindings()
 	eventKeyDownBindingsMilkyTracker->addBinding(VK_F7, KeyModifierALT, &Tracker::eventKeyDownBinding_TransposeCurInsBlockDown);
 	eventKeyDownBindingsMilkyTracker->addBinding(VK_F8, KeyModifierALT, &Tracker::eventKeyDownBinding_TransposeCurInsBlockUp);
 
-	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD0, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD1, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD2, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD3, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD4, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD5, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD6, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD7, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD8, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD9, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsMilkyTracker->addBinding(VK_MULTIPLY, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsMilkyTracker->addBinding(VK_ADD, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsMilkyTracker->addBinding(VK_SEPARATOR, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsMilkyTracker->addBinding(VK_SUBTRACT, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsMilkyTracker->addBinding(VK_DECIMAL, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsMilkyTracker->addBinding(VK_DIVIDE, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
+	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD0, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD1, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD2, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD3, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD4, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD5, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD6, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD7, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD8, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsMilkyTracker->addBinding(VK_NUMPAD9, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsMilkyTracker->addBinding(VK_MULTIPLY, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsMilkyTracker->addBinding(VK_ADD, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsMilkyTracker->addBinding(VK_SEPARATOR, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsMilkyTracker->addBinding(VK_SUBTRACT, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsMilkyTracker->addBinding(VK_DECIMAL, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsMilkyTracker->addBinding(VK_DIVIDE, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
 
 	eventKeyDownBindingsMilkyTracker->addBinding('V', KeyModifierCTRL | KeyModifierSHIFT, &Tracker::eventKeyDownBinding_InvokePatternCapture);
+	eventKeyDownBindingsMilkyTracker->addBinding('V', KeyModifierCTRL | KeyModifierSHIFT | KeyModifierALT, &Tracker::eventKeyDownBinding_InvokePatternCaptureOverdub);
 
-  // brujo's secret sauce
+  // brujo's secret sauce 
   eventKeyDownBindingsMilkyTracker->addBinding('J', KeyModifierCTRL, &Tracker::eventKeyDownBinding_BpmPlus);
   eventKeyDownBindingsMilkyTracker->addBinding('H', KeyModifierCTRL, &Tracker::eventKeyDownBinding_BpmMinus);
   eventKeyDownBindingsMilkyTracker->addBinding('K', KeyModifierCTRL, &Tracker::eventKeyDownBinding_CoarseBpmPlus);
@@ -201,7 +204,7 @@ void Tracker::initKeyBindings()
 	eventKeyDownBindingsFastTracker->addBinding('S', KeyModifierCTRL|KeyModifierSHIFT, &Tracker::eventKeyDownBinding_Save);
 
 	eventKeyDownBindingsFastTracker->addBinding(VK_LEFT, KeyModifierCTRL|KeyModifierSHIFT, &Tracker::eventKeyDownBinding_SwitchToPreviousTab);
-	eventKeyDownBindingsFastTracker->addBinding(VK_RIGHT, KeyModifierCTRL|KeyModifierSHIFT, &Tracker::eventKeyDownBinding_SwitchToNextTab);
+	eventKeyDownBindingsFastTracker->addBinding(VK_RIGHT, KeyModifierCTRL|KeyModifierSHIFT, &Tracker::eventKeyDownBinding_SwitchToNextTab);	
 
 	eventKeyDownBindingsFastTracker->addBinding(VK_RETURN, 0, &Tracker::eventKeyDownBinding_PlaySong);
 	eventKeyDownBindingsFastTracker->addBinding(VK_RETURN, KeyModifierCTRL, &Tracker::eventKeyDownBinding_PlayPattern);
@@ -218,7 +221,7 @@ void Tracker::initKeyBindings()
 	eventKeyDownBindingsFastTracker->addBinding(VK_RCONTROL, 0xFFFF, &Tracker::eventKeyDownBinding_PlaySong);
 	eventKeyDownBindingsFastTracker->addBinding(VK_RMENU, 0xFFFF, &Tracker::eventKeyDownBinding_PlayPattern);
 	eventKeyDownBindingsFastTracker->addBinding('U', KeyModifierSHIFT, &Tracker::eventKeyDownBinding_UnmuteAll);
-
+	
 	// Transpose all instruments
 	eventKeyDownBindingsFastTracker->addBinding(VK_F1, KeyModifierSHIFT, &Tracker::eventKeyDownBinding_TransposeAllInsTrackDown);
 	eventKeyDownBindingsFastTracker->addBinding(VK_F2, KeyModifierSHIFT, &Tracker::eventKeyDownBinding_TransposeAllInsTrackUp);
@@ -235,46 +238,46 @@ void Tracker::initKeyBindings()
 	eventKeyDownBindingsFastTracker->addBinding(VK_F8, KeyModifierALT, &Tracker::eventKeyDownBinding_TransposeCurInsBlockUp);
 
 	// Section bindings
-	eventKeyDownBindingsFastTracker->addBinding('X', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeMainScreen);
-	eventKeyDownBindingsFastTracker->addBinding('I', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeSectionInstruments);
-	eventKeyDownBindingsFastTracker->addBinding('S', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeSectionSamples);
-	eventKeyDownBindingsFastTracker->addBinding('C', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeSectionSettings);
-	eventKeyDownBindingsFastTracker->addBinding('A', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeSectionAdvancedEdit);
-	eventKeyDownBindingsFastTracker->addBinding('D', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeSectionDiskMenu);
-	eventKeyDownBindingsFastTracker->addBinding('T', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeSectionTranspose);
-	eventKeyDownBindingsFastTracker->addBinding('R', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeSectionHDRecorder);
-	eventKeyDownBindingsFastTracker->addBinding('O', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeSectionQuickOptions);
-	//eventKeyDownBindingsFastTracker->addBinding('Z', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeSectionOptimize);
-	eventKeyDownBindingsFastTracker->addBinding('Z', KeyModifierCTRL, &Tracker::eventKeyDownBinding_ToggleScopes);
-	eventKeyDownBindingsFastTracker->addBinding('H', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeHelp);
+	eventKeyDownBindingsFastTracker->addBinding('X', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeMainScreen);	
+	eventKeyDownBindingsFastTracker->addBinding('I', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeSectionInstruments);	
+	eventKeyDownBindingsFastTracker->addBinding('S', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeSectionSamples);	
+	eventKeyDownBindingsFastTracker->addBinding('C', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeSectionSettings);	
+	eventKeyDownBindingsFastTracker->addBinding('A', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeSectionAdvancedEdit);	
+	eventKeyDownBindingsFastTracker->addBinding('D', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeSectionDiskMenu);	
+	eventKeyDownBindingsFastTracker->addBinding('T', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeSectionTranspose);	
+	eventKeyDownBindingsFastTracker->addBinding('R', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeSectionHDRecorder);	
+	eventKeyDownBindingsFastTracker->addBinding('O', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeSectionQuickOptions);	
+	//eventKeyDownBindingsFastTracker->addBinding('Z', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeSectionOptimize);	
+	eventKeyDownBindingsFastTracker->addBinding('Z', KeyModifierCTRL, &Tracker::eventKeyDownBinding_ToggleScopes);	
+  eventKeyDownBindingsFastTracker->addBinding('H', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokeHelp);
 
 
 	// Handy toggle functions
-	eventKeyDownBindingsFastTracker->addBinding('F', KeyModifierCTRL, &Tracker::eventKeyDownBinding_ToggleFollowSong);
-	eventKeyDownBindingsFastTracker->addBinding('P', KeyModifierCTRL, &Tracker::eventKeyDownBinding_ToggleProspectiveMode);
-	eventKeyDownBindingsFastTracker->addBinding('W', KeyModifierCTRL, &Tracker::eventKeyDownBinding_ToggleCursorWrapAround);
-	eventKeyDownBindingsFastTracker->addBinding('L', KeyModifierCTRL, &Tracker::eventKeyDownBinding_ToggleLiveSwitch);
+	eventKeyDownBindingsFastTracker->addBinding('F', KeyModifierCTRL, &Tracker::eventKeyDownBinding_ToggleFollowSong);	
+	eventKeyDownBindingsFastTracker->addBinding('P', KeyModifierCTRL, &Tracker::eventKeyDownBinding_ToggleProspectiveMode);	
+	eventKeyDownBindingsFastTracker->addBinding('W', KeyModifierCTRL, &Tracker::eventKeyDownBinding_ToggleCursorWrapAround);	
+	eventKeyDownBindingsFastTracker->addBinding('L', KeyModifierCTRL, &Tracker::eventKeyDownBinding_ToggleLiveSwitch);	
 
-	eventKeyDownBindingsFastTracker->addBinding('V', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokePatternToolVolumeScalePattern);
-	eventKeyDownBindingsFastTracker->addBinding('V', KeyModifierSHIFT, &Tracker::eventKeyDownBinding_InvokePatternToolVolumeScaleTrack);
-	eventKeyDownBindingsFastTracker->addBinding('V', KeyModifierALT, &Tracker::eventKeyDownBinding_InvokePatternToolVolumeScaleSelection);
+	eventKeyDownBindingsFastTracker->addBinding('V', KeyModifierCTRL, &Tracker::eventKeyDownBinding_InvokePatternToolVolumeScalePattern);	
+	eventKeyDownBindingsFastTracker->addBinding('V', KeyModifierSHIFT, &Tracker::eventKeyDownBinding_InvokePatternToolVolumeScaleTrack);	
+	eventKeyDownBindingsFastTracker->addBinding('V', KeyModifierALT, &Tracker::eventKeyDownBinding_InvokePatternToolVolumeScaleSelection);	
 
-	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD0, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD1, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD2, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD3, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD4, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD5, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD6, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD7, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD8, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD9, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsFastTracker->addBinding(VK_MULTIPLY, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsFastTracker->addBinding(VK_ADD, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsFastTracker->addBinding(VK_SEPARATOR, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsFastTracker->addBinding(VK_SUBTRACT, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsFastTracker->addBinding(VK_DECIMAL, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
-	eventKeyDownBindingsFastTracker->addBinding(VK_DIVIDE, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);
+	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD0, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD1, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD2, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD3, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD4, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD5, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD6, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD7, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD8, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsFastTracker->addBinding(VK_NUMPAD9, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsFastTracker->addBinding(VK_MULTIPLY, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsFastTracker->addBinding(VK_ADD, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsFastTracker->addBinding(VK_SEPARATOR, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsFastTracker->addBinding(VK_SUBTRACT, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsFastTracker->addBinding(VK_DECIMAL, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
+	eventKeyDownBindingsFastTracker->addBinding(VK_DIVIDE, 0, &Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument);	
 
 
     // Contributed by 8ch (http://modarchive.org/forums/index.php?topic=2713.0):
@@ -375,6 +378,11 @@ void Tracker::eventKeyDownBinding_PlaySong()
 	if (isActiveEditing())
 		return;
 
+	// in milkytracker mode, consider unfocused patterneditor as editing too
+	// that way hitting enter in the filebrowser will not trigger play
+	PPControl* fileBrowsing = sectionDiskMenu->isFileBrowserVisible() ? static_cast<PPControl*>(sectionDiskMenu->getListBoxFiles()) : NULL;
+	if( fileBrowsing && screen->hasFocus(fileBrowsing) ) return;
+
 	playerLogic->playSong();
 }
 
@@ -447,22 +455,27 @@ void Tracker::eventKeyDownBinding_PlayPatternFromTHIRDQUARTER()
 
 void Tracker::eventKeyDownBinding_RotatePanels()
 {
-	if (screen->getModalControl())
-		return;
+	bool isBrowsing = sectionDiskMenu->fileBrowserHasFocus();
 
 	switch( panelrotate ){
-		case PanelTop:
+		case PanelTop:{
 			panelrotate = PanelTop_Sample;
 			eventKeyDownBinding_InvokeSectionSamples();
+			if( !isBrowsing ) screen->setFocus(listBoxSamples);
 			break;
-		case PanelTop_Sample:
+		}
+		case PanelTop_Sample:{
 			panelrotate = PanelTop_Instrument;
 			eventKeyDownBinding_InvokeSectionInstruments();
+			if( !isBrowsing ) screen->setFocus(listBoxInstruments);
 			break;
-		case PanelTop_Instrument:
+		}
+		case PanelTop_Instrument:{
 			panelrotate = PanelTop;
 			sectionSwitcher->showBottomSection(SectionSwitcher::ActiveBottomSectionNone);
+			if( !isBrowsing ) screen->setFocus(listBoxOrderList);
 			break;
+		}
 	}
 	screen->paint(true, true);
 }
@@ -494,14 +507,12 @@ void Tracker::eventKeyDownBinding_Stop()
 
 	// stop song and reset main volume
 	ensureSongStopped(true, false);
+  updatePlayButtons(MAINMENU_STOP, true, true);
 }
 
 void Tracker::eventKeyDownBinding_Edit()
 {
 	if (isActiveEditing())
-		return;
-
-	if (screen->getModalControl())
 		return;
 
 	PatternEditorControl* patternEditor = getPatternEditorControl();
@@ -513,7 +524,7 @@ void Tracker::eventKeyDownBinding_Edit()
 	}
 	else
 	{
-		PPControl* ctrl = sectionDiskMenu->isFileBrowserVisible() ?
+		PPControl* ctrl = sectionDiskMenu->isFileBrowserVisible() ? 
 		static_cast<PPControl*>(sectionDiskMenu->getListBoxFiles()) : static_cast<PPControl*>(listBoxInstruments);
 		if (ctrl/* && ctrl->isVisible()*/)
 		{
@@ -556,34 +567,34 @@ void Tracker::eventKeyDownBinding_SaveAs()
 {
 	if (screen->getModalControl())
 		return;
-
+	
 	saveAs();
 }
 
 void Tracker::eventKeyDownBinding_NextPattern()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	if (moduleEditor->getCurrentPatternIndex() < 255)
 	{
 		moduleEditor->setCurrentPatternIndex(moduleEditor->getCurrentPatternIndex()+1);
-
+			
 		updatePattern();
 
 		playerLogic->continuePlayingPattern();
 	}
 }
-
+	
 void Tracker::eventKeyDownBinding_PreviousPattern()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	if (moduleEditor->getCurrentPatternIndex() > 0)
 	{
 		moduleEditor->setCurrentPatternIndex(moduleEditor->getCurrentPatternIndex()-1);
-
+		
 		updatePattern();
 
 		playerLogic->continuePlayingPattern();
@@ -593,34 +604,25 @@ void Tracker::eventKeyDownBinding_PreviousPattern()
 // - Invoke sections
 void Tracker::eventKeyDownBinding_InvokeMainScreen()
 {
-	if (screen->getModalControl())
-		return;
-
 	sectionSwitcher->showBottomSection(SectionSwitcher::ActiveBottomSectionNone);
-	sectionSwitcher->showUpperSection(NULL);
+	sectionSwitcher->showUpperSection(NULL);	
 }
 
 void Tracker::eventKeyDownBinding_InvokeSectionInstruments()
 {
-	if (screen->getModalControl())
-		return;
-
 	sectionSwitcher->showBottomSection(SectionSwitcher::ActiveBottomSectionInstrumentEditor);
 	screen->paint(true, true);
 }
 
 void Tracker::eventKeyDownBinding_InvokeSectionSamples()
 {
-	if (screen->getModalControl())
-		return;
-
 	sectionSwitcher->showBottomSection(SectionSwitcher::ActiveBottomSectionSampleEditor);
 	screen->paint(true, true);
 }
 
 void Tracker::eventKeyDownBinding_InvokeSectionTranspose()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	sectionSwitcher->showUpperSection(sectionTranspose);
@@ -628,15 +630,15 @@ void Tracker::eventKeyDownBinding_InvokeSectionTranspose()
 
 void Tracker::eventKeyDownBinding_InvokeSectionAdvancedEdit()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
-
+	
 	sectionSwitcher->showUpperSection(sectionAdvancedEdit);
 }
 
 void Tracker::eventKeyDownBinding_InvokeSectionDiskMenu()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	sectionSwitcher->showUpperSection(sectionDiskMenu, false);
@@ -644,7 +646,7 @@ void Tracker::eventKeyDownBinding_InvokeSectionDiskMenu()
 
 void Tracker::eventKeyDownBinding_InvokeSectionHDRecorder()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	sectionSwitcher->showUpperSection(sectionHDRecorder);
@@ -652,27 +654,27 @@ void Tracker::eventKeyDownBinding_InvokeSectionHDRecorder()
 
 void Tracker::eventKeyDownBinding_InvokeSectionSettings()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
-
+	
 	settingsDatabase->store("FREQTAB", moduleEditor->getFrequency());
 	settingsDatabase->store("PROSPECTIVE", getProspectiveMode() ? 1 : 0);
 	settingsDatabase->store("WRAPAROUND", getCursorWrapAround() ? 1 : 0);
 	settingsDatabase->store("FOLLOWSONG", getFollowSong() ? 1 : 0);
-
+	
 	if (settingsDatabaseCopy)
 		delete settingsDatabaseCopy;
-
+	
 	settingsDatabaseCopy = new TrackerSettingsDatabase(*settingsDatabase);
-
+	
 	sectionSwitcher->showUpperSection(sectionSettings);
-
-	screen->paint(true, true);
+	
+	screen->paint(true, true);	
 }
 
 void Tracker::eventKeyDownBinding_InvokeSectionQuickOptions()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	sectionSwitcher->showUpperSection(sectionQuickOptions);
@@ -680,7 +682,7 @@ void Tracker::eventKeyDownBinding_InvokeSectionQuickOptions()
 
 void Tracker::eventKeyDownBinding_InvokeSectionOptimize()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	sectionSwitcher->showUpperSection(sectionOptimize);
@@ -688,7 +690,7 @@ void Tracker::eventKeyDownBinding_InvokeSectionOptimize()
 
 void Tracker::eventKeyDownBinding_InvokeSectionAbout()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	sectionSwitcher->showUpperSection(sectionAbout);
@@ -698,37 +700,37 @@ void Tracker::eventKeyDownBinding_ToggleFT2Edit()
 {
 	PPContainer* container = static_cast<PPContainer*>(screen->getControlByID(CONTAINER_MENU));
 	ASSERT(container);
-
+	
 	PPButton* button = static_cast<PPButton*>(container->getControlByID(MAINMENU_EDIT));
 	ASSERT(container);
-
+	
 	button->setTextColor(recorderLogic->getRecordMode() ? PPUIConfig::getInstance()->getColor(PPUIConfig::ColorDefaultButtonText) : TrackerConfig::colorRecordModeButtonText);
-
+	
 #ifdef __LOWRES__
 	container = static_cast<PPContainer*>(screen->getControlByID(CONTAINER_LOWRES_TINYMENU));
 	ASSERT(container);
-
+	
 	button = static_cast<PPButton*>(container->getControlByID(MAINMENU_EDIT));
 	ASSERT(button);
-
+	
 	button->setTextColor(recorderLogic->getRecordMode() ? PPUIConfig::getInstance()->getColor(PPUIConfig::ColorDefaultButtonText) : TrackerConfig::colorRecordModeButtonText);
 
 	container = static_cast<PPContainer*>(screen->getControlByID(CONTAINER_LOWRES_JAMMENU));
 	ASSERT(container);
-
+	
 	button = static_cast<PPButton*>(container->getControlByID(MAINMENU_EDIT));
 	ASSERT(button);
-
+	
 	button->setTextColor(recorderLogic->getRecordMode() ? PPUIConfig::getInstance()->getColor(PPUIConfig::ColorDefaultButtonText) : TrackerConfig::colorRecordModeButtonText);
 #endif
 
 	getPatternEditorControl()->setRecordMode(!recorderLogic->getRecordMode());
-
-	//button->setColor(recordMode ? PPColor(191, 191, 191) : PPColor(192, 32, 32));
+	
+	//button->setColor(recordMode ? PPColor(191, 191, 191) : PPColor(192, 32, 32));	
 	//screen->paintControl(button);
-
+	
 	screen->paint();
-	recorderLogic->setRecordMode(!recorderLogic->getRecordMode());
+	recorderLogic->setRecordMode(!recorderLogic->getRecordMode());	
 
 	recorderLogic->initToggleEdit();
 }
@@ -736,6 +738,11 @@ void Tracker::eventKeyDownBinding_ToggleFT2Edit()
 void Tracker::eventKeyDownBinding_ToggleFollowSong()
 {
 	setFollowSong(!getFollowSong());
+}
+
+void Tracker::eventKeyDownBinding_ToggleSharpFlat()
+{
+	PatternTools::switchSharpFlat();
 }
 
 void Tracker::eventKeyDownBinding_ToggleProspectiveMode()
@@ -789,114 +796,114 @@ void Tracker::eventKeyDownBinding_InvokeQuickChooseInstrument()
 
 void Tracker::eventKeyDownBinding_TransposeCurInsTrackDown()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	PatternEditorTools::TransposeParameters tp;
-
+	
 	tp.insRangeStart = tp.insRangeEnd = listBoxInstruments->getSelectedIndex() + 1;
-
+	
 	tp.noteRangeStart = 1;
 	tp.noteRangeEnd = ModuleEditor::MAX_NOTE;
-
+	
 	tp.amount = -1;
-
-	getPatternEditorControl()->noteTransposeTrack(tp);
+	
+	getPatternEditorControl()->noteTransposeTrack(tp);	
 
 	screen->paintControl(getPatternEditorControl());
 }
 
 void Tracker::eventKeyDownBinding_TransposeCurInsTrackUp()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	PatternEditorTools::TransposeParameters tp;
-
+	
 	tp.insRangeStart = tp.insRangeEnd = listBoxInstruments->getSelectedIndex() + 1;
-
+	
 	tp.noteRangeStart = 1;
 	tp.noteRangeEnd = ModuleEditor::MAX_NOTE;
-
+	
 	tp.amount = 1;
-
-	getPatternEditorControl()->noteTransposeTrack(tp);
+	
+	getPatternEditorControl()->noteTransposeTrack(tp);	
 
 	screen->paintControl(getPatternEditorControl());
 }
 
 void Tracker::eventKeyDownBinding_TransposeCurInsPatternDown()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	PatternEditorTools::TransposeParameters tp;
-
+	
 	tp.insRangeStart = tp.insRangeEnd = listBoxInstruments->getSelectedIndex() + 1;
-
+	
 	tp.noteRangeStart = 1;
 	tp.noteRangeEnd = ModuleEditor::MAX_NOTE;
-
+	
 	tp.amount = -1;
-
-	getPatternEditorControl()->noteTransposePattern(tp);
+	
+	getPatternEditorControl()->noteTransposePattern(tp);	
 
 	screen->paintControl(getPatternEditorControl());
 }
 
 void Tracker::eventKeyDownBinding_TransposeCurInsPatternUp()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	PatternEditorTools::TransposeParameters tp;
-
+	
 	tp.insRangeStart = tp.insRangeEnd = listBoxInstruments->getSelectedIndex() + 1;
-
+	
 	tp.noteRangeStart = 1;
 	tp.noteRangeEnd = ModuleEditor::MAX_NOTE;
-
+	
 	tp.amount = 1;
-
-	getPatternEditorControl()->noteTransposePattern(tp);
+	
+	getPatternEditorControl()->noteTransposePattern(tp);	
 
 	screen->paintControl(getPatternEditorControl());
 }
 
 void Tracker::eventKeyDownBinding_TransposeCurInsBlockDown()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	PatternEditorTools::TransposeParameters tp;
-
+	
 	tp.insRangeStart = tp.insRangeEnd = listBoxInstruments->getSelectedIndex() + 1;
-
+	
 	tp.noteRangeStart = 1;
 	tp.noteRangeEnd = ModuleEditor::MAX_NOTE;
-
+	
 	tp.amount = -1;
-
-	getPatternEditorControl()->noteTransposeSelection(tp);
+	
+	getPatternEditorControl()->noteTransposeSelection(tp);	
 
 	screen->paintControl(getPatternEditorControl());
 }
 
 void Tracker::eventKeyDownBinding_TransposeCurInsBlockUp()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	PatternEditorTools::TransposeParameters tp;
-
+	
 	tp.insRangeStart = tp.insRangeEnd = listBoxInstruments->getSelectedIndex() + 1;
-
+	
 	tp.noteRangeStart = 1;
 	tp.noteRangeEnd = ModuleEditor::MAX_NOTE;
-
+	
 	tp.amount = 1;
-
-	getPatternEditorControl()->noteTransposeSelection(tp);
+	
+	getPatternEditorControl()->noteTransposeSelection(tp);	
 
 	screen->paintControl(getPatternEditorControl());
 }
@@ -905,120 +912,120 @@ void Tracker::eventKeyDownBinding_TransposeCurInsBlockUp()
 
 void Tracker::eventKeyDownBinding_TransposeAllInsTrackDown()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	PatternEditorTools::TransposeParameters tp;
-
+	
 	tp.insRangeStart = 0;
 	tp.insRangeEnd = 255;
-
+	
 	tp.noteRangeStart = 1;
 	tp.noteRangeEnd = ModuleEditor::MAX_NOTE;
-
+	
 	tp.amount = -1;
-
-	getPatternEditorControl()->noteTransposeTrack(tp);
+	
+	getPatternEditorControl()->noteTransposeTrack(tp);	
 
 	screen->paintControl(getPatternEditorControl());
 }
 
 void Tracker::eventKeyDownBinding_TransposeAllInsTrackUp()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	PatternEditorTools::TransposeParameters tp;
-
+	
 	tp.insRangeStart = 0;
 	tp.insRangeEnd = 255;
-
+	
 	tp.noteRangeStart = 1;
 	tp.noteRangeEnd = ModuleEditor::MAX_NOTE;
-
+	
 	tp.amount = 1;
-
-	getPatternEditorControl()->noteTransposeTrack(tp);
+	
+	getPatternEditorControl()->noteTransposeTrack(tp);	
 
 	screen->paintControl(getPatternEditorControl());
 }
 
 void Tracker::eventKeyDownBinding_TransposeAllInsPatternDown()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	PatternEditorTools::TransposeParameters tp;
-
+	
 	tp.insRangeStart = 0;
 	tp.insRangeEnd = 255;
-
+	
 	tp.noteRangeStart = 1;
 	tp.noteRangeEnd = ModuleEditor::MAX_NOTE;
-
+	
 	tp.amount = -1;
-
-	getPatternEditorControl()->noteTransposePattern(tp);
+	
+	getPatternEditorControl()->noteTransposePattern(tp);	
 
 	screen->paintControl(getPatternEditorControl());
 }
 
 void Tracker::eventKeyDownBinding_TransposeAllInsPatternUp()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	PatternEditorTools::TransposeParameters tp;
-
+	
 	tp.insRangeStart = 0;
 	tp.insRangeEnd = 255;
-
+	
 	tp.noteRangeStart = 1;
 	tp.noteRangeEnd = ModuleEditor::MAX_NOTE;
-
+	
 	tp.amount = 1;
-
-	getPatternEditorControl()->noteTransposePattern(tp);
+	
+	getPatternEditorControl()->noteTransposePattern(tp);	
 
 	screen->paintControl(getPatternEditorControl());
 }
 
 void Tracker::eventKeyDownBinding_TransposeAllInsBlockDown()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	PatternEditorTools::TransposeParameters tp;
-
+	
 	tp.insRangeStart = 0;
 	tp.insRangeEnd = 255;
-
+	
 	tp.noteRangeStart = 1;
 	tp.noteRangeEnd = ModuleEditor::MAX_NOTE;
-
+	
 	tp.amount = -1;
-
-	getPatternEditorControl()->noteTransposeSelection(tp);
+	
+	getPatternEditorControl()->noteTransposeSelection(tp);	
 
 	screen->paintControl(getPatternEditorControl());
 }
 
 void Tracker::eventKeyDownBinding_TransposeAllInsBlockUp()
 {
-	if (screen->getModalControl())
+	if (screen->getModalControl() && screen->getClassic())
 		return;
 
 	PatternEditorTools::TransposeParameters tp;
-
+	
 	tp.insRangeStart = 0;
 	tp.insRangeEnd = 255;
-
+	
 	tp.noteRangeStart = 1;
 	tp.noteRangeEnd = ModuleEditor::MAX_NOTE;
-
+	
 	tp.amount = 1;
-
-	getPatternEditorControl()->noteTransposeSelection(tp);
+	
+	getPatternEditorControl()->noteTransposeSelection(tp);	
 
 	screen->paintControl(getPatternEditorControl());
 }
@@ -1062,13 +1069,25 @@ void Tracker::eventKeyDownBinding_InvokePatternCapture()
 	sectionHDRecorder->insIndex = moduleEditor->currentInstrumentIndex;
 	sectionHDRecorder->fromOrder = getOrderListBoxIndex();
 	sectionHDRecorder->toOrder = getOrderListBoxIndex();
-  sectionHDRecorder->setSettingsAllowMuting(true);
+	sectionHDRecorder->setSettingsResampler( settingsDatabase->restore("INTERPOLATION")->getIntValue() );
+	sectionHDRecorder->setSettingsRamping( settingsDatabase->restore("RAMPING")->getIntValue() );
+    sectionHDRecorder->setSettingsAllowMuting(true);
 	sectionHDRecorder->exportWAVAsSample();
+}
+
+void Tracker::eventKeyDownBinding_InvokePatternCaptureOverdub()
+{
+	SampleEditor *s = getSampleEditor();
+	eventKeyDownBinding_InvokePatternCapture();
+	s->selectAll();
+	s->copy();
+	s->undo();
+	s->mixOverflowPasteSample();
 }
 
 void Tracker::eventKeyDownBinding_InvokeHelp()
 {
-  dialog = new DialogHelp(screen, responder,PP_DEFAULT_ID,"Help",true);
+  dialog = new DialogHelp(screen, responder,PP_DEFAULT_ID,"Help",true);	
   dialog->show();
 }
 

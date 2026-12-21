@@ -44,7 +44,7 @@ PPDisplayDeviceFB::PPDisplayDeviceFB(pp_int32 width,
 	theTexture(NULL)
 {
 	// Create an SDL window and surface
-	theWindow = createWindow(realWidth, realHeight, bpp,
+	theWindow = CreateWindow(realWidth, realHeight, bpp,
 #ifdef HIDPI_SUPPORT
 							  SDL_WINDOW_ALLOW_HIGHDPI |							// Support for 'Retina'/Hi-DPI displays
 #endif
@@ -90,8 +90,9 @@ PPDisplayDeviceFB::PPDisplayDeviceFB(pp_int32 width,
 		fprintf(stderr, "SDL: SDL_RenderSetLogicalSize failed: %s\n", SDL_GetError());
 	}
 
-	// Use linear filtering for the scaling (make this optional eventually)
-	SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
+	// Use linear filtering for the scaling 
+	// or..some users prefer sharper pixel-art/fonts over blurryness when enlarging/resizing window
+	SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, getenv("SCALE_NEAREST") != NULL ? "nearest" : "linear" );
 
 	// Create surface for rendering graphics
 	theSurface = SDL_CreateRGBSurface(0, realWidth, realHeight, bpp == -1 ? 32 : (bpp < 8) ? 8 : bpp, 0, 0, 0, 0);

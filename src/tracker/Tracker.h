@@ -28,6 +28,7 @@
 #include "EditModes.h"
 #include "FileTypes.h"
 #include "XModule.h"
+#include "ASCIISTEP16.h"
 
 #define INPUTCONTAINERHEIGHT_DEFAULT	(25+SCROLLBUTTONSIZE+4)
 #define INPUTCONTAINERHEIGHT_EXTENDED	(25+SCROLLBUTTONSIZE+4+13)
@@ -43,7 +44,6 @@ class EnvelopeEditor;
 class PlayerController;
 class PlayerMaster;
 class TabManager;
-class PatternEditorControl;
 class PPListBox;
 class PPStaticText;
 class EnvelopeEditorControl;
@@ -57,6 +57,7 @@ class TrackerSettingsDatabase;
 class PPDictionaryKey;
 class PPFont;
 class PPButton;
+class PatternEditorControl;
 
 // OS Interfaces
 class PPSavePanel;
@@ -99,7 +100,7 @@ private:
 		PanelTop_Sample,
 		PanelTop_Instrument
 	};
-	PanelRotate panelrotate;
+	PanelRotate panelrotate = PanelTop;
 
 	// I've replaced some constants
 #ifndef __LOWRES__
@@ -175,7 +176,7 @@ private:
 	bool useClassicBrowser;
 
 	// Titan's magic toolbox
-	PPButton* magicButton;
+	PPButton* magicButton = NULL;
 	bool specialMagic;
 
 	// - Keyboard bindings -----------------------------------------------------
@@ -248,6 +249,7 @@ private:
 
 	// - GUI refreshing --------------------------------------------------------
 	void updateAboutToggleButton(pp_int32 id, bool b, bool repaint = true);
+	void updatePlayButtons(pp_int32 id, bool b, bool repaint = true);
 
 	void updateSongTitle(bool repaint = true);
 
@@ -285,6 +287,10 @@ private:
 	void updateAfterLoad(bool loadResult, bool wasPlaying, bool wasPlayingPattern);
 	void updateAfterTabSwitch();
 
+#ifndef __LOWRES__
+	void updateRoundRobin(bool buttonPress);
+#endif
+
 	// - show hide GUI sections ------------------------------------------------
 	// Show/hide main section (song settings + main menu)
 	void showSongSettings(bool show);
@@ -315,11 +321,11 @@ private:
 	void doFollowSong();
 
 	PatternEditorControl* getPatternEditorControl() { return patternEditorControl; }
-	void updatePatternEditorControl(bool repaint = true, bool fast = false);
 	PatternEditor* getPatternEditor();
 	SampleEditor* getSampleEditor();
 	EnvelopeEditor* getEnvelopeEditor();
 
+	void updatePatternEditorControl(bool repaint = true, bool fast = false);
 	pp_int32 getOrderListBoxIndex();
 	void setOrderListIndex(pp_int32 index);
 	bool isEditingCurrentOrderlistPattern();
@@ -355,7 +361,8 @@ private:
 	void fillInstrumentListBox(PPListBox* listBox, ModuleEditor* moduleEditor = NULL);
 	void fillSampleListBox(PPListBox* listBox, pp_int32 insIndex, ModuleEditor* moduleEditor = NULL);
 	void fillModuleListBox(PPListBox* listBox);
-
+	void doASCIISTEP16( pp_uint8 character, bool chselect );
+	
 	void setChanged();
 
 	bool checkForChanges(ModuleEditor* module = NULL);
@@ -482,6 +489,8 @@ public:
 	void sendNoteUp(pp_int32 note);
 
 	ModuleEditor* getModuleEditor(){ return moduleEditor; }
+	PPListBox* getListBoxInstruments() { return listBoxInstruments; }
+	PPListBox* getListBoxSamples() { return listBoxSamples; }
 
 private:
 	void switchEditMode(EditModes mode);
@@ -499,7 +508,8 @@ private:
 
 	void selectNextInstrument();
 	void selectPreviousInstrument();
-
+	void backtraceInstrument(pp_uint8 channelIncrement, bool currentPosOnly );
+	
 	void processShortcutsFastTracker(PPEvent* event);
 
 	// - Keyboard bindings -----------------------------------------------------
@@ -562,6 +572,7 @@ private:
 	// Some handy shortcuts
 	void eventKeyDownBinding_ToggleFT2Edit();
 	void eventKeyDownBinding_ToggleFollowSong();
+	void eventKeyDownBinding_ToggleSharpFlat();
 	void eventKeyDownBinding_ToggleProspectiveMode();
 	void eventKeyDownBinding_ToggleCursorWrapAround();
 	void eventKeyDownBinding_ToggleLiveSwitch();
@@ -602,6 +613,7 @@ private:
     void eventKeyDownBinding_IncCurOrderPattern();
 
 	void eventKeyDownBinding_InvokePatternCapture();
+	void eventKeyDownBinding_InvokePatternCaptureOverdub();
 	void eventKeyDownBinding_InvokeHelp();
 
   // brujo sauce
@@ -648,6 +660,8 @@ private:
 	friend class PatternEditorControl;
 	friend class DialogSynth;
 	friend class SampleEditorControl;
+	friend class Synth;
+	friend class Addon;
 };
 
 #endif

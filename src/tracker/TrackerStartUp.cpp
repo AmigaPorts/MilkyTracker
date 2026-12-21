@@ -42,6 +42,7 @@
 #if defined(__AMIGA__)
 #	define __EXCLUDE_BIGLOGO__
 #endif
+#include <cstdlib>
 
 // Logo picture
 #if defined(__EXCLUDE_BIGLOGO__) || defined(__LOWRES__)
@@ -65,6 +66,15 @@ PPSize Tracker::getWindowSizeFromDatabase()
 		delete settingsDatabaseCopy;
 	}
 
+	if (std::getenv("SCREEN") != NULL) {
+		int width, height;
+		sscanf(std::getenv("SCREEN"), "%dx%d", &width, &height);
+		size.height = height;
+		size.width = width;
+	}else{
+		printf("DISPLAY: set env-var SCREEN=640x480 to specify windowsize\n");
+	}
+
 	return size;
 }
 
@@ -80,14 +90,16 @@ bool Tracker::getFullScreenFlagFromDatabase()
 		fullScreen = settingsDatabaseCopy->restore("FULLSCREEN")->getBoolValue();
 		delete settingsDatabaseCopy;
 	}
+	fullScreen = std::getenv("FULLSCREEN") != NULL ? true : fullScreen;
+	printf("DISPLAY: set env-var FULLSCREEN=1 to specify fullscreen\n");
 
 	return fullScreen;
 }
 
 pp_int32 Tracker::getScreenScaleFactorFromDatabase()
 {
-	pp_int32 scaleFactor = 1;
-
+	pp_int32 scaleFactor = 2;
+	
 	if (XMFile::exists(System::getConfigFileName()))
 	{
 		TrackerSettingsDatabase* settingsDatabaseCopy = new TrackerSettingsDatabase(*settingsDatabase);
@@ -96,7 +108,11 @@ pp_int32 Tracker::getScreenScaleFactorFromDatabase()
 		scaleFactor = settingsDatabaseCopy->restore("SCREENSCALEFACTOR")->getIntValue();
 		delete settingsDatabaseCopy;
 	}
-
+	if( std::getenv("NO_SCALE") != NULL ) scaleFactor = 1;
+	else{
+		printf("DISPLAY: assuming screenscalefactor 2\n");
+		printf("DISPLAY: set env-var NO_SCALE=1 to disable scaling\n");
+	}
 	return scaleFactor;
 }
 
@@ -188,7 +204,7 @@ void Tracker::startUp(bool forceNoSplash/* = false*/)
 	if (!noSplash)
 		showSplash();
 	else
-		screen->enableDisplay(false);
+		screen->enableDisplay(false);	
 
 	pp_int32 dTime;
 
@@ -217,20 +233,10 @@ void Tracker::startUp(bool forceNoSplash/* = false*/)
 		settingsDatabaseCopy = NULL;
 	}
 
-	// Pre-read some settings which initUI needs
-	sectionDiskMenu->specialMagic = settingsDatabase->restore("SPECIALMAGIC")->getIntValue() != 0;
+	screen->setClassic( settingsDatabase->restore("CLASSIC")->getBoolValue() );
+	initUI();	
 
-	PPDisplayDeviceBase * displayDevice = screen->getDisplayDevice();
-	if(displayDevice && displayDevice->needsPalette() && displayDevice->getPaletteBitDepth() == 4) {
-		settingsDatabase->store("ACTIVECOLORS", TrackerConfig::defaultReducedColorPalette);
-	} else {
-		settingsDatabase->store("ACTIVECOLORS", TrackerConfig::defaultColorPalette);
-	}
-
-	// Creates the user interface
-	initUI();
-
-	// Apply ALL settings, not just the different ones
+	// apply ALL settings, not just the different ones
 	applySettings(settingsDatabase, NULL, true, false);
 
 	// Application of settings could have changed palette, update it

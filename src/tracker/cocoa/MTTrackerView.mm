@@ -599,7 +599,7 @@ static BOOL drawFocusRing;
 {
 	pp_uint16 chr[] = { [MTKeyTranslator toVK:theEvent.keyCode],
 						[MTKeyTranslator toSC:theEvent.keyCode],
-						theEvent.characters.length > 0 ? [theEvent.characters characterAtIndex:0] : 0 };
+						static_cast<pp_uint16>(theEvent.characters.length > 0 ? [theEvent.characters characterAtIndex:0] : 0) };
 #if DEBUG
 	NSLog(@"Key released: Keycode=%d, VK=%d, SC=%d, Char=%c", theEvent.keyCode, chr[0], chr[1], chr[2]);
 #endif
@@ -640,7 +640,16 @@ static BOOL drawFocusRing;
 		case kVK_RightCommand:
 			keyDown = flags & NSCommandKeyMask ? YES : NO;
 			break;
-			
+
+		// Control could RightControl if mapped to an alternative key (ie, Caps-Lock)
+		case kVK_Control:
+		case kVK_RightControl:
+			if (flags & NSEventModifierFlagControl)
+				setKeyModifier(KeyModifierCTRL);
+			else
+				clearKeyModifier(KeyModifierCTRL);
+			break;
+
 		// Only Left Option is used as a modifier
 		case kVK_Option:
 			if (flags & NSAlternateKeyMask)

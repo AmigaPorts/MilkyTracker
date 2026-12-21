@@ -48,14 +48,18 @@ struct TMixerSettings
 	pp_int32 powerOfTwoCompensation;
 	// 0 = none, 1 = linear, 2 = lagrange, negative values means ignore
 	pp_int32 resampler;
-	// 0 = false, 1 = true, negative values means ignore
+	// 0 = false, 1 = ramping, negative values means ignore 
 	pp_int32 ramping;
+	// 0 = false, 1 = ramp-in during ramping [FT2], negative values means ignore 
+	pp_int32 rampin;
 	// NULL means ignore
 	char* audioDriverName;
     // default number of player channels
     pp_uint32 numPlayerChannels;
 	// 0 means disable virtual channels, negative value means ignore
 	pp_int32 numVirtualChannels;
+	// limiterDrive (negative value means ignore)
+	pp_int32 limiterDrive;
 
 	TMixerSettings() :
 		mixFreq(-1),
@@ -65,8 +69,10 @@ struct TMixerSettings
 		powerOfTwoCompensation(-1),
 		resampler(-1),
 		ramping(-1),
+		rampin(-1),
 		audioDriverName(NULL),
         numPlayerChannels(TrackerConfig::numPlayerChannels),
+		limiterDrive(-1),
 		numVirtualChannels(-1)
 	{
 	}
@@ -110,7 +116,10 @@ struct TMixerSettings
 
 		if (ramping != source.ramping)
 			return false;
-
+		
+		if (rampin != source.rampin)
+			return false;
+		
         if (numPlayerChannels != source.numPlayerChannels) {
             return false;
         }
@@ -158,6 +167,8 @@ private:
 	void adjustSettings();
 	void applySettingsToPlayerController(PlayerController& playerController, const TMixerSettings& settings);
 
+	pp_int32 limiterDrive;
+	
 public:
 	PlayerMaster(pp_uint32 numDevices = DefaultMaxDevices);
 	~PlayerMaster();
