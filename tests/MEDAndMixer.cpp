@@ -5,6 +5,8 @@
 #include "PlayerSTD.h"
 #include "MixerProxy.h"
 #include "ProxyProcessor.h"
+#include "MasterMixer.h"
+#include "AudioDriver_NULL.h"
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -427,6 +429,33 @@ struct Mixer : ChannelMixer
 	}
 };
 
+void testSynchronousMixer()
+{
+	struct Driver : AudioDriver_NULL {
+		bool mixesOnCallerThread() const override { return true; }
+		void msleep(mp_uint32) override { CHECK(false && "waiting for our own mixer"); }
+	} driver;
+	struct Source : Mixable {
+		unsigned calls=0;
+		void mix(MixerProxy *) override { ++calls; }
+	} source;
+	MasterMixer mixer(48000,960,1,&driver);
+	CHECK(mixer.addDevice(&source) && mixer.start()==MP_OK);
+	driver.setIdle(true);
+	CHECK(!driver.isMixerActive());
+	driver.setIdle(false);
+	CHECK(driver.isMixerActive());
+	CHECK(mixer.pauseDevice(&source) && mixer.isDevicePaused(&source));
+	driver.advance();
+	CHECK(!source.calls);
+	CHECK(mixer.resumeDevice(&source));
+	driver.advance();
+	CHECK(source.calls==1);
+	CHECK(mixer.removeDevice(&source) && mixer.isDeviceRemoved(&source));
+	driver.advance();
+	CHECK(source.calls==1);
+}
+
 void testSplit(unsigned n, unsigned hardware, bool ramping)
 {
 	Paula paula;
@@ -467,6 +496,7 @@ int main(int argc, char **argv)
 	}
 	for (unsigned i=0; i<4; ++i) testMED(i);
 	testSamplePool();
+	testSynchronousMixer();
 	testMEDTiming();
 	testCommands();
 	testSynth();

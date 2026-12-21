@@ -250,7 +250,7 @@ bool MasterMixer::removeDevice(Mixable* device, bool blocking/* = true*/)
 	{
 		if (devices[i].mixable == device)
 		{
-			if (!started)
+			if (!started || audioDriver->mixesOnCallerThread())
 			{
 				devices[i].markedForRemoval = false;
 				devices[i].mixable = 0;
@@ -310,7 +310,7 @@ bool MasterMixer::pauseDevice(Mixable* device, bool blocking/* = true*/)
 	{
 		if (devices[i].mixable == device)
 		{
-			if (!started)
+			if (!started || audioDriver->mixesOnCallerThread())
 			{
 				devices[i].markedForPause = false;
 				devices[i].paused = true;

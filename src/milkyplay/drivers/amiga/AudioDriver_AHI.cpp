@@ -131,8 +131,16 @@ bool AHIOutput::openCard()
 	}
 	AHI_SetVol(0,0x10000,0x8000,control,AHISF_IMM);
 	AHI_SetFreq(0,Rate,control,AHISF_IMM);
-	TagItem start[]={{AHIC_Play,TRUE},{TAG_DONE,0}};
-	return AHI_ControlAudioA(control,start)==AHIE_OK;
+	return true;
+}
+
+bool AHIOutput::playCard(bool play)
+{
+	if (!control) return false;
+	struct Library *AHIBase=(struct Library *)request[0]->ahir_Std.io_Device;
+	TagItem tags[]={{AHIC_Play,ULONG(play)},{TAG_DONE,0}};
+	if (play) phase=0;
+	return AHI_ControlAudioA(control,tags)==AHIE_OK;
 }
 
 bool AHIOutput::open(bool hybrid)
@@ -370,8 +378,18 @@ mp_sint32 AudioDriver_Hybrid<Hardware>::initDevice(mp_sint32, mp_uint32, MasterM
 }
 
 template<class Hardware>
+mp_sint32 AudioDriver_Hybrid<Hardware>::start()
+{
+	if (!output.playCard(true)) return MP_DEVICE_ERROR;
+	mp_sint32 result=AudioDriver_Amiga::start();
+	if (result!=MP_OK) output.playCard(false);
+	return result;
+}
+
+template<class Hardware>
 mp_sint32 AudioDriver_Hybrid<Hardware>::stop()
 {
+	output.playCard(false);
 	discardQueuedAudio();
 	return AudioDriver_Amiga::stop();
 }

@@ -103,6 +103,9 @@ public:
 	virtual		void		msleep(mp_uint32 msecs) = 0;
 	virtual		bool		isMixerActive() = 0;
 	virtual		void		setIdle(bool idle) = 0;
+	// True only if mixerHandler runs synchronously on the control thread.
+	// Waiting for a separate callback there would stall the mixer itself.
+	virtual bool mixesOnCallerThread() const { return false; }
 
 	virtual     mp_sint32   getStatValue(mp_uint32 key) { return 0; }
 	virtual     mp_sint32   getChannels() const { return -1; }

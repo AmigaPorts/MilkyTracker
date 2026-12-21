@@ -31,6 +31,7 @@ private:
 	mp_sword samples[2][Batch * Frames * 2];
 public:
 	bool open(bool hybrid = false);
+	bool playCard(bool play);
 	bool isOpen() const { return opened; }
 	void close();
 	void drain();
@@ -44,6 +45,7 @@ class AudioDriver_AHI : public AudioDriverInterface_Amiga
 	bool running = false;
 public:
 	bool serviceAudioFrame() override;
+	bool mixesOnCallerThread() const override { return true; }
 	void discardQueuedAudio() override { output.drain(); }
 	mp_sint32 initDevice(mp_sint32, mp_uint32, MasterMixer *owner) override;
 	mp_sint32 closeDevice() override;
@@ -87,7 +89,9 @@ class AudioDriver_Hybrid : public Hardware
 	HybridDMA dma;
 public:
 	AudioDriver_Hybrid(unsigned frames,unsigned gain) : dma(*this,frames,gain) {}
+	mp_sint32 start() override;
 	bool serviceAudioFrame() override;
+	bool mixesOnCallerThread() const override { return true; }
 	void discardQueuedAudio() override {
 		output.drain();
 		dma.clear();
