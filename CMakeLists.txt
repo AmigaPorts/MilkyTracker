@@ -28,7 +28,9 @@ project(MilkyTracker C CXX ASM)
 
 # Set C++ standard to C++11
 set(CMAKE_CXX_STANDARD 11)
-set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT AMIGAOS4)
+    set(CMAKE_CXX_EXTENSIONS OFF)
+endif()
 
 # Enable IDE solution folders
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)

@@ -98,7 +98,7 @@ elseif(WIN32)
         PUBLIC
             win32
     )
-elseif(AROS OR AMIGA)
+elseif(AROS OR AMIGAOS3 OR WARPOS)
     target_sources(osinterface
         PRIVATE
             # Sources
@@ -124,6 +124,31 @@ elseif(AROS OR AMIGA)
             amiga
             posix
     )
+elseif(AMIGA)
+    target_sources(osinterface
+        PRIVATE
+            # Sources
+            amiga/PPOpenPanel_Amiga.cpp
+            amiga/PPSavePanel_Amiga.cpp
+            $<$<BOOL:${AMIGAOS4}>:amiga/AslRequester_OS4.cpp>
+            $<$<NOT:$<BOOL:${AMIGAOS4}>>:amiga/AslRequester.cpp>
+            posix/PPPath_POSIX.cpp
+            posix/PPSystem_POSIX.cpp
+            sdl/PPMessageBox_SDL.cpp
+            sdl/PPMutex.cpp
+            sdl/PPQuitSaveAlert_SDL.cpp
+            sdl/SDL_ModalLoop.cpp
+
+            # Headers
+            posix/PPMutex.h
+            amiga/AslRequester.h
+            posix/PPPath_POSIX.h
+            posix/PPSystemString_POSIX.h
+            posix/PPSystem_POSIX.h
+            sdl/PPMutex.h
+            sdl/SDL_ModalLoop.h
+    )
+    target_include_directories(osinterface PUBLIC sdl amiga posix ${SDL2_INCLUDE_DIRS})
 elseif(HAIKU)
     target_sources(osinterface
         PRIVATE

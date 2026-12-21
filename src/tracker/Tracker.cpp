@@ -222,6 +222,8 @@ Tracker::~Tracker()
 
 	delete playerMaster;
 
+	delete tabManager;
+
 	delete messageBoxContainerGeneric;
 
 	delete[] muteChannels;
