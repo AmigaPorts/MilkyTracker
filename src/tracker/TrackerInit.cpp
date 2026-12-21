@@ -67,10 +67,9 @@ void Tracker::initUI()
   bool isClassic = screen->getClassic();
 	
 	// ---------- initialise sections --------
-	for (pp_int32 i = 0; i < sections->size(); i++) {
+	for (pp_int32 i = 0; i < sections->size(); i++)
 		sections->get(i)->init();
-	}
-	Printf("initUI\n");
+
 #ifdef __LOWRES__
 	pp_int32 height2 = screen->getHeight()-UPPERSECTIONDEFAULTHEIGHT();
 
@@ -259,8 +258,7 @@ void Tracker::initUI()
 #else
 	PPContainer* containerAbout = new PPContainer(CONTAINER_ABOUT, screen, this, PPPoint(isClassic ? 116-2 : 0, 0), PPSize((306-116+2)+14+(isClassic?0:114),24), false);
 	containerAbout->setColor(TrackerConfig::colorThemeMain);
-		
-	Printf("containerAbout\n");
+
 	// Song title edit field
 	PPListBox* listBox = new PPListBox(LISTBOX_SONGTITLE, screen, this, PPPoint(116-2+2, 2+8), PPSize(200+2,12), true, true, false);
 	listBox->showSelection(false);
@@ -268,7 +266,6 @@ void Tracker::initUI()
 	listBox->setBorderColor(TrackerConfig::colorThemeMain);
 
 	char str[MP_MAXTEXT+1];
-	memset(str, 0, MP_MAXTEXT+1);
 	moduleEditor->getTitle(str, ModuleEditor::MAX_TITLETEXT);
 
 	listBox->addItem(str);
@@ -276,26 +273,17 @@ void Tracker::initUI()
 
 	containerAbout->addControl(listBox);
 	
-	Printf("listBox\n");
-
 	PPStaticText* staticText = playTimeText = new PPStaticText(STATICTEXT_ABOUT_TIME, screen, this, PPPoint(116+2, 2+8+3), "", false);
 	containerAbout->addControl(staticText);
-	Printf("staticText\n");
 
 	button = new PPButton(BUTTON_ABOUT_ESTIMATESONGLENGTH, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - 6*8-4, 2+8+2), PPSize(6*8, 9));
 	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setTinyText();
-
 	button->setText("estimate");
 	containerAbout->addControl(button);
-	Printf("button\n");
 
-	
 	peakLevelControl = new PeakLevelControl(PEAKLEVEL_CONTROL, screen, this, PPPoint(116-2+2, 2+8), PPSize(200+2,12));
 	peakLevelControl->setBorderColor(TrackerConfig::colorThemeMain);
 	containerAbout->addControl(peakLevelControl);
-	
-	Printf("PeakLevelControl\n");
 
     if( !screen->getClassic() ){
       staticText = new PPStaticText(0, NULL, NULL, PPPoint(4, 14), "patterns", true);
@@ -305,56 +293,37 @@ void Tracker::initUI()
 
 	staticText = new PPStaticText(STATICTEXT_ABOUT_HEADING, screen, this, PPPoint(116, 3), "Song title:", true);
 	staticText->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setTinyText();
-
 	containerAbout->addControl(staticText);
 
 	// switch to Peak level
 	pp_int32 aboutButtonOffset = 51;
-	
-	PPTransparentContainer* containerFPWL = new PPTransparentContainer(CONTAINER_ABOUT_FPWL, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - aboutButtonOffset, 1), PPSize(12*4,9));
-	containerFPWL->setColor(TrackerConfig::colorThemeMain);
-	containerFPWL->setColumns(4);
-	containerFPWL->setRows(1);
-	containerFPWL->setSpacing(0);
-	containerAbout->addControl(containerFPWL);
-	
-	
-	button = new PPButton(BUTTON_ABOUT_FOLLOWSONG, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - aboutButtonOffset, 1), PPSize(12-2, 9), false, true, false);
+
+	button = new PPButton(BUTTON_ABOUT_FOLLOWSONG, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - aboutButtonOffset, 1), PPSize(12, 9), false, true, false);
 	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setTinyText();
 	button->setText("F");
+	containerAbout->addControl(button);
 
-	containerFPWL->addControl(button);
-
-	button = new PPButton(BUTTON_ABOUT_PROSPECTIVE, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - aboutButtonOffset + 12, 1), PPSize(12-2, 9), false, true, false);
+	button = new PPButton(BUTTON_ABOUT_PROSPECTIVE, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - aboutButtonOffset + 12, 1), PPSize(12, 9), false, true, false);
 	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setTinyText();
 	button->setText("P");
 	button->setPressed(true);
-	
-	containerFPWL->addControl(button);
+	containerAbout->addControl(button);
 
-	button = new PPButton(BUTTON_ABOUT_WRAPCURSOR, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - aboutButtonOffset + 12*2, 1), PPSize(12-2, 9), false, true, false);
+	button = new PPButton(BUTTON_ABOUT_WRAPCURSOR, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - aboutButtonOffset + 12*2, 1), PPSize(12, 9), false, true, false);
 	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setTinyText();
 	button->setText("W");
-	
-	containerFPWL->addControl(button);
+	containerAbout->addControl(button);
 
-	button = new PPButton(BUTTON_ABOUT_LIVESWITCH, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - aboutButtonOffset + 12*3, 1), PPSize(12-2, 9), false, true, false);
+	button = new PPButton(BUTTON_ABOUT_LIVESWITCH, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - aboutButtonOffset + 12*3, 1), PPSize(12, 9), false, true, false);
 	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setTinyText();
 	button->setText("L");
-
-	containerFPWL->addControl(button);
+	containerAbout->addControl(button);
 
 	aboutButtonOffset+=34;
 
 	button = new PPButton(BUTTON_ABOUT_SHOWPEAK, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - aboutButtonOffset, 1), PPSize(30, 9), false, true, false);
 	button->setColor(TrackerConfig::colorThemeMain);
 	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setTinyText();
 	button->setText("Peak");
 	button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
 	containerAbout->addControl(button);
@@ -364,7 +333,6 @@ void Tracker::initUI()
 	button = new PPButton(BUTTON_ABOUT_SHOWTIME, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - aboutButtonOffset, 1), PPSize(30, 9), false, true, false);
 	button->setColor(TrackerConfig::colorThemeMain);
 	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setTinyText();
 	button->setText("Time");
 	button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
 	containerAbout->addControl(button);
@@ -374,21 +342,11 @@ void Tracker::initUI()
 	button = new PPButton(BUTTON_ABOUT_SHOWTITLE, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - aboutButtonOffset, 1), PPSize(30, 9), false, true, false);
 	button->setColor(TrackerConfig::colorThemeMain);
 	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setTinyText();
-
 	button->setText("Title");
 	button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
 	containerAbout->addControl(button);
 
-	
-
-	PPContainer* containerOrderAboutSpeedAndPattern = new PPContainer(CONTAINER_ORD_ABT_SPD_PAT, screen, this, PPPoint(116 - 2, 24), PPSize((99 - 2) + (91 + 14 + 4), 40), false);
-	containerOrderAboutSpeedAndPattern->setColor(TrackerConfig::colorThemeMain);
-	containerOrderAboutSpeedAndPattern->setColumns(2);
-	containerOrderAboutSpeedAndPattern->setRows(1);
-	containerOrderAboutSpeedAndPattern->setSpacing(3);
-	
-	screen->addControl(containerOrderAboutSpeedAndPattern);
+	screen->addControl(containerAbout);
 
 	// small sections
 	initSectionOrderlist(0, isClassic ? 0 : 24);
@@ -401,16 +359,9 @@ void Tracker::initUI()
 	initSectionMainOptions(0, isClassic ? 64 : 88);
 
 	// ---------- Instrument & Sample listboxes ---------- 
-#ifndef __AMIGA__
-//	initListboxesSection(320, 0);
-#endif
-	Printf("__LOWRES__\n");
-
-//#ifdef __AMIGA__
-	return;
-//#endif
-#ifndef __LOWRES__
+	initListboxesSection(320, 0);
 	
+#ifndef __LOWRES__
 	scopesControl = new ScopesControl(SCOPES_CONTROL, screen, this, 
 									  PPPoint(0, UPPERSECTIONDEFAULTHEIGHTWOINS()), 
 									  PPSize(screen->getWidth(), SCOPESHEIGHT()));
@@ -419,7 +370,6 @@ void Tracker::initUI()
 		scopesControl->recordChannel(c, playerController->isChannelRecording(c));
 	screen->addControl(scopesControl);
 	screen->paintControl(scopesControl, false);
-	
 
 	PPContainer* containerOpenRemoveTabs = new PPContainer(CONTAINER_OPENREMOVETABS, screen, this, 
 														   PPPoint(0, screen->getHeight()-TABHEADERHEIGHT()),
@@ -447,8 +397,7 @@ void Tracker::initUI()
 													   PPSize(screen->getWidth()-TABHEADERHEIGHT()*2, TABHEADERHEIGHT()));
 	tabHeader->setColor(TrackerConfig::colorThemeMain);
 	screen->addControl(tabHeader);
-	Printf("tabHeader\n");
-	return;
+	
 #endif
 
 	patternEditorControl = new PatternEditorControl(PATTERN_EDITOR, screen, this, 
@@ -461,7 +410,6 @@ void Tracker::initUI()
 	patternEditorControl->setOrderlistIndex(getOrderListBoxIndex());
 	
 	screen->addControl(patternEditorControl);
-	Printf("patternEditorControl\n");
 
 	// ---------- update fields --------------
 	updateSamplesListBox(false);
@@ -480,7 +428,7 @@ void Tracker::initUI()
 #ifdef __LOWRES__
 	switchEditMode(EditModeMilkyTracker);
 #else
-	//switchEditMode(EditModeFastTracker);
+	switchEditMode(EditModeFastTracker);
 #endif
 
 	screen->setFocus(patternEditorControl);
@@ -500,13 +448,13 @@ void Tracker::initUI()
 
 	for (c = 0; c < TrackerConfig::MAXCHANNELS; c++)
 	{
-		//scopesControl->recordChannel(c, playerController->isChannelRecording(c));
+		scopesControl->recordChannel(c, playerController->isChannelRecording(c));
 		getPatternEditorControl()->recordChannel(c, playerController->isChannelRecording(c));
 	}
 
 	patternEditorControl->setScrollMode(ScrollModeStayInCenter);
 	
-	//scopesControl->attachSource(this->playerController);
+	scopesControl->attachSource(this->playerController);
 	
 	tabManager->openNewTab(this->playerController, this->moduleEditor);
 }
@@ -516,14 +464,9 @@ void Tracker::initUI()
 ////////////////////////////////////////////////////////////////////
 void Tracker::initSectionOrderlist(pp_int32 x, pp_int32 y)
 {
-	Printf("initSectionOrderlist\n");
 	// setup controls
 	PPContainer* containerOrderlist = new PPContainer(CONTAINER_ORDERLIST, screen, this, PPPoint(x, y), PPSize(116-2,64), false);
 	containerOrderlist->setColor(TrackerConfig::colorThemeMain);
-	containerOrderlist->setSpacing(0);
-	containerOrderlist->setColumns(1);
-	containerOrderlist->setRows(3);
-	//containerOrderlist->hide(true);
 
 	PPButton* button = new PPButton(BUTTON_ORDERLIST_EXTENT, screen, this, PPPoint(x + 2 + 78 - 2 - 22, y + 2), PPSize(19, 10), false);
 	button->setColor(TrackerConfig::colorThemeMain);
@@ -608,115 +551,11 @@ void Tracker::initSectionOrderlist(pp_int32 x, pp_int32 y)
 	listBoxOrderList->setHexIndex( true ); // the patterneditor is limited to entering hex data 
     if( !screen->getClassic() ) listBoxOrderList->setTextColor( TrackerConfig::colorPatternEditorEffect );
 
-	containerOrderlistTop->addControl(listBoxOrderList);
+	containerOrderlist->addControl(listBoxOrderList);
 
-	PPTransparentContainer * extSeqClnCont = new PPTransparentContainer(CONTAINER_EXT_SEQ_QLN, screen, this, PPPoint(x + 2 + 78 - 2 - 22, y + 2), PPSize(19,32));
-	extSeqClnCont->setColumns(1);
-	extSeqClnCont->setRows(3);
-	extSeqClnCont->setSpacing(0);
-	containerOrderlistTop->addControl(extSeqClnCont);
+	screen->addControl(containerOrderlist);	
 	
-	PPButton* button = new PPButton(BUTTON_ORDERLIST_EXTENT, screen, this, PPPoint(x + 2 + 78 - 2 - 22, y + 2), PPSize(18, 10), false);
-	button->setColor(TrackerConfig::colorThemeMain);
-	button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
-	button->setText(TrackerConfig::stringButtonCollapsed);
-	extSeqClnCont->addControl(button);
-
-	// DUP
-	button = new PPButton(BUTTON_ORDERLIST_SEQENTRY, screen, this, PPPoint(x + 2 + 78 - 2 - 22, y+2+12), PPSize(18, 11));
-	//button->setVerticalText(true);
-	button->setXOffset(-1);
-	button->setText("Seq");
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setTinyText();
-	extSeqClnCont->addControl(button);
-
-	button = new PPButton(BUTTON_ORDERLIST_CLNENTRY, screen, this, PPPoint(x + 2 + 78 - 2 - 22, y+2+12+12), PPSize(18, 11));
-	//button->setVerticalText(true);
-	button->setXOffset(-1);
-	button->setText("Cln");
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setTinyText();
-	extSeqClnCont->addControl(button);
-
-
-	PPTransparentContainer * insNxtPrvDelCont = new PPTransparentContainer(CONTAINER_INS_NXT_PRV_DEL, screen, this, PPPoint(x + 2 + 78 - 2 - 22, y + 2), PPSize(19,32));
-	insNxtPrvDelCont->setColumns(1);
-	insNxtPrvDelCont->setRows(3);
-	insNxtPrvDelCont->setSpacing(0);
-	containerOrderlistTop->addControl(insNxtPrvDelCont);
-
-	button = new PPButton(BUTTON_ORDERLIST_INSERT, screen, this, PPPoint(x+2 + 78-2, y+2), PPSize(33, 11));
-	button->setText("Ins.");
-	insNxtPrvDelCont->addControl(button);
-
-	PPTransparentContainer * nxtPrvCont = new PPTransparentContainer(CONTAINER_NXT_PRV, screen, this, PPPoint(x+2 + 78-2, y+2+12), PPSize(32,11));
-	nxtPrvCont->setColumns(2);
-	nxtPrvCont->setRows(1);
-	nxtPrvCont->setSpacing(0);
-	insNxtPrvDelCont->addControl(nxtPrvCont);
-	
-	button = new PPButton(BUTTON_ORDERLIST_NEXT, screen, this, PPPoint(x+2 + 78-2, y+2+12), PPSize(16-2, 11));
-	button->setText(TrackerConfig::stringButtonPlus);
-	nxtPrvCont->addControl(button);
-
-	button = new PPButton(BUTTON_ORDERLIST_PREVIOUS, screen, this, PPPoint(x+2 + 78-2 + 17, y+2+12), PPSize(16-3, 11));
-	button->setText(TrackerConfig::stringButtonMinus);
-	nxtPrvCont->addControl(button);
-
-	button = new PPButton(BUTTON_ORDERLIST_DELETE, screen, this, PPPoint(x+2 + 78-2, y+2+12+12), PPSize(33, 11));
-	button->setText("Del");
-	insNxtPrvDelCont->addControl(button);
-
-	PPTransparentContainer * lenRepCont = new PPTransparentContainer(CONTAINER_LEN_REP, screen, this, PPPoint(x+2, y+2+12+12+12+2), PPSize((222/2),25));
-	lenRepCont->setColumns(4);
-	lenRepCont->setRows(2);
-	lenRepCont->setSpacing(0);
-	
-	containerOrderlist->addControl(lenRepCont);
-	
-	PPStaticText* staticText = new PPStaticText(0, NULL, NULL, PPPoint(x+2, y+2+12+12+12+2), "Length", true);
-	lenRepCont->addControl(staticText);
-
-	// actual Song Length field
-	staticText = new PPStaticText(STATICTEXT_ORDERLIST_SONGLENGTH, screen, NULL, PPPoint(x+2 + 8*7, y+2+12+12+12+2), "--", false);
-	lenRepCont->addControl(staticText);
-
-	button = new PPButton(BUTTON_ORDERLIST_SONGLENGTH_PLUS, screen, this, PPPoint(x+2 + 78-2, y+2+12+12+12), PPSize(16-2, 11));
-	button->setText(TrackerConfig::stringButtonPlus);
-	lenRepCont->addControl(button);
-
-	button = new PPButton(BUTTON_ORDERLIST_SONGLENGTH_MINUS, screen, this, PPPoint(x+2 + 78-2 + 17, y+2+12+12+12), PPSize(16-3, 11));
-	button->setText(TrackerConfig::stringButtonMinus);
-	lenRepCont->addControl(button);
-
-
-	staticText = new PPStaticText(2, NULL, NULL, PPPoint(x+2, y+2+12+12+12+12+2), "Repeat", true);
-	lenRepCont->addControl(staticText);
-
-	// actual Song repeat field
-	staticText = new PPStaticText(STATICTEXT_ORDERLIST_REPEAT, screen, NULL, PPPoint(x+2 + 8*7, y+2+12+12+12+12+2), "--", false);
-	lenRepCont->addControl(staticText);
-	
-	button = new PPButton(BUTTON_ORDERLIST_REPEAT_PLUS, screen, this, PPPoint(x+2 + 78-2, y+2+12+12+12+12), PPSize(16-2, 11));
-	button->setText(TrackerConfig::stringButtonPlus);
-	lenRepCont->addControl(button);
-
-	button = new PPButton(BUTTON_ORDERLIST_REPEAT_MINUS, screen, this, PPPoint(x+2 + 78-2 + 17, y+2+12+12+12+12), PPSize(16-3, 11));
-	button->setText(TrackerConfig::stringButtonMinus);
-	lenRepCont->addControl(button);
-
-	
-
-	staticText = new PPStaticText(1, NULL, NULL, PPPoint(x+2 + 54, y+2+12+12+12+12+2), "Len.", true);
-	containerOrderlist->addControl(staticText);
-
-
-
-	dynamic_cast<PPContainer*>(screen->getControlByID(CONTAINER_ORD_ABT_SPD_PAT))->addControl(containerOrderlist);
-
 	expandOrderlist(false);
-
 }
 
 ////////////////////////////////////////////////////////////////////
@@ -777,77 +616,9 @@ void Tracker::initSectionSpeed(pp_int32 x, pp_int32 y)
 
 	const pp_int32 bSize = 14;
 
-	PPContainer* containerSpeed = new PPContainer(CONTAINER_SPEED, screen, this, PPPoint(x, y), PPSize(99-2,40), false);
-	containerSpeed->setColor(TrackerConfig::colorThemeMain);
-	containerSpeed->setColumns(3);
-	containerSpeed->setSpacing(3);
-
-	PPContainer* containerSpeed1 = new PPTransparentContainer(CONTAINER_SPEED1, screen, this, PPPoint(x, y), PPSize(99-2-10,40));
-	containerSpeed1->setColumns(4);
-	containerSpeed1->setRows(3);
-	containerSpeed1->setSpacing(0);
-
-	PPStaticText* staticText = new PPStaticText(STATICTEXT_SPEED_BPM_DESC, NULL, NULL, PPPoint(x+2, y+2+2), "BPM", true);
-	containerSpeed1->addControl(staticText);	
-
-	// actual BPM field
-	staticText = new PPStaticText(STATICTEXT_SPEED_BPM, screen, NULL, PPPoint(x+2 + 4*8 - 5, y+2+2), "--", false);
-	containerSpeed1->addControl(staticText);
-
 	PPButton* button = new PPButton(BUTTON_BPM_PLUS, screen, this, PPPoint(x + 2 + 54, y+2), PPSize(bSize, 11));
 	button->setText(TrackerConfig::stringButtonPlus);
-	containerSpeed1->addControl(button);
-
-	button = new PPButton(BUTTON_BPM_MINUS, screen, this, PPPoint(x + 2 + 54 + bSize+1, y+2), PPSize(bSize-1, 11));
-	button->setText(TrackerConfig::stringButtonMinus);
-	containerSpeed1->addControl(button);
-
-	staticText = new PPStaticText(STATICTEXT_SPEED_SPEED_DESC, NULL, NULL, PPPoint(x+2, y+2 + 2 + 12), "Spd", true);
-	containerSpeed1->addControl(staticText);	
-
-	// actual speed field
-	staticText = new PPStaticText(STATICTEXT_SPEED_SPEED, screen, NULL, PPPoint(x+2 + 5*8 - 5, y+2 + 2 + 12), "--", false);
-	containerSpeed1->addControl(staticText);
-
-	button = new PPButton(BUTTON_SPEED_PLUS, screen, this, PPPoint(x + 2 + 54, y+2 + 12), PPSize(bSize, 11));
-	button->setText(TrackerConfig::stringButtonPlus);
-	containerSpeed1->addControl(button);
-
-	button = new PPButton(BUTTON_SPEED_MINUS, screen, this, PPPoint(x + 2 + 54 + bSize+1, y+2 + 12), PPSize(bSize-1, 11));
-	button->setText(TrackerConfig::stringButtonMinus);
-	containerSpeed1->addControl(button);
-
-	staticText = new PPStaticText(STATICTEXT_SPEED_PATTERNADD_DESC, NULL, NULL, PPPoint(x+2, y+2 + 2 + 12 + 12), "Add", true);
-	containerSpeed1->addControl(staticText);	
-
-	// actual speed field
-	staticText = new PPStaticText(STATICTEXT_SPEED_PATTERNADD, screen, NULL, PPPoint(x+2 + 5*8 - 5, y+2 + 2 + 12 + 12), "--", false);
-	containerSpeed1->addControl(staticText);
-
-	button = new PPButton(BUTTON_ADD_PLUS, screen, this, PPPoint(x + 2 + 54, y+2 + 12 + 12), PPSize(bSize, 11));
-	button->setText(TrackerConfig::stringButtonPlus);
-	containerSpeed1->addControl(button);
-
-	button = new PPButton(BUTTON_ADD_MINUS, screen, this, PPPoint(x + 2 + 54 + bSize+1, y+2 + 12 + 12), PPSize(bSize-1, 11));
-	button->setText(TrackerConfig::stringButtonMinus);
-	containerSpeed1->addControl(button);
-	
-	containerSpeed->addControl(containerSpeed1);
-
-	PPContainer* containerSpeed2 = new PPTransparentContainer(CONTAINER_SPEED2, screen, this, PPPoint(x, y), PPSize(99-2-10,40));
-	containerSpeed2->setColumns(4);
-	containerSpeed2->setRows(1);
-	containerSpeed2->setSpacing(0);
-	containerSpeed2->hide(true);
-
-
-	// Octave text field goes at the same place but hidden by default
-	staticText = new PPStaticText(STATICTEXT_SPEED_OCTAVE_DESC, NULL, NULL, PPPoint(x+2, y+2+2), "Oct", true);
-	containerSpeed2->addControl(staticText);
-
-	// actual octave field, hidden by default
-	staticText = new PPStaticText(STATICTEXT_SPEED_OCTAVE, screen, NULL, PPPoint(x+2 + 5*8 - 5, y+2+2), "--", false);
-	containerSpeed2->addControl(staticText);
+	containerSpeed->addControl(button);
 
 	// octave plus button, hidden by default
 	button = new PPButton(BUTTON_OCTAVE_PLUS, screen, this, PPPoint(x + 2 + 54, y+2+(isClassic?0:36)), PPSize(bSize, 11));
@@ -865,13 +636,21 @@ void Tracker::initSectionSpeed(pp_int32 x, pp_int32 y)
 	button->hide( isClassic ? true : false );
 	containerSpeed->addControl(button);
 
-	// actual speed field
-	staticText = new PPStaticText(STATICTEXT_SPEED_MAINVOL, screen, NULL, PPPoint(x+2 + 8*8 - 3, y+2 + 2 + 12 + 12), "xx", false);
-	containerSpeed2->addControl(staticText);
-*/
+	button = new PPButton(BUTTON_SPEED_PLUS, screen, this, PPPoint(x + 2 + 54, y+2 + 12), PPSize(bSize, 11));
+	button->setText(TrackerConfig::stringButtonPlus);
+	containerSpeed->addControl(button);
 
+	button = new PPButton(BUTTON_SPEED_MINUS, screen, this, PPPoint(x + 2 + 54 + bSize+1, y+2 + 12), PPSize(bSize-1, 11));
+	button->setText(TrackerConfig::stringButtonMinus);
+	containerSpeed->addControl(button);
 
-	containerSpeed->addControl(containerSpeed2);
+	button = new PPButton(BUTTON_ADD_PLUS, screen, this, PPPoint(x + 2 + 54, y+2 + 12 + 12), PPSize(bSize, 11));
+	button->setText(TrackerConfig::stringButtonPlus);
+	containerSpeed->addControl(button);
+
+	button = new PPButton(BUTTON_ADD_MINUS, screen, this, PPPoint(x + 2 + 54 + bSize+1, y+2 + 12 + 12), PPSize(bSize-1, 11));
+	button->setText(TrackerConfig::stringButtonMinus);
+	containerSpeed->addControl(button);
 
 
   if( isClassic ){
@@ -896,16 +675,6 @@ void Tracker::initSectionPattern(pp_int32 x, pp_int32 y)
 
 	PPContainer* containerPattern = new PPContainer(CONTAINER_PATTERN, screen, this, PPPoint(x, y), PPSize(91+14+4,40+(isClassic?0:24)), false);
 	containerPattern->setColor(TrackerConfig::colorThemeMain);
-	containerPattern->setColumns(1);
-	containerPattern->setRows(2);
-	containerPattern->setSpacing(0);
-
-	PPContainer* containerPattern1 = new PPTransparentContainer(CONTAINER_PATTERN1, screen, this, PPPoint(x, y), PPSize(91+14+4,40-11));
-	containerPattern1->setColumns(4);
-	containerPattern1->setRows(2);
-	containerPattern1->setSpacing(0);
-	
-	containerPattern->addControl(containerPattern1);
 
 	PPStaticText* staticText = new PPStaticText(0, NULL, NULL, PPPoint(x + 2, y+2 + 2 + offset), screen->getClassic() ? "Patn." : " Pattern", true);
 	if( !isClassic ) staticText->setFont( PPFont::getFont( PPFont::FONT_TINY ) );
@@ -927,30 +696,22 @@ void Tracker::initSectionPattern(pp_int32 x, pp_int32 y)
 	PPButton* button = new PPButton(BUTTON_PATTERN_PLUS, screen, this, PPPoint(x + 2 + 52+18, y+2), PPSize(16, 11));
 	button->setText(TrackerConfig::stringButtonPlus);
 
-	containerPattern1->addControl(button);
+	containerPattern->addControl(button);
 
 	button = new PPButton(BUTTON_PATTERN_MINUS, screen, this, PPPoint(x + 2 + 52 + 17+18, y+2), PPSize(17, 11));
 	button->setText(TrackerConfig::stringButtonMinus);
 
-	containerPattern1->addControl(button);
-	
-
-	staticText = new PPStaticText(0, NULL, NULL, PPPoint(x + 2, y+2 + 2 + 12), "Len.", true);
-	containerPattern1->addControl(staticText);	
-
-	// actual pattern length field
-	staticText = new PPStaticText(STATICTEXT_PATTERN_LENGTH, screen, NULL, PPPoint(x + 2 + 3 * 8 + 18, y+2 + 2 + 12), "--", false);
-	containerPattern1->addControl(staticText);	
+	containerPattern->addControl(button);
 
 	button = new PPButton(BUTTON_PATTERN_SIZE_PLUS, screen, this, PPPoint(x + 2 + 52+18, y+2 + 12), PPSize(16, 11));
 	button->setText(TrackerConfig::stringButtonPlus);
 
-	containerPattern1->addControl(button);
+	containerPattern->addControl(button);
 
 	button = new PPButton(BUTTON_PATTERN_SIZE_MINUS, screen, this, PPPoint(x + 2 + 52 + 17+18, y+2 + 12), PPSize(17, 11));
 	button->setText(TrackerConfig::stringButtonMinus);
 
-	containerPattern1->addControl(button);
+	containerPattern->addControl(button);
 
 	if( screen->getClassic() ){
 		button = new PPButton(BUTTON_PATTERN_EXPAND, screen, this, PPPoint(x + 3, y+2 + 12 + 12), PPSize(51, 11));
@@ -983,8 +744,6 @@ void Tracker::initSectionPattern(pp_int32 x, pp_int32 y)
 /////////////////////////////////////////////////////////////
 void Tracker::initSectionMainOptions(pp_int32 x, pp_int32 y)
 {
-	Printf("initSectionMainOptions\n");
-
 	pp_int32 i,j;
     bool isClassic = screen->getClassic();
 
@@ -997,30 +756,7 @@ void Tracker::initSectionMainOptions(pp_int32 x, pp_int32 y)
 #endif
 
 	PPContainer* container = new PPContainer(CONTAINER_MENU, screen, this, PPPoint(x, y), size, false);
-	container->setRows(4);
-	container->setColumns(4);
-	container->setSpacing(0);
 	container->setColor(TrackerConfig::colorThemeMain);
-
-	PPContainer* saveCont = new PPTransparentContainer(CONTAINER_SAVE, screen, nullptr, PPPoint(x, y), size);
-	saveCont->setRows(1);
-	saveCont->setColumns(2);
-	saveCont->setSpacing(0);
-
-	PPContainer* patposCont = new PPTransparentContainer(CONTAINER_PAT_POS, screen, nullptr, PPPoint(x, y), size);
-	patposCont->setRows(1);
-	patposCont->setColumns(2);
-	patposCont->setSpacing(0);
-
-	PPContainer* stoprecCont = new PPTransparentContainer(CONTAINER_STOP_REC, screen, nullptr, PPPoint(x, y), size);
-	stoprecCont->setRows(1);
-	stoprecCont->setColumns(2);
-	stoprecCont->setSpacing(0);
-
-	PPContainer* addsubCont = new PPTransparentContainer(CONTAINER_ADD_SUB, screen, nullptr, PPPoint(x, y), size);
-	addsubCont->setRows(1);
-	addsubCont->setColumns(2);
-	addsubCont->setSpacing(0);
 
 #ifdef __LOWRES__
 	y+=2;
@@ -1036,99 +772,74 @@ void Tracker::initSectionMainOptions(pp_int32 x, pp_int32 y)
 			{
 				button = new PPButton(BUTTON_MENU_ITEM_0 + j*4+i, screen, this, PPPoint(x+4 + i*78, y + 3 + j*bHeight), PPSize(77, bHeight-1));
 				button->setText("Unused");
-
-				switch (BUTTON_MENU_ITEM_0 + j*4+i) {
-					case MAINMENU_SAVE:
-						container->addControl(saveCont);
-						saveCont->addControl(button);
-						saveCont->setLocation(PPPoint(x+4 + i*78, y + 3 + j*bHeight));
-						saveCont->setSize(PPSize(77, bHeight-1));
-						break;
-					case MAINMENU_PLAY_PATTERN:
-						container->addControl(patposCont);
-						patposCont->addControl(button);
-						patposCont->setLocation(PPPoint(x+4 + i*78, y + 3 + j*bHeight));
-						patposCont->setSize(PPSize(77, bHeight-1));
-						break;
-					case MAINMENU_STOP:
-						container->addControl(stoprecCont);
-						stoprecCont->addControl(button);
-						stoprecCont->setLocation(PPPoint(x+4 + i*78, y + 3 + j*bHeight));
-						stoprecCont->setSize(PPSize(77, bHeight-1));
-						break;
-					default:
-						container->addControl(button);
-				}
+			
+				container->addControl(button);
 			}
 		}
+		
 	}
 
-#ifdef __AMIGA__
-#define SMALL_BTN_SIZE 72
-#else
-#define SMALL_BTN_SIZE 77
-#endif
-
-	dynamic_cast<PPButton*>(container->getControlByID(MAINMENU_PLAY_SONG))->setText("Play Sng");
-	dynamic_cast<PPButton*>(container->getControlByID(MAINMENU_PLAY_PATTERN))->setText("Play Pat");
+	static_cast<PPButton*>(container->getControlByID(MAINMENU_PLAY_SONG))->setText("Play Sng");	
+	static_cast<PPButton*>(container->getControlByID(MAINMENU_PLAY_PATTERN))->setText("Play Pat");
 	//static_cast<PPButton*>(container->getControlByID(MAINMENU_STOP))->setText("Stop");
 	// Setup "Stop" PPButton
-	button = dynamic_cast<PPButton*>(stoprecCont->getControlByID(MAINMENU_STOP));
+	button = static_cast<PPButton*>(container->getControlByID(MAINMENU_STOP));
 	button->setText("Stop");
-	button->setSize(PPSize(SMALL_BTN_SIZE>>1, bHeight-1));
+	button->setSize(PPSize(77>>1, bHeight-1));
 	// Add "Edit" button
-	button = new PPButton(MAINMENU_EDIT, screen, nullptr,
-						  PPPoint(button->getLocation().x + button->getSize().width+1, button->getLocation().y),
-						  PPSize((SMALL_BTN_SIZE>>1)-1, bHeight-1), true, true, false);
-
+	button = new PPButton(MAINMENU_EDIT, screen, this, 
+						PPPoint(button->getLocation().x + button->getSize().width+1, button->getLocation().y), 
+						PPSize(77>>1, bHeight-1), true, true, false);
+	
 	button->setText("Rec");
+	
+	container->addControl(button);
 
-	stoprecCont->addControl(button);
-
-	dynamic_cast<PPButton*>(container->getControlByID(MAINMENU_ZAP))->setText("Zap");
-	dynamic_cast<PPButton*>(container->getControlByID(MAINMENU_LOAD))->setText("Load");
+	static_cast<PPButton*>(container->getControlByID(MAINMENU_ZAP))->setText("Zap");
+	static_cast<PPButton*>(container->getControlByID(MAINMENU_LOAD))->setText("Load");
 	// Setup "Save" button
-	button = dynamic_cast<PPButton*>(saveCont->getControlByID(MAINMENU_SAVE));
+	button = static_cast<PPButton*>(container->getControlByID(MAINMENU_SAVE));
 	button->setText("Save");
-
-	button->setSize(PPSize((SMALL_BTN_SIZE>>1)-1, bHeight-1));
+	button->setSize(PPSize(77>>1, bHeight-1));
 	// Add "Save As" button
-	button = new PPButton(MAINMENU_SAVEAS, screen, nullptr,
-						  PPPoint(button->getLocation().x + button->getSize().width+1, button->getLocation().y),
-						  PPSize(SMALL_BTN_SIZE>>1, bHeight-1));
-
+	button = new PPButton(MAINMENU_SAVEAS, screen, this, 
+						PPPoint(button->getLocation().x + button->getSize().width+1, button->getLocation().y), 
+						PPSize(77>>1, bHeight-1));
+	
 	button->setText("As" PPSTR_PERIODS);
-
-	saveCont->addControl(button);
-
-	//dynamic_cast<PPButton*>(container->getControlByID(MAINMENU_SAVE));
-	dynamic_cast<PPButton*>(container->getControlByID(MAINMENU_DISKMENU))->setText("Disk Op.");
-	dynamic_cast<PPButton*>(container->getControlByID(MAINMENU_INSEDIT))->setText("Ins. Ed.");
-	dynamic_cast<PPButton*>(container->getControlByID(MAINMENU_SMPEDIT))->setText("Smp. Ed.");
-	dynamic_cast<PPButton*>(container->getControlByID(MAINMENU_ADVEDIT))->setText("Adv. Edit");
-	dynamic_cast<PPButton*>(container->getControlByID(MAINMENU_TRANSPOSE))->setText("Transpose");
-	dynamic_cast<PPButton*>(container->getControlByID(MAINMENU_CONFIG))->setText("Config");
-	dynamic_cast<PPButton*>(container->getControlByID(MAINMENU_QUICKOPTIONS))->setText("Options");
-	dynamic_cast<PPButton*>(container->getControlByID(MAINMENU_OPTIMIZE))->setText("Optimize");
-	dynamic_cast<PPButton*>(container->getControlByID(MAINMENU_ABOUT))->setText("About");
+	
+	container->addControl(button);
+	
+	//static_cast<PPButton*>(container->getControlByID(MAINMENU_SAVE));
+	static_cast<PPButton*>(container->getControlByID(MAINMENU_DISKMENU))->setText("Disk Op.");
+	static_cast<PPButton*>(container->getControlByID(MAINMENU_INSEDIT))->setText("Ins. Ed.");
+	static_cast<PPButton*>(container->getControlByID(MAINMENU_SMPEDIT))->setText("Smp. Ed.");
+	static_cast<PPButton*>(container->getControlByID(MAINMENU_ADVEDIT))->setText("Adv. Edit");
+	static_cast<PPButton*>(container->getControlByID(MAINMENU_TRANSPOSE))->setText("Transpose");
+	static_cast<PPButton*>(container->getControlByID(MAINMENU_CONFIG))->setText("Config");
+	static_cast<PPButton*>(container->getControlByID(MAINMENU_QUICKOPTIONS))->setText("Options");
+	static_cast<PPButton*>(container->getControlByID(MAINMENU_OPTIMIZE))->setText("Optimize");
+	static_cast<PPButton*>(container->getControlByID(MAINMENU_ABOUT))->setText("About");
 
 	// add/subtract channels
-	button = new PPButton(BUTTON_MENU_ITEM_ADDCHANNELS, screen, nullptr, PPPoint(x+4 + 3*78, y + 3 + 3*bHeight), PPSize((SMALL_BTN_SIZE>>1) - 1, bHeight-1));
+	button = new PPButton(BUTTON_MENU_ITEM_ADDCHANNELS, screen, this, PPPoint(x+4 + 3*78, y + 3 + 3*bHeight), PPSize((77>>1) - 1, bHeight-1));
 	button->setText("Add");
-	addsubCont->addControl(button);
+	container->addControl(button);
 
-	button = new PPButton(BUTTON_MENU_ITEM_SUBCHANNELS, screen, nullptr, PPPoint(x+4 + 3*78 + (SMALL_BTN_SIZE>>1), y + 3 + 3*bHeight), PPSize((SMALL_BTN_SIZE>>1), bHeight-1));
+	button = new PPButton(BUTTON_MENU_ITEM_SUBCHANNELS, screen, this, PPPoint(x+4 + 3*78 + (77>>1), y + 3 + 3*bHeight), PPSize((77>>1)+1, bHeight-1));
 	button->setText("Sub");
-	addsubCont->addControl(button);
+	container->addControl(button);
 
-	container->addControl(addsubCont);
-
-	button = dynamic_cast<PPButton*>(patposCont->getControlByID(MAINMENU_PLAY_PATTERN));
+	button = static_cast<PPButton*>(container->getControlByID(MAINMENU_PLAY_PATTERN));
 	button->setText("Pat");
-	button->setSize(PPSize((SMALL_BTN_SIZE>>1)-1, bHeight-1));
+	button->setSize(PPSize((77>>1)-1, bHeight-1));
 
 	PPPoint p = button->getLocation();
 	p.x+=button->getSize().width+1;
+	
+	button = new PPButton(MAINMENU_PLAY_POSITION, screen, this, p, PPSize((77>>1)+1, bHeight-1));
+	button->setText("Pos");
+	container->addControl(button);
 
 	if( !screen->getClassic() ){
 		static_cast<PPButton*>(container->getControlByID(MAINMENU_DISKMENU))->hide(true);
@@ -1218,8 +929,6 @@ void Tracker::initSectionMainOptions(pp_int32 x, pp_int32 y)
 
 void Tracker::initListboxesSection(pp_int32 x, pp_int32 y)
 {
-	Printf("initListboxesSection\n");
-
 	pp_int32 size = (screen->getWidth()-x) / 2 - 4;
   bool hexCount = settingsDatabase->restore("HEXCOUNT")->getIntValue() == 1;
 
@@ -1545,7 +1254,7 @@ void Tracker::initListboxesSection(pp_int32 x, pp_int32 y)
 	listBoxInstruments->setMaxEditSize(ModuleEditor::MAX_INSTEXT);
 	if( !screen->getClassic() ) listBoxInstruments->setIndexColor(TrackerConfig::colorPatternEditorInstrument);
 	//listBoxInstruments->setSelectOnScroll(true);
-	Printf("listBoxInstruments\n");
+	
 	fillInstrumentListBox(listBoxInstruments);
 
 	container->addControl(listBoxInstruments);

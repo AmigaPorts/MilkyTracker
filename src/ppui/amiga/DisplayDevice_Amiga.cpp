@@ -8,6 +8,7 @@
 
 #include <proto/Picasso96.h>
 #include <proto/cybergraphics.h>
+#include <cybergraphx/cybergraphics.h>
 
 #include <clib/Picasso96_protos.h>
 
@@ -71,12 +72,12 @@ DisplayDevice_Amiga::~DisplayDevice_Amiga()
 
         for(int i = 0; i < 2; i++)
             if(unalignedScreenBuffer[i])
-                FreeMem(unalignedScreenBuffer[i], (pitch * height) + 16);
+                FreeMem(unalignedScreenBuffer[i], (pitch * height) + 32);
     } else if(useRTGMode) {
         restorePalette();
 
         if(unalignedOffScreenBuffer)
-            FreeMem(unalignedOffScreenBuffer, (pitch * height) + 16);
+            FreeMem(unalignedOffScreenBuffer, (pitch * height) + 32);
     }
 
 	delete currentGraphics;
@@ -104,7 +105,9 @@ DisplayDevice_Amiga::init()
     screenMode = INVALID;
 
     // Detect display mode
-    if(useRTGWindowed) {
+    if(app->isPlanar()) {
+        screenMode = PLANAR;
+    } else if(useRTGWindowed) {
         screenMode = bpp == 16 ? RTG_WINDOWED_16 : RTG_WINDOWED_8;
 
         if(useSAGAPiP) {
@@ -305,6 +308,26 @@ DisplayDevice_Amiga::flush()
 
                 CopyRect_68080(s, d, stride, stride, pitch, rect->height());
             }
+        } else if(screenMode == PLANAR) {
+            // The borderless screen is ours. Convert dirty spans in groups of
+            // eight pixels, respecting the bitmap's actual (possibly interleaved) pitch.
+            BitMap *bitmap = rastPort->BitMap;
+            WaitBlit();
+            for (const PPRect &rect : drawCommands) {
+                int left = rect.x1 < 0 ? 0 : rect.x1 & ~7;
+                int right = rect.x2 > width ? width : rect.x2;
+                for (int y = rect.y1 < 0 ? 0 : rect.y1; y < rect.y2 && y < height; ++y) {
+                    const UBYTE *line = static_cast<UBYTE *>(alignedOffScreenBuffer) + y*pitch;
+                    for (int x = left; x < right; x += 8) {
+                        for (unsigned plane = 0; plane < bpp; ++plane) {
+                            unsigned bits = 0;
+                            for (int k = 0; k < 8; ++k)
+                                bits = (bits << 1) | ((line[x+k] >> plane) & 1);
+                            bitmap->Planes[plane][y*bitmap->BytesPerRow + x/8] = bits;
+                        }
+                    }
+                }
+            }
         } else if(useRTGMode) {
             struct RenderInfo renderInfo;
 
@@ -315,8 +338,23 @@ DisplayDevice_Amiga::flush()
 
             if(rtgDriver == P96) {
                 p96WritePixelArray(&renderInfo, 0, 0, rastPort, window->BorderLeft, window->BorderTop, width, height);
+            } else if (bpp == 16) {
+                // CyberGraphX accepts RGB byte triples, not a Picasso96 RenderInfo.
+                std::vector<UBYTE> rgb(width*3);
+                const UWORD *pixels = static_cast<UWORD *>(alignedOffScreenBuffer);
+                for (int y=0; y<height; ++y) {
+                    for (int x=0; x<width; ++x) {
+                        UWORD c = *pixels++;
+                        rgb[3*x] = (c>>8)&248;
+                        rgb[3*x+1] = (c>>3)&252;
+                        rgb[3*x+2] = (c<<3)&248;
+                    }
+                    WritePixelArray(rgb.data(), 0, 0, width*3, rastPort, window->BorderLeft,
+                                    window->BorderTop+y, width, 1, RECTFMT_RGB);
+                }
             } else {
-                WritePixelArray(&renderInfo, 0, 0, pitch, rastPort, window->BorderLeft, window->BorderTop, width, height, 0);
+                WritePixelArray(alignedOffScreenBuffer, 0, 0, pitch, rastPort, window->BorderLeft,
+                                window->BorderTop, width, height, RECTFMT_LUT8);
             }
             WaitBlit();
         }
@@ -375,7 +413,7 @@ DisplayDevice_Amiga::setPalette(PPColor * pppal)
     int nColors = 1 << currentGraphics->getOperatingBitDepth();
 
     // Store old palette
-    storePalette();
+    if (!app->isFullScreen()) storePalette();
 
 	// Pass palette to graphics context
 	currentGraphics->setPalette(pppal);

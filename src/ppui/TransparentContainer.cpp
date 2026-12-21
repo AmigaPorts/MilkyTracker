@@ -26,9 +26,8 @@
 
 PPTransparentContainer::PPTransparentContainer(pp_int32 id, PPScreen* parentScreen, EventListenerInterface* eventListener, 
 											   const PPPoint& location, const PPSize& size) :
-	PPContainer(id, parentScreen, eventListener, location, size, false)
+	PPContainer(id, parentScreen, eventListener, location, size)
 {
-	//this->setBorder(false);
 }
 
 PPTransparentContainer::~PPTransparentContainer()

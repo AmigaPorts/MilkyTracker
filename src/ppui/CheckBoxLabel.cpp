@@ -1,7 +1,7 @@
 /*
 *  ppui/CheckBoxLabel.h
 *
-*  Copyright 2017 Henri Isojï¿½rvi
+*  Copyright 2017 Henri Isojärvi
 *
 *  This file is part of Milkytracker.
 *

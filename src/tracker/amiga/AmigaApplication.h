@@ -29,6 +29,7 @@
 #include <clib/alib_protos.h>
 
 #include <hardware/intbits.h>
+#include <graphics/modeid.h>
 
 class Tracker;
 class DisplayDevice_Amiga;
@@ -39,6 +40,10 @@ class AudioDriverInterface;
 class AmigaApplication
 {
 public:
+    // Distinguish the two depths in the saved mode ID.
+    static const LONG AGA_MODE = 0x7fff0008;
+    bool isPlanar() const { return displayID == HIRESLACE_KEY || displayID == AGA_MODE; }
+
     enum AudioDriver {
         Paula = 0,
         Arne
@@ -80,7 +85,7 @@ private:
     struct Screen *         pubScreen;
     struct Task *           task;
 
-    struct Interrupt *      irqVerticalBlank;
+    struct Interrupt *      irqVerticalBlank = NULL;
     pp_int32                vbSignal;
     pp_uint32               vbMask;
     pp_uint32               vbCount;

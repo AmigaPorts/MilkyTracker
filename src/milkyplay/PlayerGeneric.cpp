@@ -115,6 +115,7 @@ PlayerBase::PlayerTypes PlayerGeneric::getPreferredPlayerType(XModule* module)
 		case XModule::ModuleType_GMC:
 		case XModule::ModuleType_IMF:
 		case XModule::ModuleType_MDL:
+		case XModule::ModuleType_MED:
 		case XModule::ModuleType_MOD:
 		case XModule::ModuleType_MTM:
 		case XModule::ModuleType_MXM:

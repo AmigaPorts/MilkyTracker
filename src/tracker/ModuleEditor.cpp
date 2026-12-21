@@ -689,7 +689,7 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 	mp_sint32 nRes = module->loadModule(fileName);
 
 	// unknown format
-	if (nRes == MP_UNKNOWN_FORMAT)
+	if (nRes != MP_OK)
 	{
 		return false;
 	}

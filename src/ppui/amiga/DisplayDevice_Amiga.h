@@ -37,7 +37,7 @@ class DisplayDevice_Amiga : public PPDisplayDeviceBase
 	enum ScreenMode
 	{
 		INVALID = 0,
-		AGA_C2P_8,
+		PLANAR,
 		RTG_WINDOWED_8,
 		RTG_WINDOWED_16,
 		RTG_FULLSCREEN_8,

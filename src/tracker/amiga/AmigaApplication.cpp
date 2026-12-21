@@ -142,6 +142,7 @@ int AmigaApplication::load(char * loadFile)
 
     // Restore path
     path.change(newCwd);
+    return 0;
 }
 
 void AmigaApplication::setWindowTitle(const char * title)
@@ -220,14 +221,14 @@ int AmigaApplication::start()
                     P96SA_Exclusive             , TRUE,
                     P96SA_ShowTitle             , FALSE,
                     TAG_DONE);
-            } else if(useCGX) {
+            } else if(useCGX || isPlanar()) {
                 screen = OpenScreenTags(NULL,
-                    SA_DisplayID                , displayID,
+                    SA_DisplayID                , isPlanar() ? HIRESLACE_KEY : displayID,
                     SA_Left                     , 0,
                     SA_Top                      , 0,
                     SA_Width                    , windowSize.width,
                     SA_Height                   , windowSize.height,
-                    SA_Depth                    , bpp < 8 ? 8 : bpp,
+                    SA_Depth                    , isPlanar() ? bpp : (bpp < 8 ? 8 : bpp),
                     SA_DetailPen                , 0,
                     SA_BlockPen                 , 1,
                     SA_Quiet                    , FALSE,
@@ -241,11 +242,11 @@ int AmigaApplication::start()
 
             if(screen) {
                 window = OpenWindowTags(NULL,
-                    WA_CustomScreen  , (APTR) screen,
+                    WA_CustomScreen  , (_sfdc_vararg) screen,
                     WA_Left          , 0,
                     WA_Top           , 0,
-                    WA_InnerWidth    , windowSize.width,
-                    WA_InnerHeight   , windowSize.height,
+                    WA_InnerWidth    , (_sfdc_vararg)windowSize.width,
+                    WA_InnerHeight   , (_sfdc_vararg)windowSize.height,
                     WA_Borderless    , TRUE,
                     WA_Backdrop      , TRUE,
                     WA_Activate      , TRUE,
@@ -259,17 +260,17 @@ int AmigaApplication::start()
                     ret = 7;
                 }
             } else {
-                ERROR("Could not create P96/CGX screen!", NULL);
+                ERROR("Could not open the selected screen!", NULL);
                 ret = 6;
             }
         } else if (pubScreen = LockPubScreen(NULL)) {
             window = OpenWindowTags(NULL,
-                WA_CustomScreen  , (APTR) pubScreen,
-                WA_Left          , (pubScreen->Width - windowSize.width) / 2,
-                WA_Top           , (pubScreen->Height - windowSize.height) / 2,
-                WA_InnerWidth    , windowSize.width,
-                WA_InnerHeight   , windowSize.height,
-                WA_Title         , (APTR) "Loading MilkyTracker ...",
+                WA_CustomScreen  , (_sfdc_vararg) pubScreen,
+                WA_Left          , (_sfdc_vararg)(pubScreen->Width - windowSize.width) / 2,
+                WA_Top           , (_sfdc_vararg)(pubScreen->Height - windowSize.height) / 2,
+                WA_InnerWidth    , (_sfdc_vararg)windowSize.width,
+                WA_InnerHeight   , (_sfdc_vararg)windowSize.height,
+                WA_Title         , (_sfdc_vararg) "Loading MilkyTracker ...",
                 WA_DragBar       , TRUE,
                 WA_DepthGadget   , TRUE,
                 WA_CloseGadget   , TRUE,

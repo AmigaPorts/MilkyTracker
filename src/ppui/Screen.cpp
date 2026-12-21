@@ -548,6 +548,7 @@ PPControl* PPScreen::getFocusedControl() const
 
 bool PPScreen::hasFocus(PPControl* control) const
 {
+	if (!control) return false;
 	// if the client is asking for container focus we first need to find the control
 	// which is at the end of the focus hierarchy (see above)
 	PPControl* parent = control;
@@ -563,18 +564,11 @@ bool PPScreen::hasFocus(PPControl* control) const
 void PPScreen::addControl(PPControl* control)
 {
 	rootContainer->addControl(control);
-//#endif
-
 }
 
 bool PPScreen::removeControl(PPControl* control)
 {
-//#ifdef __AMIGA__
-//	DoMethod(this->obj, OM_REMMEMBER, control->obj);
-//	return true;
-//#endif
 	return rootContainer->removeControl(control);
-
 }
 
 void PPScreen::addTimerEventControl(PPControl* control)

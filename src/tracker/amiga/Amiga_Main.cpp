@@ -48,6 +48,8 @@
 #endif
 
 #include "timestamp.h"
+#include <graphics/modeid.h>
+#include <graphics/gfxbase.h>
 #include "AmigaApplication.h"
 #include "Log.h"
 #include "PPUI.h"
@@ -141,6 +143,9 @@ static AudioDriverInterface * audioDriver = NULL;
 
 static struct {
 	long setup;
+	long planar;
+	long aga;
+	char *file;
 } args;
 
 APTR AllocSample(ULONG size) {
@@ -259,6 +264,10 @@ static void loadBootConfig(AmigaApplication * app)
 static void saveBootConfig(AmigaApplication * app)
 {
 	TrackerSettingsDatabase * settingsDatabase = new TrackerSettingsDatabase();
+	if (XMFile::exists(System::getConfigFileName())) {
+		XMFile previous(System::getConfigFileName());
+		settingsDatabase->serialize(previous);
+	}
 	XMFile f(System::getConfigFileName(), true);
 
 	settingsDatabase->store("AMIGA_DISPLAY_ID", app->getDisplayID());
@@ -319,14 +328,14 @@ static void reallocDisplayModes(BOOL renew)
 			while(displayModeLabels->lh_Head->ln_Succ) {
 				n = c->ln_Succ;
 				if(c->ln_Name) {
-					free(c->ln_Name);
+					delete[] c->ln_Name;
 				}
 				Remove(c);
 				FreeMem(c, sizeof(struct Node));
 				c = n;
 			}
 		}
-		FreeMem(displayModeLabels, sizeof(struct List *));
+		FreeMem(displayModeLabels, sizeof(struct List));
 		displayModeLabels = NULL;
 	}
 	
@@ -377,6 +386,20 @@ static Screen * discoverDisplayModes()
 	memset(displayModeSizes, 0, MAX_DISPLAY_MODES * sizeof(PPSize));
 	displayModeDepths = new UWORD[MAX_DISPLAY_MODES];
 	memset(displayModeDepths, 0, MAX_DISPLAY_MODES * sizeof(UWORD));
+
+	// All three chipsets can display four planes in interlaced hires.
+	// An AGA chipset also supports eight. Use the default monitor (PAL/NTSC).
+	displayModeNames[displayCount] = new char[64];
+	strcpy(displayModeNames[displayCount], "OCS/ECS/AGA: 640x480, 16 colors");
+	ADD_DISPLAY_MODE(HIRESLACE_KEY, 640, 480, 4);
+	if (args.aga) SetChipRev(SETCHIPREV_BEST);
+	if (reinterpret_cast<struct GfxBase *>(GfxBase)->ChipRevBits0 & GFXF_AA_LISA) {
+		displayModeNames[displayCount] = new char[64];
+		strcpy(displayModeNames[displayCount], "AGA: 640x480, 256 colors");
+		ADD_DISPLAY_MODE(AmigaApplication::AGA_MODE, 640, 480, 8);
+	}
+	if (!P96Base && !CyberGfxBase)
+		return pubScreen;
 
 	do {
 		bool isWindowed = false;
@@ -460,7 +483,7 @@ static Screen * discoverDisplayModes()
 		}
 
 		// Bail out when we reached the max number of display modes
-		if(displayCount == MAX_DISPLAY_MODES-1)
+		if(displayCount >= MAX_DISPLAY_MODES-1)
 			break;
 
 	} while((modeID = NextDisplayInfo(modeID)) != INVALID_ID);
@@ -783,6 +806,11 @@ static int boot(int argc, char * argv[])
 
 	INFO("Reading boot configuration", NULL);
 	loadBootConfig(app);
+	if(args.planar || args.aga) {
+		app->setDisplayID(args.aga ? AmigaApplication::AGA_MODE : HIRESLACE_KEY);
+		args.setup = 0;
+	}
+	if(args.file) app->setLoadFile(args.file);
 
 	app->setCpuType(cpuType);
 	app->setHasFPU(hasFPU);
@@ -816,6 +844,12 @@ static int boot(int argc, char * argv[])
 
 	// Show setup dialog
 	ret = setup(app);
+	if (args.aga && app->getBpp() != 8) ret = -4;
+	if (app->isPlanar()) {
+		app->setUseSAGA(false);
+		app->setUseP96(false);
+		app->setUseCGX(false);
+	}
 	if(ret < 0) {
 		ERROR("Setup failed: %s", setupErrors[(-ret)-1]);
 	} else if(ret == 0) {
@@ -823,7 +857,7 @@ static int boot(int argc, char * argv[])
 		app->setNoSplash(true);
 
 		// And start
-		if(ret = app->start()) {
+		if((ret = app->start())) {
 			ERROR("Starting tracker failed! (ret = %ld)", ret);
 			app->stop();
 		} else {
@@ -848,7 +882,7 @@ int main2(int argc, char * argv[])
 	struct RDArgs * rd;
 	int ret = 0;
 
-	rd = ReadArgs("SETUP/S", (LONG *) &args, NULL);
+	rd = ReadArgs("SETUP/S,PLANAR/S,AGA/S,FILE", (LONG *) &args, NULL);
 
 	INFO("Checking hardware", NULL);
 
@@ -862,7 +896,7 @@ int main2(int argc, char * argv[])
 						P96Base = OpenLibrary(P96NAME, 2);
 						CyberGfxBase = OpenLibrary("cybergraphics.library", 39);
 
-						if(P96Base || CyberGfxBase) {
+						{
 							BYTE err = OpenDevice("timer.device", 0, &timereq, 0);
 							if(err == 0) {
 								TimerBase = timereq.io_Device;
@@ -899,9 +933,6 @@ int main2(int argc, char * argv[])
 								CloseLibrary(P96Base);
 							if(CyberGfxBase)
 								CloseLibrary(CyberGfxBase);
-						} else {
-							ERROR("Could not open %s V2! This program needs RTG installed.", P96NAME);
-							ret = 1;
 						}
 						CloseLibrary(GfxBase);
 					} else {
@@ -928,7 +959,7 @@ int main2(int argc, char * argv[])
 		ret = 1;
 	}
 
-	FreeArgs(rd);
+	if(rd) FreeArgs(rd);
 
 	return ret;
 }

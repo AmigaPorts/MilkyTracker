@@ -89,7 +89,7 @@ static PPSystemString GetFileNameFromRequester(struct FileRequester *req)
             fileName = buffer;
         }
 
-        Printf("%s\n", (_sfdc_vararg)fileName.getStrBuffer());
+        //printf("%s\n", fileName.getStrBuffer());
 
     } else {
         printf("Path is too long (limit %ld)\n", sizeof(buffer));
