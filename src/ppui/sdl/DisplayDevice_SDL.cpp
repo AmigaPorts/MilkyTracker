@@ -42,7 +42,7 @@ SDL_Window* PPDisplayDevice::CreateWindow(pp_int32& w, pp_int32& h, pp_int32& bp
 		strncat(rendername, info.name, sizeof(rendername) - namelen);
 		strncat(rendername, " ", sizeof(rendername) - namelen);
 
-#ifndef __amigaos4__ // AmigaOS 4 SDL2 supports OGLES2, but it's not available to all users
+ #if !defined(__amigaos4__) && !defined(__MORPHOS__) // AmigaOS 4 SDL2 supports OGLES2, but it's not available to all users
 		if ( !opengl_disable && strncmp("opengles2", info.name, 9) == 0)
 		{
 			drv_index = it;
@@ -75,7 +75,7 @@ SDL_Window* PPDisplayDevice::CreateWindow(pp_int32& w, pp_int32& h, pp_int32& bp
 		}
 	}
 
-#ifndef __amigaos4__ // No need to create GL context.
+ #if !defined(__amigaos4__) && !defined(__MORPHOS__) // No need to create GL context.
 	SDL_GLContext ctx = SDL_GL_CreateContext(theWindow);
 	SDL_GL_MakeCurrent(theWindow, ctx);
 	

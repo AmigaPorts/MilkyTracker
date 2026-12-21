@@ -1790,6 +1790,9 @@ public:
 
 #ifndef __AMIGA__
 		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_INTERNALDISKBROWSER, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 1));
+#ifdef __MORPHOS__
+		checkBox->enable(false);
+#endif
 		container->addControl(checkBox);
 		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "Internal browser:", checkBox, true));
 		y2+=12;

@@ -188,7 +188,11 @@ void Tracker::buildDefaultSettings()
 	// Hexadecimal offsets in the sample editor by default
 	settingsDatabase->store("SAMPLEEDITORDECIMALOFFSETS", 0);
 	// use internal disk browser?
+#ifdef __MORPHOS__
+	settingsDatabase->store("INTERNALDISKBROWSER", 0);
+#else
 	settingsDatabase->store("INTERNALDISKBROWSER", 1); // allows realtime preview for samples/instruments
+#endif
 	// disk browser settings
 	settingsDatabase->store("INTERNALDISKBROWSERSETTINGS", SectionDiskMenu::getDefaultConfigUInt32());
 	settingsDatabase->store("INTERNALDISKBROWSERLASTPATH", "");

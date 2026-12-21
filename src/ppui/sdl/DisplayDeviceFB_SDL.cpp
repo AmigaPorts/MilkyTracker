@@ -73,6 +73,7 @@ PPDisplayDeviceFB::PPDisplayDeviceFB(pp_int32 width,
 
 	// Log renderer capabilities
 	SDL_RendererInfo theRendererInfo;
+#ifdef DEBUG
 	if (!SDL_GetRendererInfo(theRenderer, &theRendererInfo))
 	{
 		if (theRendererInfo.flags & SDL_RENDERER_SOFTWARE) printf("SDL: Using software renderer\n");
@@ -80,7 +81,8 @@ PPDisplayDeviceFB::PPDisplayDeviceFB(pp_int32 width,
 		if (theRendererInfo.flags & SDL_RENDERER_PRESENTVSYNC) printf("SDL: Vsync enabled\n");
 		if (theRendererInfo.flags & SDL_RENDERER_TARGETTEXTURE) printf("SDL: Renderer supports rendering to texture\n");
 	}
-
+#endif
+	
 	// Lock aspect ratio and scale the UI up to fit the window
 #ifdef HIDPI_SUPPORT
 	if (SDL_RenderSetLogicalSize(theRenderer, rendererW, rendererH) < 0) {

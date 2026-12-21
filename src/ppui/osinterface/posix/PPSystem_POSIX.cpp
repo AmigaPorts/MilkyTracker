@@ -65,6 +65,10 @@ SYSCHAR System::buffer[PATH_MAX+1];
 
 const SYSCHAR* System::getTempFileName()
 {
+#ifdef __MORPHOS__
+	strcpy(buffer, "T:milkytracker_temp");
+	return buffer;
+#else
 	strcpy(buffer, "/tmp/milkytracker.XXXXXX");
 
 	int fd = mkstemp(buffer);
@@ -83,6 +87,7 @@ const SYSCHAR* System::getTempFileName()
 		close(fd);
 	}
 	return buffer;
+#endif
 }
 
 const SYSCHAR* System::getConfigFileName()
@@ -101,6 +106,10 @@ const SYSCHAR* System::getConfigFileName()
 
 	path.Append("milkytracker_config");
 	strcpy(buffer, path.Path());
+	return buffer;
+#endif
+#ifdef __MORPHOS__
+	strcpy(buffer, "PROGDIR:milkytracker_config");
 	return buffer;
 #endif
 #ifdef __amigaos4__
