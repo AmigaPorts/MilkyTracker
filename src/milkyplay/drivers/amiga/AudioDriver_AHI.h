@@ -66,6 +66,7 @@ class HybridDMA : public ProxyProcessor
 	typedef ChannelMixer::TMixerChannel Voice;
 	struct Frame {
 		Voice voices[16];
+		bool filterOn=false;
 		unsigned starts=0,stops=0,count=0;
 	};
 	Frame frames[5];
@@ -79,7 +80,7 @@ public:
 	void clear();
 	void playSample(Voice *v) override { starts|=1u<<v->index; stops&=~(1u<<v->index); }
 	void stopSample(Voice *v) override { stops|=1u<<v->index; starts&=~(1u<<v->index); }
-	void tickDone(Voice *voices,mp_uint32 count) override;
+	void tickDone(Voice *voices,mp_uint32 count,bool filterOn) override;
 };
 
 template<class Hardware>

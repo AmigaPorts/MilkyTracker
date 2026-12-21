@@ -667,6 +667,17 @@ bool PlayerController::isPaused() const
 	return false;
 }
 
+bool PlayerController::getAmigaFilter() const
+{
+	return player ? player->amigaFilter : module && module->header.med.filterOn;
+}
+
+void PlayerController::setAmigaFilter(bool enabled)
+{
+	if (module) module->header.med.filterOn=enabled;
+	if (player) player->amigaFilter=enabled;
+}
+
 void PlayerController::getSpeed(mp_sint32& BPM, mp_sint32& speed)
 {
 	if (player && player->isPlaying())

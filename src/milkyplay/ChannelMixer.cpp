@@ -1101,7 +1101,7 @@ void ChannelMixer::hardwareOut(MixerProxy * mixerProxy)
 		}
 	}
 
-	mixerProxy->getProcessor()->tickDone(channel, nChannels);
+	mixerProxy->getProcessor()->tickDone(channel, nChannels, amigaFilter);
 }
 
 void ChannelMixer::directOut(MixerProxy * mixerProxy)
@@ -1369,7 +1369,7 @@ void ChannelMixer::mix(MixerProxy * mixerProxy)
 		mixDown(mixerProxy);
 		if (!disableMixing && mixerProxy->hardwareChannels())
 			mixerProxy->getProcessor()->tickDone(channel, mixerNumActiveChannels < mixerProxy->hardwareChannels() ?
-				mixerNumActiveChannels : mixerProxy->hardwareChannels());
+				mixerNumActiveChannels : mixerProxy->hardwareChannels(), amigaFilter);
 		break;
 	case MixerProxy::DirectOut:
 		// Direct out to channels for machines with multi-channel hardware

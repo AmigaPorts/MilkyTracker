@@ -15,7 +15,7 @@ struct ClassicUI {
 	Object *body, *pages, *orders[5], *entry, *space, *chord, *octave, *bpm, *ticks, *instrument, *row, *clock, *playSong, *playBlock, *hex, *dec;
 	Object *position, *block, *speed, *name, *number, *memory, *title, *scope;
 	UBYTE bars[2][43];
-	Object *quality, *tempoMode, *effectKeys[4];
+	Object *quality, *tempoMode, *filter, *instrumentFilter, *stSlides, *effectKeys[4];
 	bool effects[4];
 	Object *switches[16], *pageKeys[6], *trackKeys[5];
 	Object *info, *colorIndex, *widths[4], *swatches[8], *rgb[3];
@@ -71,7 +71,7 @@ static Object *key(Action action,const char *label,int width=0,int height=0)
 {
 	const bool compact=action==Play || action==PlayBlock || action==ContinueSong || action==ContinueBlock ||
 		action==Hex || action==Decimal || action==SampleFilter || action==InsertOrder ||
-		action==DeleteOrder || action==InsertAdvance ||
+		action==DeleteOrder || action==InsertAdvance || action==ToggleSTSlides ||
 		action==Open || action==Save || action==SaveInstrument || action==LoadInstrument ||
 		action==LoadSample || action==SaveSample || action==Rescan || action==Settings || action==Advanced ||
 		(action>=History && action<=Trace);
@@ -226,9 +226,9 @@ static Object *playPage()
 		{ui.ticks=slider(SetTicks,1,32,6,"Lines per beat in MED BPM mode, otherwise ticks per line"),330,18,92,15},
 		{arrow(FewerTicks,MUII_ArrowLeft),422,18,18,15},{arrow(MoreTicks,MUII_ArrowRight),440,18,18,15},
 		{field("VOL",0,false),105,33,27,11},{key(Hex,"HEX"),132,33,30,11},
-		{key(Decimal,"DEC"),162,33,30,11},{key(SampleFilter,"FILTER"),192,33,51,11},
+		{key(Decimal,"DEC"),162,33,30,11},{ui.filter=key(SampleFilter,"FILTER"),192,33,51,11},
 		{key(History,"E1"),243,33,26,11},{key(Meters,"E2"),269,33,26,11},
-		{key(Trace,"E3"),295,33,26,11},{key(Settings,"STS"),321,33,30,11},
+		{key(Trace,"E3"),295,33,26,11},{ui.stSlides=key(ToggleSTSlides,"STS"),321,33,30,11},
 		{ui.tempoMode=field("BPM",0,false),357,33,36,11},{ui.speed=field("125/06"),393,33,65,11},
 		{field("CH.MODE:",0,false,false,&captionFont),105,44,50,9},{ui.quality=key(SplitHQ,"HQ"),155,44,26,9},
 		{key(Channels4,"4"),106,53,15,9},{key(Channels5,"5"),121,53,15,9},
@@ -267,7 +267,7 @@ static Object *toolPages()
 	Object *instruments=group(Vertical,{
 		group(Horizontal,{key(PrevInstrument,"<",26),ui.instrument=slider(SetInstrument,1,128,1,"Instrument"),key(NextInstrument,">",26)}),
 		group(Horizontal,{key(LoadInstrument,"LOAD INSTR"),key(Instruments,"EDIT INSTR"),key(Samples,"SAMPLE EDITOR")}),
-		group(Horizontal,{key(SynthEditor,"SYNTH"),key(Volume,"VOLUME"),key(SampleFilter,"FILTER")})});
+		group(Horizontal,{key(SynthEditor,"SYNTH"),key(Volume,"VOLUME"),ui.instrumentFilter=key(SampleFilter,"FILTER")})});
 	Object *misc=group(Horizontal,{
 		group(Vertical,{
 			group(Horizontal,{field("R",14,false),ui.rgb[0]=slider(RedLevel,0,15,0,"Red")}),
@@ -584,6 +584,11 @@ static void syncControls(const View &v,bool all)
 		highlight(ui.playSong,v.playing && !v.patternPlay);
 		highlight(ui.playBlock,v.playing && v.patternPlay);
 	}
+	if (all || v.filter!=old.filter) {
+		highlight(ui.filter,v.filter);
+		highlight(ui.instrumentFilter,v.filter);
+	}
+	if (all || v.stSlides!=old.stSlides) highlight(ui.stSlides,v.stSlides);
 	if (all || v.decimal!=old.decimal) {
 		highlight(ui.hex,!v.decimal);
 		highlight(ui.dec,v.decimal);

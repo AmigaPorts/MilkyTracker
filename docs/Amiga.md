@@ -117,9 +117,17 @@ operation. SAVE INSTR writes XI. SAVE SMP writes WAV unless you enter an
 | BLOCK → TRKS | Set this block to 4, 8, 12 or 16 tracks. Reducing the width asks before deleting populated cells |
 | MISC | Pick one of eight colours and adjust the RGB sliders. RES restores defaults. UNDO restores the colours from when you entered MISC |
 | FILES → INFO | Include the palette, title and instrument names on MED export. Off omits them and preserves playback data |
-| HEX, DEC | Display volume command parameters in hexadecimal or decimal |
+| FILTER | Switch the Paula low-pass filter. Shift-click to write FF8 (off) or FF9 (on) for the current state at the cursor while stopped |
+| STS | Use Soundtracker slide timing. Turn it off to begin slides on the first tick of each row |
+| HEX, DEC | Display and save MED Cxx volume commands in hexadecimal or packed decimal |
 | BLOCK, EDIT | Track and block clipboard, pattern resizing, row operations and undo |
 | INSTR, SYNTH | Choose an instrument or open the shared synth editor |
+
+FILTER, STS and the volume base are song settings. They survive a MED save
+even with INFO disabled. Playback commands FF8 and FF9 change the live filter
+without overwriting its initial state. The physical low-pass filter affects
+Paula outputs only, including the split mixer and the hardware tracks in
+hybrid mode. A separate AHI card bypasses it.
 
 Use Ctrl-F1 through Ctrl-F6 for FILES, PLAY, INSTR, BLOCK, EDIT and MISC.
 The sequence cursor can move one step past the last order. At this blank
@@ -149,6 +157,7 @@ or `-octamed`. PPUI keeps its own key bindings.
 | Alt with keypad 7/8/2/1 | First, previous, next or last instrument |
 | Del, Shift-Del | Erase note or whole cell in edit mode |
 | Backspace, Shift-Backspace | Delete or insert a cell in edit mode |
+| Amiga-F, Shift-Amiga-F | Toggle the filter or write its current state to the pattern |
 | Amiga-X/C/V, add Shift for a block | Cut, copy or paste a track or block |
 
 Classic panel and sequence shortcuts above remain available. Ctrl-F7 opens

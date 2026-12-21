@@ -94,6 +94,7 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 	case Amiga|Shift:
 		switch (code) {
 		case 0x19: return mod==Amiga ? Play : None;
+		case 0x23: return mod==Amiga ? SampleFilter : WriteFilter;
 		case 0x32: return mod==Amiga ? CutTrack : CutBlock;
 		case 0x33: return mod==Amiga ? CopyTrack : CopyBlock;
 		case 0x34: return mod==Amiga ? PasteTrack : PasteBlock;

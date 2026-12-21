@@ -64,6 +64,8 @@ protected:
 
 	MixerProxy * 		mixerProxy;
 
+	bool                initialFilter=false, currentFilter=false;
+	void                setHardwareFilter(bool enabled);
 	bool                allocated;
 	bool                irqEnabled;
 

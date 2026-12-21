@@ -58,6 +58,9 @@ struct MEDSettings
 	mp_ubyte splitSpeed; // Original SPD is retained when toggling CH.MODE.
 	mp_uword beforeSplit;
 	bool highQuality, hasPalette;
+	// Inverted defaults keep unmarked modules on the usual XM/PT slide
+	// timing and hexadecimal volume notation when exporting as MED.
+	bool filterOn, decimalVolume, slideFirstTick;
 	mp_uword colors[8];
 
 	static unsigned frames(unsigned speed, bool hq)

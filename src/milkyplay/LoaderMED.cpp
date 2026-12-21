@@ -581,6 +581,9 @@ struct MED
 		mixed = song[768]&128;
 		bpm = song[768]&32;
 		hexVolume = song[767]&16;
+		h.med.filterOn = (song[767]&1)!=0;
+		h.med.decimalVolume = !hexVolume;
+		h.med.slideFirstTick = !(song[767]&32);
 		rowsPerBeat = (song[768]&31)+1;
 		h.flags |= XModule::MODULE_MEDTIMING;
 		h.speed = clamp(tempo(word(song+764)),1,XModule::MED_MAX_BPM);

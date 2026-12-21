@@ -565,8 +565,9 @@ AudioDriver_Paula_ResampleHW::stopSample(ChannelMixer::TMixerChannel * chn)
 }
 
 void
-AudioDriver_Paula_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn, mp_uint32 count)
+AudioDriver_Paula_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn, mp_uint32 count, bool filterOn)
 {
+    setHardwareFilter(filterOn);
     int i;
     ChannelMixer::TMixerChannel *voices = chn;
 
@@ -753,16 +754,18 @@ void AudioDriver_Paula_Split::applyDirect()
             if (v->flags&ChannelMixer::MP_SAMPLE_PLAY) setChannelFrequency(v);
         }
     }
-    tickDone(pending,4);
+    tickDone(pending,4,pendingFilter);
 }
 
-void AudioDriver_Paula_Split::Route::tickDone(Voice *voices,mp_uint32 count)
+void AudioDriver_Paula_Split::Route::tickDone(Voice *voices,mp_uint32 count,bool filterOn)
 {
     auto &d=driver;
     if (!d.firstDirect) {
-        d.tickDone(voices,count);
+        d.tickDone(voices,count,filterOn);
         return;
     }
+    // The paired PCM starts on the next reload, together with the direct voices.
+    d.pendingFilter=filterOn;
     d.filled=true;
     for (unsigned i=d.firstDirect;i<4;++i) {
         Voice &v=d.pending[i], &src=voices[i];

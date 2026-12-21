@@ -359,6 +359,7 @@ void PlayerSTD::restart(mp_uint32 startPosition/* = 0*/, mp_uint32 startRow/* = 
 	if (chninfo == NULL)
 		return;
 
+	amigaFilter=module->header.med.filterOn;
 	bpm	= module->header.speed;
 	tickSpeed = module->header.tempo;
 	ticker = 0;
@@ -876,10 +877,13 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 		}
 	}
 
+	// OctaMED's STS switch suppresses the first pulse of 1/2/3/5/6/A/D.
+	// Fine slides have separate, single-pulse handlers.
+	const bool slideTick=ticker || module->header.med.slideFirstTick;
 	switch (chnInf->eff[effcnt]) {
 		// portamento up
 		case 0x01:
-			if (ticker) {
+			if (slideTick) {
 				chnInf->per-=chnInf->old[effcnt].portaup*4;
 				handlePeriodUnderflow(chn);
 				chnInf->hasVibrato = false; chnInf->finalVibratoPer = 0;
@@ -888,7 +892,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 
 		// portamento down
 		case 0x02:
-			if (ticker) {
+			if (slideTick) {
 				chnInf->per+=chnInf->old[effcnt].portadown*4;
 				handlePeriodOverflow(chn);
 				chnInf->hasVibrato = false; chnInf->finalVibratoPer = 0;
@@ -898,7 +902,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 		// note portamento
 		case 0x03:
 		{
-			if (ticker&&chnInf->destnote) {
+			if (slideTick && chnInf->destnote) {
 				// If this is an XM module we need to store the last portamento operand always in the buffer for the second effect
 				mp_sint32 op = ((module->header.flags & XModule::MODULE_XMPORTANOTEBUFFER)  && numEffects == 2) ? chnInf->old[1].portanote : chnInf->old[effcnt].portanote;
 				if (chnInf->destper>chnInf->per) {
@@ -975,7 +979,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 		// note porta + volume slide
 		case 0x05:
 		{
-			if (ticker&&chnInf->destnote) {
+			if (slideTick && chnInf->destnote) {
 				// If this is an XM module we need to store the last portamento operand always in the buffer for the second effect
 				mp_sint32 op = (module->header.flags & XModule::MODULE_XMPORTANOTEBUFFER) ? chnInf->old[1].portanote : chnInf->old[effcnt].portanote;
 				if (chnInf->destper>chnInf->per) {
@@ -996,8 +1000,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 
 			// i'm not completely sure about this
 			// that case isn't mentioned mp_sint32 the S3M docs
-			if (!(module->header.flags & XModule::MODULE_OLDS3MVOLSLIDES) &&
-				ticker == 0)
+			if (!slideTick && !(module->header.flags & XModule::MODULE_OLDS3MVOLSLIDES))
 				break;
 
 			if (x) {
@@ -1016,9 +1019,10 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 		// vibrato + volume slide
 		case 0x06:
 		{
+			if (!slideTick && (module->header.flags & XModule::MODULE_MEDTIMING)) break;
 			vm = calcVibrato(chnInf, effcnt);
 
-			if (ticker)
+			if (slideTick)
 				chnInf->vibpos[effcnt]+=chnInf->vibspeed[effcnt];
 
 			mp_sint32 finalper = getfinalperiod(chn,chnInf->per+vm);
@@ -1031,8 +1035,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 
 			// i'm not completely sure about this
 			// that case isn't mentioned in the S3M docs
-			if (!(module->header.flags & XModule::MODULE_OLDS3MVOLSLIDES) &&
-				ticker == 0)
+			if (!slideTick && !(module->header.flags & XModule::MODULE_OLDS3MVOLSLIDES))
 				break;
 
 			if (x) {
@@ -1093,7 +1096,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 			// see other volume slides as well
 			if (x&&y) y = 0;
 
-			if (ticker) {
+			if (slideTick) {
 				if (x) {
 					chnInf->vol+=x*4;
 
@@ -1741,6 +1744,9 @@ void PlayerSTD::doEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 effcnt
 	mp_ubyte x,y;
 	mp_sint32 eop=chnInf->eop[effcnt];
 	switch (chnInf->eff[effcnt]) {
+		case 0x30: // E00/E01, also used for MED FF9/FF8
+			if (eop<=1) amigaFilter=eop==0;
+			break;
 		case 0x01 : if (eop) chnInf->old[effcnt].portaup=eop; break;
 		case 0x02 : if (eop) chnInf->old[effcnt].portadown=eop; break;
 		case 0x03 : if (module->header.flags & XModule::MODULE_XMPORTANOTEBUFFER)

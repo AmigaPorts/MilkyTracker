@@ -76,8 +76,8 @@ AudioDriver_Amiga::initDevice(mp_sint32 bufferSizeInWords, mp_uint32 mixFrequenc
     disableDMA();
     disableIRQ();
 
-    // Disable lowpass filter and reset ADKCON
-    *((volatile mp_ubyte *) CIAAPRA) |= CIAF_LED;
+    initialFilter=currentFilter=(*((volatile mp_ubyte *) CIAAPRA) & CIAF_LED)==0;
+    setHardwareFilter(false);
     custom.adkcon = 0xff;
 
     mp_sint32 newBufferSize = alloc(bufferSizeInWords);
@@ -90,6 +90,16 @@ AudioDriver_Amiga::initDevice(mp_sint32 bufferSizeInWords, mp_uint32 mixFrequenc
 #endif
 
 	return newBufferSize;
+}
+
+void AudioDriver_Amiga::setHardwareFilter(bool enabled)
+{
+    if (enabled==currentFilter) return;
+    volatile mp_ubyte &port=*((volatile mp_ubyte *) CIAAPRA);
+    // CIA-A bit 1 is active low. Leave the other port pins alone.
+    if (enabled) port &= ~CIAF_LED;
+    else port |= CIAF_LED;
+    currentFilter=enabled;
 }
 
 mp_sint32
@@ -166,6 +176,7 @@ AudioDriver_Amiga::closeDevice()
     disableDMA();
     disableIRQ();
 
+    setHardwareFilter(initialFilter);
     custom.dmacon = DMAF_SETCLR | dmaconOld;
 
     dealloc();

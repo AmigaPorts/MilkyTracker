@@ -213,7 +213,8 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo)
 	b.word(song+506,studio ? 1 : h.ordnum);
 	b.word(song+764,split ? speed : beat==4 ? h.speed : bpm);
 	b[song+766]=transpose;
-	b[song+767]=split ? 0x70 : 0x30;
+	b[song+767]=(split ? 0x40 : 0) | (h.med.slideFirstTick ? 0 : 0x20) |
+		(h.med.decimalVolume ? 0 : 0x10) | (h.med.filterOn ? 1 : 0);
 	b[song+768]=(studio ? 0x80 : 0) | (split ? 0 : 0x20|(beat-1));
 	b[song+769]=h.tempo;
 	b[song+786]=volume(h.mainvol);
@@ -291,6 +292,9 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo)
 				if (!cmd && !arg) continue;
 				Byte *dest=page ? b.data()+extra[page-1]+cell*2 : out+2;
 				if (!encode(dest,cmd,arg)) return MP_UNSUPPORTED;
+				// Only Cxx uses packed decimal. Sample, track and master levels
+				// remain binary, including on extra SoundStudio command pages.
+				if (dest[0]==12 && h.med.decimalVolume) dest[1]=(dest[1]/10)*16+dest[1]%10;
 				if (dest[0]==15 && dest[1]<=0xf0) {
 					if (split) {
 						dest[1]=MEDSettings::speedFor(dest[1]);

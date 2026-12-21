@@ -484,8 +484,9 @@ AudioDriver_Arne_ResampleHW::stopSample(ChannelMixer::TMixerChannel * chn)
 }
 
 void
-AudioDriver_Arne_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn, mp_uint32 count)
+AudioDriver_Arne_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn, mp_uint32 count, bool filterOn)
 {
+    setHardwareFilter(filterOn);
     int i;
     ChannelMixer::TMixerChannel *voices = chn;
 

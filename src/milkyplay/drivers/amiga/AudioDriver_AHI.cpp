@@ -328,10 +328,10 @@ void HybridDMA::apply(Frame &f)
 			if (v->flags&ChannelMixer::MP_SAMPLE_PLAY) output.setChannelFrequency(v);
 		}
 	}
-	if (f.count) output.tickDone(f.voices,f.count);
+	if (f.count) output.tickDone(f.voices,f.count,f.filterOn);
 }
 
-void HybridDMA::tickDone(Voice *voices,mp_uint32 count)
+void HybridDMA::tickDone(Voice *voices,mp_uint32 count,bool filterOn)
 {
 	if (revision!=SamplePool::revision) {
 		for (auto &f : frames) f.count=0;
@@ -357,6 +357,7 @@ void HybridDMA::tickDone(Voice *voices,mp_uint32 count)
 		v.finalvoll=src.finalvoll/100*level;
 		v.finalvolr=src.finalvolr/100*level;
 	}
+	f.filterOn=filterOn;
 	f.count=count;
 	f.starts=starts;
 	f.stops=stops;

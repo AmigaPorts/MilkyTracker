@@ -139,6 +139,8 @@ public:
 	void unpause();
 	bool isPaused() const;
 
+	bool getAmigaFilter() const;
+	void setAmigaFilter(bool enabled);
 	void getSpeed(mp_sint32& BPM, mp_sint32& speed);
 	void setSpeed(mp_sint32 BPM, mp_sint32 speed, bool adjustModuleHeader = true);
 	

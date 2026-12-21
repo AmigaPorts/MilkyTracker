@@ -52,6 +52,7 @@ static struct MUI_CustomClass *areaClass;
 enum { KeyCommand=0x30000, MedCommand=0x30800, NoteKey=0x31000 };
 static const View *activeView;
 static MUI_EventHandlerNode keyboard;
+static bool shiftClick;
 static bool handleKey(const IntuiMessage *event);
 static void renderArea(Object *obj,const View &frame,bool full);
 
@@ -349,6 +350,8 @@ static bool enteringText()
 
 static bool handleKey(const IntuiMessage *event)
 {
+	if (event && event->Class==IDCMP_MOUSEBUTTONS && event->Code==SELECTDOWN)
+		shiftClick=(event->Qualifier & (IEQUALIFIER_LSHIFT|IEQUALIFIER_RSHIFT))!=0;
 	if (!event || event->Class!=IDCMP_RAWKEY || !activeView ||
 	    sections.active() || enteringText()) return false;
 #ifdef SYNTH
@@ -393,7 +396,7 @@ bool openInterface(bool welcome,bool classicLayout)
 	if (!classic) keyboard.ehn_Object=normal.find(PATTERN_EDITOR);
 #endif
 	keyboard.ehn_Class=areaClass->mcc_Class;
-	keyboard.ehn_Events=IDCMP_RAWKEY;
+	keyboard.ehn_Events=IDCMP_RAWKEY | (classic ? IDCMP_MOUSEBUTTONS : 0);
 	keyboard.ehn_Priority=10;
 	DoMethod(window,MUIM_Window_AddEventHandler,&keyboard);
 	DoMethod(window,MUIM_Notify,MUIA_Window_InputEvent,(ULONG)"control q",application,2,MUIM_Application_ReturnID,KeyCommand+Quit);
@@ -468,6 +471,7 @@ Action poll()
 		return key;
 	}
 #ifdef MILKY_MUI_OCTAMED
+	if (classic && id==SampleFilter && shiftClick) return classicAction(WriteFilter);
 	if (classic) return id<Quit ? classicAction(Action(id)) : None;
 #endif
 #ifdef MILKY_MUI_STANDARD

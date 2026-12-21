@@ -116,7 +116,7 @@ public:
     virtual void 		setChannelVolume(ChannelMixer::TMixerChannel * chn);
     virtual void 		playSample(ChannelMixer::TMixerChannel * chn);
     virtual void 		stopSample(ChannelMixer::TMixerChannel * chn);
-	virtual void 		tickDone(ChannelMixer::TMixerChannel * chn, mp_uint32 count);
+	virtual void 		tickDone(ChannelMixer::TMixerChannel * chn, mp_uint32 count, bool filterOn) override;
     virtual int 		getOperationFrequency();
 };
 
@@ -133,13 +133,13 @@ class AudioDriver_Paula_Split : public AudioDriver_Paula_ResampleHW
 		void stopSample(Voice *v) override;
 		void setChannelFrequency(Voice *v) override;
 		void setChannelVolume(Voice *v) override;
-		void tickDone(Voice *v,mp_uint32 count) override;
+		void tickDone(Voice *v,mp_uint32 count,bool filterOn) override;
 	} route;
 	PaulaSplit split;
 	struct Interrupt reload;
 	mp_sbyte *pcm=NULL;
 	unsigned half=0, starts=0, stops=0, revision=0;
-	bool filled=false, queued=false;
+	bool filled=false, queued=false, pendingFilter=false;
 	Voice pending[4];
 	void applyDirect();
 	void resetOutput();

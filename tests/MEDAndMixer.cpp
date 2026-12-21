@@ -176,8 +176,10 @@ struct Paula : ProxyProcessor
 		if (!c->index) { last=SamplePool::pcm(c->sample); flags=c->flags; }
 		voices |= 1u << c->index;
 	}
-	void tickDone(ChannelMixer::TMixerChannel *, mp_uint32 channels) override
+	bool filter=false;
+	void tickDone(ChannelMixer::TMixerChannel *, mp_uint32 channels, bool enabled) override
 	{
+		filter=enabled;
 		count = channels;
 		++frames;
 	}
@@ -332,6 +334,93 @@ void testPaulaSplit()
 		ticks+=block.packets;
 	}
 	CHECK(ticks==unsigned(572ULL*124*250*1000/3546895));
+}
+
+void testMEDPlayFlags(bool sts, bool decimal, bool initialFilter)
+{
+	Fixture b(1);
+	b[64+767]=(sts ? 0x20 : 0) | (decimal ? 0 : 0x10) | (initialFilter ? 1 : 0);
+	b[64+769]=3;
+	b.word(962,4);
+	const auto put=[&](unsigned row,unsigned track,unsigned note,unsigned cmd,unsigned arg) {
+		const unsigned i=968+row*16+track*4;
+		b[i]=note; b[i+1]=note ? 1 : 0; b[i+2]=cmd; b[i+3]=arg;
+	};
+	put(0,0,13,0,0);
+	put(0,1,13,0,0);
+	put(0,2,13,12,decimal ? 0x42 : 42);
+	put(1,0,0,1,2);
+	put(1,1,0,2,2);
+	put(1,2,0,13,1);
+	put(1,3,0,15,0xf8);
+	put(2,0,17,3,2);
+	put(2,1,0,5,1);
+	put(2,2,0,6,1);
+	put(2,3,0,15,0xf9);
+	put(3,0,0,0x11,2);
+	put(3,2,0,0x1b,1);
+
+	XModule m;
+	CHECK(b.load(m)==MP_OK);
+	convertForEditor(m,"milkyplay-playflags.xm");
+	const char *out="milkyplay-playflags.med";
+	reserveOutput(out);
+	CHECK(m.saveMEDModule(out,false)==MP_OK);
+	CHECK(m.loadModule(out)==MP_OK);
+	std::remove(out);
+	const auto &med=m.header.med;
+	CHECK(med.slideFirstTick==!sts && med.decimalVolume==decimal && med.filterOn==initialFilter);
+
+	struct Trace : Paula {
+		int period[2]={};
+		BlockTiming beginBlock(const TXMHeader *,unsigned,mp_uint32 &) override { return {1,true}; }
+		void tickDone(ChannelMixer::TMixerChannel *ch,mp_uint32 n,bool enabled) override {
+			CHECK(n==4);
+			period[0]=ch[0].period;
+			period[1]=ch[1].period;
+			Paula::tickDone(ch,n,enabled);
+		}
+	} trace;
+	MixerProxyHardwareOut proxy(4,&trace);
+	PlayerSTD player(22050);
+	player.setBufferSize(512);
+	CHECK(player.startPlaying(&m)==MP_OK);
+	auto pulse=[&]() {
+		CHECK(proxy.lock(512,8));
+		player.mix(&proxy);
+		proxy.unlock(NULL);
+		TPlayerChannelInfo info;
+		CHECK(player.grabChannelInfo(2,info));
+		return int(info.volume);
+	};
+	int volume=pulse(), base=trace.period[0];
+	CHECK(volume==XModule::vol64to255(42) && base>0 && trace.period[1]==base);
+	CHECK(trace.filter==initialFilter);
+	pulse(); pulse();
+	const int step=2*1024; // hardware periods have ten fractional bits
+	const int first=sts ? 0 : 1;
+	CHECK(pulse()==volume-4*first);
+	CHECK(trace.period[0]==base-step*first && trace.period[1]==base+step*first);
+	CHECK(!trace.filter);
+	pulse();
+	CHECK(pulse()==volume-4*(first+2));
+	CHECK(trace.period[0]==base-step*(first+2) && trace.period[1]==base+step*(first+2));
+	int previous=trace.period[0];
+	CHECK(pulse()==volume-4*(2*first+2));
+	CHECK(trace.period[0]==previous-step*first && trace.filter);
+	TPlayerChannelInfo info;
+	CHECK(player.grabChannelInfo(1,info) && info.volume==255-4*first);
+	pulse();
+	volume=pulse();
+	previous=trace.period[0];
+	// Fine slides always apply exactly once, regardless of STS.
+	CHECK(pulse()==volume-4 && trace.period[0]==previous-step);
+	CHECK(pulse()==volume-4 && trace.period[0]==previous-step);
+	CHECK(m.header.med.filterOn==initialFilter);
+	player.restart();
+	pulse();
+	CHECK(trace.filter==initialFilter);
+	player.stopPlaying();
 }
 
 void testSplitClock(bool hq)
@@ -647,6 +736,7 @@ static void checkMEDShortcuts()
 	CHECK(lookup(0x40,17,false)==Play);
 	CHECK(lookup(0x40,64,true)==PlayBlock);
 	CHECK(lookup(0x19,128,true)==Play);
+	CHECK(lookup(0x23,128,true)==SampleFilter && lookup(0x23,65,true)==WriteFilter);
 	CHECK(lookup(0x45,0,false)==ToggleEntry);
 	CHECK(lookup(0xc5,0,true)==None);
 	CHECK(lookup(0x50,8,true)==FilePage && lookup(0x50,8,false)==Open);
@@ -684,6 +774,7 @@ int main(int argc, char **argv)
 	testSamplePool();
 	testSynchronousMixer();
 	testMEDTiming();
+	for (unsigned flags=0;flags<8;++flags) testMEDPlayFlags(flags&1,flags&2,flags&4);
 	testPaulaSplit();
 	testSplitClock(false);
 	testSplitClock(true);

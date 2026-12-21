@@ -33,6 +33,7 @@ void cell(char *out, const mp_ubyte *slot, unsigned effects, bool classic, bool 
 		int e=slot[2+j*2], v=slot[3+j*2];
 		if (!e && !v) continue;
 		if (e==XModule::MEDSynthJump) { command=classic?14:32; param=v; }
+		else if (classic && e==0x30 && v<=1) { command=15; param=0xf9-v; }
 		else if (e==0x1c) { command=9; param=v; }
 		else if (e==0x0c) { command=12; param=(v*64+127)/255; }
 		else {
@@ -78,7 +79,7 @@ class Session
 	unsigned start=0, elapsed=0;
 	unsigned lastPeak=0;
 	int estimate=-1;
-	bool wasPlaying=false, decimal=false;
+	bool wasPlaying=false;
 	// Only the classic sequence view has a selectable blank row. The
 	// document and replayer must always hold an actual order index.
 	bool afterLast=false, entry=false;
@@ -310,8 +311,33 @@ class Session
 			player->playPattern(block,order,action==PlayBlock ? 0 : row,muted,action==PlayRow);
 			return;
 		case Stop: player->stop(); return;
-		case Hex: decimal=false; return;
-		case Decimal: decimal=true; return;
+		case Hex: case Decimal: {
+			auto &med=doc.getModule()->header.med;
+			if (med.decimalVolume!=(action==Decimal)) {
+				med.decimalVolume=action==Decimal;
+				doc.setChanged();
+			}
+			return;
+		}
+		case ToggleSTSlides: {
+			auto &med=doc.getModule()->header.med;
+			med.slideFirstTick=!med.slideFirstTick;
+			doc.setChanged();
+			return;
+		}
+		case SampleFilter: {
+			const bool enabled=!player->getAmigaFilter();
+			if (doc.getModule()->header.med.filterOn!=enabled) doc.setChanged();
+			player->setAmigaFilter(enabled);
+			return;
+		}
+		case WriteFilter: {
+			const TXMPattern *pattern=edit.getPattern();
+			if (!player->isPlaying() && pattern && pattern->patternData && pattern->effnum &&
+			    edit.getCursor().channel<pattern->channum && row>=0 && row<pattern->rows)
+				edit.writeEffect(pattern->effnum-1,0x30,player->getAmigaFilter() ? 0 : 1,true);
+			return;
+		}
 		case SetTitle: doc.setTitle(songTitle(),20); return;
 		case EstimateTime:
 			estimate=SongLengthEstimator(doc.getModule()).estimateSongLengthInSeconds();
@@ -709,7 +735,9 @@ class Session
 		}
 		view.playing=playing;
 		view.patternPlay=player->isPlayingPattern();
-		view.decimal=decimal;
+		view.decimal=classic && m.header.med.decimalVolume;
+		view.filter=player->getAmigaFilter();
+		view.stSlides=!m.header.med.slideFirstTick;
 		view.entry=entry;
 		view.medKeys=prefs.medKeys;
 		view.chord=chord;
@@ -772,7 +800,7 @@ class Session
 			for (int c=0;c<(classic?16:gridTracks()) && firstTrack+c<view.tracks && firstTrack+c<p.channum;++c) {
 				const mp_ubyte *slot=p.patternData+(r*p.channum+firstTrack+c)*(2+p.effnum*2);
 				char buf[10];
-				cell(buf,slot,p.effnum,classic,classic && (m.header.flags&XModule::MODULE_MEDTIMING),decimal);
+				cell(buf,slot,p.effnum,classic,classic && (m.header.flags&XModule::MODULE_MEDTIMING),view.decimal);
 				if (classic) memcpy(view.rows[i][c],buf,10);
 				else memcpy(line+GridLeft+1+c*GridStride,buf,10);
 			}

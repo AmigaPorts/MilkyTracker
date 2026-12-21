@@ -483,6 +483,7 @@ public:
 	ResamplerBase*  getCurrentResampler() const { return resamplerTable[resamplerType]; }
 
 protected:
+	bool			amigaFilter=false; // live hardware filter state, separate from the song default
 	bool			initialized;
 	bool			startPlay;
 
