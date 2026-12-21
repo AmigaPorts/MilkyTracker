@@ -128,7 +128,7 @@ class AudioDriver_Paula_Split : public AudioDriver_Paula_ResampleHW
 	struct Route : ProxyProcessor {
 		AudioDriver_Paula_Split &driver;
 		explicit Route(AudioDriver_Paula_Split &d) : driver(d) {}
-		unsigned beginBlock(const TXMHeader *song, mp_uint32 &count) override;
+		BlockTiming beginBlock(const TXMHeader *song, unsigned tempo, mp_uint32 &count) override;
 		void playSample(Voice *v) override;
 		void stopSample(Voice *v) override;
 		void setChannelFrequency(Voice *v) override;

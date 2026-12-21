@@ -60,10 +60,15 @@ struct MEDSettings
 	bool highQuality, hasPalette;
 	mp_uword colors[8];
 
+	static unsigned frames(unsigned speed, bool hq)
+	{
+		// The v4 mixer uses 110..200 words and doubles the length in HQ.
+		return (100 + 10 * (speed && speed<10 ? speed : 10)) * (hq ? 4 : 2);
+	}
+
 	static unsigned bpm(unsigned speed)
 	{
-		// 110..200 words per DMA interrupt at PAL period 227.
-		unsigned cycles = (100 + 10 * (speed && speed<10 ? speed : 10)) * 2 * 227;
+		unsigned cycles = frames(speed,false) * 227;
 		return (3546895u * 5 / 2 + cycles / 2) / cycles;
 	}
 

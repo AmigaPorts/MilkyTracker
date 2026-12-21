@@ -286,7 +286,7 @@ void testPaulaSplit()
 		h.channum=16;
 		h.med.channels=n;
 		h.med.splitSpeed=1;
-		mix.configure(&h,count);
+		mix.configure(&h,MEDSettings::bpm(h.med.splitSpeed),count);
 		CHECK(count==n && mix.pairs==n-4);
 		for (unsigned i=0;i<mix.pairs;++i) {
 			mix.render(i,v,count,out);
@@ -296,12 +296,12 @@ void testPaulaSplit()
 	}
 	mp_uint32 count=32;
 	h.med.channels=0;
-	mix.configure(&h,count);
+	mix.configure(&h,MEDSettings::bpm(h.med.splitSpeed),count);
 	CHECK(mix.pairs==4 && count==16);
 	mix.render(3,v,count,out);
 	CHECK(out[0]==40);
 	count=5;
-	mix.configure(&h,count);
+	mix.configure(&h,MEDSettings::bpm(h.med.splitSpeed),count);
 	v[0].flags|=ChannelMixer::MP_SAMPLE_MUTE;
 	mix.render(0,v,count,out);
 	CHECK(out[0]==10);
@@ -311,12 +311,65 @@ void testPaulaSplit()
 	mix.render(0,v,count,out);
 	CHECK(out[3]==10 && out[4]==0 && !(v[4].flags&ChannelMixer::MP_SAMPLE_PLAY));
 	h.med.channels=5; h.med.highQuality=true; h.med.splitSpeed=33;
-	mix.configure(&h,count);
+	mix.configure(&h,MEDSettings::bpm(h.med.splitSpeed),count);
 	CHECK(mix.frames==800 && mix.period==124);
-	PaulaSplit clock;
+	for (bool hq : {false,true}) {
+		h.med.highQuality=hq;
+		for (unsigned speed=1;speed<=10;++speed) {
+			auto block=mix.configure(&h,MEDSettings::bpm(speed),count);
+			CHECK(block.songTick && block.packets==1);
+			CHECK(mix.frames==(100+10*speed)*(hq ? 4 : 2));
+		}
+	}
+	// Automatic XM routing still uses the fractional 250 Hz timer,
+	// even when the song happens to have the same BPM as a MED rate.
+	h.med.channels=0;
 	unsigned ticks=0;
-	for (unsigned j=0;j<1000;++j) ticks+=clock.configure(&h,count);
-	CHECK(ticks==unsigned(800ULL*124*250*1000/3546895));
+	for (unsigned j=0;j<1000;++j) {
+		auto block=mix.configure(&h,MEDSettings::bpm(6),count);
+		CHECK(!block.songTick);
+		ticks+=block.packets;
+	}
+	CHECK(ticks==unsigned(572ULL*124*250*1000/3546895));
+}
+
+void testSplitClock(bool hq)
+{
+	// SPD 6, five ticks per row. F01 on the second row must change
+	// the next DMA length without skipping or duplicating a song tick.
+	Fixture b(1);
+	b.word(960,8); b.word(962,5);
+	b[64+767]=0x40; b[64+768]=0; b[64+769]=5;
+	b.word(64+764,6);
+	b[970]=b[971]=0;
+	b[1002]=15; b[1003]=1;
+	XModule m;
+	CHECK(b.load(m)==MP_OK);
+	m.header.med.highQuality=hq;
+	struct Output : Paula {
+		PaulaSplit mix;
+		BlockTiming beginBlock(const TXMHeader *song, unsigned tempo, mp_uint32 &count) override
+		{
+			return mix.configure(song,tempo,count);
+		}
+	} output;
+	struct Listener : PlayerSTD::StatusEventListener {
+		unsigned ticks=0;
+		void playerTickStarted(PlayerSTD &, XModule &) override { ++ticks; }
+	} listener;
+	PlayerSTD player(22050,&listener);
+	MixerProxyHardwareOut proxy(64,&output);
+	player.setBufferSize(512);
+	CHECK(player.startPlaying(&m)==MP_OK);
+	for (unsigned i=0;i<24;++i) {
+		CHECK(proxy.lock(512,8));
+		player.mix(&proxy);
+		proxy.unlock(NULL);
+		CHECK(output.count==8 && output.frames==i+1 && listener.ticks==i+1);
+		CHECK(player.getRow()==int(i/5));
+		CHECK(output.mix.frames==(i<6 ? 320u : 220u)*(hq ? 2 : 1));
+	}
+	player.stopPlaying();
 }
 
 void testCommands()
@@ -602,6 +655,8 @@ int main(int argc, char **argv)
 	testSynchronousMixer();
 	testMEDTiming();
 	testPaulaSplit();
+	testSplitClock(false);
+	testSplitClock(true);
 	testClassicSettings();
 	testCommands();
 	testSynth();

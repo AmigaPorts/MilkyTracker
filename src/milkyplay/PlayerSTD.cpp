@@ -280,6 +280,11 @@ mp_sint32 PlayerSTD::setBufferSize(mp_uint32 bufferSize)
 
 void PlayerSTD::timerHandler(mp_sint32 currentBeatPacket)
 {
+	processTimer(currentBeatPacket,false);
+}
+
+void PlayerSTD::processTimer(mp_sint32 currentBeatPacket, bool songTick)
+{
 	PlayerBase::timerHandler(currentBeatPacket);
 
 	if (paused)
@@ -288,12 +293,9 @@ void PlayerSTD::timerHandler(mp_sint32 currentBeatPacket)
 	if (statusEventListener)
 		statusEventListener->timerTickStarted(*this, *module);
 
-	mp_int64 dummy = (mp_int64)BPMCounter;
-	dummy+=(mp_int64)adder;
-	BPMCounter=(mp_sint32)dummy;
-
-	// check overflow-carry
-	if ((dummy>>32))
+	// A zero adder also stops one-row playback and a halted song.
+	if (!songTick) BPMCounter+=adder;
+	if (songTick ? adder!=0 : BPMCounter<adder)
 	{
 #ifdef MILKYTRACKER
 		setActiveChannels(initialNumChannels);

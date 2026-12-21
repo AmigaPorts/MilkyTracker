@@ -1,7 +1,7 @@
 #ifndef MILKYPLAY_PAULA_SPLIT_H
 #define MILKYPLAY_PAULA_SPLIT_H
 
-#include "ChannelMixer.h"
+#include "ProxyProcessor.h"
 #include "XModule.h"
 
 // OctaMED shares AUDi between tracks i and i+4. For wider tracker
@@ -9,11 +9,12 @@
 class PaulaSplit
 {
 	typedef ChannelMixer::TMixerChannel Voice;
-	public:
+public:
 	enum { Capacity=800 };
 private:
 	mp_sint32 sum[Capacity];
 	unsigned remainder=0;
+	unsigned lastTempo=0, lastSpeed=0;
 
 	static void add(Voice &v, unsigned period, unsigned frames, mp_sint32 *dst)
 	{
@@ -72,7 +73,7 @@ public:
 		return gain>64 ? 64 : gain;
 	}
 
-	unsigned configure(const TXMHeader *song, mp_uint32 &count)
+	ProxyProcessor::BlockTiming configure(const TXMHeader *song, unsigned tempo, mp_uint32 &count)
 	{
 		if (song) {
 			unsigned n=song->med.channels ? song->med.channels : song->channum;
@@ -80,20 +81,29 @@ public:
 			if (count>n) count=n;
 		}
 		pairs=count>8 ? 4 : count>4 ? count-4 : 0;
-		if (!pairs) { remainder=0; return 5; }
+		if (!pairs) { remainder=0; return {5,false}; }
 		bool hq=song && song->med.highQuality;
 		period=hq ? 124 : 227;
 		frames=hq ? 572 : 312;
-		if (song && song->med.channels>4) {
-			unsigned speed=song->med.splitSpeed;
-			frames=(100+10*(speed && speed<10 ? speed : 10))*(hq ? 4 : 2);
+		if (song && song->med.channels>4 && tempo) {
+			// Follow Fxx as well as the initial SPD. Resolve only on changes
+			// so there is no table search in the steady-state interrupt.
+			if (lastTempo!=tempo) {
+				lastTempo=tempo;
+				lastSpeed=MEDSettings::speedFor(tempo);
+			}
+			if (lastSpeed) {
+				frames=MEDSettings::frames(lastSpeed,hq);
+				remainder=0;
+				return {1,true};
+			}
 		}
-		// The DMA buffer, not the display refresh, clocks the replayer.
-		// Carry partial 250 Hz ticks to avoid accumulating tempo error.
+		// XM and other songs with independent BPM keep the 250 Hz clock.
+		// Carry partial packets across reloads to avoid tempo drift.
 		remainder+=frames*period*250;
 		unsigned ticks=remainder/3546895;
 		remainder-=ticks*3546895;
-		return ticks;
+		return {ticks,false};
 	}
 
 	void render(unsigned output, Voice *voices, unsigned count, mp_sbyte *dst)

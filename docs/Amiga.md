@@ -184,7 +184,11 @@ MilkyTracker RTG HYBRID Work:Modules/Studio.med
   or 124 with HQ. Each voice keeps its own volume and sample position.
   Use PLAY to choose the classic 4–8 voice mode while stopped. This
   leaves the pattern columns intact. In split mode SPD 1–10 changes
-  the buffer length, with 11–240 equivalent to 10.
+  the buffer length, with 11–240 equivalent to 10. Each DMA reload
+  advances one tracker tick, including after Fxx speed changes. HQ
+  doubles the buffer size while changing the period from 227 to 124,
+  making those ticks about 9.25% longer as in OctaMED v4. Automatic
+  splitting of XM songs keeps the song’s independent BPM clock.
 * For other module formats the driver follows song width automatically.
   Above eight voices MilkyTracker extends the pairing in banks of four,
   so tracks 1, 5, 9 and 13 share AUD0 in a 16-track XM. This costs

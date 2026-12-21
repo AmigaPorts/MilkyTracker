@@ -448,6 +448,9 @@ private:
 	void			setNewPosition(mp_sint32 poscnt);
 
 	void			tickhandler();
+	void			processTimer(mp_sint32 currentBeatPacket, bool songTick);
+	unsigned		hardwareTempo() const override { return bpm; }
+	void			hardwareTick() override { processTimer(0,true); }
 
 	mp_sint32		allocateStructures();
 	void			freeMemory();

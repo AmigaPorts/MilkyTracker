@@ -427,6 +427,8 @@ public:
 	void			hardwareOutChannel(MixerProxy * mixerProxy, mp_uint32 c);
 	void			hardwareOut(MixerProxy * mixerProxy);
 	virtual const TXMHeader *hardwareSong() const { return NULL; }
+	virtual unsigned hardwareTempo() const { return 0; }
+	virtual void hardwareTick() { timer(0); }
 
 	virtual void	mix(MixerProxy * mixerProxy);
 

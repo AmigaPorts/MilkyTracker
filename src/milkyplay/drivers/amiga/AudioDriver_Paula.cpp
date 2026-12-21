@@ -699,11 +699,11 @@ void AudioDriver_Paula_Split::onReload()
     if (!filled && firstDirect) disableDMA();
 }
 
-unsigned AudioDriver_Paula_Split::Route::beginBlock(const TXMHeader *song, mp_uint32 &count)
+ProxyProcessor::BlockTiming AudioDriver_Paula_Split::Route::beginBlock(const TXMHeader *song, unsigned tempo, mp_uint32 &count)
 {
     auto &d=driver;
     unsigned previous=d.split.period;
-    unsigned ticks=d.split.configure(song,count);
+    const BlockTiming timing=d.split.configure(song,tempo,count);
     if (d.firstDirect!=d.split.pairs || (d.firstDirect && previous!=d.split.period)) {
         d.resetOutput();
         if (d.split.pairs) {
@@ -711,12 +711,12 @@ unsigned AudioDriver_Paula_Split::Route::beginBlock(const TXMHeader *song, mp_ui
             d.firstDirect=d.split.pairs;
         } else ciab.ciaicr=CIAICRF_SETCLR|CIAICRF_TA;
     }
-    return ticks;
+    return timing;
 }
 
 void AudioDriver_Paula_Split::Route::playSample(Voice *v)
 {
-        if (!driver.firstDirect) driver.playSample(v);
+    if (!driver.firstDirect) driver.playSample(v);
     else if (v->index<4) {
         driver.starts|=1u<<v->index;
         driver.stops&=~(1u<<v->index);
