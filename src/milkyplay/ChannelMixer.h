@@ -45,6 +45,8 @@
 #include "AudioDriverBase.h"
 #include "Mixable.h"
 
+struct TXMHeader;
+
 #define MP_FP_CEIL(x)			(((x)+65535)>>16)
 #define MP_FP_MUL(a, b)			((mp_sint32)(((mp_int64)(a)*(mp_int64)(b))>>16))
 
@@ -424,6 +426,7 @@ public:
 	void			directOut(MixerProxy * mixerProxy);
 	void			hardwareOutChannel(MixerProxy * mixerProxy, mp_uint32 c);
 	void			hardwareOut(MixerProxy * mixerProxy);
+	virtual const TXMHeader *hardwareSong() const { return NULL; }
 
 	virtual void	mix(MixerProxy * mixerProxy);
 

@@ -151,6 +151,7 @@ public:
 
     const PPSize&           getWindowSize() const { return windowSize; }
     pp_uint32               getBpp() const { return bpp; }
+    void                    resolveAudio();
     AudioDriverInterface *  createAudioDriver();
     AudioDriver             getAudioDriver() const { return audioDriver; }
     AudioMixer              getAudioMixer() const { return audioMixer; }

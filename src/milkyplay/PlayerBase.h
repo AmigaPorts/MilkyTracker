@@ -140,6 +140,7 @@ public:
 
 protected:
 	XModule*		module;
+	const TXMHeader *hardwareSong() const override;
 
 	bool			paused;					// Player is paused
 	bool			halted;					// Playing has been stopped (song is over)

@@ -3,6 +3,7 @@
 #include "MEDEditorState.h"
 #include "ChannelMixer.h"
 #include "PlayerSTD.h"
+#include "PaulaSplit.h"
 #include "MixerProxy.h"
 #include "ProxyProcessor.h"
 #include "MasterMixer.h"
@@ -214,6 +215,94 @@ void convertForEditor(XModule &m, const char *path)
 	CHECK(m.loadModule(path)==MP_OK);
 	state.restore(m);
 	std::remove(path);
+}
+
+void testClassicSettings()
+{
+	Fixture b(1);
+	b.dword(32,1024);
+	b.dword(1056,1120);
+	for (int i=0;i<8;++i) b.word(1120+i*2,i*0x111);
+	b[64+767]=0x40;
+	b[64+768]=0;
+	b.word(64+764,1);
+	b[970]=15; b[971]=2;
+	b.word(960,12);
+	XModule m;
+	for (unsigned n=5;n<=8;++n) {
+		for (unsigned i=0;i<4;++i) b[1060+i]=i<n-4 ? 0 : (i==1 ? 1 : 255);
+		CHECK(b.load(m)==MP_OK);
+		CHECK(m.header.med.channels==n && m.phead[0].medTracks==12);
+		CHECK(m.header.speed==178 && m.phead[0].patternData[3]==MEDSettings::bpm(2));
+		convertForEditor(m,"milkyplay-colors.xm");
+		CHECK(m.header.med.hasPalette && m.header.med.channels==n);
+		CHECK(m.phead[0].medTracks==12);
+		const char *out="milkyplay-colors.med";
+		reserveOutput(out);
+		CHECK(m.saveMEDModule(out)==MP_OK);
+		CHECK(m.loadModule(out)==MP_OK);
+		std::remove(out);
+		CHECK(m.header.med.channels==n && m.header.channum==12 && m.header.med.splitSpeed==1);
+		CHECK(!memcmp(m.header.sig,"MMD1",4));
+		CHECK(m.header.med.hasPalette && m.header.med.colors[7]==0x777);
+		CHECK(m.phead[0].patternData[3]==MEDSettings::bpm(2));
+	}
+	b.dword(1056,b.size()-15);
+	CHECK(b.load(m)!=MP_OK);
+}
+
+void testPaulaSplit()
+{
+	PaulaSplit mix;
+	TXMHeader h={};
+	ChannelMixer::TMixerChannel v[16];
+	mp_sbyte wave[16][4], out[PaulaSplit::Capacity];
+	SamplePool::Entry entries[16]={};
+	for (unsigned i=0;i<16;++i) {
+		entries[i].source=wave[i];
+		memset(wave[i],(i+1)*4,4);
+		v[i].sample=&entries[i];
+		v[i].flags=ChannelMixer::MP_SAMPLE_PLAY|1;
+		v[i].smplen=v[i].loopend=4;
+		v[i].finalvoll=1<<30;
+		v[i].period=227<<10;
+	}
+	for (unsigned n=4;n<=8;++n) {
+		mp_uint32 count=64;
+		h.channum=16;
+		h.med.channels=n;
+		h.med.splitSpeed=1;
+		mix.configure(&h,count);
+		CHECK(count==n && mix.pairs==n-4);
+		for (unsigned i=0;i<mix.pairs;++i) {
+			mix.render(i,v,count,out);
+			CHECK(mix.frames==220 && mix.period==227);
+			CHECK(out[0]==int(i*4+12) && out[219]==out[0]);
+		}
+	}
+	mp_uint32 count=32;
+	h.med.channels=0;
+	mix.configure(&h,count);
+	CHECK(mix.pairs==4 && count==16);
+	mix.render(3,v,count,out);
+	CHECK(out[0]==40);
+	count=5;
+	mix.configure(&h,count);
+	v[0].flags|=ChannelMixer::MP_SAMPLE_MUTE;
+	mix.render(0,v,count,out);
+	CHECK(out[0]==10);
+	v[0].flags=0;
+	v[4].flags=ChannelMixer::MP_SAMPLE_PLAY;
+	v[4].smppos=0;
+	mix.render(0,v,count,out);
+	CHECK(out[3]==10 && out[4]==0 && !(v[4].flags&ChannelMixer::MP_SAMPLE_PLAY));
+	h.med.channels=5; h.med.highQuality=true; h.med.splitSpeed=33;
+	mix.configure(&h,count);
+	CHECK(mix.frames==800 && mix.period==124);
+	PaulaSplit clock;
+	unsigned ticks=0;
+	for (unsigned j=0;j<1000;++j) ticks+=clock.configure(&h,count);
+	CHECK(ticks==unsigned(800ULL*124*250*1000/3546895));
 }
 
 void testCommands()
@@ -498,6 +587,8 @@ int main(int argc, char **argv)
 	testSamplePool();
 	testSynchronousMixer();
 	testMEDTiming();
+	testPaulaSplit();
+	testClassicSettings();
 	testCommands();
 	testSynth();
 	testManyWaves();

@@ -1090,7 +1090,8 @@ void ChannelMixer::hardwareOut(MixerProxy * mixerProxy)
 	mp_uint32 nChannels = mixerNumActiveChannels < nDriverChannels ? mixerNumActiveChannels : nDriverChannels;
 
 	// Internally we run with 250hz, so operate as much as necessary!
-	for(nb = 0; nb < 250 / mixerProxy->getProcessor()->getOperationFrequency(); nb++) {
+	const unsigned ticks = mixerProxy->getProcessor()->beginBlock(hardwareSong(), nChannels);
+	for(nb = 0; nb < ticks; nb++) {
 		timer(nb);
 
 		for(c = 0; c < nChannels; c++) {

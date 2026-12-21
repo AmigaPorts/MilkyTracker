@@ -15,11 +15,15 @@ class MEDEditorState
 	std::vector<Jump> jumps;
 	mp_ubyte gain[64], pan[64], rowsPerBeat;
 	mp_uword bpm,speed;
+	MEDSettings settings;
+	mp_ubyte widths[256];
 	std::unique_ptr<MEDBank> bank;
 
 public:
 	void capture(XModule &module)
 	{
+		settings=module.header.med;
+		memset(widths,0,sizeof(widths));
 		rowsPerBeat=module.header.medRowsPerBeat;
 		bpm=module.header.medBPM;
 		speed=module.header.speed;
@@ -29,6 +33,7 @@ public:
 		for (unsigned i=0; i<module.header.patnum; ++i)
 		{
 			const TXMPattern &p=module.phead[i];
+			if (i<256) widths[i]=p.medTracks;
 			if (!p.patternData) continue;
 			const mp_ubyte *slot=p.patternData;
 			for (unsigned r=0; r<p.rows; ++r)
@@ -43,6 +48,9 @@ public:
 	void restore(XModule &module)
 	{
 		module.header.flags |= XModule::MODULE_MEDTIMING;
+		module.header.med=settings;
+		for (unsigned i=0; i<module.header.patnum && i<256; ++i)
+			module.phead[i].medTracks=widths[i];
 		module.header.medRowsPerBeat=rowsPerBeat;
 		module.header.medBPM=bpm;
 		module.header.speed=speed;

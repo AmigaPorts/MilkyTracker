@@ -9,7 +9,7 @@ namespace MUIInterface
 		None, Play, Stop, PlayBlock, ContinueSong, ContinueBlock,
 		FirstOrder, PrevOrder, NextOrder, LastOrder, InsertAdvance, PrevInstrument, NextInstrument, Slower, Faster,
 		FewerTicks, MoreTicks, PrevTracks, NextTracks, InsertOrder, DeleteOrder,
-		IncBlock, DecBlock, Channels4, Channels5, Channels6, Channels7, Channels8, Mute0, Mute1, Mute2, Mute3, Mute4, Mute5, Mute6, Mute7,
+		IncBlock, DecBlock, Channels4, Channels5, Channels6, Channels7, Channels8, SplitHQ, Mute0, Mute1, Mute2, Mute3, Mute4, Mute5, Mute6, Mute7,
 		Mute8, Mute9, Mute10, Mute11, Mute12, Mute13, Mute14, Mute15,
 		SetOrder, SetBPM, SetTicks, SetInstrument, SetRow, GridSelect,
 		Undo, Redo, CutTrack, CopyTrack, PasteTrack, CutBlock, CopyBlock, PasteBlock,
@@ -29,10 +29,10 @@ namespace MUIInterface
 	enum { GridTracks=7, GridRows=35, GridLeft=3, GridStride=11 };
 	struct View {
 		char title[24], instrument[24], rows[12][4][10];
-		int firstTrack, tracks, block, row, levels[GridTracks], rowCount, instruments, cursor;
+		int soundMode, firstTrack, tracks, block, row, levels[GridTracks], rowCount, instruments, cursor;
 		unsigned char orders[256];
 		int order, orderCount, blockCount, bpm, ticks, ins, seconds;
-		bool playing, patternPlay, decimal, entry, follow, wrap, instrumentEnabled, muted[16];
+		bool splitHQ, splitTiming, playing, patternPlay, decimal, entry, follow, wrap, instrumentEnabled, muted[16];
 		char lines[GridRows][80];
 		int repeat,octave,step,mainVolume,estimate,peaks[2];
 		signed char trace[GridTracks][48];

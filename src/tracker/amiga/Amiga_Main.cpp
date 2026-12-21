@@ -115,7 +115,7 @@ static const char *driverNames[] = {
 };
 
 static const char *driverDescs[] = {
-	"4-ch/8-bit", "Stereo / 16-bit", "1-4 DMA, 5+ AHI card",
+	"4 DMA + split mixer", "Stereo / 16-bit", "1-4 DMA, 5+ AHI card",
 	NULL,
 	NULL
 };
@@ -151,7 +151,7 @@ static AudioDriverInterface * audioDriver = NULL;
 static struct {
 	long setup;
 	long ahi;
-	long hybrid;
+	long hybrid, paula;
 	long planar;
 	long aga;
 	long rtg;
@@ -937,6 +937,10 @@ static int boot(int argc, char * argv[])
 		args.setup = 0;
 	}
 	if(args.file) app->setLoadFile(args.file);
+	if (args.paula) {
+		app->setAudioDriver(AmigaApplication::Paula);
+		app->setAudioMixer(AmigaApplication::ResampleHW);
+	}
 	if(args.ahi) app->setAudioDriver(AmigaApplication::AHI);
 	if(args.hybrid) app->setAudioDriver(AmigaApplication::PaulaAHI);
 	if (args.windowed && args.fullscreen) {
@@ -993,6 +997,7 @@ static int boot(int argc, char * argv[])
 	if (args.mui || args.octamed) {
 		ret=MUIInterface::enabled() ? setup(app) : -1;
 		if (!ret) {
+			app->resolveAudio();
 			INFO("Starting native MUI with audio driver %ld",long(app->getAudioDriver()));
 			ret=MUIInterface::run(args.file);
 		}
@@ -1015,6 +1020,7 @@ static int boot(int argc, char * argv[])
 		// @todo Add new splash screen
 		app->setNoSplash(true);
 
+		app->resolveAudio();
 		// And start
 		if((ret = app->start())) {
 			ERROR("Starting tracker failed! (ret = %ld)", ret);
@@ -1041,7 +1047,7 @@ int main2(int argc, char * argv[])
 	struct RDArgs * rd;
 	int ret = 0;
 
-	rd = ReadArgs("SETUP/S,AHI/S,HYBRID/S,PLANAR/S,AGA/S,RTG/S,MUI/S,OCTAMED/S,WINDOWED/S,FULLSCREEN/S,INTERLACED/S,SMALL/S,DMADELAY/K/N,DMALEVEL/K/N,FILE", (LONG *) &args, NULL);
+	rd = ReadArgs("SETUP/S,AHI/S,HYBRID/S,PAULA/S,PLANAR/S,AGA/S,RTG/S,MUI/S,OCTAMED/S,WINDOWED/S,FULLSCREEN/S,INTERLACED/S,SMALL/S,DMADELAY/K/N,DMALEVEL/K/N,FILE", (LONG *) &args, NULL);
 
 	INFO("Checking hardware", NULL);
 

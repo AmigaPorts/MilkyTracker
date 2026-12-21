@@ -129,7 +129,14 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 
 	TXMSample *samples[63] = {};
 	const MEDProgram *programs[63] = {};
-	bool studio = h.channum>4;
+	bool studio = h.channum>16 || (h.channum>4 && !h.med.channels);
+	const bool split=h.med.channels>=5 && h.med.channels<=8;
+	unsigned speed=h.med.splitSpeed;
+	if (split && MEDSettings::bpm(speed)!=h.speed) {
+		speed=MEDSettings::speedFor(h.speed);
+		if (!speed) return MP_UNSUPPORTED;
+	}
+	unsigned widths[256];
 	// Keep original beat grouping only when the header and every tempo
 	// change can be expressed without changing the playback speed.
 	unsigned beat=h.medRowsPerBeat ? h.medRowsPerBeat : 4;
@@ -168,6 +175,7 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 	for (unsigned i=0; i<h.patnum; ++i)
 	{
 		const TXMPattern &p=phead[i];
+		widths[i]=p.medTracks ? std::min<unsigned>(p.medTracks,h.channum) : h.channum;
 		if (p.rows>3200 || p.effnum>MP_NUMEFFECTS) return MP_UNSUPPORTED;
 		if (!p.patternData) continue;
 		if (!p.rows) return MP_UNSUPPORTED;
@@ -188,6 +196,8 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 						if (v<7 || v>0xf0 || (v*beat+2)/4!=arg) beat=4;
 					}
 				}
+			// Other editors can add notes past the original block width.
+			if (slot[0] || slot[1] || commands) widths[i]=std::max(widths[i],ch+1);
 			if (commands>1) { studio=true; pages[i]=std::max(pages[i],commands-1); }
 		}
 	}
@@ -201,10 +211,10 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 	unsigned song=b.pointer(8,788);
 	b.word(song+504,h.patnum);
 	b.word(song+506,studio ? 1 : h.ordnum);
-	b.word(song+764,beat==4 ? h.speed : bpm);
+	b.word(song+764,split ? speed : beat==4 ? h.speed : bpm);
 	b[song+766]=transpose;
-	b[song+767]=0x30;
-	b[song+768]=(studio ? 0xa0 : 0x20)|(beat-1);
+	b[song+767]=split ? 0x70 : 0x30;
+	b[song+768]=(studio ? 0x80 : 0) | (split ? 0 : 0x20|(beat-1));
 	b[song+769]=h.tempo;
 	b[song+786]=volume(h.mainvol);
 	b[song+787]=h.insnum;
@@ -231,6 +241,11 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 	unsigned blocks=b.pointer(16,h.patnum*4);
 	unsigned instruments=b.pointer(24,h.insnum*4);
 	unsigned exp=b.pointer(32,84);
+	if (split) for (unsigned i=h.med.channels-4;i<4;++i) b[exp+36+i]=1;
+	if (h.med.hasPalette) {
+		unsigned rgb=b.pointer(exp+32,16);
+		for (unsigned i=0;i<8;++i) b.word(rgb+2*i,h.med.colors[i]&0xfff);
+	}
 	unsigned extSize=studio ? 18 : 10;
 	unsigned ext=b.pointer(exp+4,h.insnum*extSize);
 	b.word(exp+8,h.insnum); b.word(exp+10,extSize);
@@ -246,9 +261,9 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 	{
 		const TXMPattern &p=phead[i];
 		unsigned rows=p.rows ? p.rows : 64;
-		unsigned cells=rows*h.channum;
+		unsigned width=widths[i], cells=rows*width;
 		unsigned block=b.pointer(blocks+i*4,8+cells*4);
-		b.word(block,h.channum); b.word(block+2,rows-1);
+		b.word(block,width); b.word(block+2,rows-1);
 		if (!p.patternData) continue;
 		unsigned extra[MP_NUMEFFECTS-1] = {};
 		if (pages[i])
@@ -259,10 +274,10 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 			for (unsigned j=0; j<pages[i]; ++j) extra[j]=b.pointer(table+4+j*4,2*cells);
 		}
 		for (unsigned row=0; row<rows; ++row)
-		for (unsigned ch=0; ch<h.channum && ch<p.channum; ++ch)
+		for (unsigned ch=0; ch<width && ch<p.channum; ++ch)
 		{
 			const Byte *slot=p.patternData+(row*p.channum+ch)*(2+p.effnum*2);
-			unsigned cell=row*h.channum+ch;
+			unsigned cell=row*width+ch;
 			Byte *out=b.data()+block+8+cell*4;
 			if (slot[0]) out[0]=slot[0]>120 ? 128 : slot[0]-base-transpose;
 			out[1]=slot[1];
@@ -273,7 +288,12 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 				if (!cmd && !arg) continue;
 				Byte *dest=page ? b.data()+extra[page-1]+cell*2 : out+2;
 				if (!encode(dest,cmd,arg)) return MP_UNSUPPORTED;
-				if (beat!=4 && dest[0]==15 && dest[1]<=0xf0) dest[1]=tempoForRows(dest[1],beat);
+				if (dest[0]==15 && dest[1]<=0xf0) {
+					if (split) {
+						dest[1]=MEDSettings::speedFor(dest[1]);
+						if (!dest[1]) return MP_UNSUPPORTED;
+					} else if (beat!=4) dest[1]=tempoForRows(dest[1],beat);
+				}
 				++page;
 			}
 		}

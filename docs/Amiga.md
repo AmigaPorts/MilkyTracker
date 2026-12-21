@@ -171,6 +171,21 @@ MilkyTracker RTG HYBRID Work:Modules/Studio.med
   that fits the hardware period and loop length. It holds that scale
   until retrigger. Extreme slides can reach the period limit. AHI
   uses the original PCM and needs no extra copies on its own.
+* `PAULA` selects ResampleHW explicitly. If AHI or the separate HYBRID
+  card cannot be opened during startup, the tracker selects this path
+  before allocating samples. For up to four voices it uses direct DMA.
+  In five-channel mode AUD0 plays a mix of tracks 1 and 5 while tracks
+  2–4 still use direct DMA. Each additional voice splits the next output.
+  AUD0 reload interrupts clock double-buffered chip RAM at period 227
+  or 124 with HQ. Each voice keeps its own volume and sample position.
+  Use PLAY to choose the classic 4–8 voice mode while stopped. This
+  leaves the pattern columns intact. In split mode SPD 1–10 changes
+  the buffer length, with 11–240 equivalent to 10.
+* For other module formats the driver follows song width automatically.
+  Above eight voices MilkyTracker extends the pairing in banks of four,
+  so tracks 1, 5, 9 and 13 share AUD0 in a 16-track XM. This costs
+  additional CPU time and reduces headroom per voice. Both speaker
+  routing and sample precision follow the four physical Paula outputs.
 * AHI sends the whole stereo mix to unit 0. Install ahi.device, the card
   driver and its audio modes, then configure the unit in AHI preferences.
 * `HYBRID` fills the direct hardware voices first. Standard Paula plays

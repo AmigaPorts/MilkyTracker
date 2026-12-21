@@ -83,6 +83,19 @@ struct Screen * AmigaApplication::getScreen() const
     return pubScreen;
 }
 
+// Resolve the sample memory target before loading a song. Probing here
+// also covers the native MUI session, which bypasses Tracker::start().
+void AmigaApplication::resolveAudio()
+{
+    if (audioDriver!=AHI && audioDriver!=PaulaAHI) return;
+    AHIOutput probe;
+    if (probe.open(audioDriver==PaulaAHI)) return;
+    puts("AHI output unavailable. Using Paula DMA with automatic track splitting.");
+    INFO("AHI unavailable, using Paula DMA and split mixer",NULL);
+    audioDriver=Paula;
+    audioMixer=ResampleHW;
+}
+
 AudioDriverInterface * AmigaApplication::createAudioDriver()
 {
     switch(audioDriver) {
@@ -93,7 +106,7 @@ AudioDriverInterface * AmigaApplication::createAudioDriver()
     case Paula:
         switch(audioMixer) {
         case ResampleHW:
-            return new AudioDriver_Paula_ResampleHW();
+            return new AudioDriver_Paula_Split();
         case DirectOut:
             return new AudioDriver_Paula_DirectOut();
         case MixDown:

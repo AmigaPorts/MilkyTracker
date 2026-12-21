@@ -51,6 +51,28 @@
 #define MP_MAXINS 255
 #define MP_MAXINSSAMPS 96
 
+// The OctaMED PLAY mode is independent of the number of columns in a block.
+struct MEDSettings
+{
+	mp_ubyte channels; // zero selects automatic routing for other module formats
+	mp_ubyte splitSpeed;
+	bool highQuality, hasPalette;
+	mp_uword colors[8];
+
+	static unsigned bpm(unsigned speed)
+	{
+		// 110..200 words per DMA interrupt at PAL period 227.
+		unsigned cycles = (100 + 10 * (speed && speed<10 ? speed : 10)) * 2 * 227;
+		return (3546895u * 5 / 2 + cycles / 2) / cycles;
+	}
+
+	static unsigned speedFor(unsigned tempo)
+	{
+		for (unsigned s=1; s<=10; ++s) if (bpm(s)==tempo) return s;
+		return 0;
+	}
+};
+
 struct TXMHeader
 {
 	char		sig[17];
@@ -79,6 +101,7 @@ struct TXMHeader
 	mp_uword	mainvol;
 	mp_ubyte	ord[MP_MAXORDERS];
 	mp_ubyte	pan[256];
+	MEDSettings med;
 	mp_uword	medBPM;
 	mp_ubyte	medRowsPerBeat; // Zero outside MED BPM mode. Independent of ticks per line.
 	mp_ubyte	trackGain[64]; // MED volume + 1. Zero means no per-track setting.
@@ -292,6 +315,7 @@ struct TXMPattern
 	mp_uword	rows;
 	mp_ubyte	effnum;
 	mp_ubyte	channum;
+	mp_ubyte	medTracks; // logical MED block width before expansion in the editor
 	mp_uword	patdata;
 	mp_ubyte*   patternData;
 

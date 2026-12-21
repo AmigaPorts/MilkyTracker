@@ -182,6 +182,11 @@ void PlayerBase::restart(mp_uint32 startPosition/* = 0*/, mp_uint32 startRow/* =
 //////////////////////////////////////////////////////
 // setup mixer and start playing
 //////////////////////////////////////////////////////
+const TXMHeader *PlayerBase::hardwareSong() const
+{
+	return module ? &module->header : NULL;
+}
+
 mp_sint32 PlayerBase::startPlaying(XModule *module,
 							   bool repeat /* = false*/,
 							   mp_uint32 startPosition /* = 0*/,

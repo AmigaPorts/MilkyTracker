@@ -12,7 +12,7 @@ struct ClassicUI {
 	Object *body, *pages, *orders, *bpm, *ticks, *instrument, *row, *clock, *playSong, *playBlock, *hex, *dec;
 	Object *position, *block, *speed, *name, *number, *memory, *title, *scope;
 	UBYTE bars[2][37];
-	Object *effectKeys[4];
+	Object *quality, *tempoMode, *effectKeys[4];
 	bool effects[4];
 	Object *switches[16], *pageKeys[6], *trackKeys[5];
 	Binding bindings[160];
@@ -144,8 +144,8 @@ static Object *playPage()
 		ui.ticks=slider(SetTicks,1,32,6,"Lines per beat in MED BPM mode, otherwise ticks per line"),arrow(FewerTicks,MUII_ArrowLeft),arrow(MoreTicks,MUII_ArrowRight)});
 	Object *options=group(Horizontal,{field("VOL",25,false),key(Hex,"HEX",28),key(Decimal,"DEC",28),
 		key(SampleFilter,"FILTER",52),key(History,"E1",23),key(Meters,"E2",23),
-		key(Trace,"E3",23),key(Settings,"STS",29),field("BPM",28,false),ui.speed=field("125/06")});
-	Object *mode=group(Vertical,{group(Horizontal,{field("CH.MODE",0,false),key(Quick,"HQ",23)}),group(Horizontal,{
+		key(Trace,"E3",23),key(Settings,"STS",29),ui.tempoMode=field("BPM",28,false),ui.speed=field("125/06")});
+	Object *mode=group(Vertical,{group(Horizontal,{field("CH.MODE",0,false),ui.quality=key(SplitHQ,"HQ",23)}),group(Horizontal,{
 		key(Channels4,"4"),key(Channels5,"5"),key(Channels6,"6"),key(Channels7,"7"),key(Channels8,"8")})},80);
 	Object *transport=group(Horizontal,{mode,key(Stop,"STOP",48,18),group(Vertical,{
 		group(Horizontal,{key(Play,"PLAY SONG"),key(ContinueSong,"CONT. SONG")}),
@@ -430,8 +430,13 @@ static void syncControls(const View &v,bool all)
 			SetAttrs(ui.switches[i],MUIA_Background,
 				(v.firstTrack&~15)+i>=v.tracks ? MUII_SHADOW : v.muted[i] ? MUII_BACKGROUND : MUII_FILL,TAG_DONE);
 	}
-	if (all || v.tracks!=old.tracks)
-		for (int i=0;i<5;++i) highlight(ui.trackKeys[i],i+4==v.tracks);
+	if (all || v.soundMode!=old.soundMode)
+		for (int i=0;i<5;++i) highlight(ui.trackKeys[i],i+4==v.soundMode);
+	if (all || v.splitHQ!=old.splitHQ) highlight(ui.quality,v.splitHQ);
+	if (all || v.splitTiming!=old.splitTiming) {
+		textField(ui.tempoMode,v.splitTiming?"SPD":"BPM");
+		quiet(ui.bpm,MUIA_Numeric_Max,v.splitTiming?240:624);
+	}
 	if (all) {
 		for (int i=0;i<6;++i) highlight(ui.pageKeys[i],i==ui.page);
 		for (int i=0;i<4;++i) highlight(ui.effectKeys[i],ui.effects[i]);

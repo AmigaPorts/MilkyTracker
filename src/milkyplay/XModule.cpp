@@ -1188,6 +1188,7 @@ const TXMPattern& TXMPattern::operator=(const TXMPattern& src)
 		patternData = new mp_ubyte[size];
 		memcpy(patternData, src.patternData, size);
 		channum = src.channum;
+		medTracks = src.medTracks;
 		effnum = src.effnum;
 		len = src.len;
 		patdata = src.patdata;

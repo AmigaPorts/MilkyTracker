@@ -34,6 +34,11 @@
 
 class ProxyProcessor {
 public:
+    // A DMA driver may use the song width (excluding preview voices)
+    // and pace playback from a hardware buffer instead of a fixed tick.
+    virtual unsigned beginBlock(const TXMHeader *, mp_uint32 &channels) {
+        return 250 / getOperationFrequency();
+    }
     virtual void setChannelFrequency(ChannelMixer::TMixerChannel * chn) { }
     virtual void setChannelVolume(ChannelMixer::TMixerChannel * chn) { }
     virtual void playSample(ChannelMixer::TMixerChannel * chn) { }

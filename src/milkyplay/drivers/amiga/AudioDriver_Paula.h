@@ -9,6 +9,7 @@
 #define __AUDIODRIVER_PAULA_H__
 
 #include "AudioDriver_Amiga.h"
+#include "PaulaSplit.h"
 
 class AudioDriver_Paula : public AudioDriver_Amiga
 {
@@ -81,6 +82,8 @@ private:
 	mp_ubyte            oldTimerBLo;
 	mp_ubyte            oldTimerBHi;
 
+	protected:
+	unsigned firstDirect=0;
 	mp_uword			newDMACON;
 
 	mp_sbyte *          zeroSample;
@@ -117,4 +120,38 @@ public:
     virtual int 		getOperationFrequency();
 };
 
+// Standalone Paula output. The hybrid driver deliberately uses the
+// unmodified four-output interface to the direct DMA engine above.
+class AudioDriver_Paula_Split : public AudioDriver_Paula_ResampleHW
+{
+	typedef ChannelMixer::TMixerChannel Voice;
+	struct Route : ProxyProcessor {
+		AudioDriver_Paula_Split &driver;
+		explicit Route(AudioDriver_Paula_Split &d) : driver(d) {}
+		unsigned beginBlock(const TXMHeader *song, mp_uint32 &count) override;
+		void playSample(Voice *v) override;
+		void stopSample(Voice *v) override;
+		void setChannelFrequency(Voice *v) override;
+		void setChannelVolume(Voice *v) override;
+		void tickDone(Voice *v,mp_uint32 count) override;
+	} route;
+	PaulaSplit split;
+	struct Interrupt reload;
+	mp_sbyte *pcm=NULL;
+	unsigned half=0, starts=0, stops=0, revision=0;
+	bool filled=false, queued=false;
+	Voice pending[4];
+	void applyDirect();
+	void resetOutput();
+	void onReload();
+	static mp_sint32 reloadService(register AudioDriver_Paula_Split *driver __asm("a1"));
+	mp_sint32 allocResources() override;
+	void deallocResources() override;
+	void enableIRQ() override;
+	void disableIRQ() override;
+	void disableDMA() override;
+public:
+	AudioDriver_Paula_Split() : route(*this) {}
+	const char *getDriverID() override { return "Paula DMA + split mixer"; }
+};
 #endif

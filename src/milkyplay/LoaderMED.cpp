@@ -54,11 +54,7 @@ struct MED
 
 	int tempo(unsigned value) const
 	{
-		if (eight && value)
-		{
-			static const Byte speeds[] = {179,164,152,141,131,123,116,110,104,99};
-			return speeds[std::min(value,10u)-1];
-		}
+		if (eight) return MEDSettings::bpm(value);
 		if (bpm) return value < 7 ? 112 : (value*rowsPerBeat+2)/4;
 		if (mixed && value < 8) return 158;
 		if (value && value <= 10) return (734 + value/2)/value;
@@ -166,7 +162,7 @@ struct MED
 			else if (arg <= 0xf0)
 			{
 				cmd = 0x16;
-				arg = arg < 3 ? 112 : clamp(tempo(arg),1,255);
+				arg = !eight && arg < 3 ? 112 : clamp(tempo(arg),1,255);
 			}
 			else switch (arg)
 			{
@@ -237,6 +233,7 @@ struct MED
 		TXMPattern &pat = mod.phead[index];
 		pat.rows = rows;
 		pat.channum = tracks;
+		pat.medTracks = tracks;
 		pat.effnum = extra+1;
 		h.channum = std::max<unsigned>(h.channum,tracks);
 		unsigned stride = 2+pat.effnum*2;
@@ -569,6 +566,18 @@ struct MED
 		const Byte *samples = at(dword(data+24),h.insnum*4);
 		if (!blocks || (!samples && h.insnum)) return MP_LOADER_FAILED;
 		eight = song[767]&64;
+		if (eight) {
+			h.med.channels=5;
+			while (h.med.channels<8 && (!expansion || !expansion[36+h.med.channels-4]))
+				++h.med.channels;
+			h.med.splitSpeed=std::min<unsigned>(word(song+764),240);
+		} else if (version<2) h.med.channels=4;
+		if (expansion && dword(expansion+32)) {
+			const Byte *rgb=at(dword(expansion+32),16);
+			if (!rgb) return MP_LOADER_FAILED;
+			for (unsigned i=0;i<8;++i) h.med.colors[i]=word(rgb+2*i)&0xfff;
+			h.med.hasPalette=true;
+		}
 		mixed = song[768]&128;
 		bpm = song[768]&32;
 		hexVolume = song[767]&16;

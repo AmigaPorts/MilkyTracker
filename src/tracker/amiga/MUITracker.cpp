@@ -390,6 +390,15 @@ class Session
 		case SetBPM: case SetTicks: case Slower: case Faster: case FewerTicks: case MoreTicks:
 			estimate=-1;
 			player->getSpeed(bpm,ticks);
+			if (isClassic() && doc.getModule()->header.med.channels>4) {
+				auto &med=doc.getModule()->header.med;
+				int rate=action==SetBPM ? inputValue() : med.splitSpeed+(action==Faster)-(action==Slower);
+				if (rate<1 || rate>240) return;
+				med.splitSpeed=rate;
+				player->setSpeed(MEDSettings::bpm(rate),action==SetTicks ? inputValue() : ticks+(action==MoreTicks)-(action==FewerTicks));
+				doc.setChanged();
+				return;
+			}
 			if (isClassic() && doc.getModule()->header.medRowsPerBeat) {
 				auto &h=doc.getModule()->header;
 				int rate=action==SetBPM ? inputValue() : view.bpm+(action==Faster)-(action==Slower);
@@ -406,9 +415,26 @@ class Session
 			doc.setChanged();
 			return;
 		case Channels4: case Channels5: case Channels6: case Channels7: case Channels8:
+		case SplitHQ: {
+			if (player->isPlaying()) return;
+			auto &h=doc.getModule()->header;
+			if (action==SplitHQ) h.med.highQuality=!h.med.highQuality;
+			else {
+				unsigned mode=4+action-Channels4;
+				if (mode>4 && h.med.channels<=4) {
+					h.med.splitSpeed=MEDSettings::speedFor(h.speed);
+					if (!h.med.splitSpeed) h.med.splitSpeed=6;
+					player->setSpeed(MEDSettings::bpm(h.med.splitSpeed),h.tempo);
+				} else if (mode==4 && h.med.channels>4 && h.medRowsPerBeat)
+					player->setSpeed((h.medBPM*h.medRowsPerBeat+2)/4,h.tempo);
+				h.med.channels=mode;
+				estimate=-1;
+				doc.setChanged();
+			}
+			return;
+		}
 		case MoreChannels: case FewerChannels: {
-			int n=action==MoreChannels || action==FewerChannels ?
-				int(doc.getNumChannels())+(action==MoreChannels?1:-1) : 4+action-Channels4;
+			int n=int(doc.getNumChannels())+(action==MoreChannels?1:-1);
 			if (!player->isPlaying() && n>=1 && n<=TrackerConfig::numPlayerChannels) {
 				doc.setNumChannels(n);
 				if (edit.getCursor().channel>=n) edit.getCursor().channel=n-1;
@@ -583,7 +609,13 @@ class Session
 		view.row=edit.getCursor().row;
 		view.bpm=bpm;
 		view.ticks=ticks;
-		if (isClassic() && m.header.medRowsPerBeat) {
+		view.soundMode=m.header.med.channels ? m.header.med.channels : view.tracks<4 ? 4 : view.tracks;
+		view.splitHQ=m.header.med.highQuality;
+		view.splitTiming=m.header.med.channels>4;
+		if (isClassic() && view.splitTiming) {
+			view.bpm=m.header.med.splitSpeed;
+			if (MEDSettings::bpm(view.bpm)!=unsigned(bpm)) view.bpm=MEDSettings::speedFor(bpm);
+		} else if (isClassic() && m.header.medRowsPerBeat) {
 			view.ticks=m.header.medRowsPerBeat;
 			view.bpm=(m.header.medBPM*view.ticks+2)/4==bpm ? m.header.medBPM : (bpm*4+view.ticks/2)/view.ticks;
 		}
