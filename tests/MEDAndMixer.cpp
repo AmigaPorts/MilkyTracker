@@ -2,6 +2,7 @@
 #include "XModule.h"
 #include "../src/tracker/BlockEditor.h"
 #include "../src/tracker/MEDTranspose.h"
+#include "../src/tracker/MEDRange.h"
 #include "../src/tracker/MEDKeyEditor.h"
 #include "../src/tracker/amiga/MEDShortcuts.h"
 #include "../src/tracker/amiga/ClassicPreferences.h"
@@ -309,6 +310,66 @@ void testMEDTranspose()
 	op.from=1;
 	CHECK(op.apply(p) && !cell(1,1)[0] && !cell(1,1)[1]);
 	CHECK(cell(1,1)[2]==9 && cell(1,1)[3]==7 && cell(0,1)[1]==2 && cell(1,0)[1]==2);
+}
+
+void testMEDRange()
+{
+	using namespace MEDRange;
+	Fixture b(1);
+	b.word(962,9);
+	XModule m;
+	CHECK(b.load(m)==MP_OK);
+	convertForEditor(m,"milkyplay-range.xm");
+	auto &p=m.phead[0];
+	CHECK(p.channum>=4 && p.rows==10 && p.effnum>=2);
+	auto at=[&](int x,int y){return cell(p,x,y);};
+	const Selection whole={0,0,3,9};
+	CHECK(clear(p,whole));
+	CHECK(!clear(p,{-1,0,0,9}) && !clear(p,{0,0,3,10}));
+	MEDTrackMask mask;
+	mask.set(0); mask.set(2); mask.set(65);
+	CHECK(nextTrack(mask,4,0,0)==2 && nextTrack(mask,4,2,0)==0);
+	CHECK(nextTrack(mask,80,2,0)==65);
+	for (int c=0;c<4;++c) at(c,0)[0]=37+c;
+	MEDTranspose op;
+	op.amount=1;
+	op.selected=&mask;
+	CHECK(op.apply(p));
+	CHECK(at(0,0)[0]==38 && at(1,0)[0]==38 && at(2,0)[0]==40 && at(3,0)[0]==40);
+	BlockEditor::Clipboard clip;
+	CHECK(clip.capture(p,0,0,3,1));
+	CHECK(clip.place(p,0,2,4,false,&mask));
+	CHECK(at(0,2)[0]==38 && !at(1,2)[0] && at(2,2)[0]==38 && !at(3,2)[0]);
+	CHECK(clip.place(p,1,3,4,false,&mask));
+	CHECK(!at(1,3)[0] && at(2,3)[0]==38);
+	CHECK(clear(p,whole));
+	for (int y=0;y<10;++y) at(1,y)[0]=37+y;
+	CHECK(spread(p,{1,0,1,8},4,4));
+	for (int y=0;y<=8;++y) CHECK(at(1+y%3,y)[0]==37+y);
+	CHECK(at(1,9)[0]==46 && !at(1,7)[0]);
+	CHECK(clear(p,whole));
+	at(0,0)[0]=37; at(0,0)[1]=1;
+	at(0,6)[2]=9; at(0,6)[3]=2;
+	at(1,0)[0]=42;
+	setVolume(p,at(1,0),24);
+	CHECK(!echo(m,p,whole,0,1));
+	CHECK(echo(m,p,whole,2,5));
+	CHECK(at(0,2)[0]==37 && at(0,2)[1]==1 && volume(p,at(0,2))==32);
+	CHECK(volume(p,at(0,4))==16 && !at(0,6)[0] && at(0,6)[2]==9 && !at(0,8)[0]);
+	CHECK(volume(p,at(1,2))==12 && volume(p,at(1,4))==6 && !at(1,6)[0]);
+	CHECK(clear(p,whole));
+	setVolume(p,at(1,0),64);
+	setVolume(p,at(1,4),16);
+	CHECK(slide(m,p,1,2,1,Volume));
+	for (int y=0;y<=4;++y) CHECK(volume(p,at(1,y))==64-12*y);
+	at(0,0)[0]=37; at(0,4)[0]=49;
+	CHECK(!slide(m,p,0,0,1,Tone));
+	CHECK(slide(m,p,0,0,1,Pitch));
+	for (int y=0;y<4;++y) CHECK(at(0,y)[2*p.effnum]==1 && at(0,y)[2*p.effnum+1]);
+	CHECK(at(0,4)[0]==49 && !at(0,4)[2*p.effnum]);
+	CHECK(slide(m,p,0,1,1,Tone));
+	CHECK(at(0,1)[0]==49 && !at(0,4)[0] && at(0,1)[2*p.effnum]==3);
+	CHECK(!slide(m,p,0,8,1,Pitch));
 }
 
 void testBlockEditor()
@@ -1193,6 +1254,9 @@ static void checkMEDShortcuts()
 	CHECK(lookup(0x23,128,true)==SampleFilter && lookup(0x23,65,true)==WriteFilter);
 	CHECK(lookup(0x45,0,false)==ToggleEntry);
 	CHECK(lookup(0xc5,0,true)==None);
+	CHECK(lookup(0x59,8,true)==RangePage && lookup(0x59,8,false)==Advanced);
+	CHECK(lookup(0x14,64,true)==RangeSlide1 && lookup(0x14,65,true)==RangeSlide2);
+	CHECK(lookup(0x18,65,true)==RangeSlideVolume && lookup(0x18,65,false)==None);
 	CHECK(lookup(0x58,8,true)==TransposePage && lookup(0x58,8,false)==Transpose);
 	CHECK(lookup(0x56,8,true)==VolumePage && lookup(0x56,8,false)==Volume);
 	CHECK(lookup(0x50,8,true)==FilePage && lookup(0x50,8,false)==Open);
@@ -1234,6 +1298,7 @@ int main(int argc, char **argv)
 	testMEDTiming();
 	testMEDVolumes();
 	testMEDTranspose();
+	testMEDRange();
 	testMEDHoldDecay();
 	testClassicTempo();
 	testClassicMeters();

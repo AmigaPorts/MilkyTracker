@@ -46,6 +46,12 @@ class NoteEvents;
 class PlayerSTD : public PlayerBase
 {
 public:
+	// Pattern slide commands change the period by four units per tick.
+	static mp_sint32 slidePeriod(int note,int relnote,int fine,bool linear)
+	{
+		return (linear ? getlinperiod(note,relnote,fine) : getlogperiod(note,relnote,fine))/4;
+	}
+
 	struct StatusEventListener
 	{
 		virtual ~StatusEventListener() { }

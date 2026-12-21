@@ -185,9 +185,9 @@ either way. It leaves the pattern cells intact. MED saves the signed value,
 XM applies it to sample tuning and MOD applies it to pattern pitches.
 The half-step and octave buttons edit notes directly. SONG visits every
 pattern once and asks for confirmation. BLOCK and TRACK use the current
-pattern. Shift-click a cell to select a rectangle from the cursor. SEL.TRKS
-uses those columns across all rows and RANGE uses the rectangle. CURR
-limits pitch edits to notes with the current instrument number.
+pattern. SEL.TRKS uses the checked tracks on the RANGE page across all
+rows of this pattern. RANGE uses the selected rectangle. CURR limits pitch
+edits to notes with the current instrument number.
 
 Click a NOTE box and play a note on the keyboard to set it. To fill an
 INSTR box, select an instrument and click the box. The single arrow replaces
@@ -195,6 +195,25 @@ the left value with the right one. The double arrow exchanges them. DEL
 clears notes and instrument numbers matching the left instrument and keeps
 the effects. Press Return in TEXT to set the song annotation (70 characters
 in this field). Enable INFO on FILES to include the annotation in a MED save.
+
+Ctrl-F10 opens RANGE. Shift-click a pattern cell to select a rectangle
+from the cursor, or select a whole track or block. CUT and COPY share the
+BLOCK clipboard. PASTE starts at the cursor. PASTE SELECT distributes the
+copied columns over enabled tracks from the cursor to the end of the block.
+SET and CLR enable or disable all sixteen switches in the visible bank.
+The track mask is independent of mute. CANCEL drops the rectangle. CLEAR
+erases its contents. SPREAD moves successive rows of its leftmost track
+across two, three or four adjacent tracks.
+
+With editing on, NOTE ECHO repeats notes in the rectangle every DIST rows,
+halving the volume on each repeat until it falls below MIN or hits an
+occupied cell. SLIDE 1 (Amiga-T without Shift) creates a tone portamento
+between the previous note and the next note at or after the cursor.
+SLIDE 2 (Shift-Amiga-T) uses up or down commands from the cursor to the
+row before the next note. VOL (Shift-Amiga-O) interpolates between volume
+commands. These shortcuts require MEDKEYS. CHORD uses the enabled tracks
+in order. Releasing the last note advances the row. RST also returns to
+the initial track.
 
 The sequence cursor can move one step past the last order. At this blank
 entry, + appends a zero and − removes the last order. Ctrl with numeric
@@ -251,7 +270,8 @@ or `-octamed`. PPUI keeps its own key bindings.
 
 Classic panel and sequence shortcuts above remain available. Ctrl-F7 opens
 VOL in the classic layout and sample controls in the standard layout.
-Ctrl-F9 opens transpose and Ctrl-F10 opens advanced editing.
+Ctrl-F9 opens transpose. Ctrl-F10 opens RANGE in classic mode and
+advanced editing in the standard layout.
 In the classic layout Left and Right move between fields. Ctrl-A toggles
 downward advance. A or Return enters a hold. Ctrl-Shift-0 through 9 picks
 the cell under the cursor. Shift-0 through 9 writes the programmed cell or
@@ -568,7 +588,10 @@ palette, button frames and all three RGB slider tracks. Run
 `python3 tests/ClassicPanel.py --volume VOL.planes` on tracks 0–15 for
 the volume selectors, arrows and caption spacing. Use
 `python3 tests/ClassicPanel.py --trans TRANS.planes` to check the TRANS
-controls, annotation frame and playback slider. The checks assume the
+controls, annotation frame and playback slider. Use
+`python3 tests/ClassicPanel.py --range RANGE.planes` to check the track
+switches, nested RST control, echo fields and selection bounds.
+The checks assume the
 default MUI theme and are independent of song position and host scaling.
 
 The test executable also accepts a source module and an unused output path for a

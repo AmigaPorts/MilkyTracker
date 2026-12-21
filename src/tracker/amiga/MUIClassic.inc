@@ -31,7 +31,7 @@ static Object *framed(Object *child,Relief relief)
 }
 
 enum Layout { Horizontal, Vertical, Pages };
-static TextFont small,heading,sideArrowFont,captionFont;
+static TextFont wide,small,heading,sideArrowFont,captionFont;
 static UBYTE titleStrike[12][96];
 static ULONG titleLoc[96];
 static UWORD narrow[5][96];
@@ -44,13 +44,13 @@ struct ClassicUI {
 	Object *position, *positions, *block, *blocks, *speed, *length, *name, *number, *memory, *title, *scope;
 	Object *quality, *tempoMode, *filter, *stSlides, *effectKeys[4];
 	bool effects[4];
-	Object *switches[16], *pageKeys[TransposePage-PlayPage+1], *trackKeys[5];
+	Object *switches[16], *pageKeys[RangePage-PlayPage+1], *trackKeys[5];
 	Object *info, *warning, *colorValues[3], *widths[4], *swatches[8], *rgb[3];
 	UWORD colors[8], original[8];
 	char backgrounds[8][16];
 	int selected;
 	bool includeInfo;
-	Binding bindings[384];
+	Binding bindings[432];
 	unsigned count;
 	View last;
 	int page;
@@ -116,7 +116,7 @@ static Object *key(Action action,const char *label,int width=0,int height=0,Text
 	if (action==PlayBlock) ui.playBlock=obj;
 	if (action==Hex) ui.hex=obj;
 	if (action==Decimal) ui.dec=obj;
-	if (action>=PlayPage && action<=TransposePage) ui.pageKeys[action-PlayPage]=obj;
+	if (action>=PlayPage && action<=RangePage) ui.pageKeys[action-PlayPage]=obj;
 	if (action>=Width4 && action<=Width16) ui.widths[action-Width4]=obj;
 	if (action>=Channels4 && action<=Channels8) ui.trackKeys[action-Channels4]=obj;
 	return repeat ? bindControl(obj,action,MUIA_Timer,MUIV_EveryTime) : bindControl(obj,action);
@@ -302,6 +302,7 @@ static void textField(Object *obj,const char *s);
 #include "MUIMisc.inc"
 #include "MUIVolume.inc"
 #include "MUITranspose.inc"
+#include "MUIRange.inc"
 
 static Object *toolPages()
 {
@@ -314,7 +315,7 @@ static Object *toolPages()
 		field(MILKYTRACKER_VERSION_STRING,0,false),
 		field("The MilkyTracker team",0,false),
 		key(PlayPage,"CLICK TO CONTINUE")});
-	return group(Pages,{playPage(),files,blocks,edit,instruments,misc,volumePanel.make(),transposePanel.make(),welcome});
+	return group(Pages,{playPage(),files,blocks,edit,instruments,misc,volumePanel.make(),transposePanel.make(),rangePanel.make(),welcome});
 }
 
 static Object *banner(const char *text,int width=0,bool inset=false,bool logo=false)
@@ -378,7 +379,7 @@ static Object *classicRoot()
 		{key(PlayPage,"PLAY"),462,25,58,10},{key(VolumePage,"VOL"),520,25,58,10},{key(Instruments,"NOTES"),578,25,58,10},
 		{key(InstrumentPage,"INSTR"),462,35,58,10},{key(Settings,"CONFIG"),520,35,58,10},{key(SynthEditor,"SYNTH"),578,35,58,10},
 		{key(BlockPage,"BLOCK"),462,45,58,10},{key(TransposePage,"TRANS"),520,45,58,10},{key(Samples,"SMPED"),578,45,58,10},
-		{key(EditPage,"EDIT"),462,55,58,10},{key(Advanced,"RANGE"),520,55,58,10},{key(Samples,"SLIST"),578,55,58,10}
+		{key(EditPage,"EDIT"),462,55,58,10},{key(RangePage,"RANGE"),520,55,58,10},{key(Samples,"SLIST"),578,55,58,10}
 	},Raised);
 	// MUI clearing the area before the bitmap blit exposes a blank grid
 	// on Workbench. Both the grid and the history supply their own backgrounds.
@@ -428,7 +429,6 @@ static void prepareThinFont()
 	}
 }
 
-static TextFont wide;
 static UWORD strike[8][96];
 static ULONG locations[96];
 static void prepareFont()
@@ -521,7 +521,7 @@ static bool openClassic(bool welcome,const bool *effects)
 	ui.includeInfo=true;
 	memcpy(ui.effects,effects,sizeof(ui.effects));
 	ui.welcome=welcome;
-	ui.page=welcome ? TransposePage-PlayPage+1 : 0;
+	ui.page=welcome ? RangePage-PlayPage+1 : 0;
 	TextAttr attr={(STRPTR)"topaz.font",8,FS_NORMAL,FPF_ROMFONT};
 	font=OpenFont(&attr);
 	if (!font || font->tf_YSize!=8 || font->tf_LoChar>32 || font->tf_HiChar<127) return false;
@@ -598,6 +598,7 @@ static void updateColors(bool apply)
 static Action classicAction(Action action,Action fileAction=Open)
 {
 	if (action>=ArmAll && action<=ConfirmMisc) return miscPanel.handle(action);
+	if (action==EchoDistance || action==EchoMinimum) return rangePanel.acknowledge(action);
 	if (action==SetPlayTranspose) input=transposePanel.amount();
 	if (action==SetTrackVolume || action==SetMasterVolume) return volumePanel.acknowledge(action);
 	if (action==SetSpacing) return editPanel.acknowledge();
@@ -630,14 +631,14 @@ static Action classicAction(Action action,Action fileAction=Open)
 	if (action==LoadInstrument && ui.page!=FilePage-PlayPage) return classicAction(FilePage,action);
 	if (action==Disk) action=FilePage;
 	if (action==Editor) action=EditPage;
-	if (action==About || (action>=PlayPage && action<=TransposePage)) {
+	if (action==About || (action>=PlayPage && action<=RangePage)) {
 		miscPanel.disarm();
 		SetAttrs(ui.body,MUIA_Group_ActivePage,action==FilePage?1:0,TAG_DONE);
 		if (action==FilePage) browser.begin(fileAction);
 	}
 	if (action==About) {
 		ui.welcome=true;
-		ui.page=TransposePage-PlayPage+1;
+		ui.page=RangePage-PlayPage+1;
 		SetAttrs(ui.pages,MUIA_Group_ActivePage,ui.page,TAG_DONE);
 		return ui.last.trans.picking ? CancelNotePick : None;
 	}
@@ -647,7 +648,7 @@ static Action classicAction(Action action,Action fileAction=Open)
 		ui.page=0;
 		SetAttrs(ui.pages,MUIA_Group_ActivePage,ui.page,TAG_DONE);
 	}
-	if (action>=PlayPage && action<=TransposePage) {
+	if (action>=PlayPage && action<=RangePage) {
 		ui.page=action-PlayPage;
 		SetAttrs(ui.pages,MUIA_Group_ActivePage,ui.page,TAG_DONE);
 		return ui.last.trans.picking ? CancelNotePick : None;
@@ -765,6 +766,7 @@ static void syncControls(const View &v,bool all)
 	blockPanel.update(v,old,all);
 	if (ui.page==VolumePage-PlayPage) volumePanel.update(v,old,all);
 	if (ui.page==TransposePage-PlayPage) transposePanel.update(v,old,all);
+	if (ui.page==RangePage-PlayPage) rangePanel.update(v,old,all);
 	if (ui.page==InstrumentPage-PlayPage) instrumentPanel.update(v,old,all);
 	if (ui.page==EditPage-PlayPage) editPanel.update(v,old,all);
 	for (int i=0;i<16;++i) {
@@ -779,7 +781,7 @@ static void syncControls(const View &v,bool all)
 		for (int i=0;i<5;++i) highlight(ui.trackKeys[i],i+4==v.soundMode);
 	if (all || v.splitHQ!=old.splitHQ) highlight(ui.quality,v.splitHQ);
 	if (all) {
-		for (int i=0;i<=TransposePage-PlayPage;++i) highlight(ui.pageKeys[i],i==ui.page);
+		for (int i=0;i<=RangePage-PlayPage;++i) highlight(ui.pageKeys[i],i==ui.page);
 		for (int i=0;i<4;++i) highlight(ui.effectKeys[i],ui.effects[i]);
 	}
 }

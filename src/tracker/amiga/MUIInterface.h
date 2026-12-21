@@ -19,7 +19,7 @@ namespace MUIInterface
 		OrderAbove2, OrderAbove, OrderCenter, OrderBelow, OrderBelow2, SetOrder, SetBPM, SetTicks, SetInstrument, SetRow, GridSelect,
 		Undo, Redo, CutTrack, CopyTrack, PasteTrack, CutBlock, CopyBlock, PasteBlock,
 		InsertLine, DeleteLine, Expand, Shrink, PlayRow,
-		PlayPage, FilePage, BlockPage, EditPage, InstrumentPage, MiscPage, VolumePage, TransposePage,
+		PlayPage, FilePage, BlockPage, EditPage, InstrumentPage, MiscPage, VolumePage, TransposePage, RangePage,
 		Hex, Decimal, Open, Save, Instruments, Settings, Samples, Transpose, Advanced,
 		OpenSection, SectionApplied, ApplyPatternEdit, AddInstrument, RemoveInstrument, ToggleInstrument,
 		SynthEditor, SynthApplied, Volume, Quick, SampleFilter, WriteFilter, ToggleSTSlides, ToggleTempoMode,
@@ -60,6 +60,11 @@ namespace MUIInterface
 		TransposeUp, TransposeDown, OctaveUp, OctaveDown, DeleteInstrumentNotes,
 		PlayTransposeDown, SetPlayTranspose, PlayTransposeUp, ReplaceInstrument, SourceInstrument,
 		SourceNote, TargetNote, ReplaceNote, SwapNotes, SetAnnotation, SwapInstruments, TargetInstrument, CancelNotePick,
+		RangeTrack0, RangeTrack15=RangeTrack0+15, RangeSet, RangeClearTracks,
+		RangeSelectTrack, RangeSelectBlock, RangeCancel, RangeCopy, RangeCut, RangePaste,
+		RangePasteSelected, RangeClear, RangeSpread2, RangeSpread3, RangeSpread4,
+		RangeSlide1, RangeSlide2, RangeSlideVolume, RangeEcho, EchoDistance, EchoMinimum,
+		ChordMode, ChordReset, ChordReleased,
 		EraseCell, AutoSpace, CycleOctave, ToggleChord, Quit, Run
 	};
 	// Standard grid columns use 11 cells per channel after the row number.
@@ -85,6 +90,8 @@ namespace MUIInterface
 	};
 	struct View {
 		TransposeView trans;
+		bool selectedTracks[16], chordReset;
+		int echoDistance, echoMinimum;
 		int playTranspose;
 		char annotation[71], transposeNotes[2][4];
 		ClassicOptions options;

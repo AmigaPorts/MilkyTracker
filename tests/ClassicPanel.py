@@ -54,7 +54,7 @@ def volume_letters():
             x += w + 2
 
 
-def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False):
+def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False, ranges=False):
     # Keep these independent of the MUI layout. Text, switch state and
     # dynamic values inside a control can change without moving its frame.
     expected = dict.fromkeys(rectangle(0, 13, 640, 64), 3)
@@ -88,7 +88,23 @@ def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=
     for y in range(15, 65, 10):
         row(462, y, 10, [58] * 3)
 
-    if trans:
+    if ranges:
+        row(58, 18, 11, [22] * 16 + [24, 24])
+        row(10, 29, 11, [104, 58, 58, 58, 80, 90])
+        # RST sits inside the CHORD frame.
+        row(431, 30, 9, [25])
+        row(10, 40, 11, [104, 58, 58])
+        row(288, 40, 11, [14] * 3)
+        row(386, 40, 11, [18, 18, 36])
+        row(10, 52, 11, [76])
+        for x, width in ((117, 28), (172, 28), (348, 12), (370, 12), (386, 28), (424, 28)):
+            bevel(x, 52, width, 11, True)
+            omit(x + 2, 53, width - 4, 9)
+        for x, y, width in ((14, 21, 41), (238, 43, 48), (349, 43, 35),
+                            (90, 55, 25), (150, 55, 20), (305, 55, 41),
+                            (362, 55, 6), (416, 55, 6)):
+            omit(x, y, width, 5)
+    elif trans:
         row(70, 18, 11, [50, 52, 50, 56, 54])
         row(380, 18, 11, [34, 44])
         row(178, 29, 11, [28, 20, 20, 28, 44, 44, 48, 48])
@@ -264,7 +280,7 @@ def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=
     return expected
 
 
-def check(path, files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False):
+def check(path, files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False, ranges=False):
     data = path.read_bytes()
     size = 80 * 256
     if len(data) not in (2 * size, 4 * size):
@@ -276,7 +292,7 @@ def check(path, files=False, instr=False, block=False, edit=False, misc=False, v
         mask = 128 >> (x % 8)
         return sum(1 << p for p in range(depth) if data[p * size + offset] & mask)
 
-    expected = panel(files, instr, block, edit, misc, volume, trans)
+    expected = panel(files, instr, block, edit, misc, volume, trans, ranges)
     errors = [(x, y, value, pen(x, y)) for (x, y), value in expected.items()
               if value != pen(x, y)]
     if errors:
@@ -300,6 +316,14 @@ def check(path, files=False, instr=False, block=False, edit=False, misc=False, v
             for i in range(x, x + width):
                 if not any(pen(i, j) == 0 for j in range(y, y + height)):
                     raise ValueError(f"{path} missing {page} caption ink at column {i}, row {y}")
+    if ranges:
+        for x, y, width in ((14, 21, 41), (238, 43, 48), (349, 43, 35),
+                            (90, 55, 25), (150, 55, 20), (305, 55, 41)):
+            for i in (x, x + width - 1):
+                if not any(pen(i, j) == 0 for j in range(y, y + 5)):
+                    raise ValueError(f"{path} missing RANGE caption at column {i}, row {y}")
+        print(f"{path} passed {len(expected)} RANGE layout pixels")
+        return
     if files or block or edit or volume:
         page = "FILES" if files else "BLOCK" if block else "VOL" if volume else "EDIT"
         print(f"{path} passed {len(expected)} {page} layout pixels")
@@ -322,6 +346,7 @@ def check(path, files=False, instr=False, block=False, edit=False, misc=False, v
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     page = parser.add_mutually_exclusive_group()
+    page.add_argument("--range", dest="ranges", action="store_true", help="check the RANGE page instead of PLAY")
     page.add_argument("--trans", action="store_true", help="check the TRANS page instead of PLAY")
     page.add_argument("--volume", action="store_true", help="check the VOL page instead of PLAY")
     page.add_argument("--misc", action="store_true", help="check the MISC page instead of PLAY")
@@ -333,6 +358,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     for path in args.planes:
         try:
-            check(path, args.files, args.instr, args.block, args.edit, args.misc, args.volume, args.trans)
+            check(path, args.files, args.instr, args.block, args.edit, args.misc, args.volume, args.trans, args.ranges)
         except ValueError as error:
             sys.exit(str(error))

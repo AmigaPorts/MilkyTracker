@@ -9,6 +9,7 @@
 #include "BlockEditor.h"
 #include "MEDKeyEditor.h"
 #include "MEDTranspose.h"
+#include "MEDRange.h"
 #include "TrackerSettingsDatabase.h"
 #include "PPSystem.h"
 #include "PlayerMaster.h"
@@ -111,7 +112,9 @@ class Session
 	ClassicOptions options;
 	bool effects[4]={true,true,true,false};
 	int savedStep=1;
-	bool chord=false;
+	bool chord=false, chordReset=true;
+	MEDTrackMask selectedTracks;
+	int chordStart=-1, echoDistance=4, echoMinimum=1;
 	int nextScope=0,previewChannel=-1;
 	unsigned start=0, elapsed=0;
 	unsigned lastPeak=0;
@@ -167,6 +170,8 @@ class Session
 		afterLast=entry=recording=false;
 		firstTrack=volumeTrack=0;
 		trans={};
+		selectedTracks.set();
+		chordStart=-1;
 		previewChannel=-1;
 		elapsed=0;
 		estimate=-1;
@@ -618,6 +623,75 @@ class Session
 		estimate=-1;
 	}
 
+	void rangeCommand(Action action)
+	{
+		auto &edit=*editor->getPatternEditor();
+		auto &module=*editor->getModule();
+		auto &cursor=edit.getCursor();
+		const int bank=firstTrack&~15;
+		if (action<=RangeTrack15) {
+			int track=bank+action-RangeTrack0;
+			if (unsigned(track)<selectedTracks.size()) selectedTracks.flip(track);
+			return;
+		}
+		switch (action) {
+		case RangeSet: case RangeClearTracks:
+			for (int i=0;i<16;++i) selectedTracks[bank+i]=action==RangeSet;
+			return;
+		case EchoDistance: echoDistance=inputValue(); return;
+		case EchoMinimum: echoMinimum=inputValue(); return;
+		case ChordMode: chord=!chord; chordStart=-1; return;
+		case ChordReset: chordReset=!chordReset; return;
+		case ChordReleased:
+			if (chordStart>=0 && chordStart<view.tracks) {
+				if (chordReset) cursor.channel=chordStart;
+				advanceEdit();
+			}
+			chordStart=-1;
+			return;
+		case RangeCancel: edit.resetSelection(); return;
+		default: break;
+		}
+		auto *p=edit.getPattern();
+		if (!p || !p->patternData || !p->rows) return;
+		const int tracks=std::min<int>(view.tracks,p->channum);
+		if (tracks<1 || cursor.channel<0 || cursor.channel>=tracks) return;
+		auto &selection=edit.getSelection();
+		if (action==RangeSelectTrack || action==RangeSelectBlock) {
+			selection.start={action==RangeSelectBlock ? 0 : cursor.channel,0,0};
+			selection.end={action==RangeSelectBlock ? tracks-1 : cursor.channel,p->rows-1,7};
+			return;
+		}
+		const MEDRange::Selection s={std::min(selection.start.channel,selection.end.channel),
+			std::min(selection.start.row,selection.end.row),std::max(selection.start.channel,selection.end.channel),
+			std::max(selection.start.row,selection.end.row)};
+		const bool paste=action==RangePaste || action==RangePasteSelected;
+		const bool slide=action>=RangeSlide1 && action<=RangeSlideVolume;
+		if (!paste && !slide && !s.valid(tracks,p->rows)) return;
+		if (player->isPlaying() && action!=RangeCopy) return;
+		if (action==RangeCopy || action==RangeCut) {
+			if (!blockBuffer.capture(*p,s.left,s.top,s.right-s.left+1,s.bottom-s.top+1)) return;
+			if (action==RangeCopy) { edit.resetSelection(); return; }
+		}
+		if ((slide || action==RangeEcho) && !entry) return;
+		if (paste && blockBuffer.empty()) return;
+		bool changed=edit.editPattern([&](TXMPattern &pat) {
+			if (paste) return blockBuffer.place(pat,cursor.channel,cursor.row,tracks,false,
+				action==RangePasteSelected ? &selectedTracks : nullptr);
+			if (action==RangeClear || action==RangeCut) return MEDRange::clear(pat,s);
+			if (action>=RangeSpread2 && action<=RangeSpread4)
+				return MEDRange::spread(pat,s,tracks,2+action-RangeSpread2);
+			if (slide) return MEDRange::slide(module,pat,cursor.channel,cursor.row,
+				editor->getCurrentInstrumentIndex()+1,MEDRange::Slide(action-RangeSlide1));
+			if (action==RangeEcho) return MEDRange::echo(module,pat,s,echoDistance,echoMinimum);
+			return false;
+		});
+		if (changed) {
+			if (action==RangeClear || action==RangeCut) edit.resetSelection();
+			editor->setChanged();
+		}
+	}
+
 	void transposeCommand(Action action)
 	{
 		auto &doc=*editor;
@@ -683,15 +757,14 @@ class Session
 			return;
 		}
 		if (scope==AffectTrack) op.firstTrack=op.lastTrack=edit.getCursor().channel;
-		if (scope==AffectTracks || scope==AffectRange) {
+		if (scope==AffectTracks) op.selected=&selectedTracks;
+		if (scope==AffectRange) {
 			auto &s=edit.getSelection();
 			if (!s.isValid()) { message("Shift-click in the pattern to select a range."); return; }
 			op.firstTrack=std::min(s.start.channel,s.end.channel);
 			op.lastTrack=std::max(s.start.channel,s.end.channel);
-			if (scope==AffectRange) {
-				op.firstRow=std::min(s.start.row,s.end.row);
-				op.lastRow=std::max(s.start.row,s.end.row);
-			}
+			op.firstRow=std::min(s.start.row,s.end.row);
+			op.lastRow=std::max(s.start.row,s.end.row);
 		}
 		if (edit.editPattern([&](TXMPattern &p) { return op.apply(p); })) doc.setChanged();
 	}
@@ -728,6 +801,7 @@ class Session
 		PatternEditor &edit=*doc.getPatternEditor();
 		const int order=doc.getCurrentOrderIndex(), block=doc.getCurrentPatternIndex();
 		const int row=edit.getCursor().row, ins=doc.getCurrentInstrumentIndex();
+		if (action>=RangeTrack0 && action<=ChordReleased) { rangeCommand(action); return; }
 		if (action>=AffectSong && action<=CancelNotePick) { transposeCommand(action); return; }
 		if (action>=VolumeTrack0 && action<=MasterUp10) { changeVolume(action); return; }
 		if (action>=InstrumentName && action<=LevelUp) { editInstrument(action); return; }
@@ -879,7 +953,7 @@ class Session
 			if (prefs.step) { savedStep=prefs.step; prefs.step=0; }
 			else prefs.step=savedStep;
 			return;
-		case ToggleChord: chord=!chord; return;
+		case ToggleChord: chord=!chord; chordStart=-1; return;
 		case FirstBlock: case LastBlock:
 			if (!player->isPlaying()) selectBlock(action==FirstBlock?0:doc.getModule()->header.patnum-1);
 			return;
@@ -985,9 +1059,12 @@ class Session
 				});
 			} else written=edit.writeNote(note,true);
 			if (written && !live) {
-				if (chord && action==EnterNote && edit.getCursor().channel+1<view.tracks)
-					command(CursorRight);
-				else advanceEdit();
+				if (isClassic() && chord && action==EnterNote && alt<0) {
+					auto &c=edit.getCursor().channel;
+					if (chordStart<0) chordStart=c;
+					c=MEDRange::nextTrack(selectedTracks,view.tracks,c,chordStart);
+					firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(c);
+				} else advanceEdit();
 			}
 			return;
 		}
@@ -1374,6 +1451,10 @@ class Session
 		view.options=options;
 		view.medKeys=prefs.medKeys;
 		view.chord=chord;
+		view.chordReset=chordReset;
+		view.echoDistance=echoDistance;
+		view.echoMinimum=echoMinimum;
+		if (classic) for (int i=0;i<16;++i) view.selectedTracks[i]=selectedTracks[(firstTrack&~15)+i];
 		view.instrumentEnabled=edit.isInstrumentEnabled();
 		view.repeat=editor->getRepeatPos();
 		view.octave=prefs.octave;

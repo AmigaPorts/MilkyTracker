@@ -120,7 +120,7 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 		if (!mod) return Action(Octave12+code-0x50);
 		if (mod==Control) {
 			static const Action panels[]={FilePage,PlayPage,InstrumentPage,BlockPage,EditPage,MiscPage,
-				VolumePage,None,TransposePage,Advanced};
+				VolumePage,None,TransposePage,RangePage};
 			static const Action standard[]={Open,None,Instruments,Advanced,None,Settings,
 				Volume,None,Transpose,Advanced};
 			return (classic?panels:standard)[code-0x50];
@@ -190,6 +190,8 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 	case Amiga:
 	case Amiga|Shift:
 		switch (code) {
+		case 0x18: return classic && mod==(Amiga|Shift) ? RangeSlideVolume : None;
+		case 0x14: return classic ? (mod==Amiga ? RangeSlide1 : RangeSlide2) : None;
 		case 0x19: return mod==Amiga ? Play : None;
 		case 0x23: return mod==Amiga ? SampleFilter : WriteFilter;
 		case 0x32: return mod==Amiga ? CutTrack : CutBlock;

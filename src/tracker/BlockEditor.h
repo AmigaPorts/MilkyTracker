@@ -3,6 +3,7 @@
 #define MILKYTRACKER_BLOCK_EDITOR_H
 
 #include "XModule.h"
+#include "MEDTrackMask.h"
 #include <algorithm>
 #include <cstring>
 #include <new>
@@ -51,7 +52,7 @@ public:
 		return true;
 	}
 
-	bool place(TXMPattern &p,unsigned channel,unsigned row,unsigned width,bool effectsOnly=false) const
+	bool place(TXMPattern &p,unsigned channel,unsigned row,unsigned width,bool effectsOnly=false,const MEDTrackMask *selected=nullptr) const
 	{
 		if (empty() || !p.patternData || slotSize(p)!=bytes || channel>=width || width>p.channum ||
 		    row>=p.rows) return false;
@@ -59,7 +60,11 @@ public:
 		for (unsigned r=0;r<rows && r+row<p.rows;++r) {
 			auto dest=p.patternData+(row+r)*stride(p)+channel*bytes;
 			auto src=data.data()+r*channels*bytes;
-			if (effectsOnly) {
+			if (selected) {
+				unsigned c=0;
+				for (unsigned i=channel;i<width && i<selected->size() && c<span;++i)
+					if ((*selected)[i]) memcpy(dest+(i-channel)*bytes,src+c++*bytes,bytes);
+			} else if (effectsOnly) {
 				for (unsigned c=0;c<span;++c)
 					memcpy(dest+c*bytes+2,src+c*bytes+2,bytes-2);
 			} else memcpy(dest,src,bytes*span);

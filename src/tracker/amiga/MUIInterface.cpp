@@ -390,7 +390,7 @@ static bool enteringText()
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) return browser.editing(active) || instrumentPanel.editing(active) ||
 		blockPanel.editing(active) || editPanel.editing(active) || volumePanel.editing(active) ||
-		transposePanel.editing(active);
+		transposePanel.editing(active) || rangePanel.editing(active);
 #endif
 	return false;
 }
@@ -398,6 +398,7 @@ static bool enteringText()
 static bool handleKey(const IntuiMessage *event)
 {
 	static MEDKeys::PTKeyboard pt;
+	static unsigned chordKeys=0;
 	if (event && event->Class==IDCMP_MOUSEBUTTONS && event->Code==SELECTDOWN) {
 		pt.reset();
 		shiftClick=(event->Qualifier & (IEQUALIFIER_LSHIFT|IEQUALIFIER_RSHIFT))!=0;
@@ -407,6 +408,21 @@ static bool handleKey(const IntuiMessage *event)
 #ifdef SYNTH
 	if (synth.active()) return false;
 #endif
+	if (!classic || !activeView->chord || !activeView->entry) chordKeys=0;
+	else {
+		const int note=MEDKeys::noteOffset(event->Code&127);
+		if (note>=0 && (event->Code&128) && (chordKeys&(1u<<note))) {
+			chordKeys&=~(1u<<note);
+			if (!chordKeys) DoMethod(application,MUIM_Application_ReturnID,MedCommand+ChordReleased);
+			return true;
+		}
+		if (note>=0 && event->Code<128 && !(event->Qualifier&(3|8|48|192)) &&
+		    !activeView->editing.column && !activeView->editing.alpha && !activeView->trans.picking) {
+			// The existing MUI input notification submits the note. Only
+			// observe the held keys here to detect the end of the chord.
+			chordKeys|=1u<<note;
+		}
+	}
 	Action action=None;
 	if (classic && activeView->options.ptKeys)
 		action=pt.lookup(event->Code,event->Qualifier,activeView->playing);
@@ -427,7 +443,7 @@ static bool handleKey(const IntuiMessage *event)
 	if (action==None) return false;
 	// Classic already offered Ctrl-F1..F6 and the Ctrl-keypad sequence keys.
 	if (!ptAction && !activeView->medKeys && !(classic && (event->Qualifier&IEQUALIFIER_CONTROL) &&
-	    ((action>=PlayPage && action<=TransposePage) || (action>=FirstOrder && action<=InsertAdvance) ||
+	    ((action>=PlayPage && action<=RangePage) || (action>=FirstOrder && action<=InsertAdvance) ||
 	     (action>=InsertOrder && action<=DecBlock)))) return false;
 	// Never let key repeat retrigger transport or destructive clipboard operations.
 	if (!(event->Qualifier&IEQUALIFIER_REPEAT) || action==CursorUp || action==CursorDown ||
