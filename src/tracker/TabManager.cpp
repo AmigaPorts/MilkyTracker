@@ -88,11 +88,7 @@ PlayerController* TabManager::createPlayerController()
 {
 	// use "fake" scopes on the PDA
 	// fake scopes are always showing linear interpolated output
-#ifdef __LOWRES__
-	PlayerController* playerController = tracker.playerMaster->createPlayerController(true);
-#else
-	PlayerController* playerController = tracker.playerMaster->createPlayerController(false);
-#endif
+	PlayerController* playerController = tracker.playerMaster->createPlayerController(tracker.isSmall());
 
 	if (playerController == NULL)
 		return NULL;
@@ -142,8 +138,7 @@ void TabManager::applyPlayerDefaults(PlayerController* playerController)
 
 void TabManager::openNewTab(PlayerController* playerController/* = NULL*/, ModuleEditor* moduleEditor/* = NULL*/)
 {
-#ifndef __LOWRES__
-	TabHeaderControl* tabHeader = getTabHeaderControl();
+	if (tracker.isSmall() && (!moduleEditor || !playerController)) return;
 
 	if (playerController == NULL)
 	{
@@ -167,191 +162,196 @@ void TabManager::openNewTab(PlayerController* playerController/* = NULL*/, Modul
 	Document* doc = new Document(moduleEditor, playerController);
 	documents->add(doc);
 
+	if (tracker.isSmall()) return;
+	TabHeaderControl* tabHeader = getTabHeaderControl();
 	TabTitleProvider tabTitleProvider(*moduleEditor);
 	PPString tabTitle = tabTitleProvider.getTabTitle();
 	tabHeader->addTab(TabHeaderControl::TabHeader(tabTitle, documents->size()-1));
 	selectModuleEditor(doc);
-#else
-	if (moduleEditor == NULL || playerController == NULL)
-		return;
-
-	playerController->attachModuleEditor(moduleEditor);
-	moduleEditor->attachPlayerCriticalSection(playerController->getCriticalSection());
-	playerController->setSpeed(moduleEditor->getSongBPM(), moduleEditor->getSongTickSpeed());
-
-	documents->add(new Document(moduleEditor, playerController));
-#endif
 }
 
 void TabManager::switchToTab(pp_uint32 index)
 {
-#ifndef __LOWRES__
-	TabHeaderControl* tabHeader = getTabHeaderControl();
-	ASSERT(tabHeader);
-	index = tabHeader->getTab(index)->ID;
-	selectModuleEditor(documents->get(index));
-#endif
+	if (!tracker.isSmall())
+	{
+		TabHeaderControl* tabHeader = getTabHeaderControl();
+		ASSERT(tabHeader);
+		index = tabHeader->getTab(index)->ID;
+		selectModuleEditor(documents->get(index));
+	}
 }
 
 void TabManager::closeTab(pp_int32 index/* = -1*/)
 {
-#ifndef __LOWRES__
-	TabHeaderControl* tabHeader = getTabHeaderControl();
-
-	// when there is only a single tab open
-	// we zap the module if it has changed or is not empty
-	if (tabHeader->getNumTabs() <= 1)
+	if (!tracker.isSmall())
 	{
-		if (tracker.moduleEditor->hasChanged() ||
-			!tracker.moduleEditor->isEmpty())
+		TabHeaderControl* tabHeader = getTabHeaderControl();
+
+		// when there is only a single tab open
+		// we zap the module if it has changed or is not empty
+		if (tabHeader->getNumTabs() <= 1)
 		{
-			Zapper zapper(tracker);
-			zapper.zapAll();
-			tracker.updateSongInfo(false);
-			tracker.screen->paint();
+			if (tracker.moduleEditor->hasChanged() ||
+				!tracker.moduleEditor->isEmpty())
+			{
+				Zapper zapper(tracker);
+				zapper.zapAll();
+				tracker.updateSongInfo(false);
+				tracker.screen->paint();
+			}
+			return;
 		}
-		return;
-	}
 
-	if (index == -1)
-		index = tabHeader->getSelectedTabIndex();
+		if (index == -1)
+			index = tabHeader->getSelectedTabIndex();
 
-	pp_int32 moduleIndex = tabHeader->getTab(index)->ID;
+		pp_int32 moduleIndex = tabHeader->getTab(index)->ID;
 
-	bool res = tracker.checkForChanges(documents->get(moduleIndex)->moduleEditor);
-	if (!res)
-		return;
+		bool res = tracker.checkForChanges(documents->get(moduleIndex)->moduleEditor);
+		if (!res)
+			return;
 
-	TabHeaderControl::TabHeader* tabs = new TabHeaderControl::TabHeader[tabHeader->getNumTabs()];
+		TabHeaderControl::TabHeader* tabs = new TabHeaderControl::TabHeader[tabHeader->getNumTabs()];
 
-	pp_int32 j = 0;
-	pp_int32 i;
-	for (i = 0; i < (signed)tabHeader->getNumTabs(); i++)
-	{
-		if (i != index)
+		pp_int32 j = 0;
+		pp_int32 i;
+		for (i = 0; i < (signed)tabHeader->getNumTabs(); i++)
 		{
-			tabs[j] = *tabHeader->getTab(i);
-			j++;
+			if (i != index)
+			{
+				tabs[j] = *tabHeader->getTab(i);
+				j++;
+			}
+		}
+
+		tabHeader->clear();
+
+		for (i = 0; i < j; i++)
+		{
+			if ((signed)tabs[i].ID > moduleIndex)
+				tabs[i].ID--;
+		}
+
+		Document* doc = documents->removeNoDestroy(moduleIndex);
+
+		if (index >= documents->size())
+			index = documents->size()-1;
+
+		for (i = 0; i < j; i++)
+		{
+			tabHeader->addTab(tabs[i]);
+		}
+
+		delete[] tabs;
+
+		tabHeader->setSelectedTab(index);
+
+		switchToTab(tabHeader->getTab(index)->ID);
+
+		if (doc->moduleEditor != tracker.moduleEditor)
+		{
+			tracker.playerMaster->destroyPlayerController(doc->playerController);
+			delete doc;
 		}
 	}
-
-	tabHeader->clear();
-
-	for (i = 0; i < j; i++)
-	{
-		if ((signed)tabs[i].ID > moduleIndex)
-			tabs[i].ID--;
-	}
-
-	Document* doc = documents->removeNoDestroy(moduleIndex);
-
-	if (index >= documents->size())
-		index = documents->size()-1;
-
-	for (i = 0; i < j; i++)
-	{
-		tabHeader->addTab(tabs[i]);
-	}
-
-	delete[] tabs;
-
-	tabHeader->setSelectedTab(index);
-
-	switchToTab(tabHeader->getTab(index)->ID);
-
-	if (doc->moduleEditor != tracker.moduleEditor)
-	{
-		tracker.playerMaster->destroyPlayerController(doc->playerController);
-		delete doc;
-	}
-#endif
 }
 
 void TabManager::selectModuleEditor(Document* document)
 {
-#ifndef __LOWRES__
-	PPContainer* container = static_cast<PPContainer*>(tracker.screen->getControlByID(CONTAINER_OPENREMOVETABS));
-	ASSERT(container);
-	TabHeaderControl* tabHeader = getTabHeaderControl();
-	ASSERT(tabHeader);
-	container->show(tabHeader->getNumTabs() > 1);
-
-	if (tracker.moduleEditor != document->moduleEditor)
+	if (!tracker.isSmall())
 	{
-		// store current position
-		tracker.moduleEditor->setCurrentCursorPosition(tracker.getPatternEditor()->getCursor());
+		PPContainer* container = static_cast<PPContainer*>(tracker.screen->getControlByID(CONTAINER_OPENREMOVETABS));
+		ASSERT(container);
+		TabHeaderControl* tabHeader = getTabHeaderControl();
+		ASSERT(tabHeader);
+		container->show(tabHeader->getNumTabs() > 1);
 
-		// switch
-		tracker.moduleEditor = document->moduleEditor;
-		tracker.playerController = document->playerController;
-
-		if (stopOnTabSwitch)
-			tracker.playerLogic->stopAll();
-
-		if (tracker.playerController->isPaused())
+		if (tracker.moduleEditor != document->moduleEditor)
 		{
-			if (!resumeOnTabSwitch)
-				tracker.playerLogic->stopSong();
-			tracker.playerController->unpause();
+			// store current position
+			tracker.moduleEditor->setCurrentCursorPosition(tracker.getPatternEditor()->getCursor());
+
+			// switch
+			tracker.moduleEditor = document->moduleEditor;
+			tracker.playerController = document->playerController;
+
+			if (stopOnTabSwitch)
+				tracker.playerLogic->stopAll();
+
+			if (tracker.playerController->isPaused())
+			{
+				if (!resumeOnTabSwitch)
+					tracker.playerLogic->stopSong();
+				tracker.playerController->unpause();
+			}
+
+			// update
+			tracker.updateAfterTabSwitch();
 		}
+		currentDocument = document;
 
-		// update
-		tracker.updateAfterTabSwitch();
 	}
-	currentDocument = document;
-
-#endif
 }
 
 ModuleEditor* TabManager::getModuleEditorFromTabIndex(pp_int32 index)
 {
-#ifndef __LOWRES__
-	TabHeaderControl* tabHeader = getTabHeaderControl();
-	return documents->get(tabHeader->getTab(index)->ID)->moduleEditor;
-#else
-	return tracker.moduleEditor;
-#endif
+	if (!tracker.isSmall())
+	{
+		TabHeaderControl* tabHeader = getTabHeaderControl();
+		return documents->get(tabHeader->getTab(index)->ID)->moduleEditor;
+	}
+	else
+	{
+		return tracker.moduleEditor;
+	}
 }
 
 PlayerController* TabManager::getPlayerControllerFromTabIndex(pp_int32 index)
 {
-#ifndef __LOWRES__
-	TabHeaderControl* tabHeader = getTabHeaderControl();
-	return documents->get(tabHeader->getTab(index)->ID)->playerController;
-#else
-	return tracker.playerController;
-#endif
+	if (!tracker.isSmall())
+	{
+		TabHeaderControl* tabHeader = getTabHeaderControl();
+		return documents->get(tabHeader->getTab(index)->ID)->playerController;
+	}
+	else
+	{
+		return tracker.playerController;
+	}
 }
 
 pp_uint32 TabManager::getSelectedTabIndex()
 {
-#ifndef __LOWRES__
-	TabHeaderControl* tabHeader = getTabHeaderControl();
-	return tabHeader->getSelectedTabIndex();
-#else
-	return 0;
-#endif
+	if (!tracker.isSmall())
+	{
+		TabHeaderControl* tabHeader = getTabHeaderControl();
+		return tabHeader->getSelectedTabIndex();
+	}
+	else
+	{
+		return 0;
+	}
 }
 
 void TabManager::cycleTab(pp_int32 offset)
 {
-#ifndef __LOWRES__
-	TabHeaderControl* tabHeader = getTabHeaderControl();
-	ASSERT(tabHeader);
-	pp_int32 index = tabHeader->getSelectedTabIndex();
-	index+=offset;
-	if (index >= (signed)tabHeader->getNumTabs())
-		index = tabHeader->getNumTabs()-1;
-	if (index < 0)
-		index = 0;
-
-	if (index != tabHeader->getSelectedTabIndex())
+	if (!tracker.isSmall())
 	{
-		tabHeader->setSelectedTab(index);
-		tracker.screen->paintControl(tabHeader);
-		switchToTab(index);
+		TabHeaderControl* tabHeader = getTabHeaderControl();
+		ASSERT(tabHeader);
+		pp_int32 index = tabHeader->getSelectedTabIndex();
+		index+=offset;
+		if (index >= (signed)tabHeader->getNumTabs())
+			index = tabHeader->getNumTabs()-1;
+		if (index < 0)
+			index = 0;
+
+		if (index != tabHeader->getSelectedTabIndex())
+		{
+			tabHeader->setSelectedTab(index);
+			tracker.screen->paintControl(tabHeader);
+			switchToTab(index);
+		}
 	}
-#endif
 }
 
 pp_int32 TabManager::getNumTabs() const

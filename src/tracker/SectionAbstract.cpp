@@ -60,7 +60,6 @@ void SectionAbstract::showMessageBox(pp_uint32 id, const PPString& text, bool ye
 	dialog->show();
 }
 
-#ifdef __LOWRES__
 void SectionAbstract::replaceAndResizeInstrumentListContainer(pp_int32 listBoxContainerHeight)
 {
 	PPScreen* screen = tracker.screen;
@@ -222,4 +221,3 @@ void SectionAbstract::replaceInstrumentListBoxes(bool b, pp_int32 listBoxContain
 			dummy->hide(true);
 	}
 }
-#endif

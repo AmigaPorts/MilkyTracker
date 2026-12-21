@@ -82,7 +82,9 @@ static bool createAreaClass()
 	return areaClass!=NULL;
 }
 
-static bool classic,windowed;
+static bool classic,windowed,smallLayout;
+void setSmall(bool enabled) { smallLayout=enabled; }
+bool isSmall() { return smallLayout; }
 static ULONG palettePens[16];
 static bool borrowed[16];
 void setWindowed(bool inWindow) { windowed=inWindow; }
@@ -151,9 +153,9 @@ static bool editorScreen(UWORD *pens,UWORD *palette,int height)
 	if (windowed) classicScreen=LockPubScreen(NULL);
 	else classicScreen=OpenScreenTags(NULL,SA_Pens,(ULONG)pens,
 #ifndef MILKY_AMIGA_PPC
-		SA_DisplayID,classic?HIRES_KEY:HIRESLACE_KEY,
+		SA_DisplayID,classic?HIRES_KEY:(smallLayout?LORES_KEY:HIRESLACE_KEY),
 #endif
-		SA_Width,640,SA_Height,height,SA_Depth,4,SA_Type,CUSTOMSCREEN,
+		SA_Width,smallLayout?320:640,SA_Height,height,SA_Depth,4,SA_Type,CUSTOMSCREEN,
 		SA_Quiet,TRUE,SA_ShowTitle,FALSE,SA_Title,(ULONG)MILKYTRACKER_VERSION_STRING,TAG_DONE);
 	if (!classicScreen) return false;
 	if (!windowed) LoadRGB4(&classicScreen->ViewPort,palette,16);
@@ -169,21 +171,25 @@ static bool editorScreen(UWORD *pens,UWORD *palette,int height)
 	return true;
 }
 
+static Object *scrollable(Object *contents)
+{
+	Object *page=MUI_NewObject(MUIC_Virtgroup,InnerSpacing(0,0),Child,(ULONG)contents,TAG_DONE);
+	if (!page) { MUI_DisposeObject(contents); return NULL; }
+	Object *group=MUI_NewObject(MUIC_Scrollgroup,MUIA_Scrollgroup_Contents,(ULONG)page,TAG_DONE);
+	if (!group) MUI_DisposeObject(page);
+	return group;
+}
+
 static bool show(Object *contents, const char *title, struct Screen *target=NULL)
 {
 	if (!contents) return false;
 	const bool fullscreen=target && !windowed;
-	const int height=classic?256:480;
-	const bool scroll=target && windowed && (target->Width<660 || target->Height<height+32);
-	if (scroll) {
-		Object *page=MUI_NewObject(MUIC_Virtgroup, InnerSpacing(0,0), Child,(ULONG)contents,TAG_DONE);
-		if (!page) { MUI_DisposeObject(contents); return false; }
-		contents=MUI_NewObject(MUIC_Scrollgroup,MUIA_Scrollgroup_Contents,(ULONG)page,TAG_DONE);
-		if (!contents) { MUI_DisposeObject(page); return false; }
-	}
+	const int width=smallLayout?320:640, height=classic?256:(smallLayout?240:480);
+	const bool scroll=target && windowed && (target->Width<width+20 || target->Height<height+32);
+	if (scroll && !(contents=scrollable(contents))) return false;
 	window = MUI_NewObject(MUIC_Window,
 		target ? MUIA_Window_Screen : TAG_IGNORE,(ULONG)target,
-		fullscreen || scroll ? MUIA_Window_Width : TAG_IGNORE,scroll?MUIV_Window_Width_Screen(96):640,
+		fullscreen || scroll ? MUIA_Window_Width : TAG_IGNORE,scroll?MUIV_Window_Width_Screen(96):width,
 		fullscreen || scroll ? MUIA_Window_Height : TAG_IGNORE,scroll?MUIV_Window_Height_Screen(94):height,
 		MUIA_Window_Borderless,fullscreen,
 		MUIA_Window_Backdrop,fullscreen,
@@ -363,7 +369,7 @@ Action poll()
 #ifdef SYNTH
 	if (synth.active()) return synth.handle(id);
 #endif
-	redraw=true;
+	if (classic) redraw=true;
 	if (id>=KeyCommand) {
 		const Action key=id>=NoteKey ? EnterNote : Action(id-KeyCommand);
 #ifdef MILKY_MUI_STANDARD
@@ -397,14 +403,23 @@ bool showTrace()
 #endif
 }
 
-bool needsUpdate(unsigned now,bool playing)
+bool showScopes()
+{
+#ifdef MILKY_MUI_STANDARD
+	return !classic && normal.scopesShown();
+#else
+	return false;
+#endif
+}
+
+bool needsUpdate(unsigned now,bool playing,bool edited)
 {
 	struct Window *w=nativeWindow();
 	if (!w || !(w->Flags&WFLG_WINDOWACTIVE)) { redraw=true; return false; }
 	// Draw the last frame on stop even if it falls inside the throttle
 	// interval. Idle screens need no repeated pattern formatting.
 	static bool lastPlaying=false;
-	if (!redraw && playing==lastPlaying && (!playing || now-lastDraw<(classic?50:15))) return false;
+	if (!redraw && !edited && playing==lastPlaying && (!playing || now-lastDraw<(classic?50:15))) return false;
 	lastPlaying=playing;
 	lastDraw=now;
 	return true;
@@ -427,7 +442,10 @@ static void renderArea(Object *obj,const View &v,bool all)
 #endif
 #ifdef MILKY_MUI_STANDARD
 	ULONG id=value(obj,MUIA_UserData);
-	if (id==PATTERN_EDITOR) paintPattern(rp,v,lastNormal,all);
+	if (id==PATTERN_EDITOR) {
+		if (smallLayout) SetFont(&rp,&tiny);
+		paintPattern(rp,v,lastNormal,all);
+	}
 	else if (id>=ScopeButton && id<ScopeButton+GridTracks)
 		paintSignal(rp,obj,v,id-ScopeButton,all);
 #endif

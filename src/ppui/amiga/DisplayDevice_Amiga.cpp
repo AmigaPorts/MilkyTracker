@@ -349,13 +349,13 @@ DisplayDevice_Amiga::flush()
                 0x01000000,0x01000001,0x01000100,0x01000101,
                 0x01010000,0x01010001,0x01010100,0x01010101
             };
-            // Both native modes use a 640 x 480 logical surface.
+            // Reserve for the larger of the two supported planar surfaces.
             UWORD left[480], right[480] = {};
-            for (int y=0; y<480; ++y) left[y]=640;
+            for (int y=0; y<height; ++y) left[y]=width;
             for (const PPRect &rect : drawCommands) {
-                for (int y=rect.y1<0 ? 0 : rect.y1; y<rect.y2 && y<480; ++y) {
+                for (int y=rect.y1<0 ? 0 : rect.y1; y<rect.y2 && y<height; ++y) {
                     if (rect.x1<left[y]) left[y]=rect.x1<0 ? 0 : rect.x1 & ~7;
-                    if (rect.x2>right[y]) right[y]=rect.x2>640 ? 640 : rect.x2;
+                    if (rect.x2>right[y]) right[y]=rect.x2>width ? width : rect.x2;
                 }
             }
             if (lineBitmap) {
@@ -365,7 +365,7 @@ DisplayDevice_Amiga::flush()
                 UBYTE pixels[640];
                 const int w=window->Width-window->BorderLeft-window->BorderRight;
                 const int h=window->Height-window->BorderTop-window->BorderBottom;
-                for (int y=offsetY;y<offsetY+h && y<480;++y) {
+                for (int y=offsetY;y<offsetY+h && y<height;++y) {
                     const int start=left[y]<offsetX?offsetX:left[y];
                     const int end=right[y]>offsetX+w?offsetX+w:right[y];
                     if (end<=start) continue;
@@ -376,7 +376,7 @@ DisplayDevice_Amiga::flush()
                 }
             } else {
                 WaitBlit();
-                for (int y=0; y<480; ++y) {
+                for (int y=0; y<height; ++y) {
                     const UBYTE *line = static_cast<UBYTE *>(alignedOffScreenBuffer) + y*pitch;
                     for (int x=left[y]; x<right[y]; x+=8) {
                         unsigned dest=y*bitmap->BytesPerRow+x/8;

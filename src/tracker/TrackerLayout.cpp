@@ -20,7 +20,7 @@ class EditorLayout
 	using U=TrackerUI;
 	TrackerUI &ui;
 	const int width, height;
-	const bool classic;
+	const bool classic,small;
 	int left, top;
 
 	void panel(int id,int x,int y,int w,int h)
@@ -63,7 +63,7 @@ class EditorLayout
 	}
 	void orders()
 	{
-		panel(CONTAINER_ORDERLIST,0,classic?0:24,114,64);
+		panel(CONTAINER_ORDERLIST,0,small?160:(classic?0:24),114,64);
 		key(BUTTON_ORDERLIST_EXTENT,56,2,19,10,"=",U::Flat|U::Caption);
 		key(BUTTON_ORDERLIST_SEQENTRY,56,14,18,11,classic?"Seq":"Add",U::Tiny|U::Compact);
 		key(BUTTON_ORDERLIST_CLNENTRY,56,26,18,11,classic?"Cln":"Dup",U::Tiny|U::Compact);
@@ -82,7 +82,7 @@ class EditorLayout
 	}
 	void speed()
 	{
-		panel(CONTAINER_SPEED,114,24,97,classic?40:64);
+		panel(CONTAINER_SPEED,114,small?184:24,97,classic?40:64);
 		unsigned label=U::Caption|(classic?0:U::Tiny);
 		int y=classic?4:5;
 		text(STATICTEXT_SPEED_BPM_DESC,2,y,27,classic?"BPM":" BPM",label);
@@ -105,7 +105,7 @@ class EditorLayout
 		if (classic) key(BUTTON_SPEEDCONTAINERFLIP,85,1,10,37,"Flip",U::Flat|U::Caption|U::Vertical);
 		ui.endPanel();
 
-		panel(CONTAINER_PATTERN,211,24,109,classic?40:64);
+		panel(CONTAINER_PATTERN,211,small?184:24,109,classic?40:64);
 		y=classic?4:6;
 		text(0,2,y,48,classic?"Patn.":" Pattern",label);
 		text(STATICTEXT_PATTERN_INDEX,52,4,20,"",classic?0:U::Highlight);
@@ -120,7 +120,8 @@ class EditorLayout
 
 	void transport()
 	{
-		panel(CONTAINER_MENU,0,classic?64:88,320,classic?54:26);
+		const int dy=small?14:12, y=small?5:3, bottom=y+3*dy;
+		panel(CONTAINER_MENU,0,small?160:(classic?64:88),320,small?64:(classic?54:26));
 		const char *labels[]={"Zap","Load","Save","Disk Op.","Smp. Ed.","Ins. Ed.","Adv. Edit","Transpose",
 		                      "About","Optimize","Options","Config","Play Sng","Pat","Stop"};
 		// Hidden commands remain addressable by shortcuts in compact mode.
@@ -128,14 +129,14 @@ class EditorLayout
 			int id=BUTTON_MENU_ITEM_0+i;
 			if (!classic && (id==MAINMENU_LOAD || id==MAINMENU_INSEDIT || id==MAINMENU_SMPEDIT ||
 			    id==MAINMENU_CONFIG || i>=12)) continue;
-			key(id,4+78*(i%4),3+12*(i/4),i==13?37:(i==2||i==14?38:77),11,labels[i],classic?0:U::Hidden);
+			key(id,4+78*(i%4),y+dy*(i/4),i==13?37:(i==2||i==14?38:77),dy-1,labels[i],classic?0:U::Hidden);
 		}
 		unsigned hidden=classic?0:U::Hidden;
-		key(MAINMENU_SAVEAS,199,3,38,11,"As...",hidden);
-		key(BUTTON_MENU_ITEM_ADDCHANNELS,238,39,37,11,"Add",hidden);
-		key(BUTTON_MENU_ITEM_SUBCHANNELS,276,39,39,11,"Sub",hidden);
-		key(MAINMENU_PLAY_POSITION,120,39,39,11,"Pos",hidden);
-		if (classic) key(MAINMENU_EDIT,199,39,38,11,"Rec",U::Toggle);
+		key(MAINMENU_SAVEAS,199,y,38,dy-1,"As...",hidden);
+		key(BUTTON_MENU_ITEM_ADDCHANNELS,238,bottom,37,dy-1,"Add",hidden);
+		key(BUTTON_MENU_ITEM_SUBCHANNELS,276,bottom,39,dy-1,"Sub",hidden);
+		key(MAINMENU_PLAY_POSITION,120,bottom,39,dy-1,"Pos",hidden);
+		if (classic) key(MAINMENU_EDIT,199,bottom,38,dy-1,"Rec",U::Toggle);
 		else {
 			key(BUTTON_ABOUT_FOLLOWSONG,1,0,14,28,"F");
 			key(MAINMENU_PLAY_SONG,16,0,29,28,">",U::Accent);
@@ -173,10 +174,109 @@ class EditorLayout
 		ui.create({U::List,LISTBOX_SAMPLES,326+size,15,size,h-18,"",0});
 		ui.endPanel();
 	}
+	void smallSong()
+	{
+		panel(CONTAINER_ABOUT,114,160,206,24);
+		ui.create({U::List,LISTBOX_SONGTITLE,116,170,202,12,"",0});
+		text(STATICTEXT_ABOUT_TIME,4,13,142);
+		key(BUTTON_ABOUT_ESTIMATESONGLENGTH,154,12,48,9,"Estimate",U::Tiny);
+		ui.create({U::Peak,PEAKLEVEL_CONTROL,116,170,202,12,"",0});
+		text(STATICTEXT_ABOUT_HEADING,2,3,34,"Title:",U::Caption|U::Tiny);
+		const unsigned tab=U::Flat|U::Tiny|U::Caption|U::Toggle;
+		key(BUTTON_ABOUT_SHOWTITLE,41,1,29,9,"Title",tab);
+		key(BUTTON_ABOUT_SHOWTIME,70,1,24,9,"Time",tab);
+		key(BUTTON_ABOUT_SHOWPEAK,94,1,24,9,"Peak",tab);
+		key(MAINMENU_PLAY_SONG,120,1,23,9,"Play",U::Tiny);
+		key(MAINMENU_PLAY_PATTERN,143,1,23,9,"Pat",U::Tiny);
+		key(MAINMENU_STOP,166,1,23,9,"Stop",U::Tiny);
+		key(BUTTON_ABOUT_FOLLOWSONG,189,1,15,9,"F",tab);
+		ui.endPanel();
+		orders();
+		speed();
+	}
+	void smallLists()
+	{
+		panel(CONTAINER_LOWRES_TINYMENU,0,160,108,64);
+		key(MAINMENU_PLAY_SONG,4,5,73,13,"Play Sng");
+		key(MAINMENU_PLAY_PATTERN,4,19,35,13,"Pat");
+		key(MAINMENU_PLAY_POSITION,40,19,37,13,"Pos");
+		key(MAINMENU_STOP,4,33,35,13,"Stop");
+		key(MAINMENU_EDIT,40,33,37,13,"Rec",U::Toggle);
+		key(BUTTON_MENU_ITEM_ADDCHANNELS,4,47,35,13,"Add");
+		key(BUTTON_MENU_ITEM_SUBCHANNELS,40,47,37,13,"Sub");
+		key(MAINMENU_INSEDIT,79,5,26,13,"Ins");
+		key(MAINMENU_SMPEDIT,79,19,26,13,"Smp");
+		key(MAINMENU_ADVEDIT,79,33,26,13,"Adv");
+		key(MAINMENU_TRANSPOSE,79,47,26,13,"Trn");
+		ui.endPanel();
+		panel(CONTAINER_INSTRUMENTLIST,108,160,212,64);
+		key(BUTTON_INSTRUMENT,2,1,92,11,"Instruments",U::Flat|U::Caption|U::Toggle|U::Selected);
+		key(BUTTON_INSTRUMENTS_PLUS,96,2,15,9,"+");
+		key(BUTTON_INSTRUMENTS_MINUS,112,2,15,9,"-");
+		key(BUTTON_JAMMENU_NEXTINSTRUMENT,153,2,15,9,"v");
+		key(BUTTON_JAMMENU_PREVINSTRUMENT,169,2,15,9,"^");
+		key(BUTTON_INSTRUMENTS_FLIP,185,1,24,11,"Flip",U::Tiny|U::Flat|U::Caption);
+		text(STATICTEXT_INSTRUMENTS_ALTERNATIVEHEADER,3,3,112,"Samples / Ins:",U::Caption|U::Hidden);
+		text(STATICTEXT_INSTRUMENTS_ALTERNATIVEHEADER2,115,3,18,"00",U::Hidden);
+		text(STATICTEXT_SAMPLEHEADER,3,3,64,"Samples",U::Caption|U::Hidden);
+		ui.create({U::List,LISTBOX_INSTRUMENTS,110,173,207,48,"",0});
+		ui.create({U::List,LISTBOX_SAMPLES,110,173,207,48,"",U::Hidden});
+		ui.endPanel();
+	}
+	void smallJam()
+	{
+		panel(CONTAINER_LOWRES_JAMMENU,0,107,320,117);
+		ui.create({U::Piano,PIANO_CONTROL,2,108,316,87,"",0});
+		text(0,4,91,26,"Pos",U::Caption);
+		text(STATICTEXT_JAMMENU_CURORDER,32,91,17);
+		pair(BUTTON_JAMMENU_NEXTORDERLIST,BUTTON_JAMMENU_PREVORDERLIST,49,89,12,12);
+		text(0,77,91,26,"Pat",U::Caption);
+		text(STATICTEXT_JAMMENU_CURPATTERN,105,91,17);
+		pair(BUTTON_PATTERN_PLUS,BUTTON_PATTERN_MINUS,122,89,12,12);
+		text(0,150,91,26,"Ins",U::Caption);
+		text(STATICTEXT_JAMMENU_CURINSTRUMENT,178,91,17);
+		pair(BUTTON_JAMMENU_NEXTINSTRUMENT,BUTTON_JAMMENU_PREVINSTRUMENT,195,89,12,12);
+		key(INPUT_BUTTON_INS,223,89,17,11,"Ins",U::Tiny);
+		key(INPUT_BUTTON_DEL,241,89,17,11,"Del",U::Tiny);
+		key(INPUT_BUTTON_BACK,259,89,22,11,"Back",U::Tiny);
+		key(INPUT_BUTTON_KEYOFF,282,89,20,11,"Off",U::Tiny);
+		key(BUTTON_JAMMENU_TOGGLEPIANOSIZE,305,89,12,11,"=",U::Caption|U::Flat);
+		key(MAINMENU_PLAY_SONG,4,103,77,11,"Play Sng");
+		key(MAINMENU_PLAY_PATTERN,82,103,37,11,"Pat");
+		key(MAINMENU_PLAY_POSITION,120,103,39,11,"Pos");
+		key(MAINMENU_STOP,160,103,38,11,"Stop");
+		key(MAINMENU_EDIT,199,103,38,11,"Rec",U::Toggle);
+		key(BUTTON_MENU_ITEM_ADDCHANNELS,238,103,37,11,"Add");
+		key(BUTTON_MENU_ITEM_SUBCHANNELS,276,103,39,11,"Sub");
+		ui.endPanel();
+	}
+	void smallEditor()
+	{
+		smallSong();
+		transport();
+		smallLists();
+		smallJam();
+		ui.create({U::Scopes,SCOPES_CONTROL,0,160,294,64,"",0});
+		panel(CONTAINER_SCOPECONTROL,294,160,26,64);
+		key(BUTTON_SCOPECONTROL_MUTE,1,2,23,12,"Mute",U::Caption|U::Flat|U::Toggle|U::Tiny);
+		key(BUTTON_SCOPECONTROL_SOLO,1,14,23,12,"Solo",U::Caption|U::Flat|U::Toggle|U::Tiny);
+		key(BUTTON_SCOPECONTROL_REC,1,26,23,12,"Rec",U::Caption|U::Flat|U::Toggle|U::Tiny);
+		key(MAINMENU_PLAY_SONG,1,38,23,12,"Play",U::Tiny);
+		key(MAINMENU_STOP,1,50,23,12,"Stop",U::Tiny);
+		ui.endPanel();
+		panel(CONTAINER_LOWRES_MENUSWITCH,0,224,320,16);
+		const char *names[]={"Main","Song","Ins.","Scopes","Jam"};
+		for (int i=0;i<5;++i) key(BUTTON_0+i,2+i*55,1,55,13,names[i],U::Caption|U::Flat|U::Toggle);
+		key(BUTTON_APP_EXIT,281,2,35,11,"Exit");
+		ui.endPanel();
+		ui.create({U::Pattern,PATTERN_EDITOR,0,0,320,121,"",0});
+		ui.create({U::InputPanel,CONTAINER_INPUTDEFAULT,0,121,320,39,"",0});
+	}
 public:
-	EditorLayout(U &backend,int w,int h,bool c):ui(backend),width(w),height(h),classic(c) {}
+	EditorLayout(U &backend,int w,int h,bool c):ui(backend),width(w),height(h),classic(c || w==320),small(w==320) {}
 	void build(int scopeHeight)
 	{
+		if (small) { smallEditor(); return; }
 		title();
 		orders();
 		speed();

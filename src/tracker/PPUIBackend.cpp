@@ -16,8 +16,9 @@
 #include "SectionInstruments.h"
 #include "SectionSamples.h"
 #include "PPUIConfig.h"
+#include "InputControlListener.h"
+#include "PianoControl.h"
 
-#ifndef __LOWRES__
 class PPUIBackend : public TrackerUI
 {
 	Tracker &tracker;
@@ -28,6 +29,9 @@ class PPUIBackend : public TrackerUI
 	{
 		EventListenerInterface *listener=&tracker;
 		switch (item.id) {
+		case INPUT_BUTTON_INS: case INPUT_BUTTON_DEL: case INPUT_BUTTON_BACK: case INPUT_BUTTON_KEYOFF:
+			listener=tracker.inputControlListener;
+			break;
 		case BUTTON_INSTRUMENT_MAGIC: case BUTTON_INSTRUMENTEDITOR_CLEAR:
 		case BUTTON_INSTRUMENTEDITOR_LOAD: case BUTTON_INSTRUMENTEDITOR_SAVE:
 			listener=tracker.sectionInstruments;
@@ -136,7 +140,8 @@ public:
 			for (int c=0;c<TrackerConfig::MAXCHANNELS;c++)
 				s->recordChannel(c,tracker.playerController->isChannelRecording(c));
 			screen->addControl(s);
-			screen->paintControl(s,false);
+			if (tracker.isSmall()) s->show(false);
+			else screen->paintControl(s,false);
 			return;
 		}
 		case Tabs: {
@@ -144,6 +149,20 @@ public:
 			tabs->setColor(TrackerConfig::colorThemeMain);
 			screen->addControl(tabs);
 			return;
+		}
+		case InputPanel:
+			tracker.initInputContainerDefault(item.x,item.y);
+			tracker.initInputContainerExtended(item.x,item.y+item.height-INPUTCONTAINERHEIGHT_EXTENDED);
+			return;
+		case Piano: {
+			auto *piano=new PianoControl(item.id,screen,tracker.inputControlListener,p,size,ModuleEditor::MAX_NOTE);
+			piano->setBorderColor(TrackerConfig::colorThemeMain);
+			piano->setMode(PianoControl::ModePlay);
+			piano->setxScale(6);
+			piano->setyScale(3);
+			piano->assureNoteVisible(12*4);
+			control=piano;
+			break;
 		}
 		case Pattern:
 			tracker.patternEditorControl=new PatternEditorControl(item.id,screen,&tracker,p,size);
@@ -165,4 +184,3 @@ void Tracker::initMainEditor()
 	PPUIBackend backend(*this);
 	buildTrackerLayout(backend,screen->getWidth(),screen->getHeight(),screen->getClassic(),SCOPESHEIGHT());
 }
-#endif

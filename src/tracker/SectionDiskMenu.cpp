@@ -227,9 +227,7 @@ SectionDiskMenu::SectionDiskMenu(Tracker& theTracker) :
 
 	lastFocusedControl = NULL;
 
-#ifdef __LOWRES__
 	lastSIPOffsetMove = 0;
-#endif
 
 	colorQueryListener = new ColorQueryListener(*this);
 }
@@ -915,9 +913,10 @@ void SectionDiskMenu::show(bool bShow)
 	if (bShow == diskMenuVisible)
 		return;
 
-#ifdef __LOWRES__
-	tracker.screen->pauseUpdate(true);
-#endif
+	if (tracker.isSmall())
+	{
+		tracker.screen->pauseUpdate(true);
+	}
 
 	PPRadioGroup* radioGroup = static_cast<PPRadioGroup*>(static_cast<PPContainer*>(sectionContainer)->getControlByID(DISKMENU_NORMAL_RADIOGROUP_SONGTYPE));
 
@@ -963,11 +962,12 @@ void SectionDiskMenu::show(bool bShow)
 	
 	if (bShow)
 	{
-#ifdef __LOWRES__
-		pp_int32 y = tracker.screen->getControlByID(CONTAINER_INPUTDEFAULT)->getLocation().y;
-		replaceInstrumentListBoxes(true, y);
-		tracker.getPatternEditorControl()->show(false);
-#endif		
+		if (tracker.isSmall())
+		{
+			pp_int32 y = tracker.screen->getControlByID(CONTAINER_INPUTDEFAULT)->getLocation().y;
+			replaceInstrumentListBoxes(true, y);
+			tracker.getPatternEditorControl()->show(false);
+		}
 		prepareSection();
 		lastFocusedControl = tracker.screen->getFocusedControl();		
 		tracker.screen->setFocus(listBoxFiles);
@@ -983,34 +983,36 @@ void SectionDiskMenu::show(bool bShow)
 	}
 	else
 	{
-#ifdef __LOWRES__
-		replaceInstrumentListBoxes(false);
-		tracker.getPatternEditorControl()->show(true);
-#endif		
+		if (tracker.isSmall())
+		{
+			replaceInstrumentListBoxes(false);
+			tracker.getPatternEditorControl()->show(true);
+		}
 		tracker.screen->setFocus(lastFocusedControl);
 	}
 
-#ifdef __LOWRES__
-	pp_int32 deltay = sectionContainer->getSize().height - tracker.UPPERSECTIONDEFAULTHEIGHT();
-	
-	pp_int32 newSIPOffsetMove = bShow ? -deltay : deltay;
-
-	// Only move SIP panel up/down on show/hide when it's exactly the complementary
-	// to the previous move, otherwise we'll be moving it out of range
-	if ((lastSIPOffsetMove != 0 && lastSIPOffsetMove == -newSIPOffsetMove) ||
-		lastSIPOffsetMove == 0)
+	if (tracker.isSmall())
 	{
-		tracker.moveInputControls(newSIPOffsetMove);
-		lastSIPOffsetMove = newSIPOffsetMove;
-	}
+		pp_int32 deltay = sectionContainer->getSize().height - tracker.UPPERSECTIONDEFAULTHEIGHT();
 
-	tracker.screen->paint();
-	tracker.screen->pauseUpdate(false);
-	if (!bShow)
-	{
-		tracker.screen->update();
+		pp_int32 newSIPOffsetMove = bShow ? -deltay : deltay;
+
+		// Only move SIP panel up/down on show/hide when it's exactly the complementary
+		// to the previous move, otherwise we'll be moving it out of range
+		if ((lastSIPOffsetMove != 0 && lastSIPOffsetMove == -newSIPOffsetMove) ||
+			lastSIPOffsetMove == 0)
+		{
+			tracker.moveInputControls(newSIPOffsetMove);
+			lastSIPOffsetMove = newSIPOffsetMove;
+		}
+
+		tracker.screen->paint();
+		tracker.screen->pauseUpdate(false);
+		if (!bShow)
+		{
+			tracker.screen->update();
+		}
 	}
-#endif
 }
 
 void SectionDiskMenu::update(bool repaint/* = true*/)
@@ -1191,16 +1193,17 @@ PPString SectionDiskMenu::getCurrentPathASCII()
 
 void SectionDiskMenu::resizeInstrumentContainer()
 {
-#ifdef __LOWRES__
-	PPControl* ctrl1 = tracker.screen->getControlByID(CONTAINER_INPUTDEFAULT);
-	PPControl* ctrl2 = tracker.screen->getControlByID(CONTAINER_INPUTEXTENDED);
+	if (tracker.isSmall())
+	{
+		PPControl* ctrl1 = tracker.screen->getControlByID(CONTAINER_INPUTDEFAULT);
+		PPControl* ctrl2 = tracker.screen->getControlByID(CONTAINER_INPUTEXTENDED);
 
-	pp_int32 y = ctrl1->isVisible() ? ctrl1->getLocation().y : ctrl2->getLocation().y;
+		pp_int32 y = ctrl1->isVisible() ? ctrl1->getLocation().y : ctrl2->getLocation().y;
 
-	replaceAndResizeInstrumentListContainer(y);
-	
-	tracker.screen->paint(false);
-#endif	
+		replaceAndResizeInstrumentListContainer(y);
+
+		tracker.screen->paint(false);
+	}
 }
 
 void SectionDiskMenu::setCycleFilenames(bool cycleFilenames)

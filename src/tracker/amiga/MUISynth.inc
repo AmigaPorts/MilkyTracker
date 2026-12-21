@@ -85,9 +85,13 @@ public:
 		}
 		tags[SynthEditorModel::Rows+3]={MUIA_Group_Child,(ULONG)footer};
 		Object *root=MUI_NewObjectA(MUIC_Group,tags);
+		const bool scroll=classicScreen->Width<600;
+		if (root && scroll) root=scrollable(root);
 		if (!root) { model.reset(); return; }
 		dialog=MUI_NewObject(MUIC_Window,MUIA_Window_Screen,(ULONG)classicScreen,
-			MUIA_Window_Title,(ULONG)"MilkyTracker - Instrument synth",MUIA_Window_SizeGadget,FALSE,
+			MUIA_Window_Title,(ULONG)"MilkyTracker - Instrument synth",MUIA_Window_SizeGadget,scroll,
+			scroll?MUIA_Window_Width:TAG_IGNORE,MUIV_Window_Width_Screen(96),
+			scroll?MUIA_Window_Height:TAG_IGNORE,MUIV_Window_Height_Screen(94),
 			MUIA_Window_RootObject,(ULONG)root,TAG_DONE);
 		if (!dialog) { MUI_DisposeObject(root); model.reset(); return; }
 		DoMethod(application,OM_ADDMEMBER,(ULONG)dialog);

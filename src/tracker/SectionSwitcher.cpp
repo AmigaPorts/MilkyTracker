@@ -42,9 +42,7 @@
 SectionSwitcher::SectionSwitcher(Tracker& tracker) :
 	tracker(tracker),
 	bottomSection(ActiveBottomSectionNone),
-#ifdef __LOWRES__
 	lowerSectionPage(ActiveLowerSectionPageMain),
-#endif
 	currentUpperSection(NULL)
 {
 }
@@ -108,7 +106,6 @@ void SectionSwitcher::showUpperSection(SectionAbstract* section, bool hideSIP/* 
 	currentUpperSection = section;
 }
 
-#ifdef __LOWRES__
 void SectionSwitcher::showSubMenu(ActiveLowerSectionPages section, bool repaint/* = true*/)
 {
 	// Hide everything first
@@ -204,5 +201,3 @@ void SectionSwitcher::updateSubMenusButtons(bool repaint/* = true*/)
 	if (repaint)
 		tracker.screen->paintControl(container);
 }
-
-#endif

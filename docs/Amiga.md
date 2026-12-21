@@ -16,7 +16,7 @@ a screen at run time.
 
 | AMIGA_FRONTEND | Display and input | Runtime |
 | --- | --- | --- |
-| NATIVE (default) | 640×480 interlaced planar, 16 colors on OCS/ECS/AGA or 256 on AGA. Window or fullscreen on RTG | OS 3.x, optional Picasso96 or CyberGraphX |
+| NATIVE (default) | 320×240 or 640×480 interlaced planar, 16 colors on OCS/ECS/AGA or 256 on AGA. Window or fullscreen on RTG | OS 3.x, optional Picasso96 or CyberGraphX |
 | MUI | Native build with standard MUI selected by default | MUI 3.8 |
 | SDL12 | SDL 1.2 RTG window or fullscreen, RGB565 software surface | CGX or Picasso96 with CGX support |
 | SDL2 | SDL2 RTG window or fullscreen, RGB565 software surface | Matching sdl2.library v33 in LIBS: for the shared build |
@@ -44,9 +44,16 @@ the regular tracker. Supplying a module on the command line starts playback.
 Run `MilkyTracker SETUP MUI` for the native display, audio and mixer selector.
 Plain `SETUP` uses the original GadTools selector on the native build.
 
-Standard mode uses the shared main editor layout at 640×480 interlaced.
-TrackerLayout supplies control IDs and dimensions to separate PPUI and
-MUI implementations. Both use the saved CLASSIC preference to select
+On 68k, standard MUI and native planar PPUI default to the 320×240
+editor. The five buttons at the bottom select Main, Song, Ins., Scopes
+and Jam. The editor uses one document at a time. In MUI the lower panel
+uses native page groups. Click Flip on the Ins. page to switch between
+instruments and samples. Use the note buttons to audition notes, or
+enable Rec for step entry. The MUI piano currently spans one octave.
+
+Use `INTERLACED` to select the 640×480 editor. TrackerLayout supplies
+control IDs and dimensions to separate PPUI and MUI implementations.
+At this size both use the saved CLASSIC preference to select
 the compact or older MilkyTracker toolbar. This is separate from the
 OCTAMED switch. The Amiga editor uses the space below the toolbar for
 the pattern grid. MUI creates native buttons, lists, strings and a
@@ -103,7 +110,12 @@ of each active sample.
 
 ### Display and audio selection
 
-On OS 3.x, use `WINDOWED` or `FULLSCREEN` with the selected frontend.
+On OS 3.x, use `PLANAR` for 16 colours or `AGA` for 256 colours.
+Both select 320×240. Add `INTERLACED` for 640×480. Select a size in
+`SETUP` to save a PPUI display preference. The regular MUI selector also
+offers both sizes. Classic MUI always uses the 640×256 layout.
+
+Use `WINDOWED` or `FULLSCREEN` with the selected frontend.
 The planar OCS/ECS/AGA modes always start fullscreen unless you request
 a window on this launch with `WINDOWED` or the setup selector. A planar
 window uses the Workbench palette. Use Alt and the cursor keys to pan
@@ -118,7 +130,10 @@ module. SDL builds use `RTG` for their compiled display.
 ```text
 Stack 250000
 MilkyTracker PLANAR Work:Modules/Fairlight
+MilkyTracker PLANAR INTERLACED
 MilkyTracker AGA AHI Work:Modules/Fairlight
+MilkyTracker MUI HYBRID Work:Modules/Studio.xm
+MilkyTracker MUI INTERLACED WINDOWED
 MilkyTracker RTG HYBRID Work:Modules/Studio.med
 ```
 

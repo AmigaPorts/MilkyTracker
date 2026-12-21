@@ -233,7 +233,8 @@ void Tracker::startUp(bool forceNoSplash/* = false*/)
 		settingsDatabaseCopy = NULL;
 	}
 
-	screen->setClassic(settingsDatabase->classicLayout());
+	// The paged small editor uses the 40-pixel speed and pattern panels.
+	screen->setClassic(isSmall() || settingsDatabase->classicLayout());
 	initUI();	
 
 	// apply ALL settings, not just the different ones

@@ -706,23 +706,24 @@ void Tracker::eventKeyDownBinding_ToggleFT2Edit()
 	
 	button->setTextColor(recorderLogic->getRecordMode() ? PPUIConfig::getInstance()->getColor(PPUIConfig::ColorDefaultButtonText) : TrackerConfig::colorRecordModeButtonText);
 	
-#ifdef __LOWRES__
-	container = static_cast<PPContainer*>(screen->getControlByID(CONTAINER_LOWRES_TINYMENU));
-	ASSERT(container);
-	
-	button = static_cast<PPButton*>(container->getControlByID(MAINMENU_EDIT));
-	ASSERT(button);
-	
-	button->setTextColor(recorderLogic->getRecordMode() ? PPUIConfig::getInstance()->getColor(PPUIConfig::ColorDefaultButtonText) : TrackerConfig::colorRecordModeButtonText);
+	if (smallLayout)
+	{
+		container = static_cast<PPContainer*>(screen->getControlByID(CONTAINER_LOWRES_TINYMENU));
+		ASSERT(container);
 
-	container = static_cast<PPContainer*>(screen->getControlByID(CONTAINER_LOWRES_JAMMENU));
-	ASSERT(container);
-	
-	button = static_cast<PPButton*>(container->getControlByID(MAINMENU_EDIT));
-	ASSERT(button);
-	
-	button->setTextColor(recorderLogic->getRecordMode() ? PPUIConfig::getInstance()->getColor(PPUIConfig::ColorDefaultButtonText) : TrackerConfig::colorRecordModeButtonText);
-#endif
+		button = static_cast<PPButton*>(container->getControlByID(MAINMENU_EDIT));
+		ASSERT(button);
+
+		button->setTextColor(recorderLogic->getRecordMode() ? PPUIConfig::getInstance()->getColor(PPUIConfig::ColorDefaultButtonText) : TrackerConfig::colorRecordModeButtonText);
+
+		container = static_cast<PPContainer*>(screen->getControlByID(CONTAINER_LOWRES_JAMMENU));
+		ASSERT(container);
+
+		button = static_cast<PPButton*>(container->getControlByID(MAINMENU_EDIT));
+		ASSERT(button);
+
+		button->setTextColor(recorderLogic->getRecordMode() ? PPUIConfig::getInstance()->getColor(PPUIConfig::ColorDefaultButtonText) : TrackerConfig::colorRecordModeButtonText);
+	}
 
 	getPatternEditorControl()->setRecordMode(!recorderLogic->getRecordMode());
 	
@@ -768,9 +769,10 @@ void Tracker::eventKeyDownBinding_ToggleRecordKeyOff()
 
 void Tracker::eventKeyDownBinding_ToggleScopes()
 {
-#ifndef __LOWRES__
-	showScopes(scopesControl->isHidden(), settingsDatabase->restore("SCOPES")->getIntValue() >> 1);
-#endif
+	if (!smallLayout)
+	{
+		showScopes(scopesControl->isHidden(), settingsDatabase->restore("SCOPES")->getIntValue() >> 1);
+	}
 }
 
 void Tracker::eventKeyDownBinding_InvokePatternToolVolumeScalePattern()

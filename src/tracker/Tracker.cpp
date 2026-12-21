@@ -86,9 +86,9 @@ static inline pp_int32 myMod(pp_int32 a, pp_int32 b)
 	return res;
 }
 
-#ifndef __LOWRES__
 pp_int32 Tracker::SCOPESHEIGHT()
 {
+	if (smallLayout) return 64;
 	return (48*screen->getHeight()) / 480;
 }
 
@@ -105,24 +105,26 @@ pp_int32 Tracker::CURRENTSCOPESHEIGHT()
 
 pp_int32 Tracker::SAMPLESECTIONDEFAULTHEIGHT()
 {
+	if (smallLayout) return 184;
 	return screen->getHeight() < 480 ? 180 : 240;
 }
 
-#endif
 
 pp_int32 Tracker::MAXEDITORHEIGHT()
 {
-#ifndef __LOWRES__
-	TabHeaderControl* tabControl = static_cast<TabHeaderControl*>(screen->getControlByID(TABHEADER_CONTROL));
-	if (tabControl != NULL)
+	if (!smallLayout)
 	{
-		return tabControl->getNumTabs() > 1 ? screen->getHeight() - TABHEADERHEIGHT() : screen->getHeight();
+		TabHeaderControl* tabControl = static_cast<TabHeaderControl*>(screen->getControlByID(TABHEADER_CONTROL));
+		if (tabControl != NULL)
+		{
+			return tabControl->getNumTabs() > 1 ? screen->getHeight() - TABHEADERHEIGHT() : screen->getHeight();
+		}
 	}
-#endif
 	return screen->getHeight();
 }
 
-Tracker::Tracker() :
+Tracker::Tracker(bool small) :
+	smallLayout(small),
 	screen(NULL),
 	peakLevelControl(NULL),
 	scopesControl(NULL),
@@ -157,7 +159,7 @@ Tracker::Tracker() :
 
 	tabManager = new TabManager(*this);
 
-	playerMaster = new PlayerMaster(TrackerConfig::numTabs);
+	playerMaster = new PlayerMaster(smallLayout ? 1 : TrackerConfig::numTabs);
 	playerController = tabManager->createPlayerController();
 
 	moduleEditor = tabManager->createModuleEditor();
@@ -383,29 +385,31 @@ void Tracker::showMainOptions(bool show)
 
 void Tracker::showMainMenu(bool show, bool showInstrumentSelector)
 {
-#ifndef __LOWRES__
-	showSongSettings(show);
-	showMainOptions(show);
-	if (showInstrumentSelector)
-		screen->getControlByID(CONTAINER_INSTRUMENTLIST)->show(show);
-#else
-	if (!show)
+	if (!smallLayout)
 	{
-		showSongSettings(false);
-		showMainOptions(false);
-		screen->getControlByID(CONTAINER_LOWRES_MENUSWITCH)->show(false);
-		screen->getControlByID(CONTAINER_INSTRUMENTLIST)->show(false);
-		screen->getControlByID(CONTAINER_LOWRES_TINYMENU)->show(false);
+		showSongSettings(show);
+		showMainOptions(show);
+		if (showInstrumentSelector)
+			screen->getControlByID(CONTAINER_INSTRUMENTLIST)->show(show);
 	}
 	else
 	{
-		sectionSwitcher->showCurrentSubMenu(false);
-		screen->getControlByID(CONTAINER_LOWRES_MENUSWITCH)->show(true);
+		if (!show)
+		{
+			showSongSettings(false);
+			showMainOptions(false);
+			screen->getControlByID(CONTAINER_LOWRES_MENUSWITCH)->show(false);
+			screen->getControlByID(CONTAINER_INSTRUMENTLIST)->show(false);
+			screen->getControlByID(CONTAINER_LOWRES_TINYMENU)->show(false);
+		}
+		else
+		{
+			sectionSwitcher->showCurrentSubMenu(false);
+			screen->getControlByID(CONTAINER_LOWRES_MENUSWITCH)->show(true);
+		}
 	}
-#endif
 }
 
-#ifdef __LOWRES__
 void Tracker::selectScopesControl(pp_int32 ctrlType)
 {
 	scopesControl->setCurrentClickType((ScopesControl::ClickTypes)ctrlType);
@@ -521,7 +525,6 @@ void Tracker::flipInstrumentListBoxes()
 	screen->paintControl(ctrl);
 }
 
-#endif
 
 void Tracker::setModuleNumChannels(pp_uint32 numChannels)
 {
@@ -555,15 +558,14 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 	{
 		doFollowSong();
 	}
-#ifndef __LOWRES__
-	else if (event->getID() == eLMouseDown)
+	else if (!smallLayout && event->getID() == eLMouseDown)
 	{
 		PPPoint* p = (PPPoint*)event->getDataPtr();
 		caughtMouseInUpperLeftCorner = (p->x <= TrackerConfig::trackerExitBounds.x && p->y <= TrackerConfig::trackerExitBounds.y) ? true : false;
 		if (caughtMouseInUpperLeftCorner)
 			event->cancel();
 	}
-	else if (event->getID() == eLMouseUp)
+	else if (!smallLayout && event->getID() == eLMouseUp)
 	{
 		PPPoint* p = (PPPoint*)event->getDataPtr();
 
@@ -575,7 +577,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 		else
 			caughtMouseInUpperLeftCorner = false;
 	}
-#endif
 	else if (event->getID() == eCommand)
 	{
 		const int control=reinterpret_cast<PPControl*>(sender)->getID();
@@ -711,7 +712,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 			}
 
-#ifdef __LOWRES__
 			// -------- submenus ------------------------------
 			case BUTTON_APP_EXIT:
 				if (event->getID() != eCommand)
@@ -725,7 +725,7 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 			case BUTTON_3:
 			case BUTTON_4:
 			{
-				if (event->getID() != eCommand)
+				if (!smallLayout || event->getID() != eCommand)
 					break;
 
 				PPButton* button = reinterpret_cast<PPButton*>(sender);
@@ -733,7 +733,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				sectionSwitcher->switchToSubMenu((SectionSwitcher::ActiveLowerSectionPages)(button->getID() - BUTTON_0));
 				break;
 			}
-#endif
 
 			// -------- generic message box -------------------
 			case PP_MESSAGEBOX_BUTTON_YES:
@@ -921,7 +920,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 			}
 
-#ifdef __LOWRES__
 			case BUTTON_SAMPLES_INVOKEHDRECORDER:
 			{
 				if (event->getID() != eCommand)
@@ -939,7 +937,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				screen->paint();
 				break;
 			}
-#endif
 
 			case BUTTON_ORDERLIST_SONGLENGTH_PLUS:
 				moduleEditor->increaseSongLength();
@@ -1127,7 +1124,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 
 
-#ifdef __LOWRES__
 			// go to next order
 			case BUTTON_JAMMENU_NEXTORDERLIST:
 				selectNextOrder();
@@ -1159,7 +1155,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 
 				flipInstrumentListBoxes();
 				break;
-#endif
 
 			// add channels to song (affects pattern editor)
 			case BUTTON_MENU_ITEM_ADDCHANNELS:
@@ -1221,7 +1216,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 			}
 
-#ifdef __LOWRES__
 			case BUTTON_SCOPECONTROL_MUTE:
 				if (event->getID() != eCommand)
 					break;
@@ -1239,7 +1233,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 					break;
 				selectScopesControl(ScopesControl::ClickTypeRec);
 				break;
-#endif
 		}
 
 		// Check if something has changed
@@ -1280,9 +1273,10 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				updatePatternEditorControl(false);
 				updatePatternIndex(false);
 				updatePatternLength(false);
-#ifdef __LOWRES__
-				updateJamMenuOrder(false);
-#endif
+				if (smallLayout)
+				{
+					updateJamMenuOrder(false);
+				}
 				screen->update();
 
 				if (playerController->isPlayingPattern())
@@ -2064,12 +2058,11 @@ bool Tracker::isActiveEditing()
 void Tracker::ensureSongStopped(bool bResetMainVolume, bool suspend)
 {
 	updatePianoControl(sectionInstruments->getPianoControl());
-#ifdef __LOWRES__
+	if (smallLayout)
 	{
 		PianoControl* pianoControl = static_cast<PianoControl*>(inputContainerCurrent->getControlByID(PIANO_CONTROL));
 		updatePianoControl(pianoControl);
 	}
-#endif
 	playerLogic->ensureSongStopped(bResetMainVolume, suspend);
 }
 
@@ -2213,32 +2206,25 @@ void Tracker::fillSampleListBox(PPListBox* listBox, pp_int32 insIndex, ModuleEdi
 
 void Tracker::fillModuleListBox(PPListBox* listBox)
 {
-#ifndef __LOWRES__
-	TabHeaderControl* tabHeader = static_cast<TabHeaderControl*>(screen->getControlByID(TABHEADER_CONTROL));
-	for (pp_int32 i = 0; i < (signed)tabHeader->getNumTabs(); i++)
+	if (!smallLayout)
 	{
-		TabTitleProvider tabTitleProvider(*tabManager->getModuleEditorFromTabIndex(i));
-		listBox->addItem(tabTitleProvider.getTabTitle());
+		TabHeaderControl* tabHeader = static_cast<TabHeaderControl*>(screen->getControlByID(TABHEADER_CONTROL));
+		for (pp_int32 i = 0; i < (signed)tabHeader->getNumTabs(); i++)
+		{
+			TabTitleProvider tabTitleProvider(*tabManager->getModuleEditorFromTabIndex(i));
+			listBox->addItem(tabTitleProvider.getTabTitle());
+		}
 	}
-#endif
 }
 
 void Tracker::rearrangePatternEditorControl()
 {
-#ifdef __LOWRES__
+	if (!smallLayout || !inputContainerCurrent) return;
 	PatternEditorControl* control = getPatternEditorControl();
-
-	if (control)
-	{
-		PPPoint location = control->getLocation();
-
-		pp_int32 height = inputContainerCurrent->getLocation().y;
-
-		control->setSize(PPSize(screen->getWidth(), height - location.y));
-		if (inputContainerCurrent)
-			inputContainerCurrent->show(true);
-	}
-#endif
+	if (!control) return;
+	pp_int32 height = inputContainerCurrent->getLocation().y - control->getLocation().y;
+	control->setSize(PPSize(screen->getWidth(), height));
+	inputContainerCurrent->show(true);
 }
 
 void Tracker::rearrangePatternEditorControlOrInstrumentContainer()
@@ -2256,41 +2242,42 @@ void Tracker::showScopes(bool visible, pp_uint32 style)
 
 	scopesControl->setAppearance((ScopesControl::AppearanceTypes)style);
 
-#ifndef __LOWRES__
-	if (visible && scopesControl->isVisible())
-		return;
-
-	if (!visible && !scopesControl->isVisible())
-		return;
-
-	PPSize size = getPatternEditorControl()->getSize();
-	PPPoint location = getPatternEditorControl()->getLocation();
-
-	if (visible)
+	if (!smallLayout)
 	{
-		scopesControl->hide(false);
-		size.height -= scopesControl->getSize().height;
-		location.y += scopesControl->getSize().height;
-		getPatternEditorControl()->setSize(size);
-		getPatternEditorControl()->setLocation(location);
+		if (visible && scopesControl->isVisible())
+			return;
+
+		if (!visible && !scopesControl->isVisible())
+			return;
+
+		PPSize size = getPatternEditorControl()->getSize();
+		PPPoint location = getPatternEditorControl()->getLocation();
+
+		if (visible)
+		{
+			scopesControl->hide(false);
+			size.height -= scopesControl->getSize().height;
+			location.y += scopesControl->getSize().height;
+			getPatternEditorControl()->setSize(size);
+			getPatternEditorControl()->setLocation(location);
+		}
+		else
+		{
+			scopesControl->hide(true);
+			size.height += scopesControl->getSize().height;
+			location.y -= scopesControl->getSize().height;
+			getPatternEditorControl()->setSize(size);
+			getPatternEditorControl()->setLocation(location);
+		}
+
+		// store settings
+		settingsDatabase->store("SCOPES", (visible ? 1 : 0) | (style << 1));
+
+		// if config menu is visible, update the toggles
+		if (sectionSettings->isVisible())
+			sectionSettings->update(false);
+
 	}
-	else
-	{
-		scopesControl->hide(true);
-		size.height += scopesControl->getSize().height;
-		location.y -= scopesControl->getSize().height;
-		getPatternEditorControl()->setSize(size);
-		getPatternEditorControl()->setLocation(location);
-	}
-
-	// store settings
-	settingsDatabase->store("SCOPES", (visible ? 1 : 0) | (style << 1));
-
-	// if config menu is visible, update the toggles
-	if (sectionSettings->isVisible())
-		sectionSettings->update(false);
-
-#endif
 
 	screen->paint();
 }
@@ -2562,20 +2549,22 @@ pp_uint32 Tracker::fileTypeToHint(FileTypes type)
 
 void Tracker::prepareLoadSaveUI()
 {
-#ifdef __LOWRES__
-		// The bottom section fills up the entire screen
-		// so we first need to hide the entire section before we can show the disk menu
-		screen->pauseUpdate(true);
-		sectionSwitcher->hideBottomSection();
-#endif
+		if (smallLayout)
+		{
+			// The bottom section fills up the entire screen
+			// so we first need to hide the entire section before we can show the disk menu
+			screen->pauseUpdate(true);
+			sectionSwitcher->hideBottomSection();
+		}
 }
 
 void Tracker::finishLoadSaveUI()
 {
-#ifdef __LOWRES__
-		screen->pauseUpdate(false);
-		screen->paint();
-#endif
+		if (smallLayout)
+		{
+			screen->pauseUpdate(false);
+			screen->paint();
+		}
 }
 
 bool Tracker::loadGenericFileType(const PPSystemString& fileName)
@@ -2656,9 +2645,10 @@ bool Tracker::prepareLoading(FileTypes eType, const PPSystemString& fileName, bo
 
 	if (loadingParameters.suspendPlayer)
 	{
-#ifndef __LOWRES__
-		scopesControl->enable(false);
-#endif
+		if (!smallLayout)
+		{
+			scopesControl->enable(false);
+		}
 		playerController->suspendPlayer();
 	}
 

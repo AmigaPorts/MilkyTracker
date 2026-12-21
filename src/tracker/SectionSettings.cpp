@@ -65,11 +65,7 @@
 
 #include "ControlIDs.h"
 
-#ifdef __LOWRES__
-#define SECTIONHEIGHT		148
-#else
-#define SECTIONHEIGHT		118
-#endif
+
 #define UPPERFRAMEHEIGHT	118
 
 // small custom button class which will be used to show a color preview
@@ -1170,11 +1166,7 @@ public:
 			sectionSettings.listBoxColors->addItem(sectionSettings.colorDescriptors[j].readableDecription);
 		}
 
-#ifdef __LOWRES__
-		y2+=sectionSettings.listBoxColors->getSize().height + 2;
-#else
-		y2+=sectionSettings.listBoxColors->getSize().height + 4;
-#endif
+		y2+=sectionSettings.listBoxColors->getSize().height + (screen->getWidth()<=320 ? 2 : 4);
 		container->addControl(sectionSettings.listBoxColors);
 
 		button = new PPColPrevButton(BUTTON_COLOR, screen, this, PPPoint(x2 + 88, y2 + 1), PPSize(31, 34));
@@ -1946,7 +1938,7 @@ SectionSettings::SectionSettings(Tracker& theTracker) :
 {
 	pp_int32 i;
 
-	for (i = 0; i < NUMSETTINGSPAGES; i++)
+	for (i = 0; i < pageCount(); i++)
 	{
 		tabPages.add(new PPSimpleVector<TabPage>());
 		currentActiveSubPageNum[i] = 0;
@@ -2847,13 +2839,14 @@ pp_int32 SectionSettings::handleEvent(PPObject* sender, PPEvent* event)
 			case RADIOGROUP_SETTINGS_EDITMODE:
 			{
 				pp_int32 v = reinterpret_cast<PPRadioGroup*>(sender)->getChoice();
-#ifdef __LOWRES__
-				if (v != 0)
+				if (tracker.isSmall())
 				{
-					SystemMessage message(*tracker.screen, SystemMessage::MessageLimitedInput);
-					message.show();
+					if (v != 0)
+					{
+						SystemMessage message(*tracker.screen, SystemMessage::MessageLimitedInput);
+						message.show();
+					}
 				}
-#endif
 				tracker.settingsDatabase->store("EDITMODE", v);
 				update();
 				break;
@@ -2973,12 +2966,13 @@ void SectionSettings::show(bool bShow)
 			if (control)
 			{
 /*#ifndef
-				control->setLocation(PPPoint(0, SECTIONHEIGHT));
-				control->setSize(PPSize(screen->getWidth(),screen->getHeight()-SECTIONHEIGHT));*/
-#ifdef __LOWRES__
-				control->setLocation(PPPoint(0, 0));
-				control->setSize(PPSize(screen->getWidth(),tracker.MAXEDITORHEIGHT()-SECTIONHEIGHT));
-#endif
+				control->setLocation(PPPoint(0, sectionHeight()));
+				control->setSize(PPSize(screen->getWidth(),screen->getHeight()-sectionHeight()));*/
+				if (tracker.isSmall())
+				{
+					control->setLocation(PPPoint(0, 0));
+					control->setSize(PPSize(screen->getWidth(),tracker.MAXEDITORHEIGHT()-sectionHeight()));
+				}
 			}
 			tracker.hideInputControl();
 
@@ -3023,11 +3017,14 @@ void SectionSettings::cancelSettings()
 
 void SectionSettings::init()
 {
-#ifndef __LOWRES__
-	init(0,0);
-#else
-	init(0,tracker.screen->getHeight()-SECTIONHEIGHT);
-#endif
+	if (!tracker.isSmall())
+	{
+		init(0,0);
+	}
+	else
+	{
+		init(0,tracker.screen->getHeight()-sectionHeight());
+	}
 }
 
 void SectionSettings::init(pp_int32 x, pp_int32 y)
@@ -3038,14 +3035,10 @@ void SectionSettings::init(pp_int32 x, pp_int32 y)
 
 	pp_int32 y2 = y;
 
-	sectionContainer = new PPContainer(CONTAINER_SETTINGS, screen, this, PPPoint(x, y2), PPSize(screen->getWidth(),SECTIONHEIGHT), false);
+	sectionContainer = new PPContainer(CONTAINER_SETTINGS, screen, this, PPPoint(x, y2), PPSize(screen->getWidth(),sectionHeight()), false);
 	static_cast<PPContainer*>(sectionContainer)->setColor(TrackerConfig::colorThemeMain);
 
-#ifdef __LOWRES__
-	pp_int32 x2 = 0;
-#else
-	pp_int32 x2 = 160;
-#endif
+	pp_int32 x2 = tracker.isSmall() ? 0 : 160;
 
 	while (x2 < screen->getWidth())
 	{
@@ -3057,16 +3050,18 @@ void SectionSettings::init(pp_int32 x, pp_int32 y)
 	tabPages.get(0)->add(new TabPageIO_1(PAGE_IO_1, *this));
 	tabPages.get(0)->add(new TabPageIO_2(PAGE_IO_2, *this));
 	tabPages.get(0)->add(new TabPageIO_3(PAGE_IO_3, *this));
-#ifndef __LOWRES__
-    tabPages.get(0)->add(new TabPageIO_4(PAGE_IO_4, *this, tracker.playerMaster));
-#endif
+if (!tracker.isSmall())
+{
+	    tabPages.get(0)->add(new TabPageIO_4(PAGE_IO_4, *this, tracker.playerMaster));
+}
 
 	tabPages.get(1)->add(new TabPageLayout_1(PAGE_LAYOUT_1, *this));
 	tabPages.get(1)->add(new TabPageLayout_2(PAGE_LAYOUT_2, *this));
-#ifndef __LOWRES__
-	tabPages.get(1)->add(new TabPageLayout_3(PAGE_LAYOUT_3, *this));
-	tabPages.get(1)->add(new TabPageLayout_4(PAGE_LAYOUT_4, *this));
-#endif
+	if (!tracker.isSmall())
+	{
+		tabPages.get(1)->add(new TabPageLayout_3(PAGE_LAYOUT_3, *this));
+		tabPages.get(1)->add(new TabPageLayout_4(PAGE_LAYOUT_4, *this));
+	}
 
 	tabPages.get(2)->add(new TabPageFonts_1(PAGE_FONTS_1, *this));
 	tabPages.get(2)->add(new TabPageFonts_2(PAGE_FONTS_2, *this));
@@ -3076,9 +3071,10 @@ void SectionSettings::init(pp_int32 x, pp_int32 y)
 	tabPages.get(3)->add(new TabPageMisc_3(PAGE_MISC_3, *this));
 	tabPages.get(3)->add(new TabPageMisc_4(PAGE_MISC_4, *this));
 
-#ifndef __LOWRES__
-	tabPages.get(4)->add(new TabPageTabs_1(PAGE_TABS_1, *this));
-#endif
+	if (!tracker.isSmall())
+	{
+		tabPages.get(4)->add(new TabPageTabs_1(PAGE_TABS_1, *this));
+	}
 
 	for (i = 0; i < tabPages.size(); i++)
 		for (pp_int32 j = 0; j < tabPages.get(i)->size(); j++)
@@ -3089,97 +3085,100 @@ void SectionSettings::init(pp_int32 x, pp_int32 y)
 
 	PPButton* button;
 
-	const pp_int32 numSettingsPages = NUMSETTINGSPAGES;
+	const pp_int32 numSettingsPages = pageCount();
 
-#ifndef __LOWRES__
-	const char* subSettingsTexts[] = {"I/O","Layout","Fonts","Misc.","Tabs"};
-
-	x2 = x;
-
-	static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x2 + 156, y+4), SECTIONHEIGHT-8, TrackerConfig::colorThemeMain, false));
-	static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x2 - 2, y+SECTIONHEIGHT-2-12-6), 157, TrackerConfig::colorThemeMain, true));
-
-	pp_int32 bWidth = 140 - 14*2;
-	pp_int32 bHeight = ((SECTIONHEIGHT - 2-12-6) - 8) / numSettingsPages;
-
-	pp_int32 sx = x2 + 10;
-	pp_int32 sy = y2 + 4;
-
-	for (i = 0; i < numSettingsPages; i++)
+	if (!tracker.isSmall())
 	{
-		button = new PPButton(PAGE_BUTTON_0+i, screen, this, PPPoint(sx, sy), PPSize(bWidth, bHeight), false, true, false);
-		button->setColor(TrackerConfig::colorThemeMain);
-		button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
-		button->setText(subSettingsTexts[i]);
-		static_cast<PPContainer*>(sectionContainer)->addControl(button);
+		const char* subSettingsTexts[] = {"I/O","Layout","Fonts","Misc.","Tabs"};
 
-		button = new PPButton(SUBPAGE_BUTTON_LEFT_0+i, screen, this, PPPoint(sx+140-14*2+1, sy), PPSize(14, bHeight), false);
+		x2 = x;
+
+		static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x2 + 156, y+4), sectionHeight()-8, TrackerConfig::colorThemeMain, false));
+		static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x2 - 2, y+sectionHeight()-2-12-6), 157, TrackerConfig::colorThemeMain, true));
+
+		pp_int32 bWidth = 140 - 14*2;
+		pp_int32 bHeight = ((sectionHeight() - 2-12-6) - 8) / numSettingsPages;
+
+		pp_int32 sx = x2 + 10;
+		pp_int32 sy = y2 + 4;
+
+		for (i = 0; i < numSettingsPages; i++)
+		{
+			button = new PPButton(PAGE_BUTTON_0+i, screen, this, PPPoint(sx, sy), PPSize(bWidth, bHeight), false, true, false);
+			button->setColor(TrackerConfig::colorThemeMain);
+			button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
+			button->setText(subSettingsTexts[i]);
+			static_cast<PPContainer*>(sectionContainer)->addControl(button);
+
+			button = new PPButton(SUBPAGE_BUTTON_LEFT_0+i, screen, this, PPPoint(sx+140-14*2+1, sy), PPSize(14, bHeight), false);
+			button->setColor(TrackerConfig::colorThemeMain);
+			button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
+			button->setText("<");
+			static_cast<PPContainer*>(sectionContainer)->addControl(button);
+
+			button = new PPButton(SUBPAGE_BUTTON_RIGHT_0+i, screen, this, PPPoint(sx+140-14+1, sy), PPSize(14, bHeight), false);
+			button->setColor(TrackerConfig::colorThemeMain);
+			button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
+			button->setText(">");
+			static_cast<PPContainer*>(sectionContainer)->addControl(button);
+
+			sy+=bHeight;
+		}
+		x2++;
+
+	}
+	else
+	{
+		const char* subSettingsTexts[] = {"I/O","Layout","Fonts","Misc."};
+
+		x2 = screen->getWidth()-160 + 4;
+
+		//static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x2 - 4, y+4), UPPERFRAMEHEIGHT-8, TrackerConfig::colorThemeMain, false));
+		static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x + 2, y+UPPERFRAMEHEIGHT-4), screen->getWidth()-4, TrackerConfig::colorThemeMain, true));
+
+		pp_int32 bWidth = (screen->getWidth()-8-26) / numSettingsPages;
+		pp_int32 bHeight = 13;
+
+		pp_int32 sx = x + 4;
+		pp_int32 sy = y + UPPERFRAMEHEIGHT;
+
+		for (i = 0; i < numSettingsPages; i++)
+		{
+			button = new PPButton(PAGE_BUTTON_0+i, screen, this, PPPoint(sx, sy), PPSize(bWidth, bHeight), false, true, false);
+			button->setColor(TrackerConfig::colorThemeMain);
+			button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
+			button->setText(subSettingsTexts[i]);
+			static_cast<PPContainer*>(sectionContainer)->addControl(button);
+			sx+=bWidth;
+		}
+
+		sx+=1;
+		button = new PPButton(SUBPAGE_BUTTON_LEFT_0, screen, this, PPPoint(sx, sy), PPSize(13, bHeight), false);
 		button->setColor(TrackerConfig::colorThemeMain);
 		button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
 		button->setText("<");
 		static_cast<PPContainer*>(sectionContainer)->addControl(button);
 
-		button = new PPButton(SUBPAGE_BUTTON_RIGHT_0+i, screen, this, PPPoint(sx+140-14+1, sy), PPSize(14, bHeight), false);
+		button = new PPButton(SUBPAGE_BUTTON_RIGHT_0, screen, this, PPPoint(sx+13, sy), PPSize(13, bHeight), false);
 		button->setColor(TrackerConfig::colorThemeMain);
 		button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
 		button->setText(">");
 		static_cast<PPContainer*>(sectionContainer)->addControl(button);
 
-		sy+=bHeight;
-	}
-	x2++;
-
-#else
-	const char* subSettingsTexts[] = {"I/O","Layout","Fonts","Misc."};
-
-	x2 = screen->getWidth()-160 + 4;
-
-	//static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x2 - 4, y+4), UPPERFRAMEHEIGHT-8, TrackerConfig::colorThemeMain, false));
-	static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x + 2, y+UPPERFRAMEHEIGHT-4), screen->getWidth()-4, TrackerConfig::colorThemeMain, true));
-
-	pp_int32 bWidth = (screen->getWidth()-8-26) / numSettingsPages;
-	pp_int32 bHeight = 13;
-
-	pp_int32 sx = x + 4;
-	pp_int32 sy = y + UPPERFRAMEHEIGHT;
-
-	for (i = 0; i < numSettingsPages; i++)
-	{
-		button = new PPButton(PAGE_BUTTON_0+i, screen, this, PPPoint(sx, sy), PPSize(bWidth, bHeight), false, true, false);
-		button->setColor(TrackerConfig::colorThemeMain);
-		button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
-		button->setText(subSettingsTexts[i]);
-		static_cast<PPContainer*>(sectionContainer)->addControl(button);
-		sx+=bWidth;
+		//static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x + 2, sy + bHeight + 1), screen->getWidth()-4, TrackerConfig::colorThemeMain, true));
 	}
 
-	sx+=1;
-	button = new PPButton(SUBPAGE_BUTTON_LEFT_0, screen, this, PPPoint(sx, sy), PPSize(13, bHeight), false);
-	button->setColor(TrackerConfig::colorThemeMain);
-	button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
-	button->setText("<");
-	static_cast<PPContainer*>(sectionContainer)->addControl(button);
-
-	button = new PPButton(SUBPAGE_BUTTON_RIGHT_0, screen, this, PPPoint(sx+13, sy), PPSize(13, bHeight), false);
-	button->setColor(TrackerConfig::colorThemeMain);
-	button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
-	button->setText(">");
-	static_cast<PPContainer*>(sectionContainer)->addControl(button);
-
-	//static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x + 2, sy + bHeight + 1), screen->getWidth()-4, TrackerConfig::colorThemeMain, true));
-#endif
-
-	button = new PPButton(BUTTON_SETTINGS_OK, screen, this, PPPoint(x2+3, y+SECTIONHEIGHT-2-12), PPSize(46, 11));
+	button = new PPButton(BUTTON_SETTINGS_OK, screen, this, PPPoint(x2+3, y+sectionHeight()-2-12), PPSize(46, 11));
 	button->setText("Ok");
 
 	static_cast<PPContainer*>(sectionContainer)->addControl(button);
 
-	button = new PPButton(BUTTON_SETTINGS_APPLY, screen, this, PPPoint(x2+3+48, y+SECTIONHEIGHT-2-12), PPSize(48, 11));
+	button = new PPButton(BUTTON_SETTINGS_APPLY, screen, this, PPPoint(x2+3+48, y+sectionHeight()-2-12), PPSize(48, 11));
 	button->setText("Apply");
 
 	static_cast<PPContainer*>(sectionContainer)->addControl(button);
 
-	button = new PPButton(BUTTON_SETTINGS_CANCEL, screen, this, PPPoint(x2+3+48+50, y+SECTIONHEIGHT-2-12), PPSize(50, 11));
+	button = new PPButton(BUTTON_SETTINGS_CANCEL, screen, this, PPPoint(x2+3+48+50, y+sectionHeight()-2-12), PPSize(50, 11));
 	button->setText("Cancel");
 
 	static_cast<PPContainer*>(sectionContainer)->addControl(button);
@@ -3200,17 +3199,14 @@ void SectionSettings::update(bool repaint/* = true*/)
 
 	pp_int32 i, j;
 
-#ifdef __LOWRES__
-	pp_int32 x = 0;
-#else
-	pp_int32 x = 160;
-#endif
+	pp_int32 x = tracker.isSmall() ? 0 : 160;
 	pp_int32 y = sectionContainer->getLocation().y;
 
-#ifdef __LOWRES__
-	static_cast<PPButton*>(sectionContainer->getControlByID(SUBPAGE_BUTTON_LEFT_0))->enable(false);
-	static_cast<PPButton*>(sectionContainer->getControlByID(SUBPAGE_BUTTON_RIGHT_0))->enable(false);
-#endif
+	if (tracker.isSmall())
+	{
+		static_cast<PPButton*>(sectionContainer->getControlByID(SUBPAGE_BUTTON_LEFT_0))->enable(false);
+		static_cast<PPButton*>(sectionContainer->getControlByID(SUBPAGE_BUTTON_RIGHT_0))->enable(false);
+	}
 
 	// hide all tab pages first
 	for (i = 0; i < tabPages.size(); i++)
@@ -3221,10 +3217,11 @@ void SectionSettings::update(bool repaint/* = true*/)
 			tabPages.get(i)->get(j)->setVisible(false);
 		}
 
-#ifndef __LOWRES__
-		static_cast<PPButton*>(sectionContainer->getControlByID(SUBPAGE_BUTTON_LEFT_0+i))->enable(false);
-		static_cast<PPButton*>(sectionContainer->getControlByID(SUBPAGE_BUTTON_RIGHT_0+i))->enable(false);
-#endif
+		if (!tracker.isSmall())
+		{
+			static_cast<PPButton*>(sectionContainer->getControlByID(SUBPAGE_BUTTON_LEFT_0+i))->enable(false);
+			static_cast<PPButton*>(sectionContainer->getControlByID(SUBPAGE_BUTTON_RIGHT_0+i))->enable(false);
+		}
 	}
 
 	PPPoint location(x, y);
@@ -3254,9 +3251,10 @@ void SectionSettings::update(bool repaint/* = true*/)
 	}
 
 	i = currentActiveTabNum;
-#ifdef __LOWRES__
-	i = 0;
-#endif
+	if (tracker.isSmall())
+	{
+		i = 0;
+	}
 	PPButton* button = static_cast<PPButton*>(sectionContainer->getControlByID(SUBPAGE_BUTTON_RIGHT_0+i));
 	button->enable(lastVisiblePage < tabPages.get(currentActiveTabNum)->size() - 1);
 
@@ -3287,7 +3285,7 @@ void SectionSettings::showPage(pp_int32 page, pp_int32 subPage/* = 0*/)
 
 	currentActiveSubPageNum[currentActiveTabNum] = subPage;
 
-	for (pp_int32 i = 0; i < NUMSETTINGSPAGES; i++)
+	for (pp_int32 i = 0; i < pageCount(); i++)
 		static_cast<PPButton*>(static_cast<PPContainer*>(sectionContainer)->getControlByID(PAGE_BUTTON_0+i))->setPressed(false);
 
 	static_cast<PPButton*>(static_cast<PPContainer*>(sectionContainer)->getControlByID(PAGE_BUTTON_0+page))->setPressed(true);

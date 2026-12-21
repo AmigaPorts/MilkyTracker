@@ -36,11 +36,7 @@
 #include "SectionAbstract.h"
 #include "GlobalColorConfig.h"
 
-#ifdef __LOWRES__
-#define NUMSETTINGSPAGES	4
-#else
-#define NUMSETTINGSPAGES	5
-#endif
+
 
 class PPControl;
 class PPContainer;
@@ -72,7 +68,9 @@ private:
 	
 	PPSimpleVector<PPSimpleVector<class TabPage> > tabPages;
 	
-	pp_int32 currentActiveSubPageNum[NUMSETTINGSPAGES];
+	pp_int32 currentActiveSubPageNum[5];
+	pp_int32 pageCount() const { return tracker.isSmall() ? 4 : 5; }
+	pp_int32 sectionHeight() const { return tracker.isSmall() ? 148 : 118; }
 	
 	TColorDescriptor colorDescriptors[GlobalColorConfig::ColorLast];
 	pp_int32 colorMapping[GlobalColorConfig::ColorLast];

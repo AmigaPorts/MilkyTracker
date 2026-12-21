@@ -103,24 +103,16 @@ private:
 	PanelRotate panelrotate = PanelTop;
 
 	// I've replaced some constants
-#ifndef __LOWRES__
 	pp_int32 SCOPESHEIGHT();
 	pp_int32 CURRENTSCOPESHEIGHT();
 	pp_int32 UPPERSECTIONDEFAULTHEIGHTWOINS()	{ return 54+64; }
-	pp_int32 UPPERSECTIONDEFAULTHEIGHT()		{ return ((UPPERSECTIONDEFAULTHEIGHTWOINS())+(CURRENTSCOPESHEIGHT())); }
-	pp_int32 INSTRUMENTSECTIONDEFAULTHEIGHT()	{ return 206; }
+	pp_int32 UPPERSECTIONDEFAULTHEIGHT()		{ return smallLayout ? 80 : UPPERSECTIONDEFAULTHEIGHTWOINS()+CURRENTSCOPESHEIGHT(); }
+	pp_int32 INSTRUMENTSECTIONDEFAULTHEIGHT()	{ return smallLayout ? 188 : 206; }
 	pp_int32 SAMPLESECTIONDEFAULTHEIGHT();
 	pp_int32 TABHEADERHEIGHT()					{ return 16; }
 	pp_int32 MAXEDITORHEIGHT();
-#else
-	pp_int32 SCOPESHEIGHT()						{ return 64; }
-	pp_int32 SCOPESWIDTH()						{ return 320-26; }
-	pp_int32 UPPERSECTIONDEFAULTHEIGHT()		{ return (64+16); }
-	pp_int32 INSTRUMENTSECTIONDEFAULTHEIGHT()	{ return 188; }
-	pp_int32 SAMPLESECTIONDEFAULTHEIGHT()		{ return 184; }
-	pp_int32 NUMSUBMENUS()						{ return 5; }
-	pp_int32 MAXEDITORHEIGHT();
-#endif
+	pp_int32 NUMSUBMENUS() { return 5; }
+	const bool smallLayout;
 
 	bool* muteChannels;
 
@@ -204,11 +196,6 @@ private:
 	// - build UI parts --------------------------------------------------------
 	friend class PPUIBackend;
 	void initMainEditor();
-	void initSectionOrderlist(pp_int32 x, pp_int32 y);
-	void initSectionSpeed(pp_int32 x, pp_int32 y);
-	void initSectionPattern(pp_int32 x, pp_int32 y);
-	void initSectionMainOptions(pp_int32 x, pp_int32 y);
-	void initListboxesSection(pp_int32 x, pp_int32 y);
 
 	// - instrument selector dialog --------------------------------------------
 	void initAdvEdit();
@@ -255,9 +242,7 @@ private:
 
 	void updateSongTitle(bool repaint = true);
 
-#ifdef __LOWRES__
 	void updateJamMenuOrder(bool repaint = true);
-#endif
 	void updateOrderlist(bool repaint = true);
 	void updateSongLength(bool repaint = true);
 	void updateSongRepeat(bool repaint = true);
@@ -289,21 +274,17 @@ private:
 	void updateAfterLoad(bool loadResult, bool wasPlaying, bool wasPlayingPattern);
 	void updateAfterTabSwitch();
 
-#ifndef __LOWRES__
 	void updateRoundRobin(bool buttonPress);
-#endif
 
 	// - show hide GUI sections ------------------------------------------------
 	// Show/hide main section (song settings + main menu)
 	void showSongSettings(bool show);
 	void showMainOptions(bool show);
 
-#ifdef __LOWRES__
 	void selectScopesControl(pp_int32 ctrlType);
 	void updateScopesControlButtons();
 	void toggleJamMenuPianoSize();
 	void flipInstrumentListBoxes();
-#endif
 
 	void showMainMenu(bool show, bool showInstrumentSelector);
 
@@ -457,7 +438,12 @@ private:
 	void estimateSongLength(bool signalWait = false);
 
 public:
-	Tracker();
+#ifdef __LOWRES__
+	explicit Tracker(bool small = true);
+#else
+	explicit Tracker(bool small = false);
+#endif
+	bool isSmall() const { return smallLayout; }
 
 	virtual ~Tracker();
 

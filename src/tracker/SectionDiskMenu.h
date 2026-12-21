@@ -79,11 +79,9 @@ private:
 	PPSystemString* fileFullPath;
 	PPSystemString currentPath;
 
-#ifdef __LOWRES__
 	pp_int32 lastSIPOffsetMove;
 	PPPoint lastPatternEditorControlLocation;
 	PPSize lastPatternEditorControlSize;
-#endif
 
 	PPSize fileBrowserExtent;
 	

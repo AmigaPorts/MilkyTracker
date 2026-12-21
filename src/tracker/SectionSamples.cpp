@@ -506,7 +506,21 @@ void SectionSamples::init(pp_int32 x, pp_int32 y)
 	containerEntire = new PPTransparentContainer(CONTAINER_ENTIRESMPSECTION, screen, this, 
 												 PPPoint(0, 0), PPSize(screen->getWidth(), screen->getHeight()));
 
-#ifndef __LOWRES__
+	if (tracker.isSmall())
+		initSmallControls(x,y);
+	else
+		initDesktopControls(x,y);
+	containerEntire->adjustContainerSize();
+	screen->addControl(containerEntire);
+
+	initialised = true;
+
+	showSection(false);
+}
+
+void SectionSamples::initDesktopControls(pp_int32 x, pp_int32 y)
+{
+	PPScreen* screen = tracker.screen;
 	pp_int32 conSize1 = (pp_int32)(screen->getWidth()*0.1359375f);
 	pp_int32 conSize2 = (pp_int32)(screen->getWidth()*0.215625f);
 	pp_int32 conSize3 = (pp_int32)(screen->getWidth()*0.0734375f);
@@ -812,7 +826,11 @@ void SectionSamples::init(pp_int32 x, pp_int32 y)
 	container->addControl(button);
 
 	containerEntire->addControl(container);
-#else
+}
+
+void SectionSamples::initSmallControls(pp_int32 x, pp_int32 y)
+{
+	PPScreen* screen = tracker.screen;
 	// sample editor
 	PPContainer* sampleEditorContainer = new PPContainer(CONTAINER_SAMPLEEDITOR, screen, this, PPPoint(x, y), PPSize(320, 92), false);
 	sampleEditorContainer->setColor(TrackerConfig::colorThemeMain);
@@ -1076,14 +1094,8 @@ void SectionSamples::init(pp_int32 x, pp_int32 y)
 	container->addControl(button);
 
 	containerEntire->addControl(container);
-#endif
-	containerEntire->adjustContainerSize();
-	screen->addControl(containerEntire);
-
-	initialised = true;
-
-	showSection(false);
 }
+
 
 void SectionSamples::showSection(bool bShow)
 {
@@ -1117,10 +1129,8 @@ void SectionSamples::realign()
 
 void SectionSamples::show(bool bShow)
 {
-#ifdef __LOWRES__
 	PPScreen* screen = tracker.screen;
-	screen->pauseUpdate(true);
-#endif
+	if (tracker.isSmall()) screen->pauseUpdate(true);
 	SectionAbstract::show(bShow);
 
 	visible = bShow;
@@ -1134,47 +1144,51 @@ void SectionSamples::show(bool bShow)
 	{
 		PatternEditorControl* control = tracker.getPatternEditorControl();
 
-#ifndef __LOWRES__
-		realign();
-#endif		
+		if (!tracker.isSmall())
+		{
+			realign();
+		}
 
 		if (bShow)
 		{
 			if (control)
 			{
-#ifdef __LOWRES__
-				control->show(false);
-				replaceInstrumentListBoxes(true, 56);
-#endif
+				if (tracker.isSmall())
+				{
+					control->show(false);
+					replaceInstrumentListBoxes(true, 56);
+				}
 			}
 			tracker.hideInputControl();
 		}
 		else if (control)
 		{
-#ifdef __LOWRES__
-			control->show(true);
-			replaceInstrumentListBoxes(false);
-#endif
+			if (tracker.isSmall())
+			{
+				control->show(true);
+				replaceInstrumentListBoxes(false);
+			}
 		}
 		
 		update();
 		showSection(bShow);
 	}	
 
-#ifdef __LOWRES__
-	// If instrument section is shown (bShow = true)
-	// set focus to the Instrumentlist container (instrument listbox)
-	// but before disable screen updates to prevent flickering
-	if (bShow)
+	if (tracker.isSmall())
 	{
-		screen->setFocus(screen->getControlByID(CONTAINER_INSTRUMENTLIST));
+		// If instrument section is shown (bShow = true)
+		// set focus to the Instrumentlist container (instrument listbox)
+		// but before disable screen updates to prevent flickering
+		if (bShow)
+		{
+			screen->setFocus(screen->getControlByID(CONTAINER_INSTRUMENTLIST));
+		}
+		screen->pauseUpdate(false);
+		if (!bShow)
+		{
+			screen->update();
+		}
 	}
-	screen->pauseUpdate(false);
-	if (!bShow)
-	{
-		screen->update();
-	}
-#endif
 }
 
 void SectionSamples::update(bool repaint/* = true*/)

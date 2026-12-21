@@ -31,6 +31,24 @@ public:
 			if (item.id==id && item.kind==kind) return &item;
 		return nullptr;
 	}
+	bool checkSmall() const
+	{
+		if (!valid || panel || find(TABHEADER_CONTROL,Tabs)) return false;
+		for (const auto &i:items)
+			if (i.x+i.width>320 || i.y+i.height>240) return false;
+		for (int i=0;i<5;++i) {
+			auto page=find(BUTTON_0+i,Button);
+			if (!page || page->y!=225) return false;
+		}
+		auto grid=find(PATTERN_EDITOR,Pattern);
+		auto keyboard=find(CONTAINER_INPUTDEFAULT,InputPanel);
+		auto scopes=find(SCOPES_CONTROL,Scopes);
+		auto menu=find(CONTAINER_MENU,Panel);
+		return grid && keyboard && scopes && menu && grid->y==0 && grid->width==320 &&
+		       grid->height==keyboard->y && keyboard->y+keyboard->height==menu->y &&
+		       menu->y==160 && scopes->y==menu->y && find(PIANO_CONTROL,Piano) &&
+		       find(MAINMENU_CONFIG,Button) && find(MAINMENU_INSEDIT,Button) && find(MAINMENU_SMPEDIT,Button);
+	}
 	bool check(bool classic,int scopeHeight) const
 	{
 		if (!valid || panel) return false;
@@ -60,6 +78,14 @@ int main()
 	    trackerSectionFor(BUTTON_SAMPLE_LOAD)!=TrackerSection::None) {
 		std::fprintf(stderr,"Incorrect tracker section binding\n");
 		return 1;
+	}
+	for (bool classic:{false,true}) {
+		LayoutRecorder ui;
+		buildTrackerLayout(ui,320,240,classic,64);
+		if (!ui.checkSmall()) {
+			std::fprintf(stderr,"Invalid 320x240 layout\n");
+			return 1;
+		}
 	}
 	for (bool classic:{false,true}) for (int scopeHeight:{0,48}) {
 		LayoutRecorder ui;

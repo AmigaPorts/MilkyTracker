@@ -22,7 +22,7 @@ namespace MUIInterface
 		MoreChannels, FewerChannels, CloneOrder, SeqOrder, NextOctave, PrevOctave, MoreStep, LessStep,
 		History, Meters, Trace, FromRow, Disk, SaveInstrument, LoadInstrument, Optimize, About, Editor,
 		ClearSong, ClearInstrument, LoadSample, SaveSample, ClearSample, SwitchMode,
-		SetFirstTrack, MuteVisible, ToggleEntry, EnterNote, CursorUp, CursorDown, CursorLeft, CursorRight, EraseNote, Quit, Run
+		PreviewNote, ReleaseNote, NoteOff, ToggleFollow, ToggleWrap, EnterHex, SoloVisible, InsertCell, DeleteCell, SetFirstTrack, MuteVisible, ToggleEntry, EnterNote, CursorUp, CursorDown, CursorLeft, CursorRight, EraseNote, Quit, Run
 	};
 	// Standard grid columns use 11 cells per channel after the row number.
 	enum { GridTracks=7, GridRows=35, GridLeft=3, GridStride=11 };
@@ -31,7 +31,7 @@ namespace MUIInterface
 		int firstTrack, tracks, block, row, levels[GridTracks], rowCount, instruments, cursor;
 		unsigned char orders[256];
 		int order, orderCount, blockCount, bpm, ticks, ins, seconds;
-		bool playing, patternPlay, decimal, entry, muted[16];
+		bool playing, patternPlay, decimal, entry, follow, wrap, muted[16];
 		char lines[GridRows][80];
 		int repeat,octave,step;
 		signed char trace[GridTracks][48];
@@ -39,6 +39,10 @@ namespace MUIInterface
 
 	void configure(bool standard, bool octamed, bool inWindow=false);
 	void setWindowed(bool inWindow);
+	void setSmall(bool small);
+	bool isSmall();
+	inline int gridTracks() { return isSmall()?5:GridTracks; }
+	inline int gridRows() { return isSmall()?11:GridRows; }
 	bool enabled();
 	bool setup(char **screens, const char **drivers, const char **mixers,
 	           unsigned &screen, unsigned &driver, unsigned &mixer);
@@ -62,7 +66,8 @@ namespace MUIInterface
 	void waitFrame();
 	Action poll();
 	int inputValue();
-	bool needsUpdate(unsigned now,bool playing);
+	bool needsUpdate(unsigned now,bool playing,bool edited);
+	bool showScopes();
 	bool showTrace();
 	void draw(const View &view);
 	void dispose();

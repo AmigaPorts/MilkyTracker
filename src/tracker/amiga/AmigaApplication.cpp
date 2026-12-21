@@ -201,7 +201,8 @@ int AmigaApplication::start()
     {
         TRACE("Starting tracker", NULL);
 
-        tracker = new Tracker();
+        const bool small = isPlanar() && windowSize.width == 320;
+        tracker = new Tracker(small);
 
         TRACE("Starting tracker done", NULL);
 
@@ -231,7 +232,7 @@ int AmigaApplication::start()
                     TAG_DONE);
             } else if(useCGX || isPlanar()) {
                 screen = OpenScreenTags(NULL,
-                    SA_DisplayID                , isPlanar() ? HIRESLACE_KEY : displayID,
+                    SA_DisplayID                , isPlanar() ? (small ? LORES_KEY : HIRESLACE_KEY) : displayID,
                     SA_Left                     , 0,
                     SA_Top                      , 0,
                     SA_Width                    , windowSize.width,

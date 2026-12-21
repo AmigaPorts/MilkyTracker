@@ -125,11 +125,7 @@ void Tracker::buildDefaultSettings()
 		settingsDatabase->store(keyName, valueName);
 	}
 
-#ifdef __LOWRES__
-	settingsDatabase->store("PATTERNFONT", PPFont::FONT_TINY);
-#else
-	settingsDatabase->store("PATTERNFONT", PPFont::FONT_SYSTEM);
-#endif
+	settingsDatabase->store("PATTERNFONT", smallLayout ? PPFont::FONT_TINY : PPFont::FONT_SYSTEM);
 
 	// flat controls
 #if defined(AMIGA_ARCH) || defined(MILKY_AMIGA_PPC)
@@ -201,11 +197,7 @@ void Tracker::buildDefaultSettings()
 	settingsDatabase->store("INTERNALDISKBROWSERSETTINGS", SectionDiskMenu::getDefaultConfigUInt32());
 	settingsDatabase->store("INTERNALDISKBROWSERLASTPATH", "");
 	// Estimate playtime after a song has been loaded?
-#ifdef __LOWRES__
-	settingsDatabase->store("AUTOESTPLAYTIME", 0);
-#else
-	settingsDatabase->store("AUTOESTPLAYTIME", 1);
-#endif
+	settingsDatabase->store("AUTOESTPLAYTIME", smallLayout ? 0 : 1);
 	// show splash screen?
 	settingsDatabase->store("SHOWSPLASH", 1);
 	// orderlist is extended
@@ -422,7 +414,7 @@ void Tracker::applySettingByKey(PPDictionaryKey* theKey, TMixerSettings& setting
 	}
 	else if (theKey->getKey().compareTo("CLASSIC") == 0)
 	{
-		screen->setClassic(v2 != 0);
+		screen->setClassic(smallLayout || v2 != 0);
 	}
 	else if (theKey->getKey().compareTo("SCOPES") == 0)
 	{

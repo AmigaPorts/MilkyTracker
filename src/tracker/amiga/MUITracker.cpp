@@ -70,7 +70,7 @@ class Session
 	bool muted[TrackerConfig::MAXCHANNELS]={};
 	int firstTrack=0;
 	Preferences prefs;
-	int nextScope=0;
+	int nextScope=0,previewChannel=-1;
 	unsigned start=0, elapsed=0;
 	bool wasPlaying=false, decimal=false;
 	// Only the classic sequence view has a selectable blank row. The
@@ -233,6 +233,13 @@ class Session
 			if (inputValue()>=0 && inputValue()<int(doc.getNumChannels())) firstTrack=inputValue();
 			return;
 		case ToggleEntry: entry=!entry; return;
+		case ToggleFollow: prefs.follow=!prefs.follow; return;
+		case ToggleWrap: prefs.wrap=!prefs.wrap; return;
+		case ReleaseNote:
+			if (previewChannel>=0 && previewChannel<int(doc.getNumChannels()))
+				player->playNote(previewChannel,PatternTools::getNoteOffNote(),ins+1);
+			previewChannel=-1;
+			return;
 		case CursorLeft: case CursorRight: {
 			auto &cursor=edit.getCursor();
 			int c=cursor.channel+(action==CursorRight?1:-1);
@@ -240,18 +247,39 @@ class Session
 			cursor.channel=c;
 			if (isClassic()) firstTrack=c&~3;
 			else if (c<firstTrack) firstTrack=c;
-			else if (c>=firstTrack+GridTracks) firstTrack=c-GridTracks+1;
+			else if (c>=firstTrack+gridTracks()) firstTrack=c-gridTracks()+1;
 			return;
 		}
 		case CursorUp: case CursorDown:
 			if (!player->isPlaying() && edit.getNumRows())
 				moveRow(edit,action==CursorDown?1:-1);
 			return;
-		case EraseNote: case EnterNote: {
+		case EnterHex: {
+			if (!entry || player->isPlaying()) return;
+			bool high=edit.getCursor().inner!=2;
+			if (edit.writeInstrument(high?PatternEditor::NibbleTypeHigh:PatternEditor::NibbleTypeLow,inputValue(),true)) {
+				edit.getCursor().inner=high?2:0;
+				if (!high) moveRow(edit,prefs.step);
+			}
+			return;
+		}
+		case InsertCell: case DeleteCell:
+			if (action==InsertCell) edit.insertNote(edit.getCursor().channel,edit.getCursor().row);
+			else edit.deleteNote(edit.getCursor().channel,edit.getCursor().row);
+			return;
+		case PreviewNote: case NoteOff: case EraseNote: case EnterNote: {
+			if (action==PreviewNote || action==NoteOff) {
+				int key=action==NoteOff ? PatternTools::getNoteOffNote() : prefs.octave*12+inputValue()+1;
+				if (key>PatternTools::getNoteOffNote() || edit.getCursor().channel>=int(doc.getNumChannels())) return;
+				previewChannel=action==PreviewNote ? edit.getCursor().channel : -1;
+				player->playNote(edit.getCursor().channel,key,ins+1);
+				if (!entry) return;
+			}
 			if ((!isClassic() && !entry) || player->isPlaying() || !edit.getNumRows()) return;
 			if (edit.getCursor().channel>=int(doc.getNumChannels())) return;
 			int note=prefs.octave*12+inputValue()+1;
 			if (action==EraseNote) note=0xff;
+			else if (action==NoteOff) note=PatternTools::getNoteOffNote();
 			else if (note>=PatternTools::getNoteOffNote()) return;
 			edit.setCurrentInstrument(ins+1);
 			if (edit.writeNote(note,true))
@@ -259,13 +287,13 @@ class Session
 			return;
 		}
 		case SetRow: case GridSelect: {
-			const int width=isClassic()?4:GridTracks;
+			const int width=isClassic()?4:gridTracks();
 			int r=inputValue();
 			if (action==GridSelect) {
 				int c=firstTrack+inputValue()%width;
 				if (c>=int(doc.getNumChannels())) return;
 				edit.getCursor().channel=c;
-				r=row+inputValue()/width-(isClassic()?4:GridRows/2);
+				r=row+inputValue()/width-(isClassic()?4:gridRows()/2);
 			}
 			if (r>=0 && r<edit.getNumRows()) {
 				player->stop();
@@ -391,6 +419,16 @@ class Session
 			if (ins>=0 && ins<doc.getNumInstruments()) editSynth(doc);
 			return;
 		case SectionApplied: case SynthApplied: refreshLists(doc); return;
+		case SoloVisible: {
+			int active=firstTrack+inputValue();
+			if (active>=int(doc.getNumChannels())) return;
+			bool solo=!muted[active];
+			for (unsigned i=0;i<doc.getNumChannels();++i)
+				if (int(i)!=active && !muted[i]) solo=false;
+			for (unsigned i=0;i<doc.getNumChannels();++i)
+				player->muteChannel(i,muted[i]=!solo && int(i)!=active);
+			return;
+		}
 		case About: message(MILKYTRACKER_VERSION_STRING); return;
 		default:
 			if (action==MuteVisible || (action>=Mute0 && action<=Mute15)) {
@@ -427,20 +465,20 @@ class Session
 		if (playing && !wasPlaying) start=now-elapsed;
 		if (playing) elapsed=now-start;
 		wasPlaying=playing;
-		if (!needsUpdate(now,playing)) return;
+		if (!needsUpdate(now,playing,edited)) return;
 		// Reuse already formatted rows during playback. Only rows entering
 		// the viewport need conversion until an edit or pattern change.
 		int advance=edit.getCursor().row-view.row;
-		bool reuse=!edited && !isClassic() && playing && view.playing && advance>=0 && advance<GridRows &&
+		bool reuse=!edited && !isClassic() && playing && view.playing && advance>=0 && advance<gridRows() &&
 			view.block==editor->getCurrentPatternIndex() && view.firstTrack==firstTrack &&
 			view.tracks==m.header.channum && view.rowCount==edit.getNumRows();
 		if (reuse && advance)
-			memmove(view.lines,view.lines+advance,(GridRows-advance)*sizeof(view.lines[0]));
+			memmove(view.lines,view.lines+advance,(gridRows()-advance)*sizeof(view.lines[0]));
 		// Leave the scrolling frame to the native blitter. Stagger signal
 		// updates between row advances to keep the PAL audio deadline.
 		const bool stagger=!edited && !isClassic() && playing && view.playing &&
 			view.firstTrack==firstTrack && view.tracks==m.header.channum;
-		const bool keepScopes=stagger && (advance || !reuse);
+		const bool keepScopes=!showScopes() || (stagger && (advance || !reuse));
 		const bool spread=stagger && !keepScopes;
 		if (!stagger) {
 			memset(view.levels,0,sizeof(view.levels));
@@ -451,11 +489,13 @@ class Session
 		view.block=editor->getCurrentPatternIndex();
 		view.tracks=m.header.channum;
 		if (firstTrack>=view.tracks) firstTrack=0;
-		if (!isClassic() && firstTrack+GridTracks>view.tracks)
-			firstTrack=view.tracks>GridTracks ? view.tracks-GridTracks : 0;
+		if (!isClassic() && firstTrack+gridTracks()>view.tracks)
+			firstTrack=view.tracks>gridTracks() ? view.tracks-gridTracks() : 0;
 		view.firstTrack=firstTrack;
 		player->getSpeed(bpm,ticks);
 		view.seconds=elapsed/1000;
+		view.follow=prefs.follow;
+		view.wrap=prefs.wrap;
 		view.order=order+int(afterLast);
 		view.orderCount=m.header.ordnum;
 		view.blockCount=m.header.patnum;
@@ -482,12 +522,12 @@ class Session
 			for (int c=0;playing && c<4 && firstTrack+c<view.tracks;++c)
 				view.levels[c]=player->getChannelLevel(firstTrack+c,showTrace()?view.trace[c]:NULL);
 		} else {
-			int remaining=spread ? 2 : GridTracks;
-			for (int i=0;i<GridTracks && firstTrack+i<view.tracks;++i)
+			int remaining=spread ? 2 : gridTracks();
+			for (int i=0;i<gridTracks() && firstTrack+i<view.tracks;++i)
 				view.muted[i]=muted[firstTrack+i];
 			for (int j=0;!keepScopes && j<remaining;++j) {
 				int i=spread ? nextScope : j;
-				nextScope=(i+1)%GridTracks;
+				nextScope=(i+1)%gridTracks();
 				if (firstTrack+i>=view.tracks || !playing || view.muted[i]) continue;
 				memset(view.trace[i],0,sizeof(view.trace[i]));
 				view.levels[i]=player->getChannelLevel(firstTrack+i,view.trace[i]);
@@ -503,8 +543,8 @@ class Session
 			for (; *name; ++name) if ((unsigned char)*name<32) *name=' ';
 		const TXMPattern &p=*edit.getPattern();
 		const bool classic=isClassic();
-		for (int i=reuse ? GridRows-advance : 0;i<(classic?12:GridRows);++i) {
-			int r=view.row+i-(classic?4:GridRows/2);
+		for (int i=reuse ? gridRows()-advance : 0;i<(classic?12:gridRows());++i) {
+			int r=view.row+i-(classic?4:gridRows()/2);
 			char *line=view.lines[i];
 			if (!classic) memset(line,' ',80);
 			if (r<0 || r>=p.rows || !p.patternData) continue;
@@ -513,7 +553,7 @@ class Session
 				snprintf(num,sizeof(num),"%03d",r);
 				memcpy(line,num,3);
 			}
-			for (int c=0;c<(classic?4:GridTracks) && firstTrack+c<view.tracks && firstTrack+c<p.channum;++c) {
+			for (int c=0;c<(classic?4:gridTracks()) && firstTrack+c<view.tracks && firstTrack+c<p.channum;++c) {
 				const mp_ubyte *slot=p.patternData+(r*p.channum+firstTrack+c)*(2+p.effnum*2);
 				char buf[10];
 				cell(buf,slot,p.effnum,classic,classic && (m.header.flags&XModule::MODULE_MEDTIMING),decimal);
@@ -553,6 +593,8 @@ public:
 			return -1;
 		}
 		attach(song);
+		// Finish the initial gadget layout before starting the audio clock.
+		update(PPGetTickCount(),true);
 		if (!master.start()) {
 			message("Could not start the audio driver.");
 			return -1;

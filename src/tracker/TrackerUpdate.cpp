@@ -280,7 +280,6 @@ void Tracker::updateSongTitle(bool repaint)
 	screen->paintControl(container, repaint);
 }
 
-#ifdef __LOWRES__
 void Tracker::updateJamMenuOrder(bool repaint/* = true*/)
 {
 	PPContainer* container = static_cast<PPContainer*>(screen->getControlByID(CONTAINER_LOWRES_JAMMENU));
@@ -289,7 +288,6 @@ void Tracker::updateJamMenuOrder(bool repaint/* = true*/)
 	if (container->isVisible())
 		screen->paintControl(container, repaint);
 }
-#endif
 
 void Tracker::updateOrderlist(bool repaint/* = true*/)
 {
@@ -410,7 +408,7 @@ void Tracker::updatePatternIndex(bool repaint)
 	PPContainer* container = static_cast<PPContainer*>(screen->getControlByID(CONTAINER_PATTERN));	
 	static_cast<PPStaticText*>(container->getControlByID(STATICTEXT_PATTERN_INDEX))->setHexValue(moduleEditor->getCurrentPatternIndex(), 2);
 	
-#ifdef __LOWRES__
+	if (smallLayout)
 	{
 		PPContainer* container = static_cast<PPContainer*>(screen->getControlByID(CONTAINER_LOWRES_JAMMENU));
 		PPStaticText* staticText = static_cast<PPStaticText*>(container->getControlByID(STATICTEXT_JAMMENU_CURPATTERN));
@@ -418,7 +416,6 @@ void Tracker::updatePatternIndex(bool repaint)
 		if (container->isVisible())
 			screen->paintControl(container, repaint);
 	}
-#endif
 	screen->paintControl(container, repaint);
 }
 
@@ -463,7 +460,7 @@ void Tracker::updateSamplesListBox(bool repaint)
 	if (static_cast<PPContainer*>(screen->getControlByID(CONTAINER_INSTRUMENTLIST))->isVisible())
 		screen->paintControl(listBoxSamples, repaint);
 
-#ifdef __LOWRES__
+	if (smallLayout)
 	{
 		pp_int32 i = listBoxInstruments->getSelectedIndex();
 
@@ -479,7 +476,6 @@ void Tracker::updateSamplesListBox(bool repaint)
 		if (container->isVisible())
 			screen->paintControl(container, repaint);
 	}
-#endif
 }
 
 ///////////////////////////////////////////
@@ -729,10 +725,11 @@ bool Tracker::updateSongPosition(pp_int32 pos/* = -1*/, pp_int32 row/* = -1*/, b
 				moduleEditor->setCurrentOrderIndex(pos);		
 				// in low res mode we also need to update
 				// the order position in the "Jam"-section
-#ifdef __LOWRES__
-				if (!fast)
-					updateJamMenuOrder(false);
-#endif
+				if (smallLayout)
+				{
+					if (!fast)
+						updateJamMenuOrder(false);
+				}
 				// now tell the module editor that we're editing another pattern
 				moduleEditor->setCurrentPatternIndex(moduleEditor->getOrderPosition(pos));
 				// update pattern editor with current order list pattern
@@ -831,14 +828,15 @@ void Tracker::doFollowSong()
 		// we're going to update the record button
 		updateRecordButton(static_cast<PPContainer*>(screen->getControlByID(CONTAINER_MENU)), pColor);
 		
-#ifdef __LOWRES__
-		// in low-res mode, the record buttons appears 
-		// also in some other containers (e.g. TINYMENU) ...
-		updateRecordButton(static_cast<PPContainer*>(screen->getControlByID(CONTAINER_LOWRES_TINYMENU)), pColor);
+		if (smallLayout)
+		{
+			// in low-res mode, the record buttons appears
+			// also in some other containers (e.g. TINYMENU) ...
+			updateRecordButton(static_cast<PPContainer*>(screen->getControlByID(CONTAINER_LOWRES_TINYMENU)), pColor);
 
-		// ... also the JAMMENU
-		updateRecordButton(static_cast<PPContainer*>(screen->getControlByID(CONTAINER_LOWRES_JAMMENU)), pColor);
-#endif
+			// ... also the JAMMENU
+			updateRecordButton(static_cast<PPContainer*>(screen->getControlByID(CONTAINER_LOWRES_JAMMENU)), pColor);
+		}
 	}
 	
 	// check if the piano has been updated
@@ -847,21 +845,22 @@ void Tracker::doFollowSong()
 	// check if the play time has been updated
 	bool updatePlayTime = this->updatePlayTime();
 
-#ifdef __LOWRES__
-	// in low-res mode a piano might be embedded into other containers as well
-	// => check for updates
-	if (inputContainerCurrent->isVisible())
+	if (smallLayout)
 	{
-		PianoControl* pianoControl = static_cast<PianoControl*>(inputContainerCurrent->getControlByID(PIANO_CONTROL));
-		updatePiano |= updatePianoControl(pianoControl);
+		// in low-res mode a piano might be embedded into other containers as well
+		// => check for updates
+		if (inputContainerCurrent->isVisible())
+		{
+			PianoControl* pianoControl = static_cast<PianoControl*>(inputContainerCurrent->getControlByID(PIANO_CONTROL));
+			updatePiano |= updatePianoControl(pianoControl);
+		}
+		else if (screen->getControlByID(CONTAINER_LOWRES_JAMMENU)->isVisible())
+		{
+			PPContainer* container = static_cast<PPContainer*>(screen->getControlByID(CONTAINER_LOWRES_JAMMENU));
+			PianoControl* pianoControl = static_cast<PianoControl*>(container->getControlByID(PIANO_CONTROL));
+			updatePiano |= updatePianoControl(pianoControl);
+		}
 	}
-	else if (screen->getControlByID(CONTAINER_LOWRES_JAMMENU)->isVisible())
-	{
-		PPContainer* container = static_cast<PPContainer*>(screen->getControlByID(CONTAINER_LOWRES_JAMMENU));
-		PianoControl* pianoControl = static_cast<PianoControl*>(container->getControlByID(PIANO_CONTROL));
-		updatePiano |= updatePianoControl(pianoControl);
-	}
-#endif
 
 	bool importantRefresh = false;
 

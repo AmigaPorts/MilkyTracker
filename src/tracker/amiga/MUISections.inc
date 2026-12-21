@@ -24,7 +24,7 @@ class NativeSections
 	{
 		fields[n]=MUI_NewObject(MUIC_Slider,SliderFrame,MUIA_Font,(ULONG)font,
 			MUIA_Slider_Horiz,TRUE,MUIA_Numeric_Min,lo,MUIA_Numeric_Max,hi,
-			MUIA_Numeric_Value,current,MUIA_FixWidth,250,TAG_DONE);
+			MUIA_Numeric_Value,current,MUIA_FixWidth,smallLayout?142:250,TAG_DONE);
 		return MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
 			Child,(ULONG)caption(label),Child,(ULONG)fields[n],TAG_DONE);
 	}
@@ -33,7 +33,7 @@ class NativeSections
 	Object *settings(const char *driver)
 	{
 		char audio[100];
-		snprintf(audio,sizeof(audio),"Audio driver    %s",driver?driver:"None");
+		snprintf(audio,sizeof(audio),smallLayout?"Audio %.26s":"Audio driver    %s",driver?driver:"None");
 		static const char *states[]={"Off","On",NULL};
 		fields[2]=cycle(states,prefs->follow);
 		fields[3]=cycle(states,prefs->wrap);
@@ -43,8 +43,8 @@ class NativeSections
 			Child,(ULONG)slider(0,"Octave",0,7,prefs->octave),
 			Child,(ULONG)slider(1,"Row step",0,16,prefs->step),
 			Child,(ULONG)MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
-				Child,(ULONG)caption("Follow song"),Child,(ULONG)fields[2],
-				Child,(ULONG)caption("Wrap cursor"),Child,(ULONG)fields[3],TAG_DONE),TAG_DONE);
+				Child,(ULONG)caption(smallLayout?"Follow":"Follow song"),Child,(ULONG)fields[2],
+				Child,(ULONG)caption(smallLayout?"Wrap":"Wrap cursor"),Child,(ULONG)fields[3],TAG_DONE),TAG_DONE);
 	}
 	Object *manual()
 	{
@@ -52,18 +52,39 @@ class NativeSections
 			MUIA_List_ConstructHook,MUIV_List_ConstructHook_String,
 			MUIA_List_DestructHook,MUIV_List_DestructHook_String,TAG_DONE);
 		return MUI_NewObject(MUIC_Listview,MUIA_Listview_List,(ULONG)list,
-			MUIA_FixWidth,600,MUIA_FixHeight,classicScreen->Height<400?150:330,TAG_DONE);
+			MUIA_FixWidth,smallLayout?272:600,MUIA_FixHeight,classicScreen->Height<400?150:330,TAG_DONE);
 	}
 	void fillManual()
 	{
 		SetAttrs(list,MUIA_List_Quiet,TRUE,TAG_DONE);
 		auto add=[this](const char *line) {
+			while (smallLayout && strlen(line)>31) {
+				char part[32];
+				int n=31;
+				while (n && line[n]!=' ') --n;
+				if (!n) n=31;
+				memcpy(part,line,n);
+				part[n]=0;
+				DoMethod(list,MUIM_List_InsertSingle,(ULONG)part,MUIV_List_Insert_Bottom);
+				line+=n;
+				while (*line==' ') ++line;
+			}
 			DoMethod(list,MUIM_List_InsertSingle,(ULONG)line,MUIV_List_Insert_Bottom);
 		};
-		add("MilkyTracker on Amiga    /    Native MUI shortcuts");
-		add("Ctrl-O   Load     Ctrl-S   Save     Ctrl-Q   Quit");
-		add("Space    Step entry     Z / Q   Note rows     Arrows   Move");
-		add("Ctrl-Z   Undo     Ctrl-Y   Redo     Click a scope to mute");
+		if (smallLayout) {
+			add("MilkyTracker / MUI shortcuts");
+			add("Ctrl-O   Load    Ctrl-S   Save");
+			add("Ctrl-Z   Undo    Ctrl-Y   Redo");
+			add("Ctrl-Q   Quit    Arrows   Move");
+			add("Space    Toggle step entry");
+			add("Z / Q    Note rows");
+			add("Click a scope to mute");
+		} else {
+			add("MilkyTracker on Amiga    /    Native MUI shortcuts");
+			add("Ctrl-O   Load     Ctrl-S   Save     Ctrl-Q   Quit");
+			add("Space    Step entry     Z / Q   Note rows     Arrows   Move");
+			add("Ctrl-Z   Undo     Ctrl-Y   Redo     Click a scope to mute");
+		}
 		add("Use Instr or Sample to open the corresponding editor.");
 		add("Choose Synth there to edit a MED program or generate PCM.");
 		add("The desktop manual below also describes PPUI-only tools.");
@@ -72,7 +93,7 @@ class NativeSections
 		for (unsigned i=0;i<milkytracker_help_len;++i) {
 			char c=milkytracker_help[i];
 			if (c=='\r') continue;
-			if (c=='\n' || n==sizeof(line)-1) {
+			if (c=='\n' || n==(smallLayout?31:sizeof(line)-1)) {
 				unsigned split=n;
 				if (c!='\n') {
 					while (split && line[split-1]!=' ') --split;
@@ -174,7 +195,7 @@ public:
 		const char *title;
 		switch (section) {
 		case TrackerSection::Configuration:
-			title="MilkyTracker - Configuration";
+			title=smallLayout?"Configuration":"MilkyTracker - Configuration";
 			body=settings(driver);
 			break;
 		case TrackerSection::Help:

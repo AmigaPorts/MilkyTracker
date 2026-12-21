@@ -75,12 +75,13 @@ public:
 	virtual void init(pp_int32 x, pp_int32 y) = 0;
 	virtual void show(bool bShow)
 	{
-#ifdef __LOWRES__
-		if (bShow)
-			lastFocusedControl = tracker.screen->getFocusedControl();
-		else
-			tracker.screen->setFocus(lastFocusedControl);
-#endif
+		if (tracker.isSmall())
+		{
+			if (bShow)
+				lastFocusedControl = tracker.screen->getFocusedControl();
+			else
+				tracker.screen->setFocus(lastFocusedControl);
+		}
 	}
 
 	virtual void update(bool repaint = true) = 0;
@@ -93,7 +94,6 @@ public:
 
 	friend class Tracker;
 
-#ifdef __LOWRES__
 private:
 	PPSize oldInstrumentListSize;
 	PPPoint oldInstrumentListLocation;
@@ -112,7 +112,6 @@ protected:
 
 	void replaceAndResizeInstrumentListContainer(pp_int32 listBoxContainerHeight);
 	void replaceInstrumentListBoxes(bool b, pp_int32 listBoxContainerHeight = REPLACEDINSTRUMENTLISTBOXESHEIGHT);
-#endif
 };
 
 #endif

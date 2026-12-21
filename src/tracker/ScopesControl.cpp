@@ -44,9 +44,7 @@
 
 pp_int32 ScopesControl::WRAPCHANNELS() const
 {
-#ifdef __LOWRES__
-    return 16;
-#else
+    if (getSize().width<=320) return 16;
     if (numChannels <= 32) {
         if (getSize().width < 800)
         {
@@ -67,7 +65,6 @@ pp_int32 ScopesControl::WRAPCHANNELS() const
     {
         return 32;
     }
-#endif
 }
 
 ScopesControl::ScopesControl(pp_int32 id,
