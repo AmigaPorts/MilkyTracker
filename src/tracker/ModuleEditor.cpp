@@ -23,6 +23,7 @@
 #include <new>
 #include <math.h>
 #include "ModuleEditor.h"
+#include "BlockEditor.h"
 #include "MEDEditorState.h"
 #include "PatternEditor.h"
 #include "SampleEditor.h"
@@ -1026,6 +1027,11 @@ bool ModuleEditor::seqCurrentOrderPosition(mp_sint32 index, bool clone/* = false
 	{
 		// now clone pattern
 		module->phead[dstPatternIndex] = module->phead[srcPatternIndex];
+		auto &marks=module->medHighlights;
+		if (unsigned(srcPatternIndex)<marks.size()) {
+			if (unsigned(dstPatternIndex)>=marks.size()) marks.resize(dstPatternIndex+1);
+			marks[dstPatternIndex]=marks[srcPatternIndex];
+		} else module->clearHighlights(dstPatternIndex);
 	}
 
 	changed = true;
@@ -1105,6 +1111,7 @@ void ModuleEditor::cleanUnusedPatterns()
 
 			delete[] pattern->patternData;
 			memset(pattern, 0, sizeof(TXMPattern));
+			module->clearHighlights(i);
 			module->header.patnum = i;
 		}
 		else
@@ -2000,6 +2007,62 @@ bool ModuleEditor::swapSamples(ModuleEditor& dstModule, mp_sint32 dstInsIndex, m
 	}
 
 	return res;
+}
+
+void ModuleEditor::extendBlockWidth(unsigned width)
+{
+	if (width<=module->header.channum) return;
+	// Width zero inherits the global count. Freeze inherited widths before
+	// growing the song so the other blocks keep their original dimensions.
+	for (unsigned i=0;i<module->header.patnum;++i)
+		if (!module->phead[i].medTracks) module->phead[i].medTracks=module->header.channum;
+	setNumChannels(width);
+}
+
+bool ModuleEditor::editBlocks(BlockEditor::Structure operation,unsigned defaultWidth)
+{
+	using BlockEditor::Structure;
+	unsigned index=getCurrentPatternIndex(), count=module->header.patnum;
+	if (index>=count) return false;
+	enterCriticalSection();
+	auto &p=module->phead[index];
+	bool changedBlocks=false;
+	switch (operation) {
+	case Structure::Insert:
+	case Structure::Append: {
+		unsigned pos=operation==Structure::Append ? count : index;
+		unsigned width=defaultWidth ? defaultWidth : (p.medTracks?p.medTracks:module->header.channum);
+		changedBlocks=BlockEditor::insert(*module,pos,p,defaultWidth?64:p.rows,width);
+		if (changedBlocks) extendBlockWidth(width);
+		break;
+	}
+	case Structure::RemoveLast:
+		if (index+1<count) changedBlocks=BlockEditor::remove(*module,count-1);
+		break;
+	case Structure::Delete:
+		changedBlocks=BlockEditor::remove(*module,index);
+		if (changedBlocks && index+1==count) --index;
+		break;
+	case Structure::Split:
+		changedBlocks=BlockEditor::split(*module,index,patternEditor->getCursor().row);
+		if (changedBlocks) ++index;
+		break;
+	case Structure::Join:
+		if (index+1<count && getPattern(index+1)) changedBlocks=BlockEditor::join(*module,index);
+		break;
+	}
+	if (changedBlocks) {
+		// Undo history is keyed by descriptor address, which can now refer
+		// to a different block. A plain append leaves those addresses intact.
+		if (operation!=Structure::Append) patternEditor->reset();
+		setCurrentPatternIndex(index);
+		reloadCurrentPattern();
+		if (operation==Structure::Split || patternEditor->getCursor().row>=patternEditor->getNumRows())
+			patternEditor->getCursor().row=0;
+		setChanged();
+	}
+	leaveCriticalSection();
+	return changedBlocks;
 }
 
 void ModuleEditor::setNumChannels(mp_uint32 channels)

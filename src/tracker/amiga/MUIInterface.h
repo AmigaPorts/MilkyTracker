@@ -35,6 +35,10 @@ namespace MUIInterface
 		InstrumentName, LoopStart, LoopLength, SamplePitch, SampleFine, SampleHold, SampleDecay,
 		PitchDown, PitchUp, FineDown, FineUp, SampleLevel, LevelDown, LevelUp, LastUsedInstrument,
 		MEDSynth, MEDHybrid,
+		SwapTrack, SwapBlock, FreeBuffer, InsertTrack, DeleteTrack,
+		SetBlockRows, FewerLines, MoreLines, TenFewerLines, TenMoreLines, SetFactor,
+		GrowLine, RemoveLine, Mark1, Mark2, Mark3, Mark4, Mark8, Mark16, ClearMarks, MarkRow,
+		AppendBlock, AppendDefault, InsertBlock, InsertDefault, RemoveLast, DeleteBlock, SplitBlock, JoinBlock,
 		EraseCell, AutoSpace, CycleOctave, ToggleChord, Quit, Run
 	};
 	// Standard grid columns use 11 cells per channel after the row number.
@@ -47,6 +51,8 @@ namespace MUIInterface
 	struct View {
 		InstrumentView details;
 		char title[24], instrument[24], rows[ClassicGrid::Rows][16][10];
+		bool highlighted[ClassicGrid::Rows];
+		int factor;
 		ClassicMeters meters;
 		int soundMode, firstTrack, tracks, block, row, levels[16], rowCount, instruments, cursor;
 		unsigned char orders[256];

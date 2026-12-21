@@ -18,6 +18,7 @@ class MEDEditorState
 	MEDSettings settings;
 	mp_ubyte widths[256];
 	std::unique_ptr<MEDBank> bank;
+	std::vector<XModule::MEDMask> highlights;
 
 public:
 	void capture(XModule &module)
@@ -43,6 +44,7 @@ public:
 						commands.push_back({mp_uword(i),mp_uword(r),mp_ubyte(c),slot[2+j*2],slot[3+j*2]});
 		}
 		bank.swap(module.medBank);
+		highlights.swap(module.medHighlights);
 	}
 
 	void restore(XModule &module)
@@ -59,6 +61,7 @@ public:
 		for (unsigned i=0; i<module.header.smpnum; ++i)
 			module.smp[i].flags &= ~2; // MED panning belongs to tracks
 		module.medBank.swap(bank);
+		module.medHighlights.swap(highlights);
 		if (module.medBank) module.medBank->bindSamples(module);
 
 		for (const Command &cmd : commands)

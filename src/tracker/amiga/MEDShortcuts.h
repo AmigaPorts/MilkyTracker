@@ -50,6 +50,7 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 		switch (code) {
 		case 0x00: return AutoSpace;
 		case 0x41: return DeleteCell;
+		case 0x42: return classic ? MarkRow : None;
 		case 0x45: return ToggleEntry;
 		case 0x46: return EraseNote;
 		case 0x4c: return CursorUp;
@@ -70,6 +71,7 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 		break;
 	case Alt:
 		switch (code) {
+		case 0x41: return DeleteTrack;
 		case 0x4c: return FirstBlock;
 		case 0x4d: return LastBlock;
 		case 0x4e: return CursorRight;
@@ -83,6 +85,7 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 		}
 		break;
 	case Alt|Shift:
+		if (code==0x41) return InsertTrack;
 		if (code==0x4e) return InstrumentDown;
 		if (code==0x4f) return InstrumentUp;
 		break;

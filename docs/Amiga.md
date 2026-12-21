@@ -125,7 +125,16 @@ refreshes the file and volume lists. Hold a scrollbar arrow to repeat.
 | FILTER | Switch the Paula low-pass filter. Shift-click to write FF8 (off) or FF9 (on) for the current state at the cursor while stopped |
 | STS | Use Soundtracker slide timing. Turn it off to begin slides on the first tick of each row |
 | HEX, DEC | Display and save MED Cxx volume commands in hexadecimal or packed decimal |
-| BLOCK, EDIT | Track and block clipboard, pattern resizing, row operations and undo |
+| BLOCK → TRK, BLK | Cut, copy, paste or swap an entire track or block starting at row zero. Both use the same buffer. FREE BUF releases it |
+| BLOCK → INS.TR, DEL.TR | Shift tracks right or left at the cursor. The block keeps its width |
+| BLOCK → LINES | Type a length and press Return, or use the single and double arrows to step by 1 or 10. The editor supports 1–256 rows |
+| BLOCK → EXPAND, SHRINK | Set a factor of 2–99 with Return. Shrink requires an exact division |
+| BLOCK → INS.L, DEL.L | Insert or remove the current row and change the block length. Changing length clears row highlights |
+| BLOCK → 1, 2, 3, 4, 8, 16, 0 | Toggle highlights every N rows starting at zero. Zero clears them. MED saves these per block |
+| BLOCK → APPEND, INSERT | Add an empty block at the end or before this block. DF uses 64 rows and 4 or 8 tracks. Neither adds a sequence entry |
+| BLOCK → REMOVE LAST, DELETE BLK | Remove the last block or the current one. At least one block must remain |
+| BLOCK → SPLIT, JOIN | Split before the cursor row, or append the following block and remove it. Sequence references follow the original block on split |
+| EDIT | Fixed-length row operations, undo and redo. Changes to block numbering clear pattern undo history |
 | INSTR | Select the first, previous, next, last or last populated instrument. Edit the name and press Return to apply |
 | INSTR → TRANSPOSE, FINETUNE | Step in semitones or sixteenths of a semitone. Shift-click transpose for an octave |
 | INSTR → LEN, REP, RPL | Read sample length, set loop start and set repeat length in sample frames. Zero repeat length disables looping |
@@ -178,6 +187,8 @@ or `-octamed`. PPUI keeps its own key bindings.
 | Alt with keypad 7/8/2/1 | First, previous, next or last instrument |
 | Del, Shift-Del | Erase note or whole cell in edit mode |
 | Backspace, Shift-Backspace | Delete or insert a cell in edit mode |
+| Alt-Backspace, Shift-Alt-Backspace | Delete or insert a track at the cursor |
+| Tab | Toggle the current row highlight in the classic layout |
 | Amiga-F, Shift-Amiga-F | Toggle the filter or write its current state to the pattern |
 | Amiga-X/C/V, add Shift for a block | Cut, copy or paste a track or block |
 
@@ -478,8 +489,10 @@ timer frame and both slider tracks. For a dump taken on the FILES page, run
 `python3 tests/ClassicPanel.py --files FILES.planes` to check the toolbar,
 path fields, lists and scrollbar frames. Use `python3 tests/ClassicPanel.py
 --instr INSTR.planes` to check the instrument fields, frames and volume
-slider. All three checks assume the default MUI
-theme and are independent of lettering, song position and host window scaling.
+slider. Use `python3 tests/ClassicPanel.py --block BLOCK.planes` to check the
+BLOCK controls, margins, number fields and single and double length arrows.
+All four checks assume the default MUI theme and are independent of
+lettering, song position and host window scaling.
 
 The test executable also accepts a source module and an unused output path for a
 manual round trip. Supply your own copy of the OctaMED example.

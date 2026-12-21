@@ -39,6 +39,7 @@
 #include "XMFile.h"
 #include "SamplePool.h"
 #include "MEDSynth.h"
+#include <vector>
 
 #if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
 #	include <proto/exec.h>
@@ -667,6 +668,19 @@ public:
 	};
 
 	std::unique_ptr<MEDBank> medBank;
+	// MMD1+ BlockInfo stores one bit per row, least significant bit first.
+	// Keep optional masks out of the byte-copied TXMPattern descriptors.
+	typedef std::vector<mp_uint32> MEDMask;
+	std::vector<MEDMask> medHighlights;
+	bool highlighted(unsigned block,unsigned row) const
+	{
+		return block<medHighlights.size() && row/32<medHighlights[block].size() &&
+		       (medHighlights[block][row/32] & (mp_uint32(1)<<(row%32)));
+	}
+	void clearHighlights(unsigned block)
+	{
+		if (block<medHighlights.size()) medHighlights[block].clear();
+	}
 	TXMHeader		header;		// module header
 	TXMInstrument*	instr;		// all instruments (256 of them)
 	TXMSample*		smp;		// all samples (256 of them, only 255 can be used)

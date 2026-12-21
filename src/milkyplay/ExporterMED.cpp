@@ -276,9 +276,16 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo)
 		b.word(block,width); b.word(block+2,rows-1);
 		if (!p.patternData) continue;
 		unsigned extra[MP_NUMEFFECTS-1] = {};
+		const bool marked=i<medHighlights.size() && !medHighlights[i].empty();
+		const unsigned info=(marked || pages[i]) ? b.pointer(block+4,36) : 0;
+		if (marked)
+		{
+			const auto &mask=medHighlights[i];
+			unsigned count=(rows+31)/32, off=b.pointer(info,4*count);
+			for (unsigned j=0; j<count && j<mask.size(); ++j) b.dword(off+4*j,mask[j]);
+		}
 		if (pages[i])
 		{
-			unsigned info=b.pointer(block+4,36);
 			unsigned table=b.pointer(info+12,4+4*pages[i]);
 			b.word(table,pages[i]);
 			for (unsigned j=0; j<pages[i]; ++j) extra[j]=b.pointer(table+4+j*4,2*cells);

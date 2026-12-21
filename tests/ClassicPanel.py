@@ -11,7 +11,7 @@ def rectangle(left, top, width, height):
             yield x, y
 
 
-def panel(files=False, instr=False):
+def panel(files=False, instr=False, block=False):
     # Keep these independent of the MUI layout. Text, switch state and
     # dynamic values inside a control can change without moving its frame.
     expected = dict.fromkeys(rectangle(0, 13, 640, 64), 3)
@@ -45,7 +45,32 @@ def panel(files=False, instr=False):
     for y in range(15, 65, 10):
         row(462, y, 10, [58] * 3)
 
-    if instr:
+    if block:
+        for y in (18, 29):
+            omit(10, y, 30, 11)
+            row(40, y, 11, [48] * 4)
+            row(234, y, 11, [54])
+        omit(288, 18, 38, 11)
+        row(326, 18, 11, [33] * 4)
+        omit(288, 29, 46, 11)
+        bevel(334, 29, 44, 11, True)
+        omit(336, 30, 40, 9)
+        row(378, 29, 11, [20] * 4)
+        # The single length arrows grow by two pixels per scanline.
+        # Each half of a double arrow grows by one.
+        for button in range(4):
+            for y in range(31, 38):
+                for x in range(8):
+                    dx = x if button % 2 == 0 else 7 - x
+                    inset = abs(y - 34)
+                    inside = dx >= 2 * inset if button < 2 else dx % 4 >= inset
+                    expected[384 + 20 * button + x, y] = 0 if inside else 3
+        row(10, 41, 11, [78])
+        bevel(88, 41, 24, 11, True)
+        omit(90, 42, 20, 9)
+        row(112, 41, 11, [78, 50, 50, 70] + [14] * 7)
+        row(10, 52, 11, [65, 25, 65, 25, 90, 90, 44, 44])
+    elif instr:
         row(12, 18, 10, [20, 340])
         expected[13, 18] = 2
         row(12, 28, 11, [31, 31, 31, 31, 22])
@@ -120,7 +145,7 @@ def panel(files=False, instr=False):
     return expected
 
 
-def check(path, files=False, instr=False):
+def check(path, files=False, instr=False, block=False):
     data = path.read_bytes()
     size = 80 * 256
     if len(data) != 4 * size:
@@ -131,13 +156,14 @@ def check(path, files=False, instr=False):
         mask = 128 >> (x % 8)
         return sum(1 << p for p in range(4) if data[p * size + offset] & mask)
 
-    expected = panel(files, instr)
+    expected = panel(files, instr, block)
     errors = [(x, y, value, pen(x, y)) for (x, y), value in expected.items()
               if value != pen(x, y)]
     if errors:
         raise ValueError(f"{path} has {len(errors)} mismatches (x, y, expected, actual) {errors[:5]}")
-    if files:
-        print(f"{path} passed {len(expected)} FILES frame and margin pixels")
+    if files or block:
+        page = "FILES" if files else "BLOCK"
+        print(f"{path} passed {len(expected)} {page} frame and margin pixels")
         return
     tracks = [(286, 51, 134, 11)] if instr else [(106, 19, 186, 13), (332, 19, 88, 13)]
     for x, y, width, height in tracks:
@@ -153,12 +179,13 @@ def check(path, files=False, instr=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     page = parser.add_mutually_exclusive_group()
+    page.add_argument("--block", action="store_true", help="check the BLOCK page instead of PLAY")
     page.add_argument("--instr", action="store_true", help="check the INSTR page instead of PLAY")
     page.add_argument("--files", action="store_true", help="check the FILES page instead of PLAY")
     parser.add_argument("planes", type=Path, nargs="+")
     args = parser.parse_args()
     for path in args.planes:
         try:
-            check(path, args.files, args.instr)
+            check(path, args.files, args.instr, args.block)
         except ValueError as error:
             sys.exit(str(error))

@@ -38,6 +38,8 @@ class ModuleServices;
 class PlayerCriticalSection;
 class Tracker;
 
+namespace BlockEditor { enum class Structure; }
+
 class ModuleEditor
 {
 public:
@@ -196,6 +198,8 @@ public:
 
 	// --------- Access to module information/module data ---------------------------
 	void setNumChannels(mp_uint32 channels);
+	void extendBlockWidth(unsigned width);
+	bool editBlocks(BlockEditor::Structure operation, unsigned defaultWidth=0);
 	mp_uint32 getNumChannels() const { return module->header.channum; }
 
 	void setTitle(const char* name, mp_uint32 length);

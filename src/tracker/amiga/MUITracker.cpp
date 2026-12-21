@@ -5,6 +5,7 @@
 #include "NoteEvents.h"
 #include "TrackerUI.h"
 #include "ModuleEditor.h"
+#include "BlockEditor.h"
 #include "TrackerSettingsDatabase.h"
 #include "PPSystem.h"
 #include "PlayerMaster.h"
@@ -108,7 +109,8 @@ class Session
 	int nextScope=0,previewChannel=-1;
 	unsigned start=0, elapsed=0;
 	unsigned lastPeak=0;
-	int estimate=-1;
+	int estimate=-1, factor=2;
+	BlockEditor::Clipboard blockBuffer;
 	bool wasPlaying=false;
 	// Only the classic sequence view has a selectable blank row. The
 	// document and replayer must always hold an actual order index.
@@ -356,6 +358,82 @@ class Session
 		editor->setChanged();
 	}
 
+	void blockCommand(Action action)
+	{
+		using BlockEditor::Clipboard;
+		using BlockEditor::Structure;
+		auto &edit=*editor->getPatternEditor();
+		auto &m=*editor->getModule();
+		const unsigned index=editor->getCurrentPatternIndex();
+		if (index>=m.header.patnum) return;
+		auto &p=m.phead[index];
+		const unsigned width=p.medTracks ? std::min<unsigned>(p.medTracks,m.header.channum) : m.header.channum;
+		const unsigned channel=edit.getCursor().channel, row=edit.getCursor().row;
+		if (action==FreeBuffer) { blockBuffer.clear(); return; }
+		if (action==SetFactor) {
+			if (inputValue()>=2 && inputValue()<=99) factor=inputValue();
+			return;
+		}
+		if (action>=Mark1 && action<=MarkRow) {
+			static const unsigned steps[]={1,2,3,4,8,16,0};
+			if (action==MarkRow) BlockEditor::highlight(m,index,row,p.rows);
+			else BlockEditor::highlight(m,index,0,steps[action-Mark1]);
+			editor->setChanged();
+			return;
+		}
+		if (player->isPlaying()) return;
+		if (action>=AppendBlock && action<=JoinBlock) {
+			static const Structure operations[]={Structure::Append,Structure::Append,
+				Structure::Insert,Structure::Insert,Structure::RemoveLast,Structure::Delete,
+				Structure::Split,Structure::Join};
+			if (action==RemoveLast && index+1>=m.header.patnum) return;
+			if ((action==RemoveLast || action==DeleteBlock) &&
+			    (m.header.patnum<=1 || !confirm(action==RemoveLast?"Remove the last block?":"Delete this block?"))) return;
+			if (action==SplitBlock && !row) return;
+			const bool defaults=action==AppendDefault || action==InsertDefault;
+			if (!editor->editBlocks(operations[action-AppendBlock],defaults?(m.header.med.channels>4?8:4):0)) {
+				message("Cannot change blocks. Check the block and row limits.");
+				return;
+			}
+			firstTrack=0;
+		} else if (action==InsertTrack || action==DeleteTrack) {
+			if (!edit.editPattern([&](TXMPattern &pat) {
+				return BlockEditor::shiftTrack(pat,channel,width,action==InsertTrack);
+			})) return;
+		} else if ((action>=CutTrack && action<=PasteBlock) || action==SwapTrack || action==SwapBlock) {
+			bool track=action==SwapTrack || (action>=CutTrack && action<=PasteTrack);
+			unsigned first=track?channel:0, count=track?1:width;
+			if (action==CopyTrack || action==CopyBlock) {
+				blockBuffer.transfer(p,first,count,Clipboard::Copy);
+				return;
+			}
+			auto mode=action==CutTrack || action==CutBlock ? Clipboard::Cut :
+			          action==SwapTrack || action==SwapBlock ? Clipboard::Swap : Clipboard::Paste;
+			if (!edit.editPattern([&](TXMPattern &pat) { return blockBuffer.transfer(pat,first,count,mode); })) return;
+		} else {
+			BlockEditor::RowEdit op=BlockEditor::Resize;
+			int n=factor;
+			switch (action) {
+			case Expand: op=BlockEditor::ExpandRows; break;
+			case Shrink: op=BlockEditor::ShrinkRows; break;
+			case GrowLine: op=BlockEditor::InsertRow; break;
+			case RemoveLine: op=BlockEditor::RemoveRow; break;
+			case SetBlockRows: n=inputValue(); break;
+			case FewerLines: n=p.rows-1; break;
+			case MoreLines: n=p.rows+1; break;
+			case TenFewerLines: n=p.rows-10; break;
+			case TenMoreLines: n=p.rows+10; break;
+			default: return;
+			}
+			if (!edit.editPattern([&](TXMPattern &pat) {
+				return BlockEditor::changeRows(pat,op,row,n);
+			})) return;
+			m.clearHighlights(index);
+		}
+		editor->setChanged();
+		estimate=-1;
+	}
+
 	void command(Action action)
 	{
 		ModuleEditor &doc=*editor;
@@ -363,6 +441,12 @@ class Session
 		const int order=doc.getCurrentOrderIndex(), block=doc.getCurrentPatternIndex();
 		const int row=edit.getCursor().row, ins=doc.getCurrentInstrumentIndex();
 		if (action>=InstrumentName && action<=LevelUp) { editInstrument(action); return; }
+		if ((action>=SwapTrack && action<=JoinBlock) ||
+		    ((isClassic() || prefs.medKeys) && action>=CutTrack && action<=PasteBlock) ||
+		    (isClassic() && (action==Expand || action==Shrink))) {
+			blockCommand(action);
+			return;
+		}
 		int index=order+int(afterLast);
 		mp_sint32 bpm,ticks;
 		switch (action) {
@@ -389,7 +473,7 @@ class Session
 			if (used && !confirm("Delete notes outside the new block width?")) return;
 			if (used) for (unsigned r=0;r<p->rows;++r)
 				memset(p->patternData+(r*p->channum+width)*bytes,0,tail);
-			if (doc.getNumChannels()<width) doc.setNumChannels(width);
+			doc.extendBlockWidth(width);
 			p->medTracks=width;
 			if (unsigned(edit.getCursor().channel)>=width) edit.getCursor().channel=width-1;
 			firstTrack=0;
@@ -691,7 +775,10 @@ class Session
 		case PrevOctave: if (prefs.octave>0) --prefs.octave; return;
 		case MoreStep: if (prefs.step<16) ++prefs.step; return;
 		case LessStep: if (prefs.step>0) --prefs.step; return;
-		case PrevBlock: case NextBlock: selectBlock(block+(action==NextBlock?1:-1)); return;
+		case PrevBlock: case NextBlock:
+			if (!isClassic() || action==PrevBlock || block+1<doc.getModule()->header.patnum)
+				selectBlock(block+(action==NextBlock?1:-1));
+			return;
 		case Longer: if (!player->isPlaying()) doc.increaseSongLength(); break;
 		case Shorter: if (!player->isPlaying()) doc.decreaseSongLength(); break;
 		case IncRepeat: doc.increaseRepeatPos(); return;
@@ -906,6 +993,11 @@ class Session
 		view.instruments=m.header.insnum;
 		view.cursor=edit.getCursor().channel;
 		view.rowCount=edit.getNumRows();
+		view.factor=factor;
+		if (classic) for (int i=0;i<ClassicGrid::Rows;++i) {
+			int r=view.row+i-ClassicGrid::Center;
+			view.highlighted[i]=r>=0 && r<p.rows && m.highlighted(view.block,r);
+		}
 		if (isClassic()) {
 			for (int i=0;i<16;++i) view.muted[i]=muted[(firstTrack&~15)+i];
 			if (playing && showEffect(Trace) && view.soundMode<=4)
@@ -1025,7 +1117,8 @@ public:
 				action==SaveInstrument || action==LoadSample || action==SaveSample ||
 				action==ClearSong || action==ClearInstrument || action==ClearSample ||
 				action==RemoveInstrument || action==ApplyPatternEdit || action==EstimateTime ||
-				action==About || action==Quit;
+				(!player->isPlaying() && ((action>=AppendBlock && action<=JoinBlock) ||
+				 (action>=Width4 && action<=Width16))) || action==About || action==Quit;
 			if (blocking) {
 				player->stop();
 				master.stop(false);

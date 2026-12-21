@@ -1504,8 +1504,10 @@ mp_sint32 XModule::saveExtendedModule(const SYSCHAR* fileName, bool isMagic, con
 
 	// ------ prerequisites ---------------------------------
 
-	// step one, find last used pattern
-	mp_sint32 patNum = getNumUsedPatterns();
+	// Empty MED blocks outside the sequence can have their own dimensions
+	// and line marks. They must survive the editor's temporary XM file.
+	mp_sint32 patNum = usage==XMUsage::EditorTransfer && (header.flags & MODULE_MEDTIMING)
+		? header.patnum : getNumUsedPatterns();
 	if (!patNum)
 		patNum++;
 

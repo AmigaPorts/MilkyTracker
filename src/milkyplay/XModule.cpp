@@ -1790,6 +1790,7 @@ void XModule::fixEnvelopes(TEnvelope* envs, mp_uint32 numEnvs)
 // module right after that
 bool XModule::cleanUp()
 {
+	medHighlights.clear();
 	medBank.reset();
 	if (venvs)
 	{
@@ -2680,6 +2681,7 @@ void XModule::createEmptySong(bool clearPatterns/* = true*/, bool clearInstrumen
 
 	if (clearPatterns)
 	{
+		medHighlights.clear();
 #ifdef MILKYTRACKER
 		for (i = 0; i < 256; i++)
 #else
@@ -2976,6 +2978,11 @@ mp_sint32 XModule::removeUnusedPatterns(bool evaluate)
 		{
 			j = patRelocTable[i];
 			phead[j] = tempPHeads[i];
+			if (i!=j && unsigned(j)<medHighlights.size())
+			{
+				if (unsigned(i)<medHighlights.size()) medHighlights[j].swap(medHighlights[i]);
+				else medHighlights[j].clear();
+			}
 		}
 		else
 		{
@@ -2993,6 +3000,7 @@ mp_sint32 XModule::removeUnusedPatterns(bool evaluate)
 	delete[] patRelocTable;
 	delete[] bitMap;
 
+	if (medHighlights.size()>unsigned(numUsedPatterns)) medHighlights.resize(numUsedPatterns);
 	header.patnum = numUsedPatterns;
 
 	return result;

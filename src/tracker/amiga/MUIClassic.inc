@@ -50,7 +50,7 @@ struct ClassicUI {
 	char backgrounds[8][16];
 	int selected;
 	bool includeInfo;
-	Binding bindings[192];
+	Binding bindings[256];
 	unsigned count;
 	View last;
 	int page;
@@ -296,6 +296,7 @@ static void quiet(Object *obj,ULONG attr,ULONG n);
 static void textField(Object *obj,const char *s);
 #include "MUIFiles.inc"
 #include "MUIInstrument.inc"
+#include "MUIBlock.inc"
 
 static Object *swatch(int i)
 {
@@ -309,11 +310,7 @@ static Object *swatch(int i)
 static Object *toolPages()
 {
 	Object *files=browser.toolbar();
-	Object *blocks=group(Vertical,{
-		group(Horizontal,{field("TRK",41,false),key(CutTrack,"CUT"),key(CopyTrack,"COPY"),key(PasteTrack,"PASTE"),key(InsertLine,"INS.L"),
-			field("TRKS",38,false),key(Width4,"4",28),key(Width8,"8",28),key(Width12,"12",28),key(Width16,"16",28)}),
-		group(Horizontal,{field("BLK",41,false),key(CutBlock,"CUT"),key(CopyBlock,"COPY"),key(PasteBlock,"PASTE"),key(DeleteLine,"DEL.L")}),
-		group(Horizontal,{key(Expand,"EXPAND"),key(Shrink,"SHRINK"),key(Undo,"UNDO"),key(Redo,"REDO")})});
+	Object *blocks=blockPanel.make();
 	Object *edit=group(Vertical,{
 		group(Horizontal,{field("LINE",48,false),ui.row=slider(SetRow,0,63,0,"Cursor line"),key(PlayRow,"PLAY ROW",84)}),
 		group(Horizontal,{key(InsertLine,"INSERT LINE"),key(DeleteLine,"DELETE LINE"),key(Undo,"UNDO"),key(Redo,"REDO")}),
@@ -613,6 +610,7 @@ static void updateColors(bool apply)
 
 static Action classicAction(Action action,Action fileAction=Open)
 {
+	if (action==SetBlockRows || action==SetFactor) return blockPanel.handle(action);
 	if (action>=InstrumentName && action<=LevelUp) return instrumentPanel.handle(action);
 	if (action==FileInfo) {
 		ui.includeInfo=!ui.includeInfo;
@@ -767,6 +765,7 @@ static void syncControls(const View &v,bool all)
 		quiet(ui.bpm,MUIA_Numeric_Value,v.bpm);
 		quiet(ui.ticks,MUIA_Numeric_Value,v.ticks);
 	}
+	blockPanel.update(v,old,all);
 	if (ui.page==InstrumentPage-PlayPage) instrumentPanel.update(v,old,all);
 	if (all || v.rowCount!=old.rowCount) quiet(ui.row,MUIA_Numeric_Max,v.rowCount>1 ? v.rowCount-1 : 1);
 	if (ui.page==EditPage-PlayPage && (all || v.row!=old.row)) quiet(ui.row,MUIA_Numeric_Value,v.row);
@@ -798,6 +797,7 @@ static void updatePattern(RastPort &rp,const View &v,const ClassicGrid &grid,int
 		SetWriteMask(&rp,1);
 		int delta=v.row-ui.last.row;
 		if (delta>0 && delta<grid.Rows && v.block==ui.last.block &&
+		    !memcmp(v.highlighted,ui.last.highlighted+delta,(grid.Rows-delta)*sizeof(bool)) &&
 		    !memcmp(v.rows,ui.last.rows+delta,(grid.Rows-delta)*sizeof(v.rows[0]))) {
 			start=grid.Rows-delta;
 			BltBitMap(patternBitmap,0,delta*8,patternBitmap,0,0,grid.Width,start*8,0xc0,1,NULL);
@@ -814,8 +814,10 @@ static void updatePattern(RastPort &rp,const View &v,const ClassicGrid &grid,int
 			for (int c=0;c<visible;++c)
 				if (v.rows[i][c][0]) memcpy(line+4+9*c,v.rows[i][c],9);
 		}
-		SetAPen(&rp,pen(i==grid.Center ? Light : White));
-		SetBPen(&rp,pen(i==grid.Center ? Shadow : Ink));
+		Pen fg=i==grid.Center ? Light : White, bg=i==grid.Center ? Shadow : Ink;
+		if (v.highlighted[i]) std::swap(fg,bg);
+		SetAPen(&rp,pen(fg));
+		SetBPen(&rp,pen(bg));
 		Move(&rp,0,i*8+rowFont->tf_Baseline);
 		Text(&rp,line,grid.Width/grid.cell);
 	}
@@ -866,6 +868,7 @@ static void paintGrid(RastPort &screen,const View &v,bool all)
 	const bool rebuild=all || v.firstTrack!=old.firstTrack || v.tracks!=old.tracks ||
 		v.cursor!=old.cursor || memcmp(v.muted,old.muted,sizeof(v.muted));
 	const bool lines=rebuild || v.row!=old.row || v.block!=old.block ||
+	                 memcmp(v.highlighted,old.highlighted,sizeof(v.highlighted)) ||
 	                 memcmp(v.rows,old.rows,sizeof(v.rows));
 	RastPort rp;
 	InitRastPort(&rp);

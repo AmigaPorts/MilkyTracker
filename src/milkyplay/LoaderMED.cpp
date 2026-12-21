@@ -216,6 +216,16 @@ struct MED
 		{
 			const Byte *info = at(dword(block+4),20);
 			if (!info) return MP_LOADER_FAILED;
+			if (dword(info))
+			{
+				const unsigned count=(rows+31)/32;
+				const Byte *mask=at(dword(info),count*4);
+				if (!mask) return MP_LOADER_FAILED;
+				if (mod.medHighlights.size()<=index) mod.medHighlights.resize(index+1);
+				auto &words=mod.medHighlights[index];
+				words.resize(count);
+				for (unsigned j=0; j<count; ++j) words[j]=dword(mask+j*4);
+			}
 			const Byte *ext = at(dword(info+16),4);
 			sevenBit = ext && dword(ext);
 			if (dword(info+12))

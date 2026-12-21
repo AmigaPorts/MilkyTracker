@@ -372,7 +372,7 @@ static bool enteringText()
 	if (!classic) return active==(ULONG)normal.find(LISTBOX_SONGTITLE);
 #endif
 #ifdef MILKY_MUI_OCTAMED
-	if (classic) return browser.editing(active) || instrumentPanel.editing(active);
+	if (classic) return browser.editing(active) || instrumentPanel.editing(active) || blockPanel.editing(active);
 #endif
 	return false;
 }
@@ -581,12 +581,16 @@ static void renderArea(Object *obj,const View &v,bool all)
 
 void draw(const View &view)
 {
-	// Escape belongs to the MED editor. Suppress only MUI's keyboard close
-	// binding on this window, preserving the close gadget and modal dialogs.
+	// Escape belongs to the MED editor. Keep the window close gadget
+	// and modal dialogs independent of the editor shortcuts.
 	static bool medKeys=false;
 	if (!activeView || medKeys!=view.medKeys) {
 		medKeys=view.medKeys;
-		SetAttrs(window,MUIA_Window_DisableKeys,medKeys ? MUIKEYF_WINDOW_CLOSE : 0,TAG_DONE);
+		// In MED mode Tab marks a line. MUI processes gadget traversal
+		// independently of the raw-key handler and would also move focus.
+		ULONG disabled=medKeys ? MUIKEYF_WINDOW_CLOSE : 0;
+		if (classic && medKeys) disabled|=MUIKEYF_GADGET_NEXT;
+		SetAttrs(window,MUIA_Window_DisableKeys,disabled,TAG_DONE);
 	}
 	activeView=&view;
 #ifdef MILKY_MUI_OCTAMED

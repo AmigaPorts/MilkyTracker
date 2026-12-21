@@ -1,5 +1,6 @@
 // Self-contained fixtures. No copyrighted modules or Amiga runtime required.
 #include "XModule.h"
+#include "../src/tracker/BlockEditor.h"
 #include "../src/tracker/amiga/MEDShortcuts.h"
 #include "MEDEditorState.h"
 #include "ChannelMixer.h"
@@ -220,6 +221,72 @@ void convertForEditor(XModule &m, const char *path)
 	CHECK(m.loadModule(path)==MP_OK);
 	state.restore(m);
 	std::remove(path);
+}
+
+void testBlockEditor()
+{
+	using namespace BlockEditor;
+	Fixture b(1);
+	b.dword(964,1024);
+	b.dword(1024,1096);
+	b.dword(1096,1);
+	XModule m;
+	CHECK(b.load(m)==MP_OK && m.highlighted(0,0));
+	convertForEditor(m,"milkyplay-block.xm");
+	CHECK(m.highlighted(0,0));
+	auto &p=m.phead[0];
+	CHECK(changeRows(p,Resize,0,64));
+	m.clearHighlights(0);
+	highlight(m,0,0,4);
+	highlight(m,0,0,8);
+	highlight(m,0,31,64);
+	highlight(m,0,63,64);
+	CHECK(!m.highlighted(0,0) && m.highlighted(0,4) && !m.highlighted(0,32));
+	const char *out="milkyplay-block.med";
+	reserveOutput(out);
+	CHECK(m.saveMEDModule(out)==MP_OK);
+	XModule copy;
+	CHECK(copy.loadModule(out)==MP_OK);
+	std::remove(out);
+	for (unsigned r=0;r<64;++r)
+		CHECK(copy.highlighted(0,r)==(r%8==4 || r==31 || r==63));
+	b.dword(1024,b.size()-2);
+	XModule bad;
+	CHECK(b.load(bad)==MP_LOADER_FAILED);
+
+	const unsigned size=slotSize(p), line=stride(p);
+	auto at=[&](unsigned r,unsigned c)->mp_ubyte& { return p.patternData[line*r+c*size]; };
+	at(0,0)=10; at(0,1)=20; at(63,0)=30;
+	Clipboard clip;
+	CHECK(clip.transfer(p,0,1,Clipboard::Cut) && !at(0,0) && !at(63,0) && at(0,1)==20);
+	CHECK(clip.transfer(p,1,1,Clipboard::Swap) && at(0,1)==10 && at(63,1)==30);
+	CHECK(clip.transfer(p,0,4,Clipboard::Paste) && at(0,0)==20 && at(0,1)==10);
+	CHECK(clip.transfer(p,0,4,Clipboard::Copy));
+	CHECK(clip.transfer(p,3,1,Clipboard::Paste) && at(0,3)==20 && at(0,1)==10);
+	CHECK(clip.transfer(p,2,1,Clipboard::Swap) && at(0,2)==20);
+	at(0,1)=0;
+	CHECK(clip.transfer(p,0,4,Clipboard::Paste) && at(0,0)==0 && at(0,1)==10);
+	at(0,0)=20;
+	clip.clear();
+	CHECK(!clip.transfer(p,2,1,Clipboard::Paste));
+	CHECK(shiftTrack(p,1,4,true) && !at(0,1) && at(0,2)==10 && at(63,2)==30);
+	CHECK(shiftTrack(p,1,4,false) && at(0,1)==10 && !at(0,3));
+	CHECK(changeRows(p,InsertRow,0,0) && p.rows==65 && !at(0,0) && at(1,0)==20);
+	CHECK(changeRows(p,RemoveRow,0,0) && p.rows==64 && at(0,0)==20);
+	CHECK(!changeRows(p,ShrinkRows,0,3) && !changeRows(p,ExpandRows,0,5));
+	CHECK(changeRows(p,ExpandRows,0,3) && p.rows==192 && at(189,1)==30);
+	CHECK(changeRows(p,ShrinkRows,0,3) && p.rows==64 && at(63,1)==30);
+	CHECK(!split(m,0,0) && !split(m,0,64) && !BlockEditor::remove(m,0));
+	CHECK(insert(m,0,p,32,4) && p.rows==32 && m.header.ord[0]==1 && m.highlighted(1,4));
+	CHECK(BlockEditor::remove(m,0) && at(0,0)==20 && m.header.ord[0]==0 && m.highlighted(0,4));
+	CHECK(split(m,0,17) && p.rows==17 && m.phead[1].rows==47 && m.header.ord[0]==1);
+	CHECK(!m.highlighted(0,4) && !m.highlighted(1,4));
+	CHECK(join(m,0) && p.rows==64 && at(63,1)==30 && m.header.ord[0]==0);
+	CHECK(!join(m,0) && !changeRows(p,Resize,0,257));
+	CHECK(insert(m,1,p,37,4));
+	highlight(m,1,36,37);
+	convertForEditor(m,"milkyplay-empty-block.xm");
+	CHECK(m.header.patnum==2 && m.phead[1].rows==37 && m.highlighted(1,36));
 }
 
 void testMEDHoldDecay()
@@ -898,6 +965,8 @@ static void checkMEDShortcuts()
 {
 	using namespace MUIInterface;
 	using MEDKeys::lookup;
+	CHECK(lookup(0x42,0,true)==MarkRow && lookup(0x42,0,false)==None);
+	CHECK(lookup(0x41,16,true)==DeleteTrack && lookup(0x41,17,true)==InsertTrack);
 	CHECK(lookup(0x40,0,true)==Stop);
 	CHECK(lookup(0x40,2,true)==ContinueSong);
 	CHECK(lookup(0x40,32,false)==ContinueBlock);
@@ -939,6 +1008,7 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	for (unsigned i=0; i<4; ++i) testMED(i);
+	testBlockEditor();
 	testSamplePool();
 	testSynchronousMixer();
 	testMEDTiming();

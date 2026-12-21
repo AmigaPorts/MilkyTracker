@@ -311,6 +311,24 @@ public:
 	// resize pattern to a new number of rows
 	bool resizePattern(pp_int32 newRowNum, bool withUndo = true);
 
+	// Group an entire block operation into a single normal pattern undo step.
+	template<class Operation>
+	bool editPattern(Operation operation)
+	{
+		if (!pattern) return false;
+		enterCriticalSection();
+		prepareUndo();
+		bool ok=operation(*pattern);
+		if (ok) {
+			if (cursor.row>=getNumRows()) cursor.row=getNumRows()-1;
+			const bool resized=before->GetPattern().rows!=getNumRows();
+			if (resized) resetSelection();
+			finishUndo(resized ? LastChangeResizePattern : LastChangePaste);
+		}
+		leaveCriticalSection();
+		return ok;
+	}
+
 	// insert a blank line after each pattern line
 	bool expandPattern();
 
