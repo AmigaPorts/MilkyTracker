@@ -20,16 +20,19 @@ namespace MUIInterface
 		SetSample, SetTitle, Longer, Shorter, IncRepeat, DecRepeat, MoreRows, FewerRows, PrevBlock, NextBlock,
 		MoreChannels, FewerChannels, CloneOrder, SeqOrder, NextOctave, PrevOctave, MoreStep, LessStep,
 		History, Meters, Trace, FromRow, Disk, SaveInstrument, LoadInstrument, Optimize, About, Editor,
-		ClearSong, ClearInstrument, LoadSample, SaveSample, ClearSample, SwitchMode, Quit, Run
+		ClearSong, ClearInstrument, LoadSample, SaveSample, ClearSample, SwitchMode,
+		SetFirstTrack, MuteVisible, ToggleEntry, EnterNote, CursorUp, CursorDown, CursorLeft, CursorRight, EraseNote, Quit, Run
 	};
+	// Standard grid columns use 11 cells per channel after the row number.
+	enum { GridTracks=7, GridRows=39, GridLeft=3, GridStride=11 };
 	struct View {
 		char title[24], instrument[24], rows[12][4][10];
 		int firstTrack, tracks, block, row, levels[4], rowCount, instruments, cursor;
 		unsigned char orders[256];
 		int order, orderCount, blockCount, bpm, ticks, ins, seconds;
-		bool playing, patternPlay, decimal, muted[16];
-		char lines[39][80];
-		int peaks[6],repeat,octave,step,sample;
+		bool playing, patternPlay, decimal, entry, muted[16];
+		char lines[GridRows][80];
+		int repeat,octave,step;
 		signed char trace[4][48];
 	};
 
@@ -38,7 +41,7 @@ namespace MUIInterface
 	bool setup(char **screens, const char **drivers, const char **mixers,
 	           unsigned &screen, unsigned &driver, unsigned &mixer);
 	int run(const char *file);
-	bool openInterface(bool welcome);
+	bool openInterface(bool welcome,bool classicLayout);
 	bool isClassic();
 	bool confirm(const char *message);
 	void message(const char *message);
@@ -53,7 +56,7 @@ namespace MUIInterface
 	Action poll();
 	int inputValue();
 	bool needsUpdate(unsigned now,bool playing);
-bool showTrace();
+	bool showTrace();
 	void draw(const View &view);
 	void dispose();
 }

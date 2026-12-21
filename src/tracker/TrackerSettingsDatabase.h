@@ -60,6 +60,12 @@ public:
 
 	bool hasKey(const PPString& key);
 
+	bool classicLayout()
+	{
+		auto *setting = restore("CLASSIC");
+		return setting && setting->getBoolValue();
+	}
+
 	PPDictionaryKey* restore(const PPString& key);
 	
 	bool serialize(XMFile& file);

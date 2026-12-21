@@ -204,14 +204,16 @@ void editSynth(ModuleEditor &module)
 #endif
 }
 
-bool openInterface(bool welcome)
+enum { KeyCommand=0x30000, NoteKey=0x31000 };
+
+bool openInterface(bool welcome,bool classicLayout)
 {
 	bool ok=false;
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) ok=openClassic(welcome);
 #endif
 #ifdef MILKY_MUI_STANDARD
-	if (!classic) ok=openStandard();
+	if (!classic) ok=openStandard(classicLayout);
 #endif
 	if (!ok) {
 		closeWindow();
@@ -222,6 +224,19 @@ bool openInterface(bool welcome)
 	ScreenToFront(w->WScreen);
 	ActivateWindow(w);
 	DoMethod(window,MUIM_Notify,MUIA_Window_InputEvent,(ULONG)"control q",application,2,MUIM_Application_ReturnID,Quit);
+	// Use native input expressions so MUI keeps ownership of the window
+	// events. String fields and subwindows handle their own keystrokes.
+	static const char *notes[]={"z","s","x","d","c","v","g","b","h","n","j","m",
+		"q","2","w","3","e","r","5","t","6","y","7","u"};
+	for (unsigned i=0;i<sizeof(notes)/sizeof(notes[0]);++i)
+		DoMethod(window,MUIM_Notify,MUIA_Window_InputEvent,(ULONG)notes[i],application,2,MUIM_Application_ReturnID,NoteKey+i);
+	static const struct { const char *key; Action action; } keys[]={
+		{"up",CursorUp},{"down",CursorDown},{"left",CursorLeft},{"right",CursorRight},
+		{"delete",EraseNote},{"control z",Undo},{"control y",Redo},
+		{"control s",Save},{"control o",Open},{"space",ToggleEntry}
+	};
+	for (const auto &k:keys)
+		DoMethod(window,MUIM_Notify,MUIA_Window_InputEvent,(ULONG)k.key,application,2,MUIM_Application_ReturnID,KeyCommand+k.action);
 	redraw=true;
 	return true;
 }
@@ -239,6 +254,20 @@ Action poll()
 	if (synth.active()) return synth.handle(id);
 #endif
 	redraw=true;
+	if (id>=KeyCommand) {
+		const Action key=id>=NoteKey ? EnterNote : Action(id-KeyCommand);
+#ifdef MILKY_MUI_STANDARD
+		if (!classic && value(window,MUIA_Window_ActiveObject)==(ULONG)normal.find(LISTBOX_SONGTITLE)) return None;
+#endif
+#ifdef MILKY_MUI_OCTAMED
+		if (classic) {
+			if (key==Open || key==Save) return classicAction(FilePage);
+			if (ui.page!=EditPage-PlayPage || key==ToggleEntry) return None;
+		}
+#endif
+		if (key==EnterNote) input=id-NoteKey;
+		return key;
+	}
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) return id<Quit ? classicAction(Action(id)) : None;
 #endif

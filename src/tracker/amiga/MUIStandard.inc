@@ -19,6 +19,7 @@ static void prepareTiny()
 	for (int i=0;i<96;++i) tinyLoc[i]=(ULONG(i*8)<<16)|5;
 }
 
+enum { TrackScroll=0x10000, GridTop=118, GridStart=152, ScrollHeight=16 };
 class MUIBackend : public TrackerUI
 {
 	struct Slot { Item geometry; Object *object; };
@@ -61,6 +62,14 @@ public:
 		TextFont *face=(item.style&Tiny) || (item.text && strlen(item.text)*8+2>unsigned(item.width)) ? &tiny:font;
 		switch (item.kind) {
 		case Button:
+			if (item.height==28 && (id==MAINMENU_PLAY_SONG || id==MAINMENU_STOP || id==MAINMENU_EDIT)) {
+				ULONG symbol=id==MAINMENU_STOP ? MUII_TapeStop : id==MAINMENU_EDIT ? MUII_TapeRecord : MUII_TapePlay;
+				obj=MUI_NewObject(MUIC_Image,ImageButtonFrame,InnerSpacing(id==MAINMENU_EDIT?2:8,id==MAINMENU_EDIT?9:8),
+					MUIA_InputMode,MUIV_InputMode_RelVerify,MUIA_Background,MUII_ButtonBack,
+					MUIA_Image_FreeHoriz,TRUE,MUIA_Image_FreeVert,TRUE,MUIA_Image_Spec,symbol,
+					MUIA_CycleChain,TRUE,TAG_DONE);
+				break;
+			}
 			obj=MUI_NewObject(MUIC_Text,MUIA_Frame,item.height<10?MUIV_Frame_None:MUIV_Frame_Button,InnerSpacing(0,0),
 				MUIA_InputMode,MUIV_InputMode_RelVerify,MUIA_Background,MUII_ButtonBack,
 				MUIA_CycleChain,TRUE,
@@ -80,10 +89,19 @@ public:
 					MUIA_List_ConstructHook,MUIV_List_ConstructHook_String,
 					MUIA_List_DestructHook,MUIV_List_DestructHook_String,TAG_DONE);
 			break;
-		case Pattern: case Scopes:
+		case Pattern: {
+			Object *scroll=MUI_NewObject(MUIC_Prop,MUIA_Prop_Horiz,TRUE,
+				MUIA_Prop_Entries,GridTracks,MUIA_Prop_Visible,GridTracks,TAG_DONE);
+			if (!scroll || count+2>sizeof(slots)/sizeof(slots[0])) {
+				if (scroll) MUI_DisposeObject(scroll);
+				failed=true;
+				return;
+			}
+			slots[count++]={{List,TrackScroll,item.x,item.y+item.height-ScrollHeight,item.width,ScrollHeight,"",0},scroll};
 			obj=MUI_NewObject(MUIC_Rectangle,MUIA_InputMode,MUIV_InputMode_RelVerify,
 				MUIA_ShowSelState,FALSE,MUIA_Background,MUII_SHADOW,TAG_DONE);
 			break;
+		}
 		default: break;
 		}
 		if (obj && item.kind==List && id!=LISTBOX_SONGTITLE)
@@ -91,11 +109,12 @@ public:
 				id==LISTBOX_ORDERLIST ? MUIA_Listview_ScrollerPos:TAG_IGNORE,MUIV_Listview_ScrollerPos_None,TAG_DONE);
 		if (!obj) { failed=true; return; }
 		slots[count++]={item,obj};
+		if (item.kind==Pattern) slots[count-1].geometry.height-=ScrollHeight;
 	}
 
 	void endPanel() override { currentPanel=0; }
 	bool failed;
-	Object *root(bool compact)
+	Object *root(bool classicLayout)
 	{
 		failed=false;
 		count=currentPanel=0;
@@ -107,7 +126,8 @@ public:
 		hook.h_SubEntry=(HOOKFUNC)layout;
 #endif
 		hook.h_Data=this;
-		buildTrackerLayout(*this,640,480,!compact,48);
+		// Amiga PPUI hides the scopes strip. Use the same space for the pattern.
+		buildTrackerLayout(*this,640,480,classicLayout,0);
 		if (failed) {
 			for (unsigned i=0;i<count;++i) MUI_DisposeObject(slots[i].object);
 			return NULL;
@@ -125,13 +145,14 @@ public:
 			if (s.geometry.kind==Label) continue;
 			ULONG attr=MUIA_Pressed;
 			if (s.geometry.kind==List) attr=id==LISTBOX_SONGTITLE ? MUIA_String_Acknowledge : MUIA_List_Active;
+			if (id==TrackScroll) attr=MUIA_Prop_First;
 			DoMethod(s.object,MUIM_Notify,attr,attr==MUIA_Pressed?FALSE:MUIV_EveryTime,
 				application,2,MUIM_Application_ReturnID,id);
 		}
 	}
 } normal;
 
-static bool openStandard()
+static bool openStandard(bool classicLayout)
 {
 	TextAttr attr={(STRPTR)"topaz.font",8,FS_NORMAL,FPF_ROMFONT};
 	font=OpenFont(&attr);
@@ -147,7 +168,7 @@ static bool openStandard()
 	if (!classicScreen) return false;
 	UWORD palette[]={0x99a,0x000,0xeee,0x445,0xadf,0xfc8,0x9ec,0x8be};
 	LoadRGB4(&classicScreen->ViewPort,palette,8);
-	if (!show(normal.root(false),MILKYTRACKER_VERSION_STRING,classicScreen)) return false;
+	if (!show(normal.root(classicLayout),MILKYTRACKER_VERSION_STRING,classicScreen)) return false;
 	normal.connect();
 	return true;
 }
@@ -181,6 +202,8 @@ static Action standardAction(ULONG id)
 	case MAINMENU_LOAD: case MAINMENU_DISKMENU: return Open;
 	case MAINMENU_SAVE: case MAINMENU_SAVEAS: return Save;
 	case MAINMENU_ABOUT: return About;
+	case MAINMENU_EDIT: return ToggleEntry;
+	case TrackScroll: input=value(normal.find(id),MUIA_Prop_First); return SetFirstTrack;
 	case MAINMENU_ZAP: return ClearSong;
 	case BUTTON_INSTRUMENTEDITOR_CLEAR: return ClearInstrument;
 	case BUTTON_SAMPLE_LOAD: return LoadSample;
@@ -223,13 +246,12 @@ static Action standardAction(ULONG id)
 	case LISTBOX_SAMPLES: input=value(normal.find(id),MUIA_List_Active); return SetSample;
 	case PATTERN_EDITOR: {
 		struct Window *w=nativeWindow();
-		if (w->MouseX<32 || w->MouseY<166) return None;
-		input=((w->MouseY-166)/8)*6+(w->MouseX-32)/104;
+		if (w->MouseX<GridLeft*8 || w->MouseY<GridTop || w->MouseY>=GridStart+GridRows*8) return None;
+		input=(w->MouseX-GridLeft*8)/(GridStride*8);
+		if (input>=GridTracks) return None;
+		if (w->MouseY<GridStart) return MuteVisible;
+		input+=((w->MouseY-GridStart)/8)*GridTracks;
 		return GridSelect;
-	}
-	case SCOPES_CONTROL: {
-		int x=nativeWindow()->MouseX;
-		return x>=0 && x<640 ? Action(Mute0+x*6/640) : None;
 	}
 	default: return None;
 	}
@@ -277,29 +299,42 @@ static void paintNormal(const View &v,bool all)
 	struct RastPort rp=*w->RPort;
 	SetFont(&rp,font);
 	SetDrMd(&rp,JAM2);
-	if (all || memcmp(v.lines,last.lines,sizeof(v.lines)) || v.row!=last.row) {
-		for (int r=0;r<39;++r) {
-			SetAPen(&rp,r==19 ? 1 : 2);
-			SetBPen(&rp,r==19 ? 4 : 1);
-			Move(&rp,0,166+8*r+font->tf_Baseline);
+	if (all || last.entry!=v.entry)
+		SetAttrs(normal.find(MAINMENU_EDIT),MUIA_Selected,v.entry,TAG_DONE);
+	if (all || last.firstTrack!=v.firstTrack || last.tracks!=v.tracks ||
+	    memcmp(last.muted,v.muted,sizeof(v.muted)) || last.entry!=v.entry) {
+		SetAttrs(normal.find(TrackScroll),MUIA_NoNotify,TRUE,
+			MUIA_Prop_Entries,v.tracks<GridTracks?GridTracks:v.tracks,
+			MUIA_Prop_Visible,GridTracks,MUIA_Prop_First,v.firstTrack,TAG_DONE);
+		SetAPen(&rp,1);
+		RectFill(&rp,0,GridTop,639,GridStart-1);
+		SetBPen(&rp,1);
+		SetAPen(&rp,4);
+		for (int c=0;c<GridTracks && c+v.firstTrack<v.tracks;++c) {
+			char label[20];
+			snprintf(label,sizeof(label),v.muted[c]?"%02d MUTE":"%02d",c+v.firstTrack+1);
+			Move(&rp,(GridLeft+GridStride*c+2)*8,GridTop+14);
+			Text(&rp,label,strlen(label));
+		}
+		const char *hint=v.entry?"EDIT  /  SPACE TO STOP EDITING":"NOTE  /  USE SPACE TO RECORD";
+		Move(&rp,32,GridStart-4);
+		Text(&rp,hint,strlen(hint));
+	}
+	if (all || memcmp(v.lines,last.lines,sizeof(v.lines)) || v.row!=last.row ||
+	    v.cursor!=last.cursor || v.firstTrack!=last.firstTrack) {
+		for (int r=0;r<GridRows;++r) {
+			SetAPen(&rp,r==GridRows/2 ? 1 : 2);
+			SetBPen(&rp,r==GridRows/2 ? 4 : 1);
+			Move(&rp,0,GridStart+8*r+font->tf_Baseline);
 			Text(&rp,v.lines[r],80);
 		}
-	}
-	for (int c=0;c<6;++c) {
-		int x=(c*640+5)/6, right=((c+1)*640+5)/6-1;
-		if (all) {
+		int c=v.cursor-v.firstTrack;
+		if (c>=0 && c<GridTracks) {
+			int x=GridLeft+1+c*GridStride;
 			SetAPen(&rp,1);
-			RectFill(&rp,x,118,right,165);
-		}
-		int h=v.peaks[c]*42/512;
-		if (h>42) h=42;
-		if (all || h!=last.peaks[c]*42/512) {
-			SetAPen(&rp,1);
-			RectFill(&rp,x+2,119,right-2,164-h);
-			if (h>0) {
-				SetAPen(&rp,6);
-				RectFill(&rp,x+2,165-h,right-2,164);
-			}
+			SetBPen(&rp,v.entry?5:6);
+			Move(&rp,x*8,GridStart+8*(GridRows/2)+font->tf_Baseline);
+			Text(&rp,v.lines[GridRows/2]+x,3);
 		}
 	}
 	last=v;

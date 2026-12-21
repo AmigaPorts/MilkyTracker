@@ -233,7 +233,7 @@ void Tracker::startUp(bool forceNoSplash/* = false*/)
 		settingsDatabaseCopy = NULL;
 	}
 
-	screen->setClassic( settingsDatabase->restore("CLASSIC")->getBoolValue() );
+	screen->setClassic(settingsDatabase->classicLayout());
 	initUI();	
 
 	// apply ALL settings, not just the different ones

@@ -171,7 +171,7 @@ public:
 		speed();
 		transport();
 		lists();
-		ui.create({U::Scopes,SCOPES_CONTROL,0,118,width,scopeHeight,"",0});
+		if (scopeHeight>0) ui.create({U::Scopes,SCOPES_CONTROL,0,118,width,scopeHeight,"",0});
 		panel(CONTAINER_OPENREMOVETABS,0,height-16,32,16);
 		key(BUTTON_TAB_OPEN,1,1,14,14,"+",U::Flat);
 		key(BUTTON_TAB_CLOSE,16,1,14,14,"-",U::Flat);

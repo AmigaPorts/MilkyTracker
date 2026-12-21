@@ -44,8 +44,12 @@ Plain `SETUP` uses the original GadTools selector on the native build.
 
 Standard mode uses the shared main editor layout at 640×480 interlaced.
 TrackerLayout supplies control IDs and dimensions to separate PPUI and
-MUI implementations. MUI creates native buttons, lists and strings.
-The pattern and scopes use custom drawing. Load and Save open an Amiga
+MUI implementations. Both use the saved CLASSIC preference to select
+the compact or older MilkyTracker toolbar. This is separate from the
+OCTAMED switch. The Amiga editor uses the space below the toolbar for
+the pattern grid. MUI creates native buttons, lists, strings and a
+horizontal scrollbar for channels. Click a channel number to mute it.
+Use File or Ctrl-O to load and Ctrl-S to save. Both open an Amiga
 ASL requester on the editor screen. Use the filename extension to choose
 MED, MOD or XM. The default is XM. The sample list has its own Load, Save
 and Clear buttons. Loading a multichannel sample mixes it down to mono.
@@ -74,6 +78,12 @@ entry, + appends a zero and − removes the last order. Ctrl with numeric
 keypad 7, 8, 2 and 1 moves to first, previous, next and last. Use Ctrl
 with keypad 4 and 6 for − and +, 0 to insert zero, 5 to insert the
 edited block and the decimal key to delete.
+
+For step entry in standard mode, press Space or click Record. In classic
+mode, select EDIT. With playback stopped, move with the cursor keys and
+play the two keyboard rows starting on Z and Q to enter notes with the
+selected instrument. Delete clears the note. Ctrl-Z and Ctrl-Y undo and
+redo pattern edits. These shortcuts do not provide live recording.
 
 Both MUI modes are in progress. Some menu actions, tabs, editing tools
 and keyboard entry still need native implementations. PPUI-only tools
@@ -340,7 +350,8 @@ renders were within 0.8 seconds of libopenmpt’s reported durations.
 FS-UAE checks used Kickstart 3.1, PAL and accelerated CPUs with extra fast
 RAM. The 68020 soft-float build ran on OCS and ECS. The 68040 build ran
 on AGA, Picasso96 uaegfx, SDL 1.2 and SDL2. MUI 3.8
-checks covered the selector, native standard ASL load and playback,
+checks covered the selector, native standard ASL load, WAV save and reload,
+playback, note entry and undo in both layouts, horizontal channel scrolling,
 the classic FILES page, Fairlight transport and Fugue synth editing.
 The latter included saving a live MED program and exporting PCM to XM.
 The 16-track OSS.r-type test with emulated Toccata showed completed nonzero

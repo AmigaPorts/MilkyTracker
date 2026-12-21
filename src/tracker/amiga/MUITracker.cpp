@@ -2,6 +2,8 @@
 // editor and audio engine are shared with the desktop tracker.
 #include "MUIInterface.h"
 #include "ModuleEditor.h"
+#include "TrackerSettingsDatabase.h"
+#include "PPSystem.h"
 #include "PlayerMaster.h"
 #include "PatternEditor.h"
 #include "SampleEditor.h"
@@ -17,17 +19,17 @@
 #endif
 
 namespace {
-void cell(char *out, const mp_ubyte *slot, unsigned effects, bool med, bool decimal)
+void cell(char *out, const mp_ubyte *slot, unsigned effects, bool classic, bool med, bool decimal)
 {
 	char note[4]="---";
-	if (slot[0] && slot[0]<=120)
+	if (slot[0] && slot[0]<PatternTools::getNoteOffNote())
 		PatternTools::getNoteName(note,med && slot[0]>24 ? slot[0]-24 : slot[0]);
 	else if (slot[0]) strcpy(note,"OFF");
 	int command=0, param=0;
 	for (unsigned j=0; j<effects; ++j) {
 		int e=slot[2+j*2], v=slot[3+j*2];
 		if (!e && !v) continue;
-		if (e==XModule::MEDSynthJump) { command=14; param=v; }
+		if (e==XModule::MEDSynthJump) { command=classic?14:32; param=v; }
 		else if (e==0x1c) { command=9; param=v; }
 		else if (e==0x0c) { command=12; param=(v*64+127)/255; }
 		else {
@@ -38,6 +40,20 @@ void cell(char *out, const mp_ubyte *slot, unsigned effects, bool med, bool deci
 	}
 	if (decimal && command==12) param=(param/10)*16+param%10;
 	const int number=slot[1];
+	if (!classic) {
+		// The standard editor uses hexadecimal instrument numbers and a
+		// one-character effect column. The classic editor uses MED notation.
+		static const char digits[]="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+		memcpy(out,slot[0]?note:"...",3);
+		out[3]=' ';
+		out[4]=number?digits[number>>4]:'.';
+		out[5]=number?digits[number&15]:'.';
+		out[6]=' ';
+		out[7]=command || param ? digits[command>=0 && command<36 ? command : 0] : '.';
+		out[8]=command || param ? digits[(param>>4)&15] : '.';
+		out[9]=command || param ? digits[param&15] : '.';
+		return;
+	}
 	const char instrument=number<10 ? '0'+number : number<36 ? 'A'+number-10 : '?';
 	snprintf(out,10,"%.3s %c%02X%02X",note,instrument,command&255,param&255);
 }
@@ -56,7 +72,7 @@ class Session
 	bool wasPlaying=false, decimal=false;
 	// Only the classic sequence view has a selectable blank row. The
 	// document and replayer must always hold an actual order index.
-	bool afterLast=false;
+	bool afterLast=false, entry=false;
 	View view;
 
 	void attach(std::unique_ptr<ModuleEditor> &song)
@@ -73,7 +89,7 @@ class Session
 		for (int i=0;i<TrackerConfig::numPlayerChannels;++i) player->muteChannel(i,false);
 		song->attachPlayerCriticalSection(player->getCriticalSection());
 		editor.swap(song);
-		afterLast=false;
+		afterLast=entry=false;
 		firstTrack=0;
 		elapsed=0;
 		wasPlaying=false;
@@ -203,14 +219,43 @@ class Session
 		case Hex: decimal=false; return;
 		case Decimal: decimal=true; return;
 		case SetTitle: doc.setTitle(songTitle(),strlen(songTitle())); return;
+		case SetFirstTrack:
+			if (inputValue()>=0 && inputValue()<int(doc.getNumChannels())) firstTrack=inputValue();
+			return;
+		case ToggleEntry: entry=!entry; return;
+		case CursorLeft: case CursorRight: {
+			auto &cursor=edit.getCursor();
+			int c=cursor.channel+(action==CursorRight?1:-1);
+			if (c<0 || c>=int(doc.getNumChannels())) return;
+			cursor.channel=c;
+			if (isClassic()) firstTrack=c&~3;
+			else if (c<firstTrack) firstTrack=c;
+			else if (c>=firstTrack+GridTracks) firstTrack=c-GridTracks+1;
+			return;
+		}
+		case CursorUp: case CursorDown:
+			if (!player->isPlaying() && edit.getNumRows())
+				edit.getCursor().row=(row+edit.getNumRows()+(action==CursorDown?1:-1))%edit.getNumRows();
+			return;
+		case EraseNote: case EnterNote: {
+			if ((!isClassic() && !entry) || player->isPlaying() || !edit.getNumRows()) return;
+			if (edit.getCursor().channel>=int(doc.getNumChannels())) return;
+			int note=octave*12+inputValue()+1;
+			if (action==EraseNote) note=0xff;
+			else if (note>=PatternTools::getNoteOffNote()) return;
+			edit.setCurrentInstrument(ins+1);
+			if (edit.writeNote(note,true))
+				edit.getCursor().row=(row+step)%edit.getNumRows();
+			return;
+		}
 		case SetRow: case GridSelect: {
-			const int width=isClassic()?4:6;
+			const int width=isClassic()?4:GridTracks;
 			int r=inputValue();
 			if (action==GridSelect) {
 				int c=firstTrack+inputValue()%width;
 				if (c>=int(doc.getNumChannels())) return;
 				edit.getCursor().channel=c;
-				r=row+inputValue()/width-(isClassic()?4:19);
+				r=row+inputValue()/width-(isClassic()?4:GridRows/2);
 			}
 			if (r>=0 && r<edit.getNumRows()) {
 				player->stop();
@@ -331,8 +376,8 @@ class Session
 		case SynthApplied: refreshLists(doc); return;
 		case About: message(MILKYTRACKER_VERSION_STRING); return;
 		default:
-			if (action>=Mute0 && action<=Mute15) {
-				int c=(firstTrack&~15)+action-Mute0;
+			if (action==MuteVisible || (action>=Mute0 && action<=Mute15)) {
+				int c=action==MuteVisible ? firstTrack+inputValue() : (firstTrack&~15)+action-Mute0;
 				if (c<int(doc.getNumChannels())) {
 					muted[c]=!muted[c];
 					player->muteChannel(c,muted[c]);
@@ -370,6 +415,8 @@ class Session
 		view.block=editor->getCurrentPatternIndex();
 		view.tracks=m.header.channum;
 		if (firstTrack>=view.tracks) firstTrack=0;
+		if (!isClassic() && firstTrack+GridTracks>view.tracks)
+			firstTrack=view.tracks>GridTracks ? view.tracks-GridTracks : 0;
 		view.firstTrack=firstTrack;
 		player->getSpeed(bpm,ticks);
 		view.seconds=elapsed/1000;
@@ -386,6 +433,7 @@ class Session
 		view.playing=playing;
 		view.patternPlay=player->isPlayingPattern();
 		view.decimal=decimal;
+		view.entry=entry;
 		view.repeat=editor->getRepeatPos();
 		view.octave=octave;
 		view.step=step;
@@ -393,10 +441,12 @@ class Session
 		view.instruments=m.header.insnum;
 		view.cursor=edit.getCursor().channel;
 		view.rowCount=edit.getNumRows();
-		for (int i=0;i<16;++i) view.muted[i]=muted[(firstTrack&~15)+i];
-		for (int c=0;playing && c<(isClassic()?4:6) && firstTrack+c<view.tracks;++c) {
-			view.peaks[c]=player->getChannelLevel(firstTrack+c,showTrace()?view.trace[c]:NULL);
-			if (c<4) view.levels[c]=view.peaks[c];
+		if (isClassic()) {
+			for (int i=0;i<16;++i) view.muted[i]=muted[(firstTrack&~15)+i];
+			for (int c=0;playing && c<4 && firstTrack+c<view.tracks;++c)
+				view.levels[c]=player->getChannelLevel(firstTrack+c,showTrace()?view.trace[c]:NULL);
+		} else {
+			for (int i=0;i<GridTracks && firstTrack+i<view.tracks;++i) view.muted[i]=muted[firstTrack+i];
 		}
 		editor->getTitle(view.title,20);
 		view.ins=editor->getCurrentInstrumentIndex()+1;
@@ -406,8 +456,8 @@ class Session
 			for (; *name; ++name) if ((unsigned char)*name<32) *name=' ';
 		const TXMPattern &p=*edit.getPattern();
 		const bool classic=isClassic();
-		for (int i=0;i<(classic?12:39);++i) {
-			int r=view.row+i-(classic?4:19);
+		for (int i=0;i<(classic?12:GridRows);++i) {
+			int r=view.row+i-(classic?4:GridRows/2);
 			char *line=view.lines[i];
 			if (!classic) memset(line,' ',80);
 			if (r<0 || r>=p.rows || !p.patternData) continue;
@@ -416,12 +466,12 @@ class Session
 				snprintf(num,sizeof(num),"%03d",r);
 				memcpy(line,num,3);
 			}
-			for (int c=0;c<(classic?4:6) && firstTrack+c<view.tracks && firstTrack+c<p.channum;++c) {
+			for (int c=0;c<(classic?4:GridTracks) && firstTrack+c<view.tracks && firstTrack+c<p.channum;++c) {
 				const mp_ubyte *slot=p.patternData+(r*p.channum+firstTrack+c)*(2+p.effnum*2);
 				char buf[10];
-				cell(buf,slot,p.effnum,classic && (m.header.flags&XModule::MODULE_MEDTIMING),decimal);
+				cell(buf,slot,p.effnum,classic,classic && (m.header.flags&XModule::MODULE_MEDTIMING),decimal);
 				if (classic) memcpy(view.rows[i][c],buf,10);
-				else memcpy(line+4+c*13,buf,9);
+				else memcpy(line+GridLeft+1+c*GridStride,buf,10);
 			}
 		}
 		draw(view);
@@ -431,7 +481,15 @@ public:
 	Session() : master(1),player(master.createPlayerController(false)),view() {}
 	int loop(const char *file)
 	{
-		if (!player || !openInterface(!file)) return -1;
+		bool classicLayout=false;
+#ifdef MILKY_MUI_STANDARD
+		if (!isClassic() && XMFile::exists(System::getConfigFileName())) {
+			XMFile config(System::getConfigFileName());
+			TrackerSettingsDatabase settings;
+			if (settings.serialize(config)) classicLayout=settings.classicLayout();
+		}
+#endif
+		if (!player || !openInterface(!file,classicLayout)) return -1;
 		TMixerSettings settings;
 		settings.mixFreq=PlayerMaster::getPreferredSampleRate();
 		settings.bufferSize=PlayerMaster::getPreferredBufferSize();
