@@ -129,6 +129,7 @@ private:
 
 	struct TModuleChannel
 	{
+		MEDVoice med;
 		mp_uint32		flags;
 		mp_sint32		ins;
 		mp_sint32		smp;
@@ -183,6 +184,7 @@ private:
 
 		void clear()
 		{
+			med.instrument = 0;
 			flags = 0;
 			ins = 0;
 			smp = 0;
@@ -355,7 +357,9 @@ private:
 
 	mp_sint32		getvolume(mp_sint32 c,mp_sint32 nv)
 	{
-		mp_sint32 vol = (nv*getenvval(c,&chninfo[c].venv,256))>>7;
+		const TModuleChannel &ch = chninfo[c];
+		mp_sint32 level = ch.med.instrument ? ch.med.volume : getenvval(c,&chninfo[c].venv,256);
+		mp_sint32 vol = (nv*level)>>7;
 		vol = (vol*chninfo[c].fadevolstart)>>16;
 		vol = (vol*chninfo[c].masterVol)>>8;
 		vol = (vol*mainVolume)>>8;
@@ -388,6 +392,7 @@ private:
 
 	mp_sint32		getfinalperiod(mp_sint32 c, mp_sint32 p);
 
+	void            advanceMEDVoices();
 	void			playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRestart = false);
 
 	void			triggerEnvelope(TPrEnv& dstEnv, TEnvelope& srcEnv);

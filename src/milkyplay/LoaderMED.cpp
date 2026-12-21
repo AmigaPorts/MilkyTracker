@@ -30,6 +30,7 @@ struct MED
 	const Byte *song, *expansion;
 	bool eight, mixed, bpm, hexVolume;
 	int rowsPerBeat;
+	Offset waveBytes = 0;
 
 	MED(const Byte *bytes, Offset length, XModule &module)
 		: data(bytes), size(length), mod(module), h(module.header), version(bytes[3]-'0'),
@@ -159,6 +160,7 @@ struct MED
 			arg = XModule::vol64to255(arg);
 			break;
 		case 13: if (!arg) return; cmd = 10; break;
+		case 14: cmd=XModule::MEDSynthJump; break;
 		case 15:
 			if (!arg) cmd = 13;
 			else if (arg <= 0xf0)
@@ -323,26 +325,23 @@ struct MED
 		return true;
 	}
 
-	// Translate initial waveform selection and sine vibrato into sample
-	// properties. Later waveform changes need a running synth interpreter.
-	unsigned initialWave(const Byte *synth, unsigned &depth, unsigned &rate)
+	// Retain a vibrato approximation when exporting to XM.
+	void initialWave(const Byte *synth, unsigned &depth, unsigned &rate)
 	{
 		const Byte *table=synth+150;
 		unsigned count=std::min<unsigned>(word(synth+16),128);
 		for (unsigned i=0; i<count; )
 		{
 			unsigned op=table[i++];
-			if (op<0x80) return op;
+			if (op<0x80) break;
 			if (i>=count || op<0xf0 || op>0xf5) break;
 			unsigned value=table[i++];
 			if (op==0xf4) depth=value;
 			if (op==0xf5) rate=(value+1)/2; // MED cycle 512, XM cycle 256
 		}
-		return 0;
 	}
 
-	// Map straightforward synth volume tables to an editable XM envelope.
-	// Waveform programs which switch waves use their initial waveform.
+	// Provide an editable approximation for XM export and sample preview.
 	mp_sint32 envelope(const Byte *synth, TXMSample &sample)
 	{
 		TEnvelope env = {};
@@ -384,6 +383,50 @@ struct MED
 		return MP_OK;
 	}
 
+	mp_sint32 loadProgram(unsigned index, const Byte *synth)
+	{
+		if (!mod.medBank)
+		{
+			mod.medBank.reset(new(std::nothrow) MEDBank);
+			if (!mod.medBank) return MP_OUT_OF_MEMORY;
+		}
+		auto &prog = mod.medBank->programs[index];
+		prog.reset(new(std::nothrow) MEDProgram);
+		if (!prog) return MP_OUT_OF_MEMORY;
+		prog->count = word(synth+20);
+		prog->hybrid = word(synth+4)==0xfffe;
+		const Byte *hold = entry(4,index,2);
+		prog->hold = hold ? hold[0] : 0;
+		prog->decay = hold ? hold[1] : 0;
+		prog->volume.length = std::min<unsigned>(word(synth+14),128);
+		prog->waveform.length = std::min<unsigned>(word(synth+16),128);
+		prog->volume.speed = synth[18];
+		prog->waveform.speed = synth[19];
+		memcpy(prog->volume.bytes,synth+22,128);
+		memcpy(prog->waveform.bytes,synth+150,128);
+
+		if (prog->count==1) return MP_OK;
+		prog->extra.reset(new(std::nothrow) TXMSample[prog->count-1]());
+		if (!prog->extra) return MP_OUT_OF_MEMORY;
+		for (unsigned i=1; i<prog->count; ++i)
+		{
+			const Byte *wave = synthWave(synth,i);
+			if (!wave) return MP_LOADER_FAILED;
+			unsigned length = 2*word(wave);
+			// Limit allocations even when the file repeats a waveform pointer.
+			if (!length || length>size-waveBytes || !at(wave-data+2,length)) return MP_LOADER_FAILED;
+			waveBytes+=length;
+			TXMSample &s = prog->extra[i-1];
+			s.type = 1;
+			s.samplen = s.looplen = length;
+			s.sample = reinterpret_cast<mp_sbyte *>(TXMSample::allocPaddedMem(length));
+			if (!s.sample) return MP_OUT_OF_MEMORY;
+			memcpy(s.sample,wave+2,length);
+			s.postProcessSamples();
+		}
+		return MP_OK;
+	}
+
 	mp_sint32 instrument(unsigned index, Offset offset)
 	{
 		TXMInstrument &ins = mod.instr[index];
@@ -403,10 +446,11 @@ struct MED
 			synth = at(offset,282);
 			if (!synth || word(synth+20)>64) return MP_LOADER_FAILED;
 			if (!word(synth+20)) return MP_OK;
-			unsigned selected=initialWave(synth,depth,rate);
-			const Byte *wave=synthWave(synth,selected);
+			mp_sint32 result=loadProgram(index,synth);
+			if (result!=MP_OK) return result;
+			initialWave(synth,depth,rate);
+			const Byte *wave=synthWave(synth,0);
 			if (!wave) return MP_LOADER_FAILED;
-			if (selected) waveform=true;
 			offset = wave-data;
 			if (!waveform && !at(offset,6)) return MP_LOADER_FAILED;
 			bytes = waveform ? 2*word(wave) : dword(wave);
@@ -563,6 +607,7 @@ struct MED
 		}
 		mod.postLoadAnalyser();
 		mod.postProcessSamples();
+		if (mod.medBank) mod.medBank->bindSamples(mod);
 		return MP_OK;
 	}
 };

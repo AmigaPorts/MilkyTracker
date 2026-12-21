@@ -1676,6 +1676,7 @@ mp_ubyte* XModule::allocSampleMem(mp_uint32 size)
 
 void XModule::freeSampleMem(mp_ubyte* mem, bool assertCheck/* = true*/)
 {
+	if (medBank) medBank->detach(mem);
 	bool found = false;
 	for (mp_sint32 i = 0; i < (signed)samplePointerIndex; i++)
 	{
@@ -1793,6 +1794,7 @@ void XModule::fixEnvelopes(TEnvelope* envs, mp_uint32 numEnvs)
 // module right after that
 bool XModule::cleanUp()
 {
+	medBank.reset();
 	if (venvs)
 	{
 		delete[] venvs;
@@ -2743,6 +2745,7 @@ void XModule::createEmptySong(bool clearPatterns/* = true*/, bool clearInstrumen
 		}
 
 		// release sample-memory
+		medBank.reset();
 		for (i = 0; i < samplePointerIndex; i++)
 		{
 			if (samplePool[i])

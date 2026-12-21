@@ -66,6 +66,8 @@ public:
 	void getEffect(pp_int32 currentEffectIndex, pp_int32& effect, pp_int32& operand);
 	void setEffect(pp_int32 currentEffectIndex, pp_int32 effect, pp_int32 operand);
 
+	// Wxx in the pattern editor maps to OctaMED's 0Exx waveform jump.
+	enum { MEDWaveJump = 0x20 };
 	static void convertEffectsToFT2(pp_int32& eff, pp_int32& op);
 	static void convertEffectsFromFT2(pp_int32& eff, pp_int32& op);
 	static pp_int32 getVolumeFromEffect(pp_int32 effect, pp_int32 operand);

@@ -1,10 +1,12 @@
 // Self-contained fixtures. No copyrighted modules or Amiga runtime required.
 #include "XModule.h"
+#include "MEDEditorState.h"
 #include "ChannelMixer.h"
 #include "PlayerSTD.h"
 #include "MixerProxy.h"
 #include "ProxyProcessor.h"
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <vector>
 #include <algorithm>
@@ -158,6 +160,88 @@ void testMEDTiming()
 	CHECK(b.load(m)==MP_OK && m.header.speed==XModule::MED_MAX_BPM);
 }
 
+struct Paula : ProxyProcessor
+{
+	const mp_sbyte *last = nullptr;
+	mp_uint32 flags = 0;
+	unsigned voices = 0, frames = 0, count = 0;
+	void playSample(ChannelMixer::TMixerChannel *c) override
+	{
+		CHECK(c->index < 4);
+		if (!c->index) { last=c->sample; flags=c->flags; }
+		voices |= 1u << c->index;
+	}
+	void tickDone(ChannelMixer::TMixerChannel *, mp_uint32 channels) override
+	{
+		count = channels;
+		++frames;
+	}
+};
+
+void testWaveSwitch(XModule &m)
+{
+	Paula paula;
+	MixerProxyPaulaAHI proxy(&paula);
+	PlayerSTD player(24000);
+	player.setBufferSize(480);
+	CHECK(player.startPlaying(&m)==MP_OK);
+	mp_sword out[960];
+	proxy.setBuffer(MixerProxyMixDown::MixDownBuffer,out);
+	for (int i=0; i<4; ++i)
+	{
+		CHECK(proxy.lock(480,8));
+		player.mix(&proxy);
+		proxy.unlock(NULL);
+		// 0E01 starts on wave one. JMP 0 alternates between waves.
+		if (!i) { CHECK(!paula.last); continue; }
+		const auto *wave=m.medBank->programs[0]->wave(m.smp[0],i&1);
+		CHECK(paula.last==wave->sample);
+		CHECK(bool(paula.flags & ChannelMixer::MP_SAMPLE_RESTART)==(i==1));
+		CHECK(bool(paula.flags & ChannelMixer::MP_SAMPLE_WAVECHANGE)==(i>1 && (wave->type&1)));
+	}
+	player.stopPlaying();
+}
+
+void convertForEditor(XModule &m, const char *path)
+{
+	reserveOutput(path);
+	CHECK(m.saveExtendedModule(path)==MP_OK);
+	MEDEditorState state;
+	state.capture(m);
+	CHECK(m.loadModule(path)==MP_OK);
+	state.restore(m);
+	std::remove(path);
+}
+
+void testCommands()
+{
+	MEDProgram p;
+	p.count=1;
+	p.volume={7,1,{32,0xf2,1,0xf1,2,16,0xff}};
+	p.waveform={8,1,{0xf3,2,0xfc,0,4,7,0xfd,0xff}};
+	MEDVoice a,b;
+	TXMSample base={};
+	a.start(1,p);
+	b.start(1,p);
+	a.tick(p,base);
+	CHECK(a.volume==128 && a.semitones==0);
+	a.tick(p,base);
+	CHECK(a.volume==128 && a.semitones==4 && a.slide==-8);
+	a.tick(p,base);
+	CHECK(a.volume==124 && a.semitones==7 && a.slide==-16);
+	a.tick(p,base);
+	CHECK(a.volume==64 && a.semitones==0);
+	CHECK(b.volume==256 && b.slide==0 && b.volumeTable.pc==0);
+	p.hold=1;
+	p.decay=5;
+	p.waveform={2,1,{0xfe,0}}; // An infinite jump chain must yield.
+	b.start(1,p);
+	b.tick(p,base);
+	CHECK(b.volume==128 && b.waveTable.pc==2);
+	b.tick(p,base);
+	CHECK(b.volume==64);
+}
+
 void testSynth()
 {
 	Fixture b(1);
@@ -179,26 +263,100 @@ void testSynth()
 	CHECK(m.smp[0].sample[0]==42 && m.smp[0].venvnum==1);
 	CHECK(m.venvs[0].num==2 && m.venvs[0].env[0][1]==255);
 	CHECK(m.venvs[0].env[1][0]==254 && m.venvs[0].env[1][1]==1);
+	CHECK(m.medBank && m.medBank->find(1,m.smp[0]));
+	const MEDProgram &prog=*m.medBank->programs[0];
+	CHECK(prog.count==2 && !prog.hybrid && !prog.wave(m.smp[0],2));
+	MEDVoice voice;
+	voice.start(1,prog);
+	for (int i=0; i<3; ++i) voice.tick(prog,m.smp[0]);
+	CHECK(voice.volume==255 && voice.periodOffset==1);
+	for (int i=0; i<2; ++i) voice.tick(prog,m.smp[0]);
+	CHECK(voice.volume==253);
 	b[1222]=0xf5;
 	CHECK(b.load(m)==MP_OK && m.venvs[0].type==5);
+	b.word(1216,4);
+	b[1350]=0; b[1351]=1; b[1352]=0xfe; b[1353]=0;
+	b[970]=0x0e; b[971]=1;
+	for (bool hybrid : {false,true})
+	{
+		if (hybrid)
+		{
+			b.word(1204,0xfffe);
+			b.dword(1486,12); b.word(1490,0); b[1492]=42;
+		}
+		CHECK(b.load(m)==MP_OK);
+		CHECK(m.phead[0].patternData[2]==XModule::MEDSynthJump);
+		testWaveSwitch(m);
+		convertForEditor(m,"milkyplay-synth.xm");
+		CHECK(m.header.trackGain[0]==33 && (m.header.flags & XModule::MODULE_MEDTIMING));
+		CHECK(m.phead[0].patternData[4]==XModule::MEDSynthJump && m.phead[0].patternData[5]==1);
+		CHECK(m.medBank && m.medBank->find(1,m.smp[0]));
+		testWaveSwitch(m);
+		const char *out="milkyplay-synth.med";
+		reserveOutput(out);
+		CHECK(m.saveMEDModule(out)==MP_OK);
+		m.venvs[0].env[0][1]--;
+		CHECK(m.saveMEDModule(out)==MP_UNSUPPORTED);
+		CHECK(m.loadModule(out)==MP_OK);
+		std::remove(out);
+		CHECK(m.medBank && m.medBank->find(1,m.smp[0]));
+		const MEDProgram &copy=*m.medBank->programs[0];
+		CHECK(copy.hybrid==hybrid && copy.count==2 && m.smp[0].sample[0]==42);
+		CHECK(!memcmp(copy.waveform.bytes,b.data()+1350,128));
+		CHECK(!memcmp(copy.volume.bytes,b.data()+1222,128));
+		CHECK(!memcmp(copy.extra[0].sample,b.data()+1506,128));
+		testWaveSwitch(m);
+	}
+	// A wide hybrid has a PCM byte count and word-sized synth waves.
+	b.word(1490,16);
+	b.word(1492,0x1234);
+	CHECK(b.load(m)==MP_OK);
+	const char *out="milkyplay-wide.med";
+	reserveOutput(out);
+	CHECK(m.saveMEDModule(out)==MP_OK);
+	CHECK(m.loadModule(out)==MP_OK && m.smp[0].getSampleValue(0)==0x1234);
+	CHECK(m.medBank && m.medBank->programs[0]->extra[0].sample[0]==127);
+	std::remove(out);
 	b.dword(1482,0xfffffffc);
 	CHECK(b.load(m)!=MP_OK);
 }
 
-struct Paula : ProxyProcessor
+// An instrument can have more waveforms than the 16 XM sample slots.
+void testManyWaves()
 {
-	unsigned voices = 0, frames = 0, count = 0;
-	void playSample(ChannelMixer::TMixerChannel *c) override
+	Fixture b(1);
+	b.resize(1900);
+	b.dword(4,b.size());
+	b.word(1204,0xffff);
+	b.word(1214,1); b.word(1216,17);
+	b[1218]=b[1219]=1; b.word(1220,17);
+	b[1222]=64;
+	for (unsigned i=0; i<17; ++i)
 	{
-		CHECK(c->index < 4);
-		voices |= 1u << c->index;
+		b[1350+i]=i;
+		b.dword(1478+4*i,346+18*i);
+		b.word(1546+18*i,8);
+		b[1548+18*i]=i+1;
 	}
-	void tickDone(ChannelMixer::TMixerChannel *, mp_uint32 channels) override
+	XModule m;
+	CHECK(b.load(m)==MP_OK);
+	convertForEditor(m,"milkyplay-17.xm");
+	const char *out="milkyplay-17.med";
+	reserveOutput(out);
+	CHECK(m.saveMEDModule(out)==MP_OK);
+	CHECK(m.loadModule(out)==MP_OK);
+	std::remove(out);
+	CHECK(m.medBank && m.medBank->find(1,m.smp[0]));
+	const auto &p=*m.medBank->programs[0];
+	CHECK(p.count==17);
+	MEDVoice v;
+	v.start(1,p);
+	for (unsigned i=0; i<17; ++i)
 	{
-		count = channels;
-		++frames;
+		v.tick(p,m.smp[0]);
+		CHECK(v.waveform==i && p.wave(m.smp[0],i)->sample[0]==int(i)+1);
 	}
-};
+}
 
 struct Mixer : ChannelMixer
 {
@@ -248,9 +406,10 @@ void testSplit(unsigned n, bool ramping)
 
 int main(int argc, char **argv)
 {
-	if (argc==3) {
+	if (argc==3 || (argc==4 && !std::strcmp(argv[3],"--editor"))) {
 		XModule m;
 		CHECK(m.loadModule(argv[1])==MP_OK);
+		if (argc==4) convertForEditor(m,"milkyplay-editor-temp.xm");
 		reserveOutput(argv[2]);
 		CHECK(m.saveMEDModule(argv[2])==MP_OK);
 		XModule copy;
@@ -261,6 +420,8 @@ int main(int argc, char **argv)
 	}
 	for (unsigned i=0; i<4; ++i) testMED(i);
 	testMEDTiming();
+	testCommands();
 	testSynth();
+	testManyWaves();
 	for (unsigned n : {2,4,8}) { testSplit(n,false); testSplit(n,true); }
 }

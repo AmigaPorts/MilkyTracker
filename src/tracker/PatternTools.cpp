@@ -257,6 +257,11 @@ void PatternTools::convertEffectsToFT2(pp_int32& eff, pp_int32& op)
 		effOut = 0x0E;
 		opOut = ((effIn-0x30)<<4)+(opIn&0xF);
 	}
+	else if (effIn == XModule::MEDSynthJump)
+	{
+		effOut = MEDWaveJump;
+		opOut = opIn;
+	}
 	// arpeggio
 	else if (effIn == 0x20)
 	{
@@ -494,6 +499,12 @@ void PatternTools::convertEffectsToFT2(pp_int32& eff, pp_int32& op)
 
 void PatternTools::convertEffectsFromFT2(pp_int32& eff, pp_int32& op)
 {
+	if (eff == MEDWaveJump)
+	{
+		eff = XModule::MEDSynthJump;
+		return;
+	}
+
 	bool f = false;
 	for (pp_uint32 i = 0; i < XModule::numValidXMEffects; i++)
 		if (eff == XModule::validXMEffects[i])

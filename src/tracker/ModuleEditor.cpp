@@ -23,6 +23,7 @@
 #include <new>
 #include <math.h>
 #include "ModuleEditor.h"
+#include "MEDEditorState.h"
 #include "PatternEditor.h"
 #include "SampleEditor.h"
 #include "FilterParameters.h"
@@ -728,13 +729,7 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 			}
 		}
 
-		// XM has no module-level pan or track volume table.
-		mp_ubyte medGain[64], medPan[64];
-		if (type == XModule::ModuleType_MED)
-		{
-			memcpy(medGain,module->header.trackGain,sizeof(medGain));
-			memcpy(medPan,module->header.pan,sizeof(medPan));
-		}
+		MEDEditorState medState;
 		PPSystemString tempFile(getTempFilename());
 #if !defined(__AMIGA__)
 		try
@@ -744,6 +739,7 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 			if(!res)
 				return res;
 
+			if (type == XModule::ModuleType_MED) medState.capture(*module);
 			res = module->loadModule(tempFile) == MP_OK;
 #if !defined(__AMIGA__)
 		} catch (const std::bad_alloc &) {
@@ -751,13 +747,7 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 		}
 #endif
 		if (res && type == XModule::ModuleType_MED)
-		{
-			module->header.flags |= XModule::MODULE_MEDTIMING;
-			memcpy(module->header.trackGain,medGain,sizeof(medGain));
-			memcpy(module->header.pan,medPan,sizeof(medPan));
-			for (mp_sint32 i=0; i<module->header.smpnum; ++i)
-				module->smp[i].flags &= ~2; // MED panning belongs to tracks
-		}
+			medState.restore(*module);
 		// restore one shot looping flag
 		if (isMagicMOD || type == XModule::ModuleType_MOD)
 		{

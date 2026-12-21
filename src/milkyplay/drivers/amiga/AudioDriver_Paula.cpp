@@ -473,16 +473,32 @@ AudioDriver_Paula_ResampleHW::setChannelVolume(ChannelMixer::TMixerChannel * chn
 void
 AudioDriver_Paula_ResampleHW::playSample(ChannelMixer::TMixerChannel * chn)
 {
-    ciab.ciacrb = CIACRBF_LOAD;
-
-    // Stop running sample
-    *((volatile mp_uword *) CUSTOM_DMACON) = DMAF_AUD0 << chn->index;
-
     const mp_sbyte *pcm = (chn->flags & 4) ? chn->smp2x : chn->sample;
     if (!pcm || chn->loopend < 2 || ((chn->flags & 3) && chn->loopend-chn->loopstart < 2)) {
         stopSample(chn);
         return;
     }
+    // A synth table can change waveform on every tick. Paula latches
+    // AUDxLC/AUDxLEN when the current loop finishes. Turning DMA off here
+    // would truncate that loop and insert a gap on each change.
+    const unsigned i = chn->index;
+    if ((chn->flags & ChannelMixer::MP_SAMPLE_WAVECHANGE) &&
+        (chn->flags & 3) == 1 && channelLoopStart[i] &&
+        channelLoopStart[i] != (mp_uint32)zeroSample && !(newDMACON & (DMAF_AUD0 << i))) {
+        channelLoopStart[i] = (mp_uint32)(pcm + (chn->loopstart & ~1));
+        channelRepeatLength[i] = (mp_uword)((chn->loopend - chn->loopstart) >> 1);
+        *((volatile mp_uint32 *) AUDIO_LOCHI(i)) = channelLoopStart[i];
+        *((volatile mp_uword *) AUDIO_LENGTH(i)) = channelRepeatLength[i];
+        setChannelFrequency(chn);
+        setChannelVolume(chn);
+        return;
+    }
+
+    ciab.ciacrb = CIACRBF_LOAD;
+
+    // Stop running sample
+    *((volatile mp_uword *) CUSTOM_DMACON) = DMAF_AUD0 << chn->index;
+
     mp_sint32 smppos = (chn->flags & ChannelMixer::MP_SAMPLE_RESTART) ? chn->smppos : channelSamplePos[chn->index];
 
     /*printf("ch %ld play = $%08lx smppos = $%08lx, $%08lx, $%08lx, loopend = $%08lx\n",

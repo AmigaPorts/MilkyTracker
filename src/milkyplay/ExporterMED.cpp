@@ -1,4 +1,4 @@
-// MED PCM export. Use the OctaMED Pro 4 layout for classic songs and the
+// MED sample, synth and hybrid export. Use the OctaMED Pro 4 layout for classic songs and the
 // SoundStudio layout when mixing, wider samples or command pages are needed.
 #include "XModule.h"
 #include <algorithm>
@@ -44,6 +44,7 @@ bool encode(Byte *dest, unsigned cmd, unsigned arg)
 		break;
 	case 0x16: if (!arg || arg>0xf0) return false; cmd=15; break;
 	case 0x1c: if (!arg || arg>32) return false; cmd=9; break;
+	case XModule::MEDSynthJump: cmd=0x0e; break;
 	case 0x20: cmd=0; break;
 	case 0x23: if (arg!=2) return false; cmd=0x20; arg=0; break;
 	case 0x30: cmd=15; arg=arg ? 0xf8 : 0xf9; break;
@@ -58,6 +59,60 @@ bool encode(Byte *dest, unsigned cmd, unsigned arg)
 	dest[1]=arg;
 	return true;
 }
+
+bool writeSample(XMFile &f, TXMSample &s, bool waveform)
+{
+	bool wide=s.type&16;
+	unsigned len = waveform ? s.samplen/2 : s.samplen<<wide;
+	Byte buf[1024];
+	unsigned used=0;
+	if (!waveform) { buf[used++]=len>>24; buf[used++]=len>>16; }
+	buf[used++]=len>>8;
+	buf[used++]=len;
+	if (!waveform) { buf[used++]=0; buf[used++]=wide ? 16 : 0; }
+	for (unsigned j=0; j<s.samplen; ++j)
+	{
+		int v=s.getSampleValue(j);
+		if (wide) buf[used++]=v>>8;
+		buf[used++]=v;
+		if (used==sizeof(buf)) {
+			if (f.write(buf,1,used)!=mp_sint32(used)) return false;
+			used=0;
+		}
+	}
+	if (used&1) buf[used++]=0;
+	return !used || f.write(buf,1,used)==mp_sint32(used);
+}
+
+// Synth offsets are relative to the beginning of each instrument. The
+// fixed length in OctaMED 4 excludes both the six-byte prefix and offsets.
+unsigned synthHeader(Image &image, const MEDProgram &prog, const TXMSample &base)
+{
+	unsigned offset=image.reserveBytes(278+4*prog.count);
+	image.dword(offset,272);
+	image.word(offset+4,prog.hybrid ? 0xfffe : 0xffff);
+	if (prog.hybrid)
+	{
+		image.word(offset+10,base.loopstart/2);
+		image.word(offset+12,base.looplen/2);
+	}
+	image.word(offset+14,prog.volume.length);
+	image.word(offset+16,prog.waveform.length);
+	image[offset+18]=prog.volume.speed;
+	image[offset+19]=prog.waveform.speed;
+	image.word(offset+20,prog.count);
+	memcpy(image.data()+offset+22,prog.volume.bytes,128);
+	memcpy(image.data()+offset+150,prog.waveform.bytes,128);
+	unsigned size=image.size()-offset;
+	for (unsigned i=0; i<prog.count; ++i)
+	{
+		image.dword(offset+278+i*4,size);
+		const TXMSample &s=*prog.wave(base,i);
+		unsigned bytes=s.samplen << ((s.type&16)!=0);
+		size+=(i==0 && prog.hybrid ? 6 : 2)+bytes+(bytes&1);
+	}
+	return size;
+}
 }
 
 mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
@@ -68,6 +123,7 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 	    !h.tempo || h.tempo>32 || h.speed<7) return MP_UNSUPPORTED;
 
 	TXMSample *samples[63] = {};
+	const MEDProgram *programs[63] = {};
 	bool studio = h.channum>4;
 	int lowest = 120;
 	unsigned pages[256] = {};
@@ -84,8 +140,15 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 		if (!samples[i]) continue;
 		const TXMSample &s = *samples[i];
 		if (s.venvnum>numVEnvs || s.penvnum>numPEnvs ||
-		    (s.venvnum && (venvs[s.venvnum-1].type&1)) ||
 		    (s.penvnum && (penvs[s.penvnum-1].type&1))) return MP_UNSUPPORTED;
+		if (medBank) programs[i]=medBank->find(i+1,s);
+		if (programs[i])
+		{
+			if (!programs[i]->preview.matches(*this,s)) return MP_UNSUPPORTED;
+			if (!programs[i]->hybrid && ((s.type&16) || s.samplen>131070 || (s.samplen&1) ||
+			    (s.type&3)!=1 || s.loopstart || s.looplen!=s.samplen)) return MP_UNSUPPORTED;
+		}
+		else if (s.venvnum && (venvs[s.venvnum-1].type&1)) return MP_UNSUPPORTED;
 		if ((s.type&18) || ((s.type&1) && ((s.loopstart|s.looplen)&1 ||
 		    s.loopstart>131070 || s.looplen>131070 || s.looplen<4))) studio=true;
 	}
@@ -197,6 +260,7 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 		}
 	}
 
+	Image synths[63];
 	unsigned length=b.size();
 	for (unsigned i=0; i<h.insnum; ++i)
 	{
@@ -205,9 +269,14 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 		const TXMSample &s=*samples[i];
 		unsigned meta=song+i*8, settings=ext+i*extSize;
 		b[meta+6]=volume(s.vol);
-		b[meta+7]=s.relnote;
+		const MEDProgram *prog=programs[i];
+		const bool synthetic=prog && !prog->hybrid;
+		int transpose=s.relnote+(synthetic && !studio ? 24 : 0);
+		if (transpose>127) return MP_UNSUPPORTED;
+		b[meta+7]=transpose;
 		b[settings+3]=(s.finetune/16)&15;
-		if (s.type&3)
+		if (prog) { b[settings]=prog->hold; b[settings+1]=prog->decay; }
+		if (!synthetic && (s.type&3))
 		{
 			b.word(meta,s.loopstart/2); b.word(meta+2,s.looplen/2);
 			b[settings+5]=(s.type&2) ? 9 : 1;
@@ -216,9 +285,11 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 			}
 		}
 		b.dword(instruments+i*4,length);
-		if (s.samplen>(0x7ffffff0u-length)/2) return MP_UNSUPPORTED;
+		if (s.samplen>0x3fffffffu) return MP_UNSUPPORTED;
 		unsigned bytes=s.samplen << ((s.type&16)!=0);
-		length+=6+bytes+(bytes&1);
+		unsigned size=prog ? synthHeader(synths[i],*prog,s) : 6+bytes+(bytes&1);
+		if (size>0x7fffffffu-length) return MP_UNSUPPORTED;
+		length+=size;
 	}
 	b.dword(4,length);
 	XMFile f(fileName,true);
@@ -226,25 +297,13 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 	for (unsigned i=0; i<h.insnum; ++i)
 	{
 		if (!samples[i]) continue;
-		TXMSample &s=*samples[i];
-		bool wide=s.type&16;
-		b.dword(0,s.samplen<<wide);
-		b.word(4,wide ? 16 : 0);
-		if (f.write(b.data(),1,6)!=6) return MP_DEVICE_ERROR;
-		Byte buf[1024];
-		unsigned used=0;
-		for (unsigned j=0; j<s.samplen; ++j)
-		{
-			int v=s.getSampleValue(j);
-			if (wide) buf[used++]=v>>8;
-			buf[used++]=v;
-			if (used==sizeof(buf)) {
-				if (f.write(buf,1,used)!=mp_sint32(used)) return MP_DEVICE_ERROR;
-				used=0;
-			}
-		}
-		if (used&1) buf[used++]=0;
-		if (used && f.write(buf,1,used)!=mp_sint32(used)) return MP_DEVICE_ERROR;
+		const MEDProgram *prog=programs[i];
+		if (prog && f.write(synths[i].data(),1,synths[i].size())!=mp_sint32(synths[i].size()))
+			return MP_DEVICE_ERROR;
+		if (!writeSample(f,*samples[i],prog && !prog->hybrid)) return MP_DEVICE_ERROR;
+		if (prog)
+			for (unsigned j=1; j<prog->count; ++j)
+				if (!writeSample(f,prog->extra[j-1],true)) return MP_DEVICE_ERROR;
 	}
 	return MP_OK;
 }

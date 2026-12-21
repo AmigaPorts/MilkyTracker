@@ -37,6 +37,7 @@
 #define __XMODULE_H__
 
 #include "XMFile.h"
+#include "MEDSynth.h"
 
 #if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
 #	include <proto/exec.h>
@@ -577,10 +578,12 @@ public:
 		NOTE_CUT	= 122,
 		NOTE_FADE	= 123,
 
+		MEDSynthJump = 0x2F,
 		SubSongMarkEffect	= 0x1E,
 		SubSongMarkOperand	= 0xFF,
 	};
 
+	std::unique_ptr<MEDBank> medBank;
 	TXMHeader		header;		// module header
 	TXMInstrument*	instr;		// all instruments (256 of them)
 	TXMSample*		smp;		// all samples (256 of them, only 255 can be used)

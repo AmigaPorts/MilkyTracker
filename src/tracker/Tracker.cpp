@@ -2991,7 +2991,7 @@ bool Tracker::prepareSavingWithDialog(FileTypes eSaveType)
 			break;
 
 		case FileTypes::FileTypeSongMED:
-			savePanel = new PPSavePanel(screen, "Export MED (PCM)", moduleEditor->getModuleFileName(ModuleEditor::ModSaveTypeMED));
+			savePanel = new PPSavePanel(screen, "Export MED", moduleEditor->getModuleFileName(ModuleEditor::ModSaveTypeMED));
 			savePanel->addExtension(fileExtProvider.getModuleExtension(FileExtProvider::ModuleExtensionMED), "OctaMED / MED SoundStudio");
 			break;
 
@@ -3107,7 +3107,7 @@ bool Tracker::saveTypeWithDialog(FileTypes eSaveType, EventListenerInterface* fi
 				case FileTypes::FileTypeSongMED:
 					commitListBoxChanges();
 					res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeMED);
-					if (!res) loadingParameters.lastError = "MED export failed. Check the path, effects and PCM instruments.";
+					if (!res) loadingParameters.lastError = "MED export failed. Check the path, effects and instrument mappings.";
 					break;
 
 				case FileTypes::FileTypeSongTMM:

@@ -154,26 +154,47 @@ track volumes and stereo positions. Signed 8- and 16-bit PCM, delta data,
 loops, IFFOCT mappings and planar stereo are handled. Stereo samples are
 mixed down to mono for the editor.
 
-Use the disk menu's `.med` option for PCM export. It writes MMD1 for
+Use the disk menu's `.med` option to export PCM, synth and hybrid instruments.
+The exporter writes MMD1 for
 classic songs or MMD3 for wider samples, additional tracks, lower notes
 and multiple effects. The editor defaults to XM when opening MED. Export
 to a new file and keep the original. The editor converts through XM, so
 conversion can lose commands, sequence structure, note ranges and precision.
 Export rejects some unsupported features before opening the destination,
-including active envelopes, multiple mapped samples, nonzero restart
+including arbitrary XM envelopes, multiple mapped samples, nonzero restart
 positions and unencodable effects.
+
+### Synth playback and editing
+
+The player runs separate volume and waveform tables for each voice. It
+supports up to 64 waves per instrument, speed, waits, jumps between tables,
+slides, vibrato, arpeggios, EN1 and EN2 volume curves and basic hold and
+decay. A hybrid instrument starts with a PCM sample. The editor displays
+OctaMED command `0Exx` as `Wxx`. Enter a hexadecimal waveform table position
+in the effect column. The position is a byte offset into the program.
+
+On AmigaOS 3.x, Paula with `ResampleHW` uses the hardware DMA channels.
+When the program switches waves, the driver writes the next loop address
+and length and lets Paula finish the current loop. A new note restarts DMA.
+This also applies to the first four tracks in Paula + AHI mode.
+
+Keep the module open and export to MED to preserve the waveforms and
+programs. A saved XM contains wave zero and an approximate envelope and
+vibrato. Reopening the XM loses the program. The sample editor can change
+wave zero in place. Replacing the sample buffer detaches the program.
+The XM preview envelope does not control the running synth. MED export
+rejects incompatible edits to that envelope or vibrato.
 
 The following limitations still apply.
 
 * MilkyPlay accepts up to 64 tracks from MED. The editor limits songs
   to 32 channels. The order and pattern tables each hold 256 entries.
-* Synth and hybrid instruments use the initial waveform. Simple decay,
-  initial sine vibrato and EN1/EN2 sample-based volume curves are
-  approximated using editor envelopes and auto-vibrato. Dynamic waveform
-  programs, synth jumps and hold extensions need more work.
+* There is no synth table editor. Hold extensions, unusual table commands,
+  timing and pitch can still differ from the original player. The XM
+  conversion can drop extra command pages and trailing unused blocks.
 * The loader does not implement MMDC packing, linked subsongs, external
   MIDI instruments, SoundStudio echo or all extended effects. MED export
-  cannot reconstruct the original synth programs or stereo sample pairs.
+  cannot reconstruct stereo sample pairs.
 
 ### Sources and verification
 
@@ -198,6 +219,7 @@ manual round trip. Supply your own copy of the OctaMED example.
 
 ```bash
 build-tests/milkyplay_tests /path/to/MODS/Fairlight build-tests/check.med
+build-tests/milkyplay_tests /path/to/MODS/Fugue build-tests/edit.med --editor
 ```
 
 In FS-UAE, load the original and the exported copy separately in OctaMED
@@ -208,9 +230,23 @@ to identical 44.72-second WAVs with milkycli at 22,050 Hz. This compares
 two MilkyPlay renders. It does not establish a sample-accurate match to
 OctaMED's hardware playback.
 
+The optional `--editor` step includes the temporary XM conversion used by
+the tracker. Fairlight, Fugue and Jarre-Like.MED produced byte-identical
+MilkyPlay WAVs before and after each round trip. OctaMED Professional
+v4.00 loaded and played the MMD1 exports of Fugue and Jarre-Like.MED.
+Its synth panel showed waveforms 0 through 16 for Fugue instrument 4.
+
+For an audio check, play notes 39 and 44 from instrument 4 on one channel
+eight rows apart at 148 BPM and six ticks per row. In FS-UAE the second
+note had a prominent peak near 779 Hz in OctaMED. Restarting DMA on every
+wave change produced extra peaks near 765 and 783 Hz. Using the hardware
+loop reload removed those prominent sidebands, with the strongest peak
+near 776 Hz. This check covers two notes on an emulated 68040.
+
 The host and AddressSanitizer tests cover generated MMD0–3 files, truncated
-samples, invalid offsets, an XM intermediate, synth envelopes, PCM export
-and mixer routing for two, four and eight tracks. Real-file smoke tests
+samples, invalid offsets, an XM intermediate, independent synth voices,
+17-wave programs, jumps, a self-jump, hybrid and PCM export and mixer
+routing for two, four and eight tracks. Real-file smoke tests
 used Fairlight, Fugue and five files from the
 [libxmp test collection](https://github.com/libxmp/libxmp/tree/master/test-dev/data/m)
 including OSS.r-type, plus [Amorel’s Stop! and Oldgabba from Modland](https://ftp.modland.com/pub/modules/OctaMED%20MMD2/Amorel/).

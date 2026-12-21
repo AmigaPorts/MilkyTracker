@@ -1447,6 +1447,9 @@ bool PatternEditor::writeFT2Volume(NibbleTypes nibleType, pp_uint8 value, bool w
 
 bool PatternEditor::writeEffectNumber(pp_uint8 value, bool withUndo/* = false*/, PatternAdvanceInterface* advanceImpl/* = NULL*/)
 {
+	if (value == PatternTools::MEDWaveJump && (!module || !module->medBank))
+		return false;
+
 	if (withUndo)
 		prepareUndo();
 

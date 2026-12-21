@@ -554,6 +554,15 @@ mp_sint32 PlayerSTD::getenvval(mp_sint32 c,TPrEnv *env,mp_sint32 n)
 mp_sint32 PlayerSTD::getfinalperiod(mp_sint32 c,mp_sint32 p)
 {
 	mp_sint32 envVib = 0;
+	const TModuleChannel &ch = chninfo[c];
+	if (ch.med.instrument)
+	{
+		if (ch.med.semitones)
+			p += getperiod(ch.note+ch.med.semitones,ch.relnote,ch.finetune)
+			   - getperiod(ch.note,ch.relnote,ch.finetune);
+		p += ch.med.periodOffset;
+		if (p<1) p=1;
+	}
 	p<<=8;
 
 	if (chninfo[c].vibenv.envstruc != NULL &&
@@ -612,6 +621,21 @@ void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRe
 			chnInf->flags &= ~CHANNEL_FLAGS_UPDATE_IGNORE;
 
 			mp_sint32 i = chnInf->smp;
+
+			if (!bNoRestart)
+			{
+				chnInf->med.instrument = 0;
+				if (module->medBank)
+				{
+					const MEDProgram *prog = module->medBank->find(chnInf->ins,module->smp[i]);
+					if (prog)
+					{
+						chnInf->med.start(chnInf->ins,*prog);
+						// XM preview vibrato is replaced by the live synth.
+						chnInf->avibused = 0;
+					}
+				}
+			}
 
 			// start out with the flags for 16bit sample
 			mp_sint32 flags = ((module->smp[i].type&16)>>4)<<2;
@@ -716,6 +740,46 @@ void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRe
 		{
 			stopSample(chn);
 		}
+	}
+}
+
+void PlayerSTD::advanceMEDVoices()
+{
+	for (int c=0; c<initialNumChannels; ++c)
+	{
+		TModuleChannel &ch = chninfo[c];
+		MEDVoice &voice = ch.med;
+		if (!voice.instrument) continue;
+		if (ch.smp<0 || ch.smp>=module->header.smpnum || (ch.flags&CHANNEL_FLAGS_UPDATE_IGNORE))
+		{
+			voice.instrument=0;
+			continue;
+		}
+		TXMSample &base = module->smp[ch.smp];
+		const MEDProgram *program = module->medBank->find(voice.instrument,base);
+		if (!program) { voice.instrument=0; continue; }
+
+		if (c<numChannels && ticker==attick[c])
+			for (int j=0; j<numEffects; ++j)
+				if (ch.eff[j]==XModule::MEDSynthJump) voice.waveTable.jump(ch.eop[j]);
+
+		const bool trigger = voice.firstTick;
+		unsigned old = voice.waveform;
+		voice.tick(*program,base);
+		if (old==voice.waveform) continue;
+		const TXMSample *s = program->wave(base,voice.waveform);
+		if (!s || !s->samplen) continue;
+
+		// Swapping a waveform is not a new note. Keep phase for both
+		// software resampling and the direct Paula DMA backend.
+		int flags = (s->type&3) | ((s->type&16) ? 4 : 0);
+		int end = (flags&3) ? s->loopstart+s->looplen : s->samplen;
+		if (trigger) flags |= MP_SAMPLE_RESTART;
+		else if ((flags&3)==1) flags |= MP_SAMPLE_WAVECHANGE;
+		int offset = trigger ? 0 : getSamplePos(c);
+		if (offset<0 || offset>=end) offset = 0;
+		playSample(c,s->sample,s->sample2x,s->sample4x,s->sample8x,s->samplen,
+		           offset,trigger ? 0 : getSamplePosFrac(c),true,s->loopstart,end,flags);
 	}
 }
 
@@ -2552,6 +2616,8 @@ void PlayerSTD::progressRow()
 			// S3M style keyoff:
 			// sample is stopped
 			if (note == XModule::NOTE_CUT) {
+				if (chnInf->med.instrument) chnInf->venv.envstruc=NULL;
+				chnInf->med.instrument=0;
 				note=0;
 				if (chnInf->venv.envstruc!=NULL) {
 					if (!(chnInf->venv.envstruc->type&1))
@@ -2570,6 +2636,8 @@ void PlayerSTD::progressRow()
 			// XM style keyoff:
 			// volume is set to zero
 			else if (note == XModule::NOTE_OFF) {
+				if (chnInf->med.instrument) chnInf->venv.envstruc=NULL;
+				chnInf->med.instrument=0;
 				note=0;
 				// no envelope or no volume envelope
 				if (chnInf->venv.envstruc!=NULL) {
@@ -2947,6 +3015,7 @@ void PlayerSTD::tickhandler()
 
 		progressRow();
 
+		if (module->medBank) advanceMEDVoices();
 		doTickeffects();
 
 		ticker++;
