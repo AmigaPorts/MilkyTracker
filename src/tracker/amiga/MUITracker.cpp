@@ -438,9 +438,11 @@ class Session
 			memmove(view.lines,view.lines+advance,(GridRows-advance)*sizeof(view.lines[0]));
 		// Leave the scrolling frame to the native blitter. Stagger signal
 		// updates between row advances to keep the PAL audio deadline.
-		bool spread=reuse && !advance;
-		bool keepScopes=reuse && advance;
-		if (!reuse) {
+		const bool stagger=!edited && !isClassic() && playing && view.playing &&
+			view.firstTrack==firstTrack && view.tracks==m.header.channum;
+		const bool keepScopes=stagger && (advance || !reuse);
+		const bool spread=stagger && !keepScopes;
+		if (!stagger) {
 			memset(view.levels,0,sizeof(view.levels));
 			memset(view.trace,0,sizeof(view.trace));
 		}

@@ -16,6 +16,10 @@ public:
 	static Entry *fromPadded(mp_ubyte *data) { return data ? reinterpret_cast<Entry *>(data)-1 : NULL; }
 	static mp_ubyte *allocate(mp_uint32 bytes, mp_uint32 prefix);
 	static void release(Entry *entry);
+#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
+	// Invalidates borrowed DMA triggers if the editor frees a sample.
+	static mp_uint32 revision;
+#endif
 	static void prepare(Entry *entry, mp_uint32 frames, bool wide, Target target);
 	static const mp_sbyte *pcm(Handle entry) { return entry ? entry->source : NULL; }
 	static const mp_sbyte *version(Handle entry, unsigned shift, bool convert);

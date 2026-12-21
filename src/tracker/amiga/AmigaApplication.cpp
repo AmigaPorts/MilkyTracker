@@ -87,7 +87,9 @@ AudioDriverInterface * AmigaApplication::createAudioDriver()
 {
     switch(audioDriver) {
     case AHI: return new AudioDriver_AHI();
-    case PaulaAHI: return new AudioDriver_PaulaAHI();
+    case PaulaAHI:
+        if (hasAMMX) return new AudioDriver_ArneAHI(dmaDelay,dmaLevel);
+        return new AudioDriver_PaulaAHI(dmaDelay,dmaLevel);
     case Paula:
         switch(audioMixer) {
         case ResampleHW:

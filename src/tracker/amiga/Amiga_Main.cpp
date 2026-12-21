@@ -157,12 +157,14 @@ static struct {
 	long rtg;
 	long mui;
 	long octamed;
+	LONG *dmaDelay, *dmaLevel;
 	char *file;
 } args;
 
 SamplePool::Target sampleTarget()
 {
-	if (app && app->getAudioDriver() == AmigaApplication::PaulaAHI) return SamplePool::Paula;
+	if (app && app->getAudioDriver() == AmigaApplication::PaulaAHI)
+		return app->isAMMX() ? SamplePool::Arne : SamplePool::Paula;
 	if (!app || app->getAudioMixer() != AmigaApplication::ResampleHW) return SamplePool::Software;
 	if (app->getAudioDriver() == AmigaApplication::Arne) return SamplePool::Arne;
 	if (app->getAudioDriver() == AmigaApplication::Paula) return SamplePool::Paula;
@@ -182,8 +184,8 @@ void FreeSample(APTR mem)
 bool ForceLogPeriod() {
 	if(!app)
 		return false;
-	return app->getAudioDriver() == AmigaApplication::PaulaAHI ||
-	       (app->getAudioDriver() != AmigaApplication::AHI && app->getAudioMixer() == AmigaApplication::ResampleHW);
+	return app->getAudioDriver() != AmigaApplication::PaulaAHI &&
+	       app->getAudioDriver() != AmigaApplication::AHI && app->getAudioMixer() == AmigaApplication::ResampleHW;
 }
 
 AudioDriverInterface * CreateAudioDriver() {
@@ -197,7 +199,8 @@ int GetAudioDriverResolution() {
 	if(!app)
 		return 8;
 
-	return (app->getAudioDriver() == AmigaApplication::AHI || app->getAudioDriver() == AmigaApplication::Arne) ? 16 : 8;
+	return app->getAudioDriver() == AmigaApplication::AHI || sampleTarget()==SamplePool::Arne ||
+	       app->getAudioDriver() == AmigaApplication::Arne ? 16 : 8;
 }
 
 BPTR GetProgramDirLock() {
@@ -328,6 +331,8 @@ static bool checkHardware()
 		hasAMMX = true;
 		useSAGA = true;
 
+		driverNames[2] = "Arne + AHI";
+		driverDescs[2] = "1-16 DMA, 17+ AHI card";
 		driverNames[3] = "Arne (Apollo Core)";
 		driverDescs[3] = "16-ch/16-bit";
 
@@ -886,6 +891,15 @@ static int boot(int argc, char * argv[])
 	if(args.file) app->setLoadFile(args.file);
 	if(args.ahi) app->setAudioDriver(AmigaApplication::AHI);
 	if(args.hybrid) app->setAudioDriver(AmigaApplication::PaulaAHI);
+	if (args.dmaDelay || args.dmaLevel) {
+		LONG delay=args.dmaDelay ? *args.dmaDelay : 40;
+		LONG level=args.dmaLevel ? *args.dmaLevel : 50;
+		if (delay<0 || delay>100 || delay%20 || level<0 || level>100) {
+			printf("DMADELAY must be 0 to 100 ms in 20 ms steps and DMALEVEL 0 to 100 percent.\n");
+			return 5;
+		}
+		app->setHybridTiming(delay/20,level);
+	}
 
 	app->setCpuType(cpuType);
 	app->setHasFPU(hasFPU);
@@ -973,7 +987,7 @@ int main2(int argc, char * argv[])
 	struct RDArgs * rd;
 	int ret = 0;
 
-	rd = ReadArgs("SETUP/S,AHI/S,HYBRID/S,PLANAR/S,AGA/S,RTG/S,MUI/S,OCTAMED/S,FILE", (LONG *) &args, NULL);
+	rd = ReadArgs("SETUP/S,AHI/S,HYBRID/S,PLANAR/S,AGA/S,RTG/S,MUI/S,OCTAMED/S,DMADELAY/K/N,DMALEVEL/K/N,FILE", (LONG *) &args, NULL);
 
 	INFO("Checking hardware", NULL);
 

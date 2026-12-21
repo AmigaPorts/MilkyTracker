@@ -303,7 +303,7 @@ AudioDriver_Arne_ResampleHW::enableIRQ()
     ciab.ciatbhi = 576>>8;
 
     // Enable CIA interrupt
-    ciab.ciaicr = CIAICRF_SETCLR | CIAICRF_TA | CIAICRF_TB;
+    ciab.ciaicr = CIAICRF_SETCLR | CIAICRF_TB | (mixerProxy->hardwareChannels() ? 0 : CIAICRF_TA);
 
     // Read current EXTER IRQ state
     wasExterIRQEnabled = (custom.intenar & INTF_EXTER) ? true : false;
@@ -324,7 +324,7 @@ AudioDriver_Arne_ResampleHW::playAudio()
     UBYTE icr = ciab.ciaicr;
 
     // If Timer-A has been fired
-    if(icr & CIAICRF_TA) {
+    if((icr & CIAICRF_TA) && !mixerProxy->hardwareChannels()) {
         bufferAudioImpl();
     }
 
@@ -471,6 +471,7 @@ AudioDriver_Arne_ResampleHW::stopSample(ChannelMixer::TMixerChannel * chn)
         *((volatile mp_uword *) CUSTOM_DMACON) = DMAF_AUD0 << chn->index;
     }
 
+    newDMACON &= ~(DMAF_AUD0 << chn->index);
     channelSampleExactPos[chn->index] = 0.0f;
     channelSamplePos[chn->index] = 0;
     channelLoopStart[chn->index] = 0;
@@ -522,7 +523,7 @@ AudioDriver_Arne_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn, mp_uint
         //
         // Period is bound to Paula/Video clock !
         //
-        float a = ((float) PAULA_CLK / 250.0f) / channelExactPeriod[i];
+        float a = ((float) PAULA_CLK / getOperationFrequency()) / channelExactPeriod[i];
         channelSampleExactPos[i] += a;
         channelSamplePos[i] = (mp_sint32) channelSampleExactPos[i];
         if (i < count && (voices[i].flags & ChannelMixer::MP_SAMPLE_PLAY))

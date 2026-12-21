@@ -124,11 +124,12 @@ public:
 
 // A single song clock drives both outputs. The PCM resampler starts
 // immediately after the hardware voices, so they cannot be heard twice.
-class MixerProxyPaulaAHI : public MixerProxyMixDown
+class MixerProxyHybrid : public MixerProxyMixDown
 {
+	const mp_uint32 voices;
 public:
-	explicit MixerProxyPaulaAHI(ProxyProcessor *paula) : MixerProxyMixDown(2, paula) {}
-	mp_uint32 hardwareChannels() const override { return 4; }
+	MixerProxyHybrid(ProxyProcessor *dma, mp_uint32 channels) : MixerProxyMixDown(2, dma), voices(channels) {}
+	mp_uint32 hardwareChannels() const override { return voices; }
 };
 
 class MixerProxyDirectOut : public MixerProxy

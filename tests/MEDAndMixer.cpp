@@ -168,7 +168,7 @@ struct Paula : ProxyProcessor
 	unsigned voices = 0, frames = 0, count = 0;
 	void playSample(ChannelMixer::TMixerChannel *c) override
 	{
-		CHECK(c->index < 4);
+		CHECK(c->index < 16);
 		if (!c->index) { last=SamplePool::pcm(c->sample); flags=c->flags; }
 		voices |= 1u << c->index;
 	}
@@ -182,7 +182,7 @@ struct Paula : ProxyProcessor
 void testWaveSwitch(XModule &m)
 {
 	Paula paula;
-	MixerProxyPaulaAHI proxy(&paula);
+	MixerProxyHybrid proxy(&paula,4);
 	PlayerSTD player(24000);
 	player.setBufferSize(480);
 	CHECK(player.startPlaying(&m)==MP_OK);
@@ -427,22 +427,22 @@ struct Mixer : ChannelMixer
 	}
 };
 
-void testSplit(unsigned n, bool ramping)
+void testSplit(unsigned n, unsigned hardware, bool ramping)
 {
 	Paula paula;
-	MixerProxyPaulaAHI proxy(&paula);
+	MixerProxyHybrid proxy(&paula,hardware);
 	Mixer mixer(n,ramping);
 	mp_sword out[960];
 	proxy.setBuffer(MixerProxyMixDown::MixDownBuffer,out);
-	for (unsigned i=0; i<std::min(n,4u); ++i) mixer.voice(i);
+	for (unsigned i=0; i<std::min(n,hardware); ++i) mixer.voice(i);
 	CHECK(proxy.lock(480,8));
 	mixer.mix(&proxy);
 	proxy.unlock(NULL);
-	CHECK(mixer.ticks==5 && paula.frames==1 && paula.count==std::min(n,4u));
+	CHECK(mixer.ticks==5 && paula.frames==1 && paula.count==std::min(n,hardware));
 	CHECK(paula.voices==(1u<<paula.count)-1);
 	for (auto sample : out) CHECK(sample==0);
-	if (n<=4) return;
-	mixer.voice(4);
+	if (n<=hardware) return;
+	mixer.voice(hardware);
 	CHECK(proxy.lock(480,8));
 	mixer.mix(&proxy);
 	proxy.unlock(NULL);
@@ -471,5 +471,7 @@ int main(int argc, char **argv)
 	testCommands();
 	testSynth();
 	testManyWaves();
-	for (unsigned n : {2,4,8}) { testSplit(n,false); testSplit(n,true); }
+	for (unsigned hardware : {4u,16u})
+		for (unsigned n : {2u,hardware,hardware+1,32u})
+			for (bool ramping : {false,true}) testSplit(n,hardware,ramping);
 }

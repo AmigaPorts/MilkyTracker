@@ -122,21 +122,25 @@ MilkyTracker RTG HYBRID Work:Modules/Studio.med
   uses the original PCM and needs no extra copies on its own.
 * AHI sends the whole stereo mix to unit 0. Install ahi.device, the card
   driver and its audio modes, then configure the unit in AHI preferences.
-* Hybrid sends tracks 1–4 directly to Paula and mixes only tracks 5 and up
-  for AHI. Select a separate sound card on unit 0 and save the preferences.
-  The driver checks ENV:Sys/ahi.prefs and refuses a missing or Paula mode.
-  Connect both physical outputs to hear all tracks. AHI latency can shift
-  their relative timing. The 68k pump is designed for PAL 50 Hz, using
-  480-frame stereo mixer blocks at 24 kHz. NTSC timing needs testing.
-  Hybrid and MUI AHI use linked 40 ms writes. Hybrid updates the
-  Paula registers once per PAL frame and fills the AHI request over
-  two successive frames. MUI transport changes cancel pending writes.
-  With PPUI, AHI alone uses one block per write.
-* For diagnostics, configure with `-DMILKY_AUDIO_TRACE=ON` and redirect
-  console output. A full write is 3,840 bytes for hybrid or MUI AHI
-  and 1,920 bytes for one block. The trace reports elapsed time per
-  25 completions and how often the other write had already finished. DMA mask
-  `f` indicates all four Paula channels are enabled.
+* `HYBRID` fills the direct hardware voices first. Standard Paula plays
+  tracks 1–4, then AHI mixes tracks 5 and up. On the Apollo Arne path the
+  split is 1–16 and 17 onwards. Select a separate sound card on AHI unit 0
+  and save the preferences. Hybrid reserves the configured audio mode
+  through AHI's card API. It rejects missing, Paula, Arne and SAGA modes.
+  Connect both physical outputs. The card clock paces 480-frame stereo
+  mixer blocks at 24 kHz. AHI's player hook only switches prepared blocks.
+* Hybrid defaults to 40 ms of DMA delay and 50% hardware level, calibrated
+  against Toccata in FS-UAE. Physical cards, driver settings and external
+  mixers can differ. `DMADELAY` accepts 0–100 ms in 20 ms steps and
+  `DMALEVEL` accepts 0–100 percent. For example, use
+  `MilkyTracker MUI HYBRID DMADELAY 20 DMALEVEL 75 Work:Song.xm`.
+  The timing target is PAL 50 Hz. NTSC and Apollo hardware need testing.
+* With AHI alone, MUI uses linked 40 ms writes. PPUI uses 20 ms writes.
+  For diagnostics, configure with `-DMILKY_AUDIO_TRACE=ON` and redirect
+  console output. Hybrid reports elapsed time per 50 blocks and the
+  cumulative missed block count. AHI alone reports elapsed time per
+  25 writes and how often the other write had already finished. DMA mask
+  `f` indicates all four legacy Paula channels are enabled.
 
 ### Build the 68k executables
 

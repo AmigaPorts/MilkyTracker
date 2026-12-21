@@ -57,6 +57,7 @@ public:
         MixDown
     };
 private:
+    unsigned                dmaDelay = 2, dmaLevel = 50;
     int                     cpuType;
     bool                    hasFPU;
     bool                    hasAMMX;
@@ -123,6 +124,7 @@ public:
     int                     stop();
 
     bool                    isFullScreen() const { return displayID > -1; }
+    void                    setHybridTiming(unsigned frames, unsigned level) { dmaDelay=frames; dmaLevel=level; }
     bool                    isAMMX() const { return hasAMMX; }
     bool                    isSAGA() const { return useSAGA; }
     bool                    isV4() const { return isV4Core; }

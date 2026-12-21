@@ -50,7 +50,7 @@ extern unsigned int PPGetTickCount();
 // ahi.device reads AHIU chunks from ENV:Sys/ahi.prefs when opening a unit.
 // Never start direct DMA on top of AHI's Paula output. An unconfigured unit
 // can also default to Paula, so hybrid mode requires an explicit card.
-static ULONG unitMode(FILE *prefs)
+static ULONG unitMode(FILE *prefs,ULONG &rate)
 {
 	ULONG header[3];
 	if (fread(header,4,3,prefs)!=3 || header[0]!=0x464f524d || header[2]!=0x50524546)
@@ -63,23 +63,26 @@ static ULONG unitMode(FILE *prefs)
 		ULONG skip = size+(size&1);
 		if (skip>remaining-8) break;
 		remaining -= 8+skip;
-		if (header[0]==0x41484955 && size>=8)
+		if (header[0]==0x41484955 && size>=12)
 		{
 			AHIUnitPrefs unit = {};
-			if (fread(&unit,1,8,prefs)!=8) break;
-			if (unit.ahiup_Unit==AHI_DEFAULT_UNIT) return unit.ahiup_AudioMode;
-			skip -= 8;
+			if (fread(&unit,1,12,prefs)!=12) break;
+			if (unit.ahiup_Unit==AHI_DEFAULT_UNIT) {
+				rate=unit.ahiup_Frequency;
+				return unit.ahiup_AudioMode;
+			}
+			skip -= 12;
 		}
 		if (fseek(prefs,skip,SEEK_CUR)) break;
 	}
 	return AHI_INVALID_ID;
 }
 
-static bool separateCard(struct Library *AHIBase)
+static ULONG separateCard(struct Library *AHIBase,ULONG &rate)
 {
 	FILE *prefs = fopen("ENV:Sys/ahi.prefs","rb");
 	if (!prefs) return false;
-	ULONG mode = unitMode(prefs);
+	ULONG mode = unitMode(prefs,rate);
 	fclose(prefs);
 	if (mode==AHI_INVALID_ID || mode==AHI_DEFAULT_ID) return false;
 	char driver[64] = {};
@@ -89,7 +92,47 @@ static bool separateCard(struct Library *AHIBase)
 	if (!AHI_GetAudioAttrsA(mode,NULL,attrs) || !driver[0]) return false;
 	printf("AHI unit 0 driver %s (mode %08lx)\n",driver,mode);
 	for (char &c : driver) c = std::tolower((unsigned char)c);
-	return std::strcmp(driver,"paula")!=0;
+	if (strstr(driver,"paula") || strstr(driver,"arne") || strstr(driver,"saga")) return 0;
+	return mode;
+}
+
+// AHI calls the hook immediately before mixing a card block. Publish only
+// completed buffers. No allocation, I/O requests or song processing here.
+ULONG AHIOutput::playBlock(register struct Hook *hook __asm("a0"),register struct AHIAudioCtrl *control __asm("a2"))
+{
+	AHIOutput *out=static_cast<AHIOutput *>(hook->h_Data);
+	struct Library *AHIBase=(struct Library *)out->request[0]->ahir_Std.io_Device;
+	if (++out->phase<Slices) return 0;
+	out->phase=0;
+	int sound=out->ready;
+	if (sound<0) ++out->missed;
+	AHI_SetSound(0,sound<0?AHI_NOSOUND:sound,0,0,control,AHISF_IMM);
+	out->ready=-1;
+	Signal((struct Task *)out->port->mp_SigTask,1UL<<out->port->mp_SigBit);
+	return 0;
+}
+
+bool AHIOutput::openCard()
+{
+	struct Library *AHIBase=(struct Library *)request[0]->ahir_Std.io_Device;
+	ULONG rate=AHI_DEFAULT_FREQ;
+	const ULONG mode=separateCard(AHIBase,rate);
+	if (!mode) return false;
+	player.h_Entry=(HOOKFUNC)playBlock;
+	player.h_Data=this;
+	TagItem tags[]={{AHIA_AudioID,mode},{AHIA_MixFreq,rate},{AHIA_Channels,1},
+		{AHIA_Sounds,2},{AHIA_PlayerFunc,(ULONG)&player},{AHIA_PlayerFreq,(REFRESHRATE*Slices)<<16},
+		{AHIA_MinPlayerFreq,(REFRESHRATE*Slices)<<16},{AHIA_MaxPlayerFreq,(REFRESHRATE*Slices)<<16},{TAG_DONE,0}};
+	control=AHI_AllocAudioA(tags);
+	if (!control) return false;
+	for (unsigned i=0;i<2;++i) {
+		AHISampleInfo info={AHIST_S16S,samples[i],Frames};
+		if (AHI_LoadSound(i,AHIST_DYNAMICSAMPLE,&info,control)!=AHIE_OK) return false;
+	}
+	AHI_SetVol(0,0x10000,0x8000,control,AHISF_IMM);
+	AHI_SetFreq(0,Rate,control,AHISF_IMM);
+	TagItem start[]={{AHIC_Play,TRUE},{TAG_DONE,0}};
+	return AHI_ControlAudioA(control,start)==AHIE_OK;
 }
 
 bool AHIOutput::open(bool hybrid)
@@ -103,13 +146,13 @@ bool AHIOutput::open(bool hybrid)
 		if (!request[i]) { close(); return false; }
 	}
 	request[0]->ahir_Version = 4;
-	if (OpenDevice(AHINAME, AHI_DEFAULT_UNIT, (IORequest *)request[0], 0))
+	if (OpenDevice(AHINAME, hybrid ? AHI_NO_UNIT : AHI_DEFAULT_UNIT, (IORequest *)request[0], 0))
 	{
 		close();
 		return false;
 	}
 	opened = true;
-	if (hybrid && !separateCard((struct Library *)request[0]->ahir_Std.io_Device))
+	if (hybrid && !openCard())
 	{
 		printf("Hybrid mode requires a non-Paula sound card configured on AHI unit 0.\n");
 		close();
@@ -129,11 +172,23 @@ void AHIOutput::drain()
 		WaitIO(io);
 		pending[i] = false;
 	}
-	next = filled = 0;
+	if (control) {
+		struct Library *AHIBase=(struct Library *)request[0]->ahir_Std.io_Device;
+		Disable();
+		if (ready>=0) next=ready;
+		ready=-1;
+		Enable();
+		AHI_SetSound(0,AHI_NOSOUND,0,0,control,AHISF_IMM);
+	} else next=0;
 }
 
 void AHIOutput::close()
 {
+	if (control) {
+		struct Library *AHIBase=(struct Library *)request[0]->ahir_Std.io_Device;
+		AHI_FreeAudio(control);
+		control=NULL;
+	}
 	drain();
 	if (opened) CloseDevice((IORequest *)request[0]);
 	opened = false;
@@ -149,9 +204,29 @@ void AHIOutput::close()
 void AHIOutput::pump(MasterMixer &mixer, MixerProxyMixDown *proxy, bool wait)
 {
 	if (!opened) return;
+	if (proxy) {
+		while (ready>=0) {
+			if (!wait) return;
+			Wait(1UL<<port->mp_SigBit);
+		}
+		proxy->setBuffer(MixerProxyMixDown::MixDownBuffer,samples[next]);
+		mixer.mixerHandler(NULL,proxy);
+		ready=next;
+		next^=1;
+#ifdef MILKY_AUDIO_TRACE
+		static unsigned n=0,last=0;
+		if (++n%50==0) {
+			unsigned now=PPGetTickCount();
+			printf("AHI card %u elapsed %u missed %u DMA %lx\n",n,now-last,missed,ULONG(custom.dmaconr&15));
+			last=now;
+			fflush(stdout);
+		}
+#endif
+		return;
+	}
 	AHIRequest *req = request[next];
 	IORequest *io = (IORequest *)req;
-	const unsigned count = wait || proxy ? Batch : 1;
+	const unsigned count = wait ? Batch : 1;
 	if (pending[next])
 	{
 		if (!wait && !CheckIO(io)) return;
@@ -174,20 +249,8 @@ void AHIOutput::pump(MasterMixer &mixer, MixerProxyMixDown *proxy, bool wait)
 		}
 #endif
 	}
-	if (proxy)
-	{
-		// Each call also delivers the next 20 ms of Paula register changes.
-		// Never mix two such blocks back to back in one vertical blank.
-		proxy->setBuffer(MixerProxyMixDown::MixDownBuffer, samples[next]+filled*Frames*2);
-		mixer.mixerHandler(NULL,proxy);
-		if (++filled<count) return;
-		filled=0;
-	}
-	else
-	{
-		for (unsigned i=0; i<count; ++i)
-			mixer.mixerHandler(samples[next]+i*Frames*2);
-	}
+	for (unsigned i=0; i<count; ++i)
+		mixer.mixerHandler(samples[next]+i*Frames*2);
 
 	req->ahir_Std.io_Command = CMD_WRITE;
 	req->ahir_Std.io_Data = samples[next];
@@ -238,31 +301,103 @@ void AudioDriver_AHI::bufferAudio()
 	if (running && isMixerActive()) output.pump(*mixer,NULL);
 }
 
-mp_sint32 AudioDriver_PaulaAHI::initDevice(mp_sint32, mp_uint32, MasterMixer *owner)
+void HybridDMA::clear()
 {
-	// Open AHI before touching Paula. Unit 0 must be a separate sound card.
+	for (auto &frame : frames) frame.count=0;
+	starts=stops=current=0;
+	revision=SamplePool::revision;
+}
+
+void HybridDMA::apply(Frame &f)
+{
+	for (unsigned i=0;i<f.count;++i) {
+		Voice *v=&f.voices[i];
+		const unsigned bit=1u<<i;
+		if (f.stops&bit) output.stopSample(v);
+		else if (f.starts&bit) output.playSample(v);
+		else {
+			output.setChannelVolume(v);
+			if (v->flags&ChannelMixer::MP_SAMPLE_PLAY) output.setChannelFrequency(v);
+		}
+	}
+	if (f.count) output.tickDone(f.voices,f.count);
+}
+
+void HybridDMA::tickDone(Voice *voices,mp_uint32 count)
+{
+	if (revision!=SamplePool::revision) {
+		for (auto &f : frames) f.count=0;
+		revision=SamplePool::revision;
+	}
+	Frame &f=frames[current];
+	if (delay) apply(f);
+	for (unsigned i=0;i<count;++i) {
+		Voice &v=f.voices[i], &src=voices[i];
+		if (i<f.count && v.sample==src.sample && !(starts&(1u<<i))) src.smppos=v.smppos;
+		v.index=i;
+		v.flags=src.flags;
+		v.sample=src.sample;
+		v.smppos=src.smppos;
+		v.loopstart=src.loopstart;
+		v.loopend=src.loopend;
+		v.loopendcopy=src.loopendcopy;
+		// Convert the software voice's 16.16 step at 24 kHz to a PAL
+		// period. Linear XM slides and frequency envelopes must agree.
+		// 24000 / 65536 reduces to 375 / 1024.
+		const ULONG hz=src.smpadd>0 ? ((ULONG)src.smpadd*375u+512u)>>10 : 0;
+		v.period=hz>1 ? (PAULA_CLK*1024UL+hz/2)/hz : 0;
+		v.finalvoll=src.finalvoll/100*level;
+		v.finalvolr=src.finalvolr/100*level;
+	}
+	f.count=count;
+	f.starts=starts;
+	f.stops=stops;
+	starts=stops=0;
+	if (!delay) apply(f);
+	else if (++current==delay) current=0;
+}
+
+template<class Hardware>
+mp_sint32 AudioDriver_Hybrid<Hardware>::initDevice(mp_sint32, mp_uint32, MasterMixer *owner)
+{
+	// Reserve the separate card before enabling any DMA channels.
 	if (!output.open(true)) return MP_DEVICE_ERROR;
 	mp_sint32 result = AudioDriver_Amiga::initDevice(AHIOutput::Frames*2,AHIOutput::Rate,owner);
 	if (result < 0) { output.close(); return result; }
-	delete mixerProxy;
-	mixerProxy = new MixerProxyPaulaAHI(this);
+	delete this->mixerProxy;
+	this->mixerProxy = new MixerProxyHybrid(&dma,this->getChannels());
 	return AHIOutput::Frames*2;
 }
 
-mp_sint32 AudioDriver_PaulaAHI::stop()
+template<class Hardware>
+mp_sint32 AudioDriver_Hybrid<Hardware>::stop()
 {
-	output.drain();
+	discardQueuedAudio();
 	return AudioDriver_Amiga::stop();
 }
 
-mp_sint32 AudioDriver_PaulaAHI::closeDevice()
+template<class Hardware>
+mp_sint32 AudioDriver_Hybrid<Hardware>::closeDevice()
 {
 	output.close();
 	return AudioDriver_Amiga::closeDevice();
 }
 
-void AudioDriver_PaulaAHI::bufferAudio()
+template<class Hardware>
+void AudioDriver_Hybrid<Hardware>::bufferAudio()
 {
-	if (irqEnabled && isMixerActive())
-		output.pump(*mixer,static_cast<MixerProxyMixDown *>(mixerProxy));
+	if (this->irqEnabled && this->isMixerActive())
+		output.pump(*this->mixer,static_cast<MixerProxyMixDown *>(this->mixerProxy));
 }
+
+
+template<class Hardware>
+bool AudioDriver_Hybrid<Hardware>::serviceAudioFrame()
+{
+	if (!this->irqEnabled || !this->isMixerActive()) return false;
+	output.pump(*this->mixer,static_cast<MixerProxyMixDown *>(this->mixerProxy),true);
+	return true;
+}
+
+template class AudioDriver_Hybrid<AudioDriver_Paula_ResampleHW>;
+template class AudioDriver_Hybrid<AudioDriver_Arne_ResampleHW>;

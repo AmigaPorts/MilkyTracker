@@ -4,6 +4,7 @@
 #include <exec/types.h>
 extern APTR AllocSample(ULONG size);
 extern void FreeSample(APTR mem);
+mp_uint32 SamplePool::revision = 0;
 #else
 static void *AllocSample(mp_uint32 bytes) { return new(std::nothrow) mp_ubyte[bytes]; }
 static void FreeSample(void *mem) { delete[] static_cast<mp_ubyte *>(mem); }
@@ -32,6 +33,9 @@ mp_ubyte *SamplePool::allocate(mp_uint32 bytes, mp_uint32 prefix)
 void SamplePool::release(Entry *entry)
 {
 	if (!entry) return;
+	#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
+	++revision;
+#endif
 	if (entry->bank) FreeSample(entry->bank);
 	FreeSample(entry);
 }
