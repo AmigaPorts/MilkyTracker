@@ -826,6 +826,30 @@ void PlayerController::muteChannel(mp_sint32 c, bool m)
 		player->muteChannel(c, m);
 }
 
+#ifdef MILKY_MUI_OCTAMED
+mp_sint32 PlayerController::getChannelLevel(mp_sint32 c) const
+{
+	if (!player || c<0 || c>=player->initialNumChannels) return 0;
+	const ChannelMixer::TMixerChannel &ch=player->channel[c];
+	if (!(ch.flags & ChannelMixer::MP_SAMPLE_PLAY) || (ch.flags & ChannelMixer::MP_SAMPLE_MUTE))
+		return 0;
+	// Estimate the peak at the current source position. Reading a short
+	// interval also works with direct DMA, which has no software mix buffer.
+	const mp_sbyte *pcm=SamplePool::pcm(ch.sample);
+	if (!pcm || ch.smppos<0 || ch.smplen<=0) return 0;
+	mp_sint32 pos=ch.smppos;
+	if (pos>=ch.loopend && (ch.flags&3) && ch.loopend>ch.loopstart)
+		pos=ch.loopstart+(pos-ch.loopstart)%(ch.loopend-ch.loopstart);
+	mp_sint32 peak=0;
+	for (int i=0; i<48 && pos<ch.smplen && pos<ch.loopend; ++i,++pos) {
+		mp_sint32 v=(ch.flags&4) ? reinterpret_cast<const mp_sword *>(pcm)[pos] : pcm[pos]*256;
+		if (v<0) v=-v;
+		if (v>peak) peak=v;
+	}
+	return (peak*ch.vol)>>15;
+}
+#endif
+
 bool PlayerController::isChannelMuted(mp_sint32 c)
 {
 	return muteChannels[c];

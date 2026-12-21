@@ -87,6 +87,9 @@
 #include "DisplayDeviceFB_SDL.h"
 #include "Screen.h"
 #include "Tracker.h"
+#ifdef MILKY_MUI
+#include "../amiga/MUIInterface.h"
+#endif
 #include "PPMutex.h"
 #include "PPSystem_POSIX.h"
 #include "PPPath_POSIX.h"
@@ -961,6 +964,12 @@ int main(int argc, char *argv[])
 	parser.addPositionalArg("input", "Input module file (.xm)", false);
 	
 	// Register all command line options
+#ifdef MILKY_MUI_STANDARD
+	parser.addOption("-mui", false, "Show MUI controls");
+#endif
+#ifdef MILKY_MUI_OCTAMED
+	parser.addOption("-octamed", false, "Show the OctaMED-style MUI panel");
+#endif
 	parser.addOption("-bpp", true, "Set bits per pixel");
 	parser.addOption("-nosplash", false, "Skip splash screen");
 	parser.addOption("-swap", false, "Swap red and blue colors");
@@ -1077,13 +1086,28 @@ int main(int argc, char *argv[])
 		free(loadFile);
 	}
 
+#ifdef MILKY_MUI
+	MUIInterface::configure(parser.hasOption("-mui"),parser.hasOption("-octamed"));
+	MUIInterface::openInterface();
+#endif
 	// enable system screensaver
 	SDL_EnableScreenSaver();
 
 	// Main event loop
 	done = 0;
-	while (!done && SDL_WaitEvent(&event))
+	while (!done)
 	{
+#ifdef MILKY_MUI
+		if (MUIInterface::enabled())
+		{
+			globalMutex->lock();
+			myTracker->processMUI();
+			globalMutex->unlock();
+			if (!SDL_WaitEventTimeout(&event, 20)) continue;
+		}
+		else
+#endif
+		if (!SDL_WaitEvent(&event)) break;
 		switch (event.type)
 		{
 			case SDL_QUIT:
@@ -1138,6 +1162,9 @@ int main(int argc, char *argv[])
 	globalMutex->lock();
 #ifdef HAVE_LIBRTMIDI
 	delete myMidiReceiver;
+#endif
+#ifdef MILKY_MUI
+	MUIInterface::dispose();
 #endif
 	delete myTracker;
 	myTracker = NULL;

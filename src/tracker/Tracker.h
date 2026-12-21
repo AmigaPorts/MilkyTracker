@@ -455,6 +455,9 @@ private:
 	void estimateSongLength(bool signalWait = false);
 
 public:
+#ifdef MILKY_MUI
+	void processMUI();
+#endif
 	Tracker();
 
 	virtual ~Tracker();

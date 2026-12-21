@@ -11,7 +11,6 @@
 #include "PlayerMaster.h"
 #ifdef MILKY_MUI
 #include "MUIInterface.h"
-#include "PlayerLogic.h"
 #endif
 #include "../../milkyplay/drivers/amiga/AudioDriver_Paula.h"
 #include "../../milkyplay/drivers/amiga/AudioDriver_AHI.h"
@@ -251,6 +250,10 @@ int AmigaApplication::start()
             }
 
             if(screen) {
+#ifdef MILKY_MUI_STANDARD
+                window = MUIInterface::openEditor(screen,windowSize.width,windowSize.height);
+                if (!window)
+#endif
                 window = OpenWindowTags(NULL,
                     WA_CustomScreen  , (_sfdc_vararg) screen,
                     WA_Left          , 0,
@@ -419,13 +422,7 @@ AmigaApplication::loop()
         }
 
 #ifdef MILKY_MUI
-        switch (MUIInterface::poll()) {
-        case MUIInterface::Open: tracker->loadType(FileTypes::FileTypeSongAllModules); break;
-        case MUIInterface::Play: tracker->playerLogic->playSong(); break;
-        case MUIInterface::Stop: tracker->playerLogic->stopSong(); break;
-        case MUIInterface::Save: tracker->saveAs(); break;
-        default: break;
-        }
+        if (MUIInterface::enabled()) tracker->processMUI();
 #endif
         // After that handle Intuition messages
         if(signal & portMask) {
@@ -680,8 +677,12 @@ int AmigaApplication::stop()
     delete tracker;
 
     // Clean Intuition UI
-    if(window)
-        CloseWindow(window);
+    if(window) {
+#ifdef MILKY_MUI_STANDARD
+        if (!MUIInterface::closeEditor(window))
+#endif
+            CloseWindow(window);
+    }
     if(pubScreen)
         UnlockPubScreen(0, pubScreen);
     if(screen)

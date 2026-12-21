@@ -339,6 +339,7 @@ private:
 	
 public:
 	void invokeSetSampleVolume() { executeMenuCommand(MenuCommandIDVolumeBoost); }
+	void invokeFilter() { executeMenuCommand(MenuCommandIDFilter); }
 	void invokeSynth() { executeMenuCommand(MenuCommandIDSynth); }
 	void invokeSoundfont() { executeMenuCommand(MenuCommandIDSoundfont); }
 	

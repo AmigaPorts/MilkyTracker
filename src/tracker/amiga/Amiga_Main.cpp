@@ -155,6 +155,8 @@ static struct {
 	long planar;
 	long aga;
 	long rtg;
+	long mui;
+	long octamed;
 	char *file;
 } args;
 
@@ -604,8 +606,8 @@ static int setup(AmigaApplication * app)
     app->setBpp(displayModeDepths[displayIndex]);
 
 	// Show setup only if forced or if prefs have not been stored already
-	#ifdef MILKY_MUI
-	if (MUIInterface::available()) {
+#ifdef MILKY_MUI
+	if (MUIInterface::enabled()) {
 		unsigned mode = displayIndex;
 		unsigned mix = app->getAudioMixer();
 		if (mix > 2) mix = 0;
@@ -917,6 +919,12 @@ static int boot(int argc, char * argv[])
 		CurrentDir(oldDir);
 	}
 
+#ifdef MILKY_MUI
+#ifdef MILKY_MUI_DEFAULT
+	args.mui = 1;
+#endif
+	MUIInterface::configure(args.mui,args.octamed);
+#endif
 	// Show setup dialog
 	ret = setup(app);
 	if (args.aga && app->getBpp() != 8) ret = -4;
@@ -937,7 +945,7 @@ static int boot(int argc, char * argv[])
 			app->stop();
 		} else {
 #ifdef MILKY_MUI
-			MUIInterface::openTransport();
+			MUIInterface::openInterface();
 #endif
 			do {
 				app->loop();
@@ -963,7 +971,7 @@ int main2(int argc, char * argv[])
 	struct RDArgs * rd;
 	int ret = 0;
 
-	rd = ReadArgs("SETUP/S,AHI/S,HYBRID/S,PLANAR/S,AGA/S,RTG/S,FILE", (LONG *) &args, NULL);
+	rd = ReadArgs("SETUP/S,AHI/S,HYBRID/S,PLANAR/S,AGA/S,RTG/S,MUI/S,OCTAMED/S,FILE", (LONG *) &args, NULL);
 
 	INFO("Checking hardware", NULL);
 

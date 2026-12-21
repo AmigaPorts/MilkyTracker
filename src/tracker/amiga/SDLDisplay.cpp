@@ -5,6 +5,9 @@
 #include "Log.h"
 #include "PPUI.h"
 #include "Tracker.h"
+#ifdef MILKY_MUI
+#include "MUIInterface.h"
+#endif
 #include "PlayerMaster.h"
 #include "../../milkyplay/drivers/amiga/AudioDriver_Amiga.h"
 #include "SDL_KeyTranslation.h"
@@ -145,6 +148,9 @@ void AmigaApplication::loop()
 		if (Wait(vbMask | SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) break;
 		auto *driver = static_cast<AudioDriverInterface_Amiga *>(const_cast<AudioDriverInterface *>(tracker->playerMaster->getCurrentDriver()));
 		if (driver) driver->bufferAudio();
+#ifdef MILKY_MUI
+		if (MUIInterface::enabled()) tracker->processMUI();
+#endif
 		SDL_Event e;
 		while (VIDEO(PollEvent)(&e)) {
 			switch (e.type) {

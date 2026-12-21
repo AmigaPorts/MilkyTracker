@@ -17,12 +17,56 @@ a screen at run time.
 | AMIGA_FRONTEND | Display and input | Runtime |
 | --- | --- | --- |
 | NATIVE (default) | 640×480 interlaced planar, 16 colors on OCS/ECS/AGA or 256 on AGA. Window or fullscreen on RTG | OS 3.x, optional Picasso96 or CyberGraphX |
-| MUI | Native screens, MUI startup dialog and public-screen Open, Play, Stop and Save As controls | MUI 3.8, with GadTools setup fallback |
+| MUI | Native build with standard MUI selected by default | MUI 3.8, with GadTools setup fallback |
 | SDL12 | SDL 1.2 RTG fullscreen, RGB565 software surface | CGX or Picasso96 with CGX support |
 | SDL2 | SDL2 RTG fullscreen, RGB565 software surface | Matching sdl2.library v33 in LIBS: for the shared build |
 
-The editor uses PPUI in every build. The MUI controls live on the public
-screen, which can be behind the editor's custom screen.
+### Optional MUI interfaces
+
+Each Amiga display backend has two independent build options,
+`AMIGA_MUI` and `AMIGA_MUI_OCTAMED`. Both default to ON when CMake finds
+the SDK. Set either or both to OFF to omit them. Use `AMIGA_FRONTEND=NATIVE`
+for a 68k build without MUI. The `MUI` frontend preset needs standard MUI.
+MUI loads on request. The regular editor remains available if opening
+muimaster.library fails.
+
+| Interface | AmigaOS 3.x | PPC SDL |
+| --- | --- | --- |
+| Standard | `MilkyTracker MUI RTG Work:Modules/Fairlight` | `MilkyTracker -mui` |
+| Classic | `MilkyTracker OCTAMED RTG Work:Modules/Fairlight` | `MilkyTracker -octamed` |
+
+Standard mode keeps the actual PPUI controls, layout and keyboard handling.
+On native fullscreen displays a borderless MUI window hosts the editor.
+SDL and Workbench windowed displays keep their own editor window and
+provide a MUI command window on F12. The 68k `SETUP MUI` combination
+selects the MUI display, audio and mixer requester. Plain `SETUP` uses
+the original GadTools selector unless the MUI frontend preset is in use.
+
+Classic mode uses a separate 640×256 high-resolution screen on 68k.
+The selected editor backend stays open underneath. The title uses
+the version from the MilkyTracker build. The pattern monitor shows four
+tracks at a time. Click a track number to mute or unmute it. The arrows
+above the volume controls page through tracks. CH.MODE changes the
+module channel count. The other arrow pairs adjust ticks and instrument.
+Click BPM to decrease tempo and its numeric value to increase it.
+
+| Classic control | MilkyTracker action |
+| --- | --- |
+| PLAY SONG, PLAY BLOCK, CONT., STOP | Start, resume or stop song or pattern playback |
+| FILES, MISC, STS | Disk menu, quick options, settings |
+| INSTR, NOTES, TRANS, RANGE | Instrument editor, instrument editor, transpose, advanced edit |
+| SMPED, SLIST, SYNTH | Sample editor, sample editor, MilkySynth |
+| VOL, FILTER | Sample volume and filter tools |
+| HEX, DEC | Change the display of volume command parameters |
+| MIDI | Settings. MIDI playback is unavailable |
+| EDIT, title or pattern area | Return to the PPUI editor for detailed editing |
+
+Use the Amiga screen cycling shortcut to return to the other screen.
+These controls use MilkyTracker commands. The classic view does not
+implement every original submenu or direct pattern entry. The meters
+estimate peaks from a short interval of each active sample.
+
+### Display and audio selection
 
 Run `MilkyTracker SETUP` to choose a display and audio driver. The following
 examples skip the selector and load a module. Supply the actual path to your
@@ -37,7 +81,12 @@ MilkyTracker RTG HYBRID Work:Modules/Studio.med
 
 * Paula supports the TiTAN direct hardware and mixing modes. Direct DMA
   uses 8-bit chip RAM samples. A 16-bit source keeps its original PCM
-  alongside a reduced-precision DMA copy.
+  alongside a reduced-precision DMA copy. The sample pool prepares
+  half, quarter and eighth rate versions for Paula and Arne as space
+  and sample length permit. At note start the driver chooses a version
+  that fits the hardware period and loop length. It holds that scale
+  until retrigger. Extreme slides can reach the period limit. AHI
+  uses the original PCM and needs no extra copies on its own.
 * AHI sends the whole stereo mix to unit 0. Install ahi.device, the card
   driver and its audio modes, then configure the unit in AHI preferences.
 * Hybrid sends tracks 1–4 directly to Paula and mixes only tracks 5 and up
@@ -110,6 +159,9 @@ emulator playback on PPC remain untested. The example uses an external
 [SDL 2.32.11 MorphOS SDK](https://morphos-storage.net/?id=2468135)
 mounted read-only. Point MOS_SDK at its SDK directory. The tested PPC
 builds disable zlib because of a C runtime mismatch in the OS4 SDK.
+The OS4 example uses headers from the
+[official MUI SDK release](https://github.com/amiga-mui/muidev/releases/tag/MUI-5.0-20210831).
+The MorphOS compiler image includes MUI headers.
 
 ```bash
 build_amiga_ppc() {
@@ -127,8 +179,10 @@ build_amiga_ppc() {
         -DCMAKE_DISABLE_FIND_PACKAGE_ZLIB=ON "$@" && cmake --build . -j8
     ' sh "$target" "$@"
 }
-mount_sdk=()
-build_amiga_ppc ppc-amigaos build-os4 -DPPC_CRT=newlib
+MUI_SDK="$HOME/SDK/MUI/C/include"
+mount_sdk=(-v "$MUI_SDK:/mui:ro")
+build_amiga_ppc ppc-amigaos build-os4 -DPPC_CRT=newlib \
+  -DAMIGA_MUI_INCLUDE=/mui -DAMIGA_MUI=ON -DAMIGA_MUI_OCTAMED=ON
 MOS_SDK="$HOME/SDL_2.32.11_Libraries/SDK"
 mount_sdk=(-v "$MOS_SDK:/sdl:ro")
 build_amiga_ppc ppc-morphos build-mos -DAMIGA_SDL_INCLUDE=/sdl/include/SDL2 \
@@ -263,7 +317,9 @@ renders were within 0.8 seconds of libopenmpt’s reported durations.
 
 FS-UAE checks used Kickstart 3.1, PAL and accelerated CPUs with extra fast
 RAM. The 68020 soft-float build ran on OCS and ECS. The 68040 build ran
-on AGA, Picasso96 uaegfx, SDL 1.2 and SDL2. MUI setup opened under MUI 3.8.
+on AGA, Picasso96 uaegfx, SDL 1.2 and SDL2. MUI 3.8
+checks covered setup, the full standard editor on RTG and the classic
+screen with Fairlight. Stop, Play Block and SMPED were exercised.
 The 16-track OSS.r-type test with emulated Toccata showed completed nonzero
 AHI writes with no I/O errors and all four Paula DMA channels enabled.
 These checks do not measure analog output, long-term synchronization,

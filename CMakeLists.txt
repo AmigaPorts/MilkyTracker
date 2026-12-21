@@ -225,6 +225,20 @@ elseif(AMIGA OR AROS)
         if(NOT AMIGA_FRONTEND IN_LIST _frontends)
             message(FATAL_ERROR "Choose AMIGA_FRONTEND from ${_frontends}")
         endif()
+        # MUI is a runtime choice independent of display, input and sound.
+        # Keep the older MUI frontend as a native build defaulting to MUI.
+        find_path(AMIGA_MUI_INCLUDE NAMES proto/muimaster.h
+            HINTS "${TOOLCHAIN_PATH}/include" "${TOOLCHAIN_PATH}/os-include"
+                  "${TOOLCHAIN_PATH}/m68k-amigaos/include")
+        set(_has_mui_sdk OFF)
+        if(AMIGA_MUI_INCLUDE OR AMIGA_FRONTEND STREQUAL "MUI")
+            set(_has_mui_sdk ON)
+        endif()
+        option(AMIGA_MUI "Include the optional standard MUI interface" ${_has_mui_sdk})
+        option(AMIGA_MUI_OCTAMED "Include the optional OctaMED-style MUI interface" ${_has_mui_sdk})
+        if(AMIGA_FRONTEND STREQUAL "MUI" AND NOT AMIGA_MUI)
+            message(FATAL_ERROR "The legacy MUI frontend requires AMIGA_MUI. Use NATIVE for a build without it.")
+        endif()
         if(AMIGA_FRONTEND MATCHES "^SDL")
             if(AMIGA_FRONTEND STREQUAL "SDL12")
                 set(_sdl SDL)
