@@ -58,8 +58,12 @@ void cell(char *out, const mp_ubyte *slot, unsigned effects, bool classic, bool 
 		out[9]=command || param ? digits[param&15] : '.';
 		return;
 	}
-	const char instrument=number<10 ? '0'+number : number<36 ? 'A'+number-10 : '?';
-	snprintf(out,10,"%.3s %c%02X%02X",note,instrument,command&255,param&255);
+	// MED uses a five-bit digit and a leading 1 for instruments 32–63.
+	// Use the last blank in the same field for larger tracker numbers.
+	using MUIInterface::ClassicGrid;
+	if (!slot[0] && number) note[1]='|';
+	snprintf(out,10,"%.3s%c%c%02X%02X",note,number<32?' ':ClassicGrid::instrumentDigit(number>>5),
+	         ClassicGrid::instrumentDigit(number),command&255,param&255);
 }
 }
 
@@ -379,7 +383,7 @@ class Session
 			return;
 		case ScreenLeft: case ScreenRight: case CursorLeft: case CursorRight: {
 			auto &cursor=edit.getCursor();
-			const int width=isClassic()?classicColumns(view.tracks):gridTracks();
+			const int width=isClassic()?ClassicGrid(view.tracks).columns:gridTracks();
 			int c=cursor.channel+(action==ScreenRight?width:action==ScreenLeft?-width:action==CursorRight?1:-1);
 			if (action==ScreenRight && c>=view.tracks) c=view.tracks-1;
 			if (action==ScreenLeft && c<0) c=0;
@@ -434,13 +438,13 @@ class Session
 			return;
 		}
 		case SetRow: case GridSelect: {
-			const int width=isClassic()?classicColumns(view.tracks):gridTracks();
+			const int width=isClassic()?ClassicGrid(view.tracks).columns:gridTracks();
 			int r=inputValue();
 			if (action==GridSelect) {
 				int c=firstTrack+inputValue()%width;
 				if (c>=view.tracks) return;
 				edit.getCursor().channel=c;
-				r=row+inputValue()/width-(isClassic()?4:gridRows()/2);
+				r=row+inputValue()/width-(isClassic()?ClassicGrid::Center:gridRows()/2);
 			}
 			if (r>=0 && r<edit.getNumRows()) {
 				player->stop();
@@ -698,7 +702,7 @@ class Session
 		const bool classic=isClassic();
 		const TXMPattern &p=*edit.getPattern();
 		const int tracks=classic && p.medTracks && p.medTracks<m.header.channum ? p.medTracks : m.header.channum;
-		const int visibleRows=classic ? 12 : gridRows();
+		const int visibleRows=classic ? ClassicGrid::Rows : gridRows();
 		const bool reuse=!edited && playing && view.playing && advance>=0 && advance<visibleRows &&
 			view.block==editor->getCurrentPatternIndex() && view.firstTrack==firstTrack &&
 			view.tracks==tracks && view.rowCount==edit.getNumRows();
@@ -804,7 +808,7 @@ class Session
 		for (char *name : {view.title,view.instrument})
 			for (; *name; ++name) if ((unsigned char)*name<32) *name=' ';
 		for (int i=retained;i<visibleRows;++i) {
-			int r=view.row+i-(classic?4:gridRows()/2);
+			int r=view.row+i-(classic?ClassicGrid::Center:gridRows()/2);
 			char *line=view.lines[i];
 			if (!classic) memset(line,' ',80);
 			if (r<0 || r>=p.rows || !p.patternData) continue;

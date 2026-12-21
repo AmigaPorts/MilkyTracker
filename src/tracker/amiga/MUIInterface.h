@@ -1,6 +1,8 @@
 #ifndef MILKYTRACKER_MUI_INTERFACE_H
 #define MILKYTRACKER_MUI_INTERFACE_H
 
+#include "ClassicGrid.h"
+
 class ModuleEditor;
 enum class TrackerSection;
 namespace MUIInterface
@@ -33,7 +35,7 @@ namespace MUIInterface
 	// Standard grid columns use 11 cells per channel after the row number.
 	enum { GridTracks=7, GridRows=35, GridLeft=3, GridStride=11 };
 	struct View {
-		char title[24], instrument[24], rows[12][16][10];
+		char title[24], instrument[24], rows[ClassicGrid::Rows][16][10];
 		int soundMode, firstTrack, tracks, block, row, levels[16], rowCount, instruments, cursor;
 		unsigned char orders[256];
 		int order, orderCount, blockCount, bpm, ticks, ins, seconds;
@@ -43,7 +45,6 @@ namespace MUIInterface
 		signed char trace[16][48];
 	};
 
-	inline int classicColumns(int tracks) { return tracks<=4 ? 4 : tracks<=8 ? 8 : 16; }
 	void loadColors(const unsigned short *rgb);
 	void readColors(unsigned short *rgb);
 	bool saveInfo();

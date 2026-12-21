@@ -13,7 +13,7 @@ static ULONG narrowLoc[96];
 struct Binding { Object *object; ULONG attr, trigger; Action action; };
 struct ClassicUI {
 	Object *body, *pages, *orders[5], *entry, *space, *chord, *octave, *bpm, *ticks, *instrument, *row, *clock, *playSong, *playBlock, *hex, *dec;
-	Object *position, *block, *speed, *name, *number, *memory, *title, *scope;
+	Object *position, *positions, *block, *blocks, *speed, *length, *name, *number, *memory, *title, *scope;
 	UBYTE bars[2][43];
 	Object *quality, *tempoMode, *filter, *instrumentFilter, *stSlides, *effectKeys[4];
 	bool effects[4];
@@ -109,7 +109,7 @@ static Object *slider(Action action,int min,int max,int initial,const char *help
 	return bindControl(MUI_NewObject(MUIC_Slider,MUIA_Frame,rate || rgb ? MUIV_Frame_None : MUIV_Frame_Slider,
 		MUIA_Background,rate ? MUII_SHADOWFILL : MUII_BACKGROUND,InnerSpacing(0,0),
 		rgb ? MUIA_FixHeight : TAG_IGNORE,11,MUIA_Font,(ULONG)(rgb ? &small : font),MUIA_Slider_Horiz,TRUE,MUIA_Numeric_Min,min,
-		rate?MUIA_Numeric_Format:TAG_IGNORE,(ULONG)" ",
+		rate?MUIA_Numeric_Format:TAG_IGNORE,(ULONG)"",
 		MUIA_Numeric_Max,max,MUIA_Numeric_Value,initial,MUIA_ShortHelp,(ULONG)help,
 		MUIA_CycleChain,TRUE,TAG_DONE),action,MUIA_Numeric_Value,MUIV_EveryTime);
 }
@@ -211,17 +211,28 @@ static Object *orderRow(int index)
 static Object *playPage()
 {
 	static ClassicPanel<48> panel;
+	static ClassicPanel<5> sequence;
+	static ClassicPanel<3> tempo;
+	Object *readout=tempo.make(395,34,61,9,{
+		{ui.speed=field("",0,false),398,35,24,8},
+		{field("/",0,false,false,font),426,35,8,8},
+		{ui.length=field("",0,false),437,35,16,8}
+	},MUIV_Frame_Text);
+	// Right-aligned order numbers start at x=30 with baselines 27..59.
+	Object *orders=sequence.make(14,21,32,40,{
+		{orderRow(0),14,21,32,8},{orderRow(1),14,29,32,8},{orderRow(2),14,37,32,8},
+		{orderRow(3),14,45,32,8},{orderRow(4),14,53,32,8}
+	},MUIV_Frame_Text);
 	return panel.make(10,18,448,44,{
-		{orderRow(0),13,19,34,9},{orderRow(1),13,28,34,9},{orderRow(2),13,37,34,8},
-		{orderRow(3),13,45,34,8},{orderRow(4),13,53,34,8},
+		{orders,12,20,36,42},
 		{arrow(FirstOrder,MUII_TapeUp),48,19,20,11},
-		{arrow(PrevOrder,MUII_ArrowUp),48,30,20,11},
+		{arrow(PrevOrder,MUII_ArrowUp),48,30,20,10},
 		{arrow(NextOrder,MUII_ArrowDown),48,41,20,10},
-		{arrow(LastOrder,MUII_TapeDown),48,51,20,11},
+		{arrow(LastOrder,MUII_TapeDown),48,52,20,11},
 		{key(IncBlock,"+"),68,19,18,10},{key(DecBlock,"-"),86,19,18,10},
 		{key(InsertOrder,"INS"),68,29,36,11},{key(DeleteOrder,"DEL"),68,40,36,11},
 		{key(InsertAdvance,"INSv"),68,51,36,11},
-		{ui.bpm=slider(SetBPM,1,624,125,"Tempo in BPM or MED speed units"),105,18,189,15},
+		{ui.bpm=slider(SetBPM,1,240,125,"Tempo in BPM or MED speed units"),105,18,189,15},
 		{arrow(Slower,MUII_ArrowLeft),294,18,18,15},{arrow(Faster,MUII_ArrowRight),312,18,18,15},
 		{ui.ticks=slider(SetTicks,1,32,6,"Lines per beat in MED BPM mode, otherwise ticks per line"),330,18,92,15},
 		{arrow(FewerTicks,MUII_ArrowLeft),422,18,18,15},{arrow(MoreTicks,MUII_ArrowRight),440,18,18,15},
@@ -229,7 +240,7 @@ static Object *playPage()
 		{key(Decimal,"DEC"),162,33,30,11},{ui.filter=key(SampleFilter,"FILTER"),192,33,51,11},
 		{key(History,"E1"),243,33,26,11},{key(Meters,"E2"),269,33,26,11},
 		{key(Trace,"E3"),295,33,26,11},{ui.stSlides=key(ToggleSTSlides,"STS"),321,33,30,11},
-		{ui.tempoMode=key(ToggleTempoMode,"BPM"),357,33,36,11},{ui.speed=field("125/06"),393,33,65,11},
+		{ui.tempoMode=key(ToggleTempoMode,"BPM"),357,33,36,11},{readout,393,33,65,11},
 		{field("CH.MODE:",0,false,false,&captionFont),105,44,50,9},{ui.quality=key(SplitHQ,"HQ"),155,44,26,9},
 		{key(Channels4,"4"),106,53,15,9},{key(Channels5,"5"),121,53,15,9},
 		{key(Channels6,"6"),136,53,15,9},{key(Channels7,"7"),151,53,15,9},
@@ -313,8 +324,21 @@ static Object *classicRoot()
 		{key(BlockPage,"BLOCK"),462,45,58,10},{key(Transpose,"TRANS"),520,45,58,10},{key(Samples,"SMPED"),578,45,58,10},
 		{key(EditPage,"EDIT"),462,55,58,10},{key(Advanced,"RANGE"),520,55,58,10},{key(Samples,"SLIST"),578,55,58,10}
 	},MUIV_Frame_Button);
+	// These counters have independent number origins, with more room
+	// around the slash than a single monospaced string provides.
+	static ClassicPanel<3> position,block;
+	Object *orderCount=position.make(6,66,79,9,{
+		{ui.position=field("",0,false),6,67,32,8},
+		{field("/",0,false,false,font),40,67,8,8},
+		{ui.positions=field("",0,false),50,67,32,8}
+	},MUIV_Frame_Text);
+	Object *blockCount=block.make(89,66,64,9,{
+		{ui.block=field("",0,false),90,67,24,8},
+		{field("/",0,false,false,font),116,67,8,8},
+		{ui.blocks=field("",0,false),126,67,24,8}
+	},MUIV_Frame_Text);
 	Object *strip=status.make(0,64,640,13,{
-		{ui.position=field(""),4,65,83,11},{ui.block=field(""),87,65,68,11},
+		{orderCount,4,65,83,11},{blockCount,87,65,68,11},
 		{ui.octave=key(CycleOctave,"12"),155,65,22,11},{ui.entry=key(ToggleEntry,"E"),177,65,14,11},
 		{ui.space=key(AutoSpace,"SP"),191,65,22,11},{ui.chord=key(ToggleChord,"CHRD"),213,65,35,11},
 		{muteKey(0),248,64,7,6},{muteKey(1),255,64,7,6},{muteKey(2),262,64,7,6},{muteKey(3),269,64,7,6},
@@ -327,8 +351,8 @@ static Object *classicRoot()
 		{arrow(NextInstrument,MUII_ArrowRight,13),574,65,13,11},{field("01/01"),587,65,49,11}
 	});
 	pattern=bindControl((Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_InputMode,MUIV_InputMode_RelVerify,
-		MUIA_ShowSelState,FALSE,MUIA_Background,MUII_SHADOW,MUIA_FixHeight,120,TAG_DONE),GridSelect);
-	ui.body=group(Pages,{pattern,browser.body()},640,120);
+		MUIA_ShowSelState,FALSE,MUIA_Background,MUII_SHADOW,MUIA_FixHeight,ClassicGrid::Height,TAG_DONE),GridSelect);
+	ui.body=group(Pages,{pattern,browser.body()},ClassicGrid::Width,ClassicGrid::Height);
 	Object *bottom=info.make(0,197,640,11,{
 		{ui.memory=field("",0,true,true),0,197,176,11},{banner("",0,true),176,197,228,11},
 		{ui.title=banner("",0,true),404,197,202,11},{field("NRM"),606,197,34,11}
@@ -336,7 +360,7 @@ static Object *classicRoot()
 	ui.scope=(Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_Background,MUII_BACKGROUND,TAG_DONE);
 	return root.make(0,0,640,256,{
 		{head,0,0,640,13},{top,0,13,640,51},{strip,0,64,640,13},
-		{ui.body,0,77,640,120},{bottom,0,197,640,11},{ui.scope,0,208,640,48}
+		{ui.body,0,ClassicGrid::Top,ClassicGrid::Width,ClassicGrid::Height},{bottom,0,197,640,11},{ui.scope,0,208,640,48}
 	});
 }
 
@@ -415,6 +439,25 @@ static void prepareFont()
 			}
 			strike[row][c]=mask;
 			for (int y=row*3/2;y<(row+1)*3/2;++y) titleStrike[y][c]=bits;
+		}
+		// Centre the ROM glyph in the v4 16-pixel cell. The normal face
+		// leaves two pixels on each side, with narrower 1 and dash.
+		int ch=c+32;
+		int bearing=(ch=='4' || ch=='#') ? 1 : ch=='1' ? 4 : ch=='-' ? 3 : 2;
+		unsigned ink=0;
+		for (int r=0;r<8;++r) ink|=strike[r][c];
+		if (!ink) continue;
+		int first=0,last=15;
+		while (!(ink&(0x8000>>first))) ++first;
+		while (!(ink&(0x8000>>last))) --last;
+		int width=16-2*bearing;
+		for (int r=0;r<8;++r) {
+			UWORD original=strike[r][c], adjusted=0;
+			for (int i=0;i<width;++i) {
+				int src=first+((2*i+1)*(last-first+1))/(2*width);
+				if (original&(0x8000>>src)) adjusted|=0x8000>>(i+bearing+(ch=='D'));
+			}
+			strike[r][c]=adjusted;
 		}
 	}
 }
@@ -543,11 +586,8 @@ static Action classicAction(Action action,Action fileAction=Open)
 		struct Window *w=nativeWindow();
 		int x=w->MouseX-int(WORD(value(pattern,MUIA_LeftEdge)));
 		int y=w->MouseY-int(WORD(value(pattern,MUIA_TopEdge)));
-		int cols=classicColumns(ui.last.tracks), cell=64/cols;
-		if (x<4*cell || x>=640 || y<24 || y>=120) return None;
-		int track=(x-4*cell)/(9*cell);
-		if (track>=cols || ui.last.firstTrack+track>=ui.last.tracks) return None;
-		input=((y-24)/8)*cols+track;
+		input=ClassicGrid(ui.last.tracks).hit(x,y,ui.last.tracks-ui.last.firstTrack);
+		if (input<0) return None;
 		break;
 	}
 	default: break;
@@ -596,17 +636,20 @@ static void syncControls(const View &v,bool all)
 	if (all || strcmp(v.title,old.title)) textField(ui.title,v.title);
 	if (all || strcmp(v.instrument,old.instrument)) textField(ui.name,v.instrument);
 	if (all || v.ins!=old.ins) {
-		snprintf(buf,sizeof(buf),"%02X",v.ins);
+		buf[0]=ClassicGrid::instrumentDigit(v.ins>>5);
+		buf[1]=ClassicGrid::instrumentDigit(v.ins);
+		buf[2]=0;
 		textField(ui.number,buf);
 	}
-	if (all || v.block!=old.block || v.blockCount!=old.blockCount) {
-		snprintf(buf,sizeof(buf),"%03d/%03d",v.block,v.blockCount-1);
-		textField(ui.block,buf);
-	}
-	if (all || v.order!=old.order || v.orderCount!=old.orderCount) {
-		snprintf(buf,sizeof(buf),"%04d/%04d",v.order+1,v.orderCount);
-		textField(ui.position,buf);
-	}
+	auto number=[&](Object *obj,int current,int previous,const char *format) {
+		if (!all && current==previous) return;
+		snprintf(buf,sizeof(buf),format,current);
+		textField(obj,buf);
+	};
+	number(ui.block,v.block,old.block,"%03d");
+	number(ui.blocks,v.blockCount-1,old.blockCount-1,"%03d");
+	number(ui.position,v.order+1,old.order+1,"%04d");
+	number(ui.positions,v.orderCount,old.orderCount,"%04d");
 	if (all || v.orderCount!=old.orderCount || v.order!=old.order || memcmp(v.orders,old.orders,sizeof(v.orders))) {
 		for (int i=0;i<5;++i) {
 			int pos=v.order+i-2;
@@ -622,13 +665,11 @@ static void syncControls(const View &v,bool all)
 	if (all || v.entry!=old.entry) highlight(ui.entry,v.entry);
 	if (all || v.step!=old.step) highlight(ui.space,v.step!=0);
 	if (all || v.chord!=old.chord) highlight(ui.chord,v.chord);
-	if (all || v.spd!=old.spd) {
-		textField(ui.tempoMode,v.spd?"SPD":"BPM");
-		quiet(ui.bpm,MUIA_Numeric_Max,v.spd?240:624);
-	}
+	if (all || v.spd!=old.spd) textField(ui.tempoMode,v.spd?"SPD":"BPM");
+	if (all || (v.bpm>240)!=(old.bpm>240)) quiet(ui.bpm,MUIA_Numeric_Max,v.bpm>240?624:240);
 	if (all || v.spd!=old.spd || v.bpm!=old.bpm || v.ticks!=old.ticks) {
-		snprintf(buf,sizeof(buf),"%03d/%02d",v.bpm,v.ticks);
-		textField(ui.speed,buf);
+		number(ui.speed,v.bpm,old.bpm,"%03d");
+		number(ui.length,v.ticks,v.spd!=old.spd?-1:old.ticks,v.spd?"%02X":"%02d");
 		quiet(ui.bpm,MUIA_Numeric_Value,v.bpm);
 		quiet(ui.ticks,MUIA_Numeric_Value,v.ticks);
 	}
@@ -657,77 +698,103 @@ static void paintGrid(RastPort &rp,const View &v,bool all)
 {
 	const View &old=ui.last;
 	const int x=WORD(value(pattern,MUIA_LeftEdge)),y=WORD(value(pattern,MUIA_TopEdge));
-	if (value(pattern,MUIA_Width)<640 || value(pattern,MUIA_Height)<120) return;
+	const ClassicGrid grid(v.tracks);
+	if (value(pattern,MUIA_Width)<grid.Width || value(pattern,MUIA_Height)<grid.Height) return;
+	const int visible=std::min(grid.columns,v.tracks-v.firstTrack);
+	const bool rebuild=all || v.firstTrack!=old.firstTrack || v.tracks!=old.tracks ||
+		v.cursor!=old.cursor || memcmp(v.muted,old.muted,sizeof(v.muted));
+	const bool lines=rebuild || v.row!=old.row || v.block!=old.block ||
+	                 memcmp(v.rows,old.rows,sizeof(v.rows));
+	const bool signals=(ui.effects[Trace-History] || ui.effects[Meters-History]) &&
+	                   (v.playing || old.playing);
+	if (!lines && !signals) return;
+
+	// Plane zero carries all 15 text rows, including the rows underneath
+	// the labels. On the private screen the upper planes need no scrolling.
+	// Workbench pens do not have a predictable bit pattern.
+	const int lower=grid.Center+1;
+	const bool overlay=rebuild || windowed;
+	int start=lines ? 0 : lower;
 	SetDrMd(&rp,JAM2);
-	const int cols=classicColumns(v.tracks), cell=64/cols, origin=4*cell, stride=9*cell;
-	const int visible=v.tracks-v.firstTrack<cols ? v.tracks-v.firstTrack : cols;
-	const bool header=all || v.firstTrack!=old.firstTrack || v.tracks!=old.tracks ||
-	                  memcmp(v.muted,old.muted,sizeof(v.muted));
-	if (header) {
-		SetAPen(&rp,MUIInterface::pen(Ink));
-		RectFill(&rp,x,y,x+639,y+23);
+	if (!overlay && lines) {
+		SetWriteMask(&rp,1);
+		int delta=v.row-old.row;
+		if (delta>0 && delta<lower && v.block==old.block &&
+		    !memcmp(v.rows,old.rows+delta,(lower-delta)*sizeof(v.rows[0]))) {
+			start=lower-delta;
+			ClipBlit(&rp,x,y+delta*8,&rp,x,y,grid.Width,start*8,0xc0);
+		}
+	}
+	TextFont *rowFont=grid.columns==4 ? &wide : grid.columns==8 ? font : &compactGridFont;
+	SetFont(&rp,rowFont);
+	for (int i=start;i<grid.Rows;++i) {
+		if (i==lower && !windowed) SetWriteMask(&rp,0xff);
+		char line[160];
+		memset(line,' ',grid.Width/grid.cell);
+		if (v.rows[i][0][0]) {
+			snprintf(line,5,"%03d",v.row+i-grid.Center);
+			line[3]=' ';
+			for (int c=0;c<visible;++c)
+				if (v.rows[i][c][0]) memcpy(line+4+9*c,v.rows[i][c],9);
+		}
+		SetAPen(&rp,pen(i==grid.Center ? Light : White));
+		SetBPen(&rp,pen(i==grid.Center ? Shadow : Ink));
+		Move(&rp,x,y+i*8+rowFont->tf_Baseline);
+		Text(&rp,line,grid.Width/grid.cell);
+	}
+
+	SetDrMd(&rp,JAM1);
+	if (!windowed) SetWriteMask(&rp,6);
+	if (overlay && lines) {
 		SetFont(&rp,font);
-		SetBPen(&rp,MUIInterface::pen(Ink));
+		SetAPen(&rp,pen(Rose));
+		// The units digit is on the second baseline. Only double-digit
+		// widths have a character on the first baseline.
 		char width[4];
-		snprintf(width,sizeof(width),"%d",v.tracks);
-		SetAPen(&rp,MUIInterface::pen(Rose));
-		for (int i=0;width[i];++i) {
-			Move(&rp,x+8,y+font->tf_Baseline+8*i);
+		int digits=snprintf(width,sizeof(width),"%d",v.tracks);
+		for (int i=0;i<digits && i<2;++i) {
+			Move(&rp,x+grid.origin-8,y+14-8*(digits-1-i));
 			Text(&rp,width+i,1);
 		}
 		for (int c=0;c<visible;++c) {
-			char label[20];
-			const bool mute=v.muted[(v.firstTrack&15)+c];
-			snprintf(label,sizeof(label),mute && cols<16 ? "%X MUTE" : "%X",v.firstTrack+c);
-			SetAPen(&rp,MUIInterface::pen(mute ? Grey : Rose));
-			Move(&rp,x+8*cell-8+stride*c,y+font->tf_Baseline);
+			char label[4];
+			snprintf(label,sizeof(label),"%X",v.firstTrack+c);
+			SetAPen(&rp,pen(v.muted[(v.firstTrack&15)+c] ? Grey : Rose));
+			Move(&rp,x+grid.label(c),y+6);
 			Text(&rp,label,strlen(label));
 		}
 	}
-	TextFont *rowFont=cols==4 ? &wide : cols==8 ? font : &compactGridFont;
-	SetFont(&rp,rowFont);
-	const bool lines=header || v.row!=old.row || v.block!=old.block || v.cursor!=old.cursor ||
-	                 memcmp(v.rows,old.rows,sizeof(v.rows));
-	if (lines || ((ui.effects[Trace-History] || ui.effects[Meters-History]) && (v.playing || old.playing))) {
-		for (int i=lines ? 0 : 5;i<12;++i) {
-			char line[160];
-			memset(line,' ',640/cell);
-			if (v.rows[i][0][0]) {
-				snprintf(line,5,"%03d",v.row+i-4);
-				if (line[3]==0) line[3]=' ';
-				for (int c=0;c<visible;++c)
-					if (v.rows[i][c][0]) memcpy(line+4+9*c,v.rows[i][c],9);
-			}
-			SetAPen(&rp,MUIInterface::pen(i==4 ? Light : White));
-			SetBPen(&rp,MUIInterface::pen(i==4 ? Shadow : Ink));
-			Move(&rp,x,y+24+i*8+rowFont->tf_Baseline);
-			Text(&rp,line,640/cell);
-		}
-		SetAPen(&rp,MUIInterface::pen(Rose));
-		for (int c=1;c<visible;++c) {
-			int left=x+origin+stride*c;
-			RectFill(&rp,left-1,y,left-(cols>4),y+119);
-		}
-		if (v.cursor>=v.firstTrack && v.cursor<v.firstTrack+visible) {
-			SetAPen(&rp,MUIInterface::pen(Red));
-			int edge=x+origin+stride*(v.cursor-v.firstTrack);
-			RectFill(&rp,edge,y+56,edge+3*cell-1,y+56);
-			RectFill(&rp,edge,y+63,edge+3*cell-1,y+63);
-		}
+	SetAPen(&rp,pen(Rose));
+	const int top=overlay && lines ? y : y+lower*8;
+	for (int c=1;c<visible;++c) {
+		int left=x+grid.divider(c);
+		RectFill(&rp,left,top,left+(grid.columns==4),y+grid.Height-1);
 	}
+	if (v.cursor>=v.firstTrack && v.cursor<v.firstTrack+visible) {
+		int left=x+grid.left(v.cursor-v.firstTrack),right=left+3*grid.cell;
+		if (!windowed) SetWriteMask(&rp,4);
+		SetAPen(&rp,pen(Red));
+		if (overlay && lines) {
+			RectFill(&rp,left,y+grid.CursorTop,right,y+grid.CursorTop);
+			RectFill(&rp,left,y+grid.CursorTop+1,left,y+grid.CursorBottom-1);
+			RectFill(&rp,right,y+grid.CursorTop+1,right,y+grid.CursorBottom-1);
+		}
+		// The bottom edge overlaps the first row refreshed under the meters.
+		RectFill(&rp,left,y+grid.CursorBottom,right,y+grid.CursorBottom);
+	}
+	if (!windowed) SetWriteMask(&rp,0xff);
 	for (int c=0;c<visible;++c) {
 		if (!v.levels[c]) continue;
-		const int edge=x+origin+stride*c;
 		if (ui.effects[Trace-History] && c<4 && v.soundMode<=4) {
-			SetAPen(&rp,MUIInterface::pen(Rose));
+			SetAPen(&rp,pen(Rose));
 			for (int i=0;i<48;++i)
-				WritePixel(&rp,edge+i*stride/48,y+91-v.trace[c][i]*26/32);
+				WritePixel(&rp,x+grid.left(c)+i*grid.stride/48,y+91-v.trace[c][i]*26/32);
 		}
 		if (!ui.effects[Meters-History]) continue;
 		int h=v.levels[c]*56/320;
 		if (h>56) h=56;
 		if (h && meter)
-			BltBitMapRastPort(meter,0,56-h,&rp,edge+cell*23/4,y+120-h,cell,h,0xc0);
+			BltBitMapRastPort(meter,0,56-h,&rp,x+grid.meter(c),y+grid.Height-h,grid.cell,h,0xc0);
 	}
 }
 

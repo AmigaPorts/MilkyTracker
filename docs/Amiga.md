@@ -124,6 +124,12 @@ operation. SAVE INSTR writes XI. SAVE SMP writes WAV unless you enter an
 | BLOCK, EDIT | Track and block clipboard, pattern resizing, row operations and undo |
 | INSTR, SYNTH | Choose an instrument or open the shared synth editor |
 
+The classic pattern shows 15 rows with the cursor on the eighth. On the
+private planar screen the text scrolls underneath the fixed channel labels.
+Click a row in any track to move there. Classic instrument numbers use
+base 32, so instrument 31 is 0V and 32 is 10. The SPD readout shows ticks
+in hexadecimal. BPM displays lines per beat in decimal.
+
 FILTER, STS and the volume base are song settings. They survive a MED save
 even with INFO disabled. Playback commands FF8 and FF9 change the live filter
 without overwriting its initial state. The physical low-pass filter affects

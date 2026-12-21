@@ -1,6 +1,7 @@
 // The shared layout must be usable without linking either UI toolkit.
 #include "TrackerUI.h"
 #include "ControlIDs.h"
+#include "amiga/ClassicGrid.h"
 #include <cstdio>
 #include <vector>
 
@@ -88,8 +89,39 @@ public:
 	}
 };
 
+static bool checkClassicGrid()
+{
+	using MUIInterface::ClassicGrid;
+	if (ClassicGrid::Top+ClassicGrid::Height!=197 ||
+	    ClassicGrid::Top+ClassicGrid::CursorTop!=131 ||
+	    ClassicGrid::Top+ClassicGrid::CursorBottom!=141) return false;
+	for (int tracks : {4,8,12,16}) {
+		ClassicGrid grid(tracks);
+		const int origin=tracks==4 ? 64 : tracks==8 ? 32 : 16;
+		const int stride=tracks==4 ? 144 : tracks==8 ? 72 : 36;
+		if (grid.hit(origin-1,0,tracks)!=-1 || grid.hit(origin,120,tracks)!=-1 ||
+		    grid.hit(origin+stride*tracks,0,tracks)!=-1) return false;
+		for (int c=0;c<tracks;++c) {
+			if (grid.left(c)!=origin+c*stride ||
+			    grid.label(c)!=2*origin-8+c*stride ||
+			    grid.meter(c)!=(tracks==4 ? 150 : tracks==8 ? 67 : 33)+c*stride ||
+			    grid.divider(c)!=origin+c*stride-1) return false;
+			for (int r=0;r<15;++r) {
+				int index=r*grid.columns+c;
+				if (grid.hit(grid.left(c),r*8,tracks)!=index ||
+				    grid.hit(grid.left(c)+stride-1,r*8+7,tracks)!=index) return false;
+			}
+		}
+	}
+	return ClassicGrid::instrumentDigit(31)=='V' && ClassicGrid::instrumentDigit(32)=='0';
+}
+
 int main()
 {
+	if (!checkClassicGrid()) {
+		std::fprintf(stderr,"Invalid classic grid geometry or hit testing\n");
+		return 1;
+	}
 	if (trackerSectionFor(MAINMENU_CONFIG)!=TrackerSection::Configuration ||
 	    trackerSectionFor(MAINMENU_HELP)!=TrackerSection::Help ||
 	    trackerSectionFor(MAINMENU_INSEDIT)!=TrackerSection::Instrument ||
