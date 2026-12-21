@@ -172,9 +172,9 @@ private:
 			flags |= smp->type & 3;
 			
 			if (flags & 3)
-				player.playSample(chn, smp->sample, smp->samplen, 0, 0, false, smp->loopstart, smp->loopstart+smp->looplen, flags);
+				player.playSample(chn, smp->handle(), smp->samplen, 0, 0, false, smp->loopstart, smp->loopstart+smp->looplen, flags);
 			else
-				player.playSample(chn, smp->sample, smp->samplen, 0, 0, false, 0, smp->samplen, flags);
+				player.playSample(chn, smp->handle(), smp->samplen, 0, 0, false, 0, smp->samplen, flags);
 		}
 		else
 		{
@@ -184,7 +184,7 @@ private:
 			if (rangeEnd > (signed)smp->samplen)
 				rangeEnd = smp->samplen;
 
-			player.playSample(chn, smp->sample, smp->samplen, rangeStart, 0, false, 0, rangeEnd, flags);
+			player.playSample(chn, smp->handle(), smp->samplen, rangeStart, 0, false, 0, rangeEnd, flags);
 		}
 	}
 
@@ -1176,7 +1176,7 @@ bool PlayerController::isSamplePlaying(const TXMSample& smp, mp_sint32 channel, 
 	
 	// compare sample from sample editor against sample from current mixer channel
 	if (pos >= 0 && 
-		(void*)mixer->channel[channel].timeRecord[j].sample == (void*)smp.sample)
+		mixer->channel[channel].timeRecord[j].sample == smp.handle())
 	{
 		vol = (mixer->channel[channel].timeRecord[j].volPan & 0xFFFF) >> 1;
 		pan = (mixer->channel[channel].timeRecord[j].volPan) >> 16;
@@ -1302,7 +1302,7 @@ void PlayerController::grabSampleData(mp_uint32 chnIndex, mp_sint32 count, mp_si
 		if (channel.sample == NULL)
 			goto resort;
 		
-		channel.smplen = TXMSample::getSampleSizeInSamples((mp_ubyte*)channel.sample);
+		channel.smplen = TXMSample::getSampleSizeInSamples((mp_ubyte*)SamplePool::pcm(channel.sample));
 		channel.flags = chn->timeRecord[j].flags;
 		channel.smppos = chn->timeRecord[j].smppos % channel.smplen;
 		channel.smpposfrac = chn->timeRecord[j].smpposfrac;

@@ -362,33 +362,10 @@ AudioDriver_Arne_ResampleHW::playAudio()
 void
 AudioDriver_Arne_ResampleHW::setChannelFrequency(ChannelMixer::TMixerChannel * chn)
 {
-    const float minPeriod = 124.0f * 1024.0f;
-    float period = (float) chn->period;
-
-    channelExactPeriod[chn->index] = period / 1024.0f;
-
-    channelPlaybackShift[chn->index] = 0;
-
-    if(period < minPeriod) {
-        period *= 2.0f;
-        channelPlaybackShift[chn->index]++;
-    }
-    
-    if(period < minPeriod) {
-        period *= 2.0f;
-        channelPlaybackShift[chn->index]++;
-    }
-    
-    if(period < minPeriod) {
-        period *= 2.0f;
-        channelPlaybackShift[chn->index]++;
-    }
-
-    if(period < minPeriod) {
-        // @todo show warning somewhere?
-    }
-
-    period = period / 1024.0f;
+    const unsigned shift = channelPlaybackShift[chn->index];
+    channelExactPeriod[chn->index] = chn->period > 0 ? chn->period / 1024.0f : 1.0f;
+    float period = channelExactPeriod[chn->index] * (1u << shift);
+    if (period < 124.0f) period = 124.0f;
 
     mp_uword periodWord = (mp_uword) period;    
     
@@ -439,34 +416,14 @@ AudioDriver_Arne_ResampleHW::playSample(ChannelMixer::TMixerChannel * chn)
         }
     }
 
-    // Sets the period AND the playback shift we need to choose another sample version
+    const unsigned shift = SamplePool::scale(chn->sample,chn->period,chn->loopend-chn->loopstart);
+    channelPlaybackShift[chn->index] = shift;
     setChannelFrequency(chn);
-
-    // Shift down playback coefficients
-    mp_sint32 xshift = channelPlaybackShift[chn->index],
-        xsmppos = smppos,
-        xloopstart = chn->loopstart,
-        xloopend = chn->loopend;
-
-    if(xshift > 0) {
-        xsmppos >>= xshift;
-        xloopstart >>= xshift;
-        xloopend >>= xshift;
-    }
-
-    // Set sample
-    const mp_sbyte * xsample;
-    if(xshift == 3) {
-        xsample = chn->smp8x;
-    } else if(xshift == 2) {
-        xsample = chn->smp4x;
-    } else if(xshift == 1) {
-        xsample = chn->smp2x;
-    } else {
-        xsample = chn->sample;
-    }  
-    
-    if (!xsample) { stopSample(chn); return; }
+    const mp_sint32 xsmppos = smppos >> shift;
+    const mp_sint32 xloopstart = chn->loopstart >> shift;
+    const mp_sint32 xloopend = chn->loopend >> shift;
+    const mp_sbyte *xsample = SamplePool::version(chn->sample,shift,false);
+    if (!xsample || xloopend-xsmppos < 2) { stopSample(chn); return; }
     if(is16bit) {
         *((volatile mp_uint32 *) AUDIO_LOCHI(chn->index)) = (mp_uint32) (((mp_sword *) xsample) + xsmppos);
         *((volatile mp_uword *) AUDIO_MODE(chn->index)) = AUDIO_MODEF_16;
@@ -529,6 +486,7 @@ void
 AudioDriver_Arne_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn, mp_uint32 count)
 {
     int i;
+    ChannelMixer::TMixerChannel *voices = chn;
 
     // Handle one-shot
     for(i = 0; i < MAX_CHANNELS && i < count; i++) {
@@ -537,30 +495,13 @@ AudioDriver_Arne_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn, mp_uint
             chn->flags |= 1;
             chn->loopend = chn->loopendcopy;
 
-            // Shift down playback coefficients
-            mp_sint32 xshift = channelPlaybackShift[i],
-                xloopstart = chn->loopstart,
-                xloopend = chn->loopend;
-
-            if(xshift > 0) {
-                xloopstart >>= xshift;
-                xloopend >>= xshift;
-            }
-
-            // Set sample
-            const mp_sbyte * xsample;
-            if(xshift == 3) {
-                xsample = chn->smp8x;
-            } else if(xshift == 2) {
-                xsample = chn->smp4x;
-            } else if(xshift == 1) {
-                xsample = chn->smp2x;
-            } else {
-                xsample = chn->sample;
-            }  
-            
-            channelLoopStart[i] = (mp_uint32) xsample;
-            channelRepeatLength[i] = (mp_uword) (((xloopend - xloopstart) >> 1) & 0xffff);
+            const unsigned shift = channelPlaybackShift[i];
+            const mp_sint32 start = chn->loopstart >> shift;
+            const mp_sint32 end = chn->loopend >> shift;
+            const mp_sbyte *pcm = SamplePool::version(chn->sample,shift,false);
+            if (!pcm || end-start < 2) { stopSample(chn++); continue; }
+            channelLoopStart[i] = (mp_uint32)(pcm + ((chn->flags & 4) ? 2*start : start));
+            channelRepeatLength[i] = (end-start) >> 1;
             channelSamplePos[i] = ((channelSamplePos[i] - chn->loopstart) % (chn->loopend - chn->loopstart)) + chn->loopstart;
             channelSampleExactPos[i] = (float) channelSamplePos[i];
 
@@ -584,6 +525,8 @@ AudioDriver_Arne_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn, mp_uint
         float a = ((float) PAULA_CLK / 250.0f) / channelExactPeriod[i];
         channelSampleExactPos[i] += a;
         channelSamplePos[i] = (mp_sint32) channelSampleExactPos[i];
+        if (i < count && (voices[i].flags & ChannelMixer::MP_SAMPLE_PLAY))
+            voices[i].smppos = channelSamplePos[i];
     }
 }
 

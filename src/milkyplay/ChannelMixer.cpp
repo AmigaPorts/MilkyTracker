@@ -98,9 +98,6 @@ void ChannelMixer::ResamplerBase::directOutChannel(ChannelMixer* mixer, mp_uint3
 		case MP_SAMPLE_FADEOUT:
 		{
 			chn->sample = newChannel[c].sample;
-			chn->smp2x = newChannel[c].smp2x;
-			chn->smp4x = newChannel[c].smp4x;
-			chn->smp8x = newChannel[c].smp8x;
 			chn->smplen = newChannel[c].smplen;
 			chn->loopstart = newChannel[c].loopstart;
 			chn->loopend = newChannel[c].loopend;
@@ -148,9 +145,6 @@ void ChannelMixer::ResamplerBase::addChannelsNormal(ChannelMixer* mixer, mp_uint
 			case MP_SAMPLE_FADEOUT:
 			{
 				chn->sample = newChannel[c].sample;
-				chn->smp2x = newChannel[c].smp2x;
-				chn->smp4x = newChannel[c].smp4x;
-				chn->smp8x = newChannel[c].smp8x;
 				chn->smplen = newChannel[c].smplen;
 				chn->loopstart = newChannel[c].loopstart;
 				chn->loopend = newChannel[c].loopend;
@@ -289,9 +283,6 @@ void ChannelMixer::ResamplerBase::addChannelsRamping(ChannelMixer* mixer, mp_uin
 
 				// fade in new sample
 				chn->sample = newChannel[c].sample;
-				chn->smp2x = newChannel[c].smp2x;
-				chn->smp4x = newChannel[c].smp4x;
-				chn->smp8x = newChannel[c].smp8x;
 				chn->smplen = newChannel[c].smplen;
 				chn->loopstart = newChannel[c].loopstart;
 				chn->loopend = newChannel[c].loopend;
@@ -815,10 +806,7 @@ void ChannelMixer::setFilterAttributes(mp_sint32 chn, mp_sint32 cutoff, mp_sint3
 }
 
 void ChannelMixer::playSample(mp_sint32 c, // channel
-							  mp_sbyte* smp, // sample buffer
-							  mp_sbyte* smp2x, // 2x sped up sample buffer
-							  mp_sbyte* smp4x, // 4x sped up sample buffer
-							  mp_sbyte* smp8x, // 8x sped up sample buffer
+							  SamplePool::Handle smp,
 							  mp_sint32 smplen, // sample size
 							  mp_sint32 smpoffs, // sample offset
 							  mp_sint32 smpoffsfrac,
@@ -887,10 +875,7 @@ void ChannelMixer::playSample(mp_sint32 c, // channel
 	// play sample but don't ramp volume
 	if (!ramp)
 	{
-		channel[c].sample = (mp_sbyte*)smp;
-		channel[c].smp2x = (mp_sbyte*)smp2x;
-		channel[c].smp4x = (mp_sbyte*)smp4x;
-		channel[c].smp8x = (mp_sbyte*)smp8x;
+		channel[c].sample = smp;
 		channel[c].smplen = smplen;
 		channel[c].loopstart=lstart;
 		channel[c].loopend=len;
@@ -912,10 +897,7 @@ void ChannelMixer::playSample(mp_sint32 c, // channel
 	// currently no sample playing on that channel
 	else if (!(channel[c].flags&MP_SAMPLE_PLAY))
 	{
-		channel[c].sample=(mp_sbyte*)smp;
-		channel[c].smp2x = (mp_sbyte*)smp2x;
-		channel[c].smp4x = (mp_sbyte*)smp4x;
-		channel[c].smp8x = (mp_sbyte*)smp8x;
+		channel[c].sample=smp;
 		channel[c].smplen = smplen;
 		channel[c].loopstart=lstart;
 		channel[c].loopend=len;
@@ -959,10 +941,7 @@ void ChannelMixer::playSample(mp_sint32 c, // channel
 	// then play new sample and ramp volume up
 	else
 	{
-		newChannel[c].sample=(mp_sbyte*)smp;
-		newChannel[c].smp2x = (mp_sbyte*)smp2x;
-		newChannel[c].smp4x = (mp_sbyte*)smp4x;
-		newChannel[c].smp8x = (mp_sbyte*)smp8x;
+		newChannel[c].sample=smp;
 		newChannel[c].smplen = smplen;
 		newChannel[c].loopstart = lstart;
 		newChannel[c].loopend = len;
@@ -1065,9 +1044,6 @@ void ChannelMixer::hardwareOutChannel(MixerProxy * mixerProxy, mp_uint32 c)
 			// Fade out = switch sample while playing
 			case MP_SAMPLE_FADEOUT:
 				chn->sample = newChannel[c].sample;
-				chn->smp2x = newChannel[c].smp2x;
-				chn->smp4x = newChannel[c].smp4x;
-				chn->smp8x = newChannel[c].smp8x;
 				chn->smplen = newChannel[c].smplen;
 				chn->loopstart = newChannel[c].loopstart;
 				chn->loopend = newChannel[c].loopend;

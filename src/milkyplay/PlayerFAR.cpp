@@ -423,10 +423,7 @@ DoNote1:
 					if ((m&3) && module->instr[q].snum[0] != -1)
 					{
 						playSample(CurVoice,
-										   module->smp[module->instr[q].snum[0]].sample, // sample buffer
-										   module->smp[module->instr[q].snum[0]].sample2x, // sped up sample buffer
-										   module->smp[module->instr[q].snum[0]].sample4x, // sped up sample buffer
-										   module->smp[module->instr[q].snum[0]].sample8x, // sped up sample buffer
+										   module->smp[module->instr[q].snum[0]].handle(), // sample buffer
 										   module->smp[module->instr[q].snum[0]].samplen, // sample size
 										   0, // sample offset
 										   0, // sample offset fraction
@@ -438,10 +435,7 @@ DoNote1:
 					else
 					{
 						playSample(CurVoice,
-										   module->smp[module->instr[q].snum[0]].sample, // sample buffer
-										   module->smp[module->instr[q].snum[0]].sample2x, // sped up sample buffer
-										   module->smp[module->instr[q].snum[0]].sample4x, // sped up sample buffer
-										   module->smp[module->instr[q].snum[0]].sample8x, // sped up sample buffer
+										   module->smp[module->instr[q].snum[0]].handle(), // sample buffer
 										   module->smp[module->instr[q].snum[0]].samplen, // sample size
 										   0, // sample offset
 										   0, // sample offset fraction
@@ -499,10 +493,7 @@ NoNote1:
 				if ((m&3) && module->instr[q].snum[0] != -1)
 				{
 					playSample(CurVoice,
-									   module->smp[module->instr[q].snum[0]].sample, // sample buffer
-									   module->smp[module->instr[q].snum[0]].sample2x, // sped up sample buffer
-									   module->smp[module->instr[q].snum[0]].sample4x, // sped up sample buffer
-									   module->smp[module->instr[q].snum[0]].sample8x, // sped up sample buffer
+									   module->smp[module->instr[q].snum[0]].handle(), // sample buffer
 									   module->smp[module->instr[q].snum[0]].samplen, // sample size
 									   0, // sample offset
 									   0, // sample offset fraction
@@ -514,10 +505,7 @@ NoNote1:
 				else
 				{
 					playSample(CurVoice,
-									   module->smp[module->instr[q].snum[0]].sample, // sample buffer
-									   module->smp[module->instr[q].snum[0]].sample2x, // sped up sample buffer
-									   module->smp[module->instr[q].snum[0]].sample4x, // sped up sample buffer
-									   module->smp[module->instr[q].snum[0]].sample8x, // sped up sample buffer
+									   module->smp[module->instr[q].snum[0]].handle(), // sample buffer
 									   module->smp[module->instr[q].snum[0]].samplen, // sample size
 									   0, // sample offset
 									   0, // sample offset fraction

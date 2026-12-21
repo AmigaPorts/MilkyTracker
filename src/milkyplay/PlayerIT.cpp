@@ -1072,10 +1072,7 @@ void PlayerIT::playInstrument(TModuleChannel* chnInf, bool bNoRestart/* = false*
 			if (!bNoRestart)
 			{
 				playSample(chn,
-						   (mp_sbyte*)module->smp[i].sample,
-						   (mp_sbyte*)module->smp[i].sample2x,
-						   (mp_sbyte*)module->smp[i].sample4x,
-						   (mp_sbyte*)module->smp[i].sample8x,
+						   module->smp[i].handle(),
 						   module->smp[i].samplen,
 						   chnInf->smpoffs + chnInf->smpoffshigh,
 						   0, // sample offset fraction
@@ -1091,10 +1088,7 @@ void PlayerIT::playInstrument(TModuleChannel* chnInf, bool bNoRestart/* = false*
 				mp_sint32 smpoffsetfrac = chnInf->smpoffs ? 0 : getSamplePosFrac(chn);
 
 				playSample(chn,
-						   (mp_sbyte*)module->smp[i].sample,
-						   (mp_sbyte*)module->smp[i].sample2x,
-						   (mp_sbyte*)module->smp[i].sample4x,
-						   (mp_sbyte*)module->smp[i].sample8x,
+						   module->smp[i].handle(),
 						   module->smp[i].samplen,
 						   smpoffset,
 						   smpoffsetfrac, // sample offset fraction
@@ -1110,10 +1104,7 @@ void PlayerIT::playInstrument(TModuleChannel* chnInf, bool bNoRestart/* = false*
 			// bNoRestart = false means play new sample from beginning or sample offset
 			if (!bNoRestart)
 			{
-				playSample(chn,(mp_sbyte*)module->smp[i].sample,
-						   (mp_sbyte*)module->smp[i].sample2x,
-						   (mp_sbyte*)module->smp[i].sample4x,
-						   (mp_sbyte*)module->smp[i].sample8x,
+				playSample(chn,module->smp[i].handle(),
 						   module->smp[i].samplen,
 						   chnInf->smpoffs + chnInf->smpoffshigh,
 						   0, // sample offset fraction
@@ -1128,10 +1119,7 @@ void PlayerIT::playInstrument(TModuleChannel* chnInf, bool bNoRestart/* = false*
 				mp_sint32 smpoffset = chnInf->smpoffs ? (chnInf->smpoffs+chnInf->smpoffshigh) : getSamplePos(chn);
 				mp_sint32 smpoffsetfrac = chnInf->smpoffs ? 0 : getSamplePosFrac(chn);
 
-				playSample(chn,(mp_sbyte*)module->smp[i].sample,
-						   (mp_sbyte*)module->smp[i].sample2x,
-						   (mp_sbyte*)module->smp[i].sample4x,
-						   (mp_sbyte*)module->smp[i].sample8x,
+				playSample(chn,module->smp[i].handle(),
 						   module->smp[i].samplen,
 						   smpoffset,
 						   smpoffsetfrac, // sample offset fraction

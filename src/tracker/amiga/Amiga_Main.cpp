@@ -158,64 +158,23 @@ static struct {
 	char *file;
 } args;
 
-// Keep derived DMA data with the owning allocation. Tracker undo, copy and
-// replacement operations copy the padded sample, never the allocation header.
-struct SampleStorage {
-	APTR dma;
-	ULONG capacity;
-};
+SamplePool::Target sampleTarget()
+{
+	if (app && app->getAudioDriver() == AmigaApplication::PaulaAHI) return SamplePool::Paula;
+	if (!app || app->getAudioMixer() != AmigaApplication::ResampleHW) return SamplePool::Software;
+	if (app->getAudioDriver() == AmigaApplication::Arne) return SamplePool::Arne;
+	if (app->getAudioDriver() == AmigaApplication::Paula) return SamplePool::Paula;
+	return SamplePool::Software;
+}
 
 APTR AllocSample(ULONG size)
 {
-	if (size > ~0UL - sizeof(SampleStorage)) return NULL;
-	bool chip = app && (app->getAudioDriver() == AmigaApplication::PaulaAHI ||
-	    (app->getAudioDriver() == AmigaApplication::Paula &&
-	     app->getAudioMixer() == AmigaApplication::ResampleHW));
-	SampleStorage *storage = (SampleStorage *)AllocVec(sizeof(SampleStorage)+size,
-	    (chip ? MEMF_CHIP : MEMF_PUBLIC) | MEMF_CLEAR);
-	return storage ? storage+1 : NULL;
+	return AllocVec(size,(sampleTarget()==SamplePool::Paula ? MEMF_CHIP : MEMF_PUBLIC) | MEMF_CLEAR);
 }
 
 void FreeSample(APTR mem)
 {
-	if (!mem) return;
-	SampleStorage *storage = (SampleStorage *)mem - 1;
-	if (storage->dma) FreeVec(storage->dma);
-	FreeVec(storage);
-}
-
-void PrepareDMASample(TXMSample &s, APTR padded)
-{
-	if (!app || app->getAudioDriver() == AmigaApplication::AHI) return;
-	const bool arne = app->getAudioDriver() == AmigaApplication::Arne;
-	if (app->getAudioDriver() != AmigaApplication::PaulaAHI &&
-	    app->getAudioMixer() != AmigaApplication::ResampleHW) return;
-	const bool wide = s.type & 16;
-	if (!wide && !arne) return;
-	SampleStorage *storage = (SampleStorage *)padded - 1;
-	ULONG size = arne ? (s.samplen << wide) + 32 : s.samplen + 2;
-	if (size > storage->capacity) {
-		if (storage->dma) FreeVec(storage->dma);
-		storage->dma = AllocVec(size,(arne ? MEMF_PUBLIC : MEMF_CHIP) | MEMF_CLEAR);
-		storage->capacity = storage->dma ? size : 0;
-	}
-	if (!storage->dma) return;
-	mp_sbyte *out = (mp_sbyte *)storage->dma;
-	// Paula reads signed 8-bit samples. Preserve the 16-bit source for AHI.
-	s.sample2x = out;
-	if (!arne) {
-		for (ULONG i=0; i<s.samplen; ++i) out[i] = s.sample[2*i];
-		return;
-	}
-	for (unsigned step=2; step<=8; step*=2) {
-		if (step==4) s.sample4x = out;
-		if (step==8) s.sample8x = out;
-		for (ULONG i=0; i<s.samplen; i+=step) {
-			*out++ = s.sample[i << wide];
-			if (wide) *out++ = s.sample[2*i+1];
-		}
-		if (ULONG(out)&1) ++out;
-	}
+	FreeVec(mem);
 }
 
 bool ForceLogPeriod() {

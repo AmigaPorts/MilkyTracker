@@ -665,10 +665,7 @@ void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRe
 				if (!bNoRestart)
 				{
 					playSample(chn,
-							   (mp_sbyte*)module->smp[i].sample,
-							   (mp_sbyte*)module->smp[i].sample2x,
-							   (mp_sbyte*)module->smp[i].sample4x,
-							   (mp_sbyte*)module->smp[i].sample8x,
+							   module->smp[i].handle(),
 							   module->smp[i].samplen,
 							   smpoffs[chn],
 							   0, // sample offset fraction
@@ -684,10 +681,7 @@ void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRe
 					mp_sint32 smpoffsetfrac = smpoffs[chn] ? 0 : getSamplePosFrac(chn);
 
 					playSample(chn,
-							   (mp_sbyte*)module->smp[i].sample,
-							   (mp_sbyte*)module->smp[i].sample2x,
-							   (mp_sbyte*)module->smp[i].sample4x,
-							   (mp_sbyte*)module->smp[i].sample8x,
+							   module->smp[i].handle(),
 							   module->smp[i].samplen,
 							   smpoffset,
 							   smpoffsetfrac, // sample offset fraction
@@ -703,10 +697,7 @@ void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRe
 				// bNoRestart = false means play new sample from beginning or sample offset
 				if (!bNoRestart)
 				{
-					playSample(chn,(mp_sbyte*)module->smp[i].sample,
-							   (mp_sbyte*)module->smp[i].sample2x,
-							   (mp_sbyte*)module->smp[i].sample4x,
-							   (mp_sbyte*)module->smp[i].sample8x,
+					playSample(chn,module->smp[i].handle(),
 							   module->smp[i].samplen,
 							   smpoffs[chn],
 							   0, // sample offset fraction
@@ -721,10 +712,7 @@ void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRe
 					mp_sint32 smpoffset = smpoffs[chn] ? smpoffs[chn] : getSamplePos(chn);
 					mp_sint32 smpoffsetfrac = smpoffs[chn] ? 0 : getSamplePosFrac(chn);
 
-					playSample(chn,(mp_sbyte*)module->smp[i].sample,
-							   (mp_sbyte*)module->smp[i].sample2x,
-							   (mp_sbyte*)module->smp[i].sample4x,
-							   (mp_sbyte*)module->smp[i].sample8x,
+					playSample(chn,module->smp[i].handle(),
 							   module->smp[i].samplen,
 							   smpoffset,
 							   smpoffsetfrac, // sample offset fraction
@@ -778,7 +766,7 @@ void PlayerSTD::advanceMEDVoices()
 		else if ((flags&3)==1) flags |= MP_SAMPLE_WAVECHANGE;
 		int offset = trigger ? 0 : getSamplePos(c);
 		if (offset<0 || offset>=end) offset = 0;
-		playSample(c,s->sample,s->sample2x,s->sample4x,s->sample8x,s->samplen,
+		playSample(c,s->handle(), s->samplen,
 		           offset,trigger ? 0 : getSamplePosFrac(c),true,s->loopstart,end,flags);
 	}
 }

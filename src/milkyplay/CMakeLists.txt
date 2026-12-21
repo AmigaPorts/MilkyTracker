@@ -46,6 +46,7 @@ add_library(milkyplay STATIC
     LoaderMED.cpp
     MEDEditorState.h
     MEDSynth.cpp
+    SamplePool.cpp
     MEDSynth.h
     LoaderMTM.cpp
     LoaderMXM.cpp

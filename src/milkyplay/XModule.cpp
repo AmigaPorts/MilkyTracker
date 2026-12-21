@@ -193,10 +193,9 @@ void TXMSample::postProcessSamples()
 		restoreLoopArea();
 	}
 
-	sample2x = sample4x = sample8x = NULL;
 #if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
-	extern void PrepareDMASample(TXMSample &s, APTR padded);
-	PrepareDMASample(*this, loopBufferProps);
+	extern SamplePool::Target sampleTarget();
+	SamplePool::prepare(entry((mp_ubyte *)sample),samplen,(type & 16)!=0,sampleTarget());
 #endif
 	// 16 bit sample
 	if (type&16)
@@ -1660,18 +1659,14 @@ void XModule::setDefaultPanning()
 
 mp_ubyte* XModule::allocSampleMem(mp_uint32 size)
 {
-	// sample is always padded at start and end with 16 bytes
-	for (mp_sint32 i = 0; i < (signed)samplePointerIndex; i++)
-	{
-		if (samplePool[i] == NULL)
-		{
-			samplePool[i] = TXMSample::allocPaddedMem(size);
-			return samplePool[i];
-		}
-	}
-
-	samplePool[samplePointerIndex] = TXMSample::allocPaddedMem(size);
-	return samplePool[samplePointerIndex++];
+	mp_uint32 i = 0;
+	while (i < samplePointerIndex && samplePool[i]) ++i;
+	if (i >= MP_MAXSAMPLES) return NULL;
+	mp_ubyte *pcm = TXMSample::allocPaddedMem(size);
+	if (!pcm) return NULL;
+	samplePool[i] = TXMSample::entry(pcm);
+	if (i == samplePointerIndex) ++samplePointerIndex;
+	return pcm;
 }
 
 void XModule::freeSampleMem(mp_ubyte* mem, bool assertCheck/* = true*/)
@@ -1680,10 +1675,10 @@ void XModule::freeSampleMem(mp_ubyte* mem, bool assertCheck/* = true*/)
 	bool found = false;
 	for (mp_sint32 i = 0; i < (signed)samplePointerIndex; i++)
 	{
-		if (samplePool[i] == mem)
+		if (mem && samplePool[i] == TXMSample::entry(mem))
 		{
 			found = true;
-			TXMSample::freePaddedMem(samplePool[i]);
+			SamplePool::release(samplePool[i]);
 			samplePool[i] = NULL;
 			if (i == (signed)samplePointerIndex - 1)
 			{
@@ -1706,18 +1701,18 @@ void XModule::insertSamplePtr(mp_ubyte* ptr)
 	{
 		if (samplePool[i] == NULL)
 		{
-			samplePool[i] = ptr;
+			samplePool[i] = TXMSample::entry(ptr);
 			return;
 		}
 	}
 
-	samplePool[samplePointerIndex++] = ptr;
+	if (samplePointerIndex < MP_MAXSAMPLES) samplePool[samplePointerIndex++] = TXMSample::entry(ptr);
 }
 void XModule::removeSamplePtr(mp_ubyte* ptr)
 {
 	for (mp_sint32 i = 0; i < (signed)samplePointerIndex; i++)
 	{
-		if (samplePool[i] == ptr)
+		if (samplePool[i] == TXMSample::entry(ptr))
 		{
 			samplePool[i] = NULL;
 		}
@@ -1854,7 +1849,7 @@ bool XModule::cleanUp()
 	{
 		if (samplePool[i])
 		{
-			TXMSample::freePaddedMem(samplePool[i]);
+			SamplePool::release(samplePool[i]);
 			samplePool[i] = NULL;
 		}
 	}
@@ -2750,7 +2745,7 @@ void XModule::createEmptySong(bool clearPatterns/* = true*/, bool clearInstrumen
 		{
 			if (samplePool[i])
 			{
-				TXMSample::freePaddedMem(samplePool[i]);
+				SamplePool::release(samplePool[i]);
 				samplePool[i] = NULL;
 			}
 		}

@@ -317,6 +317,7 @@ AudioDriver_Paula_ResampleHW::initHardware()
         channelRepeatLength[i] = 1;
         channelSamplePos[i] = 0;
         channelPeriod[i] = 1;
+        channelPlaybackShift[i] = 0;
     }
 }
 
@@ -444,10 +445,12 @@ AudioDriver_Paula_ResampleHW::playAudio()
 void
 AudioDriver_Paula_ResampleHW::setChannelFrequency(ChannelMixer::TMixerChannel * chn)
 {
-    //printf("ch %ld per = %ld\n", chn->index, chn->period);
-
-    *((volatile mp_uword *) AUDIO_PERIOD(chn->index)) = chn->period >> 10;
-    channelPeriod[chn->index] = (chn->period >> 10) > 0 ? chn->period >> 10 : 1;
+    // Keep position accounting in source frames even when DMA uses a shorter copy.
+    const unsigned shift = channelPlaybackShift[chn->index];
+    const unsigned period = chn->period > 0 ? unsigned(chn->period) >> (10-shift) : 0;
+    const unsigned actual = period < 124 ? 124 : period;
+    *((volatile mp_uword *) AUDIO_PERIOD(chn->index)) = actual;
+    channelPeriod[chn->index] = actual >> shift;
 }
 
 void
@@ -473,8 +476,12 @@ AudioDriver_Paula_ResampleHW::setChannelVolume(ChannelMixer::TMixerChannel * chn
 void
 AudioDriver_Paula_ResampleHW::playSample(ChannelMixer::TMixerChannel * chn)
 {
-    const mp_sbyte *pcm = (chn->flags & 4) ? chn->smp2x : chn->sample;
-    if (!pcm || chn->loopend < 2 || ((chn->flags & 3) && chn->loopend-chn->loopstart < 2)) {
+    const unsigned shift = SamplePool::scale(chn->sample,chn->period,chn->loopend-chn->loopstart);
+    const mp_sbyte *pcm = SamplePool::version(chn->sample,shift,(chn->flags & 4)!=0);
+    channelPlaybackShift[chn->index] = shift;
+    const mp_sint32 start = (chn->loopstart >> shift) & ~1;
+    const mp_sint32 end = (chn->loopend >> shift) & ~1;
+    if (!pcm || end < 2 || ((chn->flags & 3) && end-start < 2)) {
         stopSample(chn);
         return;
     }
@@ -485,8 +492,8 @@ AudioDriver_Paula_ResampleHW::playSample(ChannelMixer::TMixerChannel * chn)
     if ((chn->flags & ChannelMixer::MP_SAMPLE_WAVECHANGE) &&
         (chn->flags & 3) == 1 && channelLoopStart[i] &&
         channelLoopStart[i] != (mp_uint32)zeroSample && !(newDMACON & (DMAF_AUD0 << i))) {
-        channelLoopStart[i] = (mp_uint32)(pcm + (chn->loopstart & ~1));
-        channelRepeatLength[i] = (mp_uword)((chn->loopend - chn->loopstart) >> 1);
+        channelLoopStart[i] = (mp_uint32)(pcm + start);
+        channelRepeatLength[i] = (mp_uword)((end - start) >> 1);
         *((volatile mp_uint32 *) AUDIO_LOCHI(i)) = channelLoopStart[i];
         *((volatile mp_uword *) AUDIO_LENGTH(i)) = channelRepeatLength[i];
         setChannelFrequency(chn);
@@ -515,9 +522,10 @@ AudioDriver_Paula_ResampleHW::playSample(ChannelMixer::TMixerChannel * chn)
         }
     }
 
-    smppos &= ~1;
-    *((volatile mp_uint32 *) AUDIO_LOCHI(chn->index)) = (mp_uint32) (pcm + smppos);
-    *((volatile mp_uword *) AUDIO_LENGTH(chn->index)) = (mp_uword) (((chn->loopend - smppos) >> 1) & 0xffff);
+    const mp_sint32 offset = (smppos >> shift) & ~1;
+    if (offset >= end) { stopSample(chn); return; }
+    *((volatile mp_uint32 *) AUDIO_LOCHI(chn->index)) = (mp_uint32) (pcm + offset);
+    *((volatile mp_uword *) AUDIO_LENGTH(chn->index)) = (mp_uword) (((end - offset) >> 1) & 0xffff);
     channelSamplePos[chn->index] = smppos;
 
     setChannelFrequency(chn);
@@ -527,8 +535,8 @@ AudioDriver_Paula_ResampleHW::playSample(ChannelMixer::TMixerChannel * chn)
         channelLoopStart[chn->index] = (mp_uint32) zeroSample;
         channelRepeatLength[chn->index] = 1;
     } else {
-        channelLoopStart[chn->index] = (mp_uint32) (pcm + (chn->loopstart & ~1));
-        channelRepeatLength[chn->index] = (mp_uword) (((chn->loopend - chn->loopstart) >> 1) & 0xffff);
+        channelLoopStart[chn->index] = (mp_uint32) (pcm + start);
+        channelRepeatLength[chn->index] = (mp_uword) (((end - start) >> 1) & 0xffff);
     }
 
     // And mark DMA channel as to be played
@@ -563,6 +571,7 @@ void
 AudioDriver_Paula_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn, mp_uint32 count)
 {
     int i;
+    ChannelMixer::TMixerChannel *voices = chn;
 
     // Handle one-shot
     for(i = 0; i < MAX_CHANNELS && i < count; i++) {
@@ -571,8 +580,13 @@ AudioDriver_Paula_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn, mp_uin
             chn->flags |= 1;
             chn->loopend = chn->loopendcopy;
 
-            channelLoopStart[i] = (mp_uint32) (((chn->flags & 4) ? chn->smp2x : chn->sample) + (chn->loopstart & ~1));
-            channelRepeatLength[i] = (mp_uword) (((chn->loopend - chn->loopstart) >> 1) & 0xffff);
+            const unsigned shift = channelPlaybackShift[i];
+            const mp_sbyte *pcm = SamplePool::version(chn->sample,shift,(chn->flags & 4)!=0);
+            const mp_sint32 start = (chn->loopstart >> shift) & ~1;
+            const mp_sint32 end = (chn->loopend >> shift) & ~1;
+            if (!pcm || end-start < 2) { stopSample(chn++); continue; }
+            channelLoopStart[i] = (mp_uint32)(pcm + start);
+            channelRepeatLength[i] = (mp_uword) (((end - start) >> 1) & 0xffff);
             channelSamplePos[i] = ((channelSamplePos[i] - chn->loopstart) % (chn->loopend - chn->loopstart)) + chn->loopstart;
 
             newDMACON |= DMAF_AUD0 << i;
@@ -590,6 +604,8 @@ AudioDriver_Paula_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn, mp_uin
     for(i = 0; i < MAX_CHANNELS; i++) {
         // Period is bound to Paula/Video clock !
         channelSamplePos[i] += (PAULA_CLK / REFRESHRATE) / channelPeriod[i];
+        if (i < count && (voices[i].flags & ChannelMixer::MP_SAMPLE_PLAY))
+            voices[i].smppos = channelSamplePos[i];
     }
 }
 

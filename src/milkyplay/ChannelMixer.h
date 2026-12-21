@@ -41,6 +41,7 @@
 #define __CHANNELMIXER_H__
 
 #include "MilkyPlayCommon.h"
+#include "SamplePool.h"
 #include "AudioDriverBase.h"
 #include "Mixable.h"
 
@@ -162,7 +163,7 @@ public:
 													// bit 12 = scheduled to stop
 													// bit 13 = one shot looping
 													// bit 15 = mute channel
-		const mp_sbyte*		sample;					// pointer to sample
+		SamplePool::Handle sample;
 		mp_sint32			smppos;					// 32 bit integer part of sample position
 		mp_sint32			volPan;					// 32 bits, upper 16 bits = pan, lower 16 bits = vol
 		mp_sint32			smplen;
@@ -197,10 +198,7 @@ public:
 													// bit 12 = scheduled to stop
 													// bit 13 = one shot looping
 													// bit 15 = mute channel
-		const mp_sbyte*		sample;					// pointer to sample
-		const mp_sbyte*     smp2x;
-		const mp_sbyte*     smp4x;
-		const mp_sbyte*     smp8x;
+		SamplePool::Handle sample;
 		mp_sint32			smplen;
 		mp_sint32			smppos;					// 32 bit integer part of sample position
 		mp_sint32			smpposfrac;				// 16 bit fractional part of sample position
@@ -508,10 +506,7 @@ public:
 	void			setFilterAttributes(mp_sint32 c, mp_sint32 cutoff, mp_sint32 resonance);
 
 	void			playSample(mp_sint32 c, // channel
-							   mp_sbyte* smp, // sample buffer
-							   mp_sbyte* smp2x, // sped up sample buffer
-							   mp_sbyte* smp4x, // sped up sample buffer
-							   mp_sbyte* smp8x, // sped up sample buffer
+							   SamplePool::Handle smp,
 							   mp_sint32 smplen, // sample size
 							   mp_sint32 smpoffs, // sample offset
 							   mp_sint32 smpoffsfrac,

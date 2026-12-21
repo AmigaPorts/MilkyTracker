@@ -39,7 +39,7 @@
 #define __RESAMPLERMACROS_H__
 
 #define VALIDATE \
-	/*ASSERT((void*)(sample+(posfixed>>16)) >= (void*)chn->sample);*/
+	/*ASSERT((void*)(sample+(posfixed>>16)) >= (void*)SamplePool::pcm(chn->sample));*/
 
 #define PROCESS_BLOCK(MIXER) \
 	mp_sint32 blockCount = count>>3; \
@@ -83,12 +83,12 @@
 #define NOCHECKMIXER_TEMPLATE(MIXER_8BIT,MIXER_16BIT) \
 	if (!(chn->flags&4)) \
 	{ \
-		const mp_sbyte* sample = chn->sample + basepos; \
+		const mp_sbyte* sample = SamplePool::pcm(chn->sample) + basepos; \
 		PROCESS_BLOCK(MIXER_8BIT) \
 	} \
 	else \
 	{ \
-		const mp_sword* sample = (const mp_sword*)chn->sample + basepos; \
+		const mp_sword* sample = (const mp_sword*)SamplePool::pcm(chn->sample) + basepos; \
 		PROCESS_BLOCK(MIXER_16BIT) \
 	}
 
@@ -265,7 +265,7 @@
 	mp_sint32 loopstart = chn->loopstart; \
 	mp_sint32 loopend = chn->loopend; \
 	mp_sint32 flags = chn->flags; \
-	const mp_sbyte* sample = chn->sample; \
+	const mp_sbyte* sample = SamplePool::pcm(chn->sample); \
 	mp_sint32 sd1,sd2; \
 	\
 	/* 8 bit version */ \

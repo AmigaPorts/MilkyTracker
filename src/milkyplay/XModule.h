@@ -37,6 +37,7 @@
 #define __XMODULE_H__
 
 #include "XMFile.h"
+#include "SamplePool.h"
 #include "MEDSynth.h"
 
 #if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
@@ -190,9 +191,6 @@ public:
 	char		name[MP_MAXTEXT];
 	mp_ubyte	terminate;
 	mp_sbyte*   sample;
-	mp_sbyte*   sample2x;
-	mp_sbyte*   sample4x;
-	mp_sbyte*   sample8x;
 
 	static mp_uint32 getPaddedSize(mp_uint32 size)
 	{
@@ -206,13 +204,8 @@ public:
 
 	static mp_ubyte* allocPaddedMem(mp_uint32 size)
 	{
-#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
-		extern APTR AllocSample(ULONG size);
-		mp_ubyte* result = (mp_ubyte *)AllocSample(getPaddedSize(size));
-#else
-		mp_ubyte* result = new mp_ubyte[getPaddedSize(size)];
-#endif
-
+		if (size > mp_uint32(-1) - PaddingSpace) return NULL;
+		mp_ubyte *result = SamplePool::allocate(getPaddedSize(size), LeadingPadding);
 		if (result == NULL)
 			return NULL;
 
@@ -226,18 +219,16 @@ public:
 		return result + TXMSample::LeadingPadding;
 	}
 
+	static SamplePool::Entry *entry(mp_ubyte *mem)
+	{
+		return mem ? SamplePool::fromPadded(getPadStartAddr(mem)) : NULL;
+	}
+
+	SamplePool::Handle handle() const { return entry((mp_ubyte *)sample); }
+
 	static void freePaddedMem(mp_ubyte* mem)
 	{
-		// behave safely on NULL
-		if (mem == NULL)
-			return;
-
-#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
-		extern void FreeSample(APTR mem);
-		FreeSample(getPadStartAddr(mem));
-#else
-		delete[] getPadStartAddr(mem);
-#endif
+		SamplePool::release(entry(mem));
 	}
 
 	static void copyPaddedMem(void* dst, const void* src, mp_uint32 size)
@@ -503,7 +494,7 @@ private:
 	bool			moduleLoaded;
 
 	// each module comes with it's own sample-memory management (MILKYPLAY_MAXSAMPLES samples max.)
-	mp_ubyte*		samplePool[MP_MAXSAMPLES];
+	SamplePool::Entry* samplePool[MP_MAXSAMPLES];
 	mp_uint32		samplePointerIndex;
 
 	// song message retrieving

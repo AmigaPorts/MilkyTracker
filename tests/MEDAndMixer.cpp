@@ -168,7 +168,7 @@ struct Paula : ProxyProcessor
 	void playSample(ChannelMixer::TMixerChannel *c) override
 	{
 		CHECK(c->index < 4);
-		if (!c->index) { last=c->sample; flags=c->flags; }
+		if (!c->index) { last=SamplePool::pcm(c->sample); flags=c->flags; }
 		voices |= 1u << c->index;
 	}
 	void tickDone(ChannelMixer::TMixerChannel *, mp_uint32 channels) override
@@ -358,10 +358,44 @@ void testManyWaves()
 	}
 }
 
+void testSamplePool()
+{
+	mp_ubyte *data = TXMSample::allocPaddedMem(66);
+	mp_sword *words = reinterpret_cast<mp_sword *>(data);
+	for (int i=0; i<33; ++i) words[i]=(i-16)*256;
+	SamplePool::Entry *entry = TXMSample::entry(data);
+	CHECK(SamplePool::pcm(entry)==reinterpret_cast<mp_sbyte *>(data));
+	CHECK(!SamplePool::version(entry,1,false));
+	SamplePool::prepare(entry,33,true,SamplePool::Arne);
+	for (unsigned shift=0; shift<=3; ++shift) {
+		CHECK(SamplePool::scale(entry,(124<<10)>>shift,33)==shift);
+		const mp_sword *v=reinterpret_cast<const mp_sword *>(SamplePool::version(entry,shift,false));
+		CHECK(v && v[0]==-4096+128*((1<<shift)-1));
+	}
+	CHECK(SamplePool::scale(entry,8<<10,7)==1);
+	CHECK(!SamplePool::version(entry,4,false));
+	SamplePool::prepare(entry,33,true,SamplePool::Paula);
+	CHECK(SamplePool::version(entry,0,true)[32]==16);
+	CHECK(SamplePool::version(entry,2,true)[0]==-15);
+	CHECK(!SamplePool::version(entry,2,false));
+	CHECK(words[0]==-4096 && words[32]==4096);
+	words[0]=32767;
+	SamplePool::prepare(entry,33,true,SamplePool::Paula);
+	CHECK(SamplePool::version(entry,0,true)[0]==127);
+	mp_ubyte *copy = TXMSample::allocPaddedMem(66);
+	TXMSample::copyPaddedMem(copy,data,66);
+	CHECK(!SamplePool::version(TXMSample::entry(copy),0,true));
+	TXMSample::freePaddedMem(copy);
+	SamplePool::prepare(entry,33,true,SamplePool::Software);
+	CHECK(!SamplePool::version(entry,0,true));
+	TXMSample::freePaddedMem(data);
+}
+
 struct Mixer : ChannelMixer
 {
 	unsigned ticks = 0;
-	mp_sbyte data[128] = {};
+	mp_ubyte *data = TXMSample::allocPaddedMem(128);
+	~Mixer() { TXMSample::freePaddedMem(data); }
 	Mixer(unsigned n, bool ramping) : ChannelMixer(n,24000)
 	{
 		std::fill(data,data+128,16);
@@ -375,7 +409,7 @@ struct Mixer : ChannelMixer
 	void voice(unsigned i)
 	{
 		setVol(i,256); setPan(i,128);
-		playSample(i,data+16,NULL,NULL,NULL,64,0,0,false,0,64,1|MP_SAMPLE_RESTART);
+		playSample(i,TXMSample::entry(data),64,0,0,false,0,64,1|MP_SAMPLE_RESTART);
 		setFreq(i,8000);
 	}
 };
@@ -419,6 +453,7 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	for (unsigned i=0; i<4; ++i) testMED(i);
+	testSamplePool();
 	testMEDTiming();
 	testCommands();
 	testSynth();

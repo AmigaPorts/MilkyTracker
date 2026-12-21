@@ -156,7 +156,7 @@ public:
 		mp_sint32 fp = smpadd*count;
 		MP_INCREASESMPPOS(chn->smppos,chn->smpposfrac,fp,16);
 		
-		const bufferType* sample = ((const bufferType*)chn->sample) + smppos;
+		const bufferType* sample = ((const bufferType*)SamplePool::pcm(chn->sample)) + smppos;
 		smppos = smpposfrac;
 		
 		while (count--)
