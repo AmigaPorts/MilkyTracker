@@ -158,8 +158,8 @@ public:
 
 	void muteChannel(mp_sint32 c, bool m);
 	bool isChannelMuted(mp_sint32 c);
-#ifdef MILKY_MUI_OCTAMED
-	mp_sint32 getChannelLevel(mp_sint32 c) const;
+#ifdef MILKY_MUI
+	mp_sint32 getChannelLevel(mp_sint32 c, signed char *trace = NULL) const;
 #endif
 
 	void recordChannel(mp_sint32 c, bool m);

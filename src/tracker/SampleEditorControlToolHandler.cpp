@@ -35,6 +35,9 @@
 #include "DialogGroupSelection.h"
 #include "DialogEQ.h"
 #include "DialogSliders.h"
+#ifdef SYNTH
+#include "DialogInstrumentSynth.h"
+#endif
 #include "SimpleVector.h"
 #include "FilterParameters.h"
 #include "SectionSamples.h"
@@ -345,14 +348,9 @@ bool SampleEditorControl::invokeToolParameterDialog(SampleEditorControl::ToolHan
     #ifdef SYNTH
     case ToolHandlerResponder::SampleToolTypeSynth:
     {
-      // triggered when user presses 'synth'-button
-      getSampleEditor()->getSynth()->ASCIISynthImport( PPString( getSampleEditor()->getSample()->name) );
-      PatternEditor *pe = this->tracker->getPatternEditor();
-      pe->getCursor().inner = 0; // force note-column to hear notes playing on keyboard
-      getSampleEditor()->getSynth()->attach( getSampleEditor(), parentScreen, toolHandlerResponder, tracker );
-      dialog = getSampleEditor()->getSynth()->dialog();
-      static_cast<DialogSliders*>(dialog)->process();
-	  tracker->screen->setFocus(this); // dont clutter live notes to pattern 
+      tracker->getPatternEditor()->getCursor().inner = 0;
+      dialog = new DialogInstrumentSynth(parentScreen,toolHandlerResponder,*tracker->getModuleEditor());
+      tracker->screen->setFocus(this);
       break;
     }
 	#endif

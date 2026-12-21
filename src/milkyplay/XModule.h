@@ -79,6 +79,8 @@ struct TXMHeader
 	mp_uword	mainvol;
 	mp_ubyte	ord[MP_MAXORDERS];
 	mp_ubyte	pan[256];
+	mp_uword	medBPM;
+	mp_ubyte	medRowsPerBeat; // Zero outside MED BPM mode. Independent of ticks per line.
 	mp_ubyte	trackGain[64]; // MED volume + 1. Zero means no per-track setting.
 };
 
@@ -663,7 +665,8 @@ public:
 	// Module exporters								 //
 	///////////////////////////////////////////////////
 	mp_sint32		saveMEDModule(const SYSCHAR* fileName);
-	mp_sint32		saveExtendedModule(const SYSCHAR* fileName, bool isMagic = false, const char* trackerString = NULL);	// FT2 (.XM)
+	enum class XMUsage { Export, EditorTransfer };
+	mp_sint32		saveExtendedModule(const SYSCHAR* fileName, bool isMagic = false, const char* trackerString = NULL, XMUsage usage = XMUsage::Export);	// FT2 (.XM)
 	mp_sint32		saveProtrackerModule(const SYSCHAR* fileName, bool isMagic = false); 									// Protracker compatible (.MOD)
 	mp_sint32		saveMagicalModule(const SYSCHAR* fileName, bool isExtended = true);										// Titan's Magic Module (.TMM)
 

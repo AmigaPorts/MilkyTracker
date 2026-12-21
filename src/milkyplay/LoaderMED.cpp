@@ -576,6 +576,10 @@ struct MED
 		h.flags |= XModule::MODULE_MEDTIMING;
 		h.speed = clamp(tempo(word(song+764)),1,XModule::MED_MAX_BPM);
 		h.tempo = clamp(song[769],1,32);
+		if (bpm && !eight && word(song+764)>=7) {
+			h.medBPM=word(song+764);
+			h.medRowsPerBeat=rowsPerBeat;
+		}
 		h.mainvol = song[786] ? XModule::vol64to255(song[786]) : 255;
 		strcpy(h.tracker, version < 2 ? "OctaMED" : "MED SoundStudio");
 		memcpy(h.sig,data,4);

@@ -826,8 +826,8 @@ void PlayerController::muteChannel(mp_sint32 c, bool m)
 		player->muteChannel(c, m);
 }
 
-#ifdef MILKY_MUI_OCTAMED
-mp_sint32 PlayerController::getChannelLevel(mp_sint32 c) const
+#ifdef MILKY_MUI
+mp_sint32 PlayerController::getChannelLevel(mp_sint32 c, signed char *trace) const
 {
 	if (!player || c<0 || c>=player->initialNumChannels) return 0;
 	const ChannelMixer::TMixerChannel &ch=player->channel[c];
@@ -843,6 +843,7 @@ mp_sint32 PlayerController::getChannelLevel(mp_sint32 c) const
 	mp_sint32 peak=0;
 	for (int i=0; i<48 && pos<ch.smplen && pos<ch.loopend; ++i,++pos) {
 		mp_sint32 v=(ch.flags&4) ? reinterpret_cast<const mp_sword *>(pcm)[pos] : pcm[pos]*256;
+		if (trace) trace[i]=v>>10;
 		if (v<0) v=-v;
 		if (v>peak) peak=v;
 	}

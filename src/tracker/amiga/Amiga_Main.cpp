@@ -560,6 +560,20 @@ static int setup(AmigaApplication * app)
 	while (driverNames[driverIndex] && drivers[driverIndex] != app->getAudioDriver()) ++driverIndex;
 	if (!driverNames[driverIndex]) { driverIndex = 0; app->setAudioDriver(drivers[0]); }
 
+	#ifdef MILKY_MUI
+	if (MUIInterface::enabled()) {
+		// Native MUI owns its screen. Never enumerate or start an SDL or RTG display.
+		unsigned mode=0, mix=app->getAudioMixer();
+		if (mix>2) mix=0;
+		char label[]="Native MUI";
+		char *screens[]={label,NULL};
+		if (args.setup && !MUIInterface::setup(screens,driverNames,mixTypeNames,mode,driverIndex,mix))
+			return 1;
+		app->setAudioDriver(drivers[driverIndex]);
+		app->setAudioMixer(mixTypes[mix]);
+		return 0;
+	}
+#endif
 	INFO("Starting setup", NULL);
 
 	if(!(pubScreen = discoverDisplayModes())) {
@@ -606,22 +620,6 @@ static int setup(AmigaApplication * app)
     app->setBpp(displayModeDepths[displayIndex]);
 
 	// Show setup only if forced or if prefs have not been stored already
-#ifdef MILKY_MUI
-	if (MUIInterface::enabled()) {
-		unsigned mode = displayIndex;
-		unsigned mix = app->getAudioMixer();
-		if (mix > 2) mix = 0;
-		if (args.setup && !MUIInterface::setup(displayModeNames,driverNames,mixTypeNames,
-		                                       mode,driverIndex,mix)) ret = 1;
-		else {
-			app->setDisplayID(displayModeIDs[mode]);
-			app->setWindowSize(displayModeSizes[mode]);
-			app->setBpp(displayModeDepths[mode]);
-			app->setAudioDriver(drivers[driverIndex]);
-			app->setAudioMixer(mixTypes[mix]);
-		}
-	} else
-#endif
 	if(args.setup) {
 		// Create Gadtools UI
 		gadget = CreateContext(&gadgetList);
@@ -924,6 +922,16 @@ static int boot(int argc, char * argv[])
 	args.mui = 1;
 #endif
 	MUIInterface::configure(args.mui,args.octamed);
+	if (args.mui || args.octamed) {
+		ret=MUIInterface::enabled() ? setup(app) : -1;
+		if (!ret) {
+			INFO("Starting native MUI with audio driver %ld",long(app->getAudioDriver()));
+			ret=MUIInterface::run(args.file);
+		}
+		MUIInterface::dispose();
+		delete app;
+		return ret==1 ? 0 : ret;
+	}
 #endif
 	// Show setup dialog
 	ret = setup(app);
@@ -944,9 +952,6 @@ static int boot(int argc, char * argv[])
 			ERROR("Starting tracker failed! (ret = %ld)", ret);
 			app->stop();
 		} else {
-#ifdef MILKY_MUI
-			MUIInterface::openInterface();
-#endif
 			do {
 				app->loop();
 			} while(app->stop() > 0);
@@ -956,9 +961,6 @@ static int boot(int argc, char * argv[])
 		}
 	}
 	
-#ifdef MILKY_MUI
-	MUIInterface::dispose();
-#endif
 	reallocDisplayModes(FALSE);
 
 	delete app;

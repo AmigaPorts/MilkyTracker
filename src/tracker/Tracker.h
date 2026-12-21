@@ -202,6 +202,8 @@ private:
 	PPListBox* listBoxSamples;
 
 	// - build UI parts --------------------------------------------------------
+	friend class PPUIBackend;
+	void initMainEditor();
 	void initSectionOrderlist(pp_int32 x, pp_int32 y);
 	void initSectionSpeed(pp_int32 x, pp_int32 y);
 	void initSectionPattern(pp_int32 x, pp_int32 y);
@@ -455,9 +457,6 @@ private:
 	void estimateSongLength(bool signalWait = false);
 
 public:
-#ifdef MILKY_MUI
-	void processMUI();
-#endif
 	Tracker();
 
 	virtual ~Tracker();

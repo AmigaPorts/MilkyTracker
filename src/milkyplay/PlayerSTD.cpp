@@ -731,6 +731,16 @@ void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRe
 	}
 }
 
+mp_uint32 PlayerSTD::referenceFrequency(const TXMSample &sample,const MEDVoice &voice,bool linear)
+{
+	const int note=49+voice.semitones;
+	int period=linear ? getlinperiod(note,sample.relnote,sample.finetune)
+	                  : getlogperiod(note,sample.relnote,sample.finetune);
+	period+=voice.periodOffset;
+	if (period<1) period=1;
+	return linear ? getlinfreq(period<<8) : getlogfreq(period<<8);
+}
+
 void PlayerSTD::advanceMEDVoices()
 {
 	for (int c=0; c<initialNumChannels; ++c)

@@ -1,17 +1,19 @@
-// Keep tracker state on the application thread. MUI owns no pattern or sample pointers.
+// Application-thread controller for the native backend. The document, pattern
+// editor and audio engine are shared with the desktop tracker.
 #include "MUIInterface.h"
-#include "Tracker.h"
-#include "TrackerConfig.h"
 #include "ModuleEditor.h"
-#include "PlayerController.h"
-#include "PlayerLogic.h"
+#include "PlayerMaster.h"
+#include "PatternEditor.h"
 #include "PatternTools.h"
-#include "ListBox.h"
-#include "SectionSamples.h"
-#include "SampleEditorControl.h"
+#include "XMFile.h"
+#include "version.h"
 #include <cstdio>
 #include <cstring>
-
+#include <memory>
+#include <initializer_list>
+#ifndef MILKY_AMIGA_PPC
+#include "../../milkyplay/drivers/amiga/AudioDriver_Amiga.h"
+#endif
 
 namespace {
 void cell(char *out, const mp_ubyte *slot, unsigned effects, bool med, bool decimal)
@@ -40,121 +42,368 @@ void cell(char *out, const mp_ubyte *slot, unsigned effects, bool med, bool deci
 }
 }
 
-void Tracker::processMUI()
+namespace MUIInterface {
+namespace {
+class Session
 {
-	using namespace MUIInterface;
-	static int firstTrack=0;
-	static pp_uint32 start=0, elapsed=0;
-	static bool wasPlaying=false, decimal=false;
-	const Action action=poll();
-	mp_sint32 bpm, ticks;
-	switch (action) {
-	case Open: loadType(FileTypes::FileTypeSongAllModules); return;
-	case Save: saveAs(); return;
-	case Play: elapsed=0; wasPlaying=false; playerLogic->playSong(); break;
-	case Instruments: eventKeyDownBinding_InvokeSectionInstruments(); return;
-	case Settings: eventKeyDownBinding_InvokeSectionSettings(); return;
-	case Samples: eventKeyDownBinding_InvokeSectionSamples(); return;
-	case Hex: decimal=false; break;
-	case Decimal: decimal=true; break;
-	case SynthEditor: case SampleFilter: case Volume: {
-		eventKeyDownBinding_InvokeSectionSamples();
-		SampleEditorControl *control=sectionSamples->getSampleEditorControl();
-		if (action==SynthEditor) control->invokeSynth();
-		if (action==SampleFilter) control->invokeFilter();
-		if (action==Volume) control->invokeSetSampleVolume();
-		return;
-	}
-	case Quick: eventKeyDownBinding_InvokeSectionQuickOptions(); return;
-	case Transpose: eventKeyDownBinding_InvokeSectionTranspose(); return;
-	case Advanced: eventKeyDownBinding_InvokeSectionAdvancedEdit(); return;
-	case Disk: eventKeyDownBinding_InvokeSectionDiskMenu(); return;
-	case IncBlock: eventKeyDownBinding_IncCurOrderPattern(); break;
-	case DecBlock: eventKeyDownBinding_DecCurOrderPattern(); break;
-	case DeleteOrder: eventKeyDownBinding_DelCurOrderPosition(); break;
-	case InsertOrder: eventKeyDownBinding_InsNewOrderPosition(); break;
-	case Channels4: case Channels5: case Channels6: case Channels7: case Channels8: {
-		const int count=4+action-Channels4;
-		if (count<=TrackerConfig::numPlayerChannels) setModuleNumChannels(count);
-		break;
-	}
-	case Mute0: case Mute1: case Mute2: case Mute3: {
-		int c=firstTrack+action-Mute0;
-		if (c<int(moduleEditor->getNumChannels()))
-			playerController->muteChannel(c,!playerController->isChannelMuted(c));
-		break;
-	}
-	case Stop: playerLogic->stopSong(); break;
-	case PlayBlock: playerLogic->playPattern(); break;
-	case ContinueSong: playerLogic->continuePlayingSong(); break;
-	case ContinueBlock: playerLogic->continuePlayingPattern(); break;
-	case PrevOrder: selectPreviousOrder(); break;
-	case NextOrder: selectNextOrder(); break;
-	case PrevInstrument: selectPreviousInstrument(); break;
-	case NextInstrument: selectNextInstrument(); break;
-	case Slower: case Faster: case FewerTicks: case MoreTicks:
-		playerController->getSpeed(bpm,ticks);
-		playerController->setSpeed(bpm+(action==Faster)-(action==Slower),
-		                           ticks+(action==MoreTicks)-(action==FewerTicks));
-		setChanged();
-		updateSpeed();
-		break;
-	case PrevTracks: if (firstTrack>=4) firstTrack-=4; break;
-	case NextTracks: if (firstTrack+4<int(moduleEditor->getNumChannels())) firstTrack+=4; break;
-	default: break;
+	std::unique_ptr<ModuleEditor> editor;
+	PlayerMaster master;
+	PlayerController *player;
+	bool muted[TrackerConfig::MAXCHANNELS]={};
+	int firstTrack=0, octave=4, step=1;
+	unsigned start=0, elapsed=0;
+	bool wasPlaying=false, decimal=false;
+	View view;
+
+	void attach(std::unique_ptr<ModuleEditor> &song)
+	{
+		memset(muted,0,sizeof(muted));
+		song->setCurrentOrderIndex(0);
+		song->setCurrentPatternIndex(song->getOrderPosition(0));
+		song->reloadCurrentPattern();
+		song->setCurrentInstrumentIndex(0);
+		song->setCurrentSampleIndex(0);
+		if (song->getNumInstruments()) song->reloadSample(0,0);
+		song->setPlayerController(player);
+		player->attachModuleEditor(song.get());
+		for (int i=0;i<TrackerConfig::numPlayerChannels;++i) player->muteChannel(i,false);
+		song->attachPlayerCriticalSection(player->getCriticalSection());
+		editor.swap(song);
+		firstTrack=0;
+		elapsed=0;
+		wasPlaying=false;
+		refreshLists(*editor);
 	}
 
-	if (!needsUpdate()) return;
-	const XModule &m=*moduleEditor->getModule();
-	View view={};
-	const bool playing=playerController->isPlaying();
-	mp_sint32 order=getOrderListBoxIndex(), row=moduleEditor->getPatternEditor()->getCursor().row;
-	if (playing) playerController->getPosition(order,row);
-	if (order<0 || order>=m.header.ordnum) order=0;
-	view.block=playing && !playerController->isPlayingPattern() && m.header.ordnum
-	          ? m.header.ord[order] : moduleEditor->getCurrentPatternIndex();
-	view.tracks=m.header.channum;
-	if (firstTrack>=view.tracks) firstTrack=0;
-	view.firstTrack=firstTrack;
-	playerController->getSpeed(bpm,ticks);
-	const pp_uint32 now=PPGetTickCount();
-	if (playing && !wasPlaying) start=now-elapsed;
-	if (playing) elapsed=now-start;
-	wasPlaying=playing;
-	view.seconds=elapsed/1000;
-	view.order=order;
-	view.orderCount=m.header.ordnum;
-	view.blockCount=view.block+1;
-	for (int i=0; i<view.orderCount; ++i)
-		if (m.header.ord[i]>=view.blockCount) view.blockCount=m.header.ord[i]+1;
-	view.row=row;
-	view.bpm=bpm;
-	view.ticks=ticks;
-	view.playing=playing;
-	for (int i=0; i<5; ++i) {
-		const int index=order+i-2;
-		view.orders[i]=index>=0 && index<view.orderCount ? m.header.ord[index] : -1;
+	void selectBlock(int index)
+	{
+		if (index<0 || index>=ModuleEditor::MAX_PATTERNS) return;
+		editor->setCurrentPatternIndex(index);
+		editor->reloadCurrentPattern();
+		PatternEditor &edit=*editor->getPatternEditor();
+		if (edit.getCursor().row>=edit.getNumRows()) edit.getCursor().row=0;
 	}
-#ifdef MILKY_MUI_OCTAMED
-	for (int c=0; c<4 && firstTrack+c<view.tracks; ++c) {
-		view.muted[c]=playerController->isChannelMuted(firstTrack+c);
-		if (playing) view.levels[c]=playerController->getChannelLevel(firstTrack+c);
-	}
-#endif
-	moduleEditor->getTitle(view.title,20);
-	view.ins=listBoxInstruments->getSelectedIndex()+1;
-	if (view.ins>0 && view.ins<=m.header.insnum)
-		moduleEditor->getInstrumentName(view.ins-1,view.instrument,20);
-	if (view.block>=0 && view.block<m.header.patnum) {
-		const TXMPattern &p=m.phead[view.block];
-		for (int i=0; i<12; ++i) {
-			int r=row+i-4;
-			if (r<0 || r>=p.rows || !p.patternData) continue;
-			for (int c=0; c<4 && firstTrack+c<view.tracks && firstTrack+c<p.channum; ++c) {
-				const mp_ubyte *slot=p.patternData+(r*p.channum+firstTrack+c)*(2+p.effnum*2);
-				cell(view.rows[i][c],slot,p.effnum,(m.header.flags & XModule::MODULE_MEDTIMING)!=0,decimal);
+
+	void loadOrSave(Action action)
+	{
+		const bool save=action==Save || action==SaveInstrument;
+		const bool instrument=action==LoadInstrument || action==SaveInstrument;
+		PPSystemString path(fileName(save,instrument));
+		const char *name=path.getStrBuffer();
+		if (!name || !*name) {
+			if (isClassic()) message("Select a file or enter a filename.");
+			return;
+		}
+		if (action==Save && isClassic()) {
+			const char *ext=strrchr(name,'.');
+			const char *suffix=saveFormat()==FormatXM?".xm":saveFormat()==FormatMOD?".mod":".med";
+			if (!ext || strcasecmp(ext,suffix)) {
+				path.append(suffix);
+				name=path.getStrBuffer();
 			}
 		}
+		if (save && XMFile::exists(name) && !confirm("Replace the existing file?")) return;
+		if (action==Open && editor->hasChanged() && !confirm("Discard unsaved changes?")) return;
+		player->stop();
+		bool ok;
+		if (action==Open) {
+			// A failed load must leave the current document and its player intact.
+			std::unique_ptr<ModuleEditor> song(new ModuleEditor);
+			ok=song->openSong(name);
+			if (ok) {
+				attach(song);
+				if (isClassic()) selectPage(PlayPage);
+			}
+		} else if (instrument) {
+			int i=editor->getCurrentInstrumentIndex();
+			ok=i>=0 && i<editor->getNumInstruments() &&
+			   (save ? editor->saveInstrument(name,i) : editor->loadInstrument(name,i));
+			if (ok) refreshLists(*editor);
+		} else {
+			Action format=saveFormat();
+			const char *ext=strrchr(name,'.');
+			if (!isClassic()) {
+				if (ext && !strcasecmp(ext,".med")) format=FormatMED;
+				else if (ext && !strcasecmp(ext,".mod")) format=FormatMOD;
+				else format=FormatXM;
+			}
+			ok=editor->saveSong(name,format==FormatMED ? ModuleEditor::ModSaveTypeMED :
+				format==FormatMOD ? ModuleEditor::ModSaveTypeMOD : ModuleEditor::ModSaveTypeXM);
+		}
+		if (!ok) message(save ? "Could not save in this format." : "Could not load this file.");
+		else if (save) refreshFiles();
 	}
-	draw(view);
+
+	void command(Action action)
+	{
+		ModuleEditor &doc=*editor;
+		PatternEditor &edit=*doc.getPatternEditor();
+		const int order=doc.getCurrentOrderIndex(), block=doc.getCurrentPatternIndex();
+		const int row=edit.getCursor().row, ins=doc.getCurrentInstrumentIndex();
+		int index=order;
+		mp_sint32 bpm,ticks;
+		switch (action) {
+		case Open: case Save: case SaveInstrument: case LoadInstrument: loadOrSave(action); return;
+		case Play: elapsed=0; wasPlaying=false; player->playSong(0,0,muted); return;
+		case ContinueSong: player->playSong(order,row,muted); return;
+		case PlayRow: case PlayBlock: case ContinueBlock:
+			player->playPattern(block,order,action==PlayBlock ? 0 : row,muted,action==PlayRow);
+			return;
+		case Stop: player->stop(); return;
+		case Hex: decimal=false; return;
+		case Decimal: decimal=true; return;
+		case SetTitle: doc.setTitle(songTitle(),strlen(songTitle())); return;
+		case SetRow: case GridSelect: {
+			const int width=isClassic()?4:6;
+			int r=inputValue();
+			if (action==GridSelect) {
+				int c=firstTrack+inputValue()%width;
+				if (c>=int(doc.getNumChannels())) return;
+				edit.getCursor().channel=c;
+				r=row+inputValue()/width-(isClassic()?4:19);
+			}
+			if (r>=0 && r<edit.getNumRows()) {
+				player->stop();
+				edit.getCursor().row=r;
+			}
+			return;
+		}
+		case SetInstrument: case PrevInstrument: case NextInstrument: {
+			int i=action==SetInstrument ? inputValue()-1 : ins+(action==NextInstrument ? 1:-1);
+			if (i!=ins && i>=0 && i<doc.getNumInstruments()) {
+				doc.setCurrentInstrumentIndex(i);
+				doc.setCurrentSampleIndex(0);
+				doc.reloadSample(i,0);
+				refreshLists(doc);
+			}
+			return;
+		}
+		case SetSample:
+			if (ins>=0 && ins<doc.getNumInstruments() && inputValue()>=0 && inputValue()<doc.getNumSamples(ins)) {
+				doc.setCurrentSampleIndex(inputValue());
+				doc.reloadSample(ins,inputValue());
+			}
+			return;
+		case PrevTracks: if (firstTrack>=4) firstTrack-=4; return;
+		case NextTracks: if (firstTrack+4<int(doc.getNumChannels())) firstTrack+=4; return;
+		case SetBPM: case SetTicks: case Slower: case Faster: case FewerTicks: case MoreTicks:
+			player->getSpeed(bpm,ticks);
+			if (isClassic() && doc.getModule()->header.medRowsPerBeat) {
+				auto &h=doc.getModule()->header;
+				int rate=action==SetBPM ? inputValue() : view.bpm+(action==Faster)-(action==Slower);
+				int beat=action==SetTicks ? inputValue() : h.medRowsPerBeat+(action==MoreTicks)-(action==FewerTicks);
+				if (rate<7 || beat<1 || beat>32 || (rate*beat+2)/4>XModule::MED_MAX_BPM) return;
+				h.medBPM=rate;
+				h.medRowsPerBeat=beat;
+				player->setSpeed((rate*beat+2)/4,ticks);
+				doc.setChanged();
+				return;
+			}
+			player->setSpeed(action==SetBPM ? inputValue() : bpm+(action==Faster)-(action==Slower),
+			                 action==SetTicks ? inputValue() : ticks+(action==MoreTicks)-(action==FewerTicks));
+			doc.setChanged();
+			return;
+		case Channels4: case Channels5: case Channels6: case Channels7: case Channels8:
+		case MoreChannels: case FewerChannels: {
+			int n=action==MoreChannels || action==FewerChannels ?
+				int(doc.getNumChannels())+(action==MoreChannels?1:-1) : 4+action-Channels4;
+			if (!player->isPlaying() && n>=1 && n<=TrackerConfig::numPlayerChannels) {
+				doc.setNumChannels(n);
+				if (edit.getCursor().channel>=n) edit.getCursor().channel=n-1;
+			}
+			return;
+		}
+		case MoreRows: case FewerRows: {
+			int n=edit.getNumRows()+(action==MoreRows?1:-1);
+			if (n>=1 && n<=256) edit.resizePattern(n);
+			return;
+		}
+		case NextOctave: if (octave<7) ++octave; return;
+		case PrevOctave: if (octave>0) --octave; return;
+		case MoreStep: if (step<16) ++step; return;
+		case LessStep: if (step>0) --step; return;
+		case PrevBlock: case NextBlock: selectBlock(block+(action==NextBlock?1:-1)); return;
+		case Longer: doc.increaseSongLength(); break;
+		case Shorter: doc.decreaseSongLength(); break;
+		case IncRepeat: doc.increaseRepeatPos(); return;
+		case DecRepeat: doc.decreaseRepeatPos(); return;
+		case SeqOrder: case CloneOrder:
+			if (doc.seqCurrentOrderPosition(order,action==CloneOrder)) ++index;
+			break;
+		case SetOrder: index=inputValue(); break;
+		case PrevOrder: --index; break;
+		case NextOrder: ++index; break;
+		case FirstOrder: index=0; break;
+		case LastOrder: index=doc.getNumOrders()-1; break;
+		case InsertOrder: case InsertAdvance:
+			if (doc.insertNewOrderPosition(order) && isClassic())
+				doc.getModule()->header.ord[order]=action==InsertOrder ? 0 : block;
+			break;
+		case DeleteOrder: doc.deleteOrderPosition(order); break;
+		case IncBlock:
+			if (!isClassic() || doc.getOrderPosition(order)+1<view.blockCount) doc.increaseOrderPosition(order);
+			break;
+		case DecBlock: doc.decreaseOrderPosition(order); break;
+		case Undo: if (edit.canUndo()) edit.undo(); return;
+		case Redo: if (edit.canRedo()) edit.redo(); return;
+		case CopyTrack: case CopyBlock: case CutTrack: case CutBlock: case PasteTrack: case PasteBlock: {
+			auto clipboard=action<=PasteTrack ? PatternEditor::ClipBoardTypeTrack : PatternEditor::ClipBoardTypePattern;
+			if (action==CopyTrack || action==CopyBlock) edit.copy(clipboard);
+			else if (action==CutTrack || action==CutBlock) edit.cut(clipboard);
+			else edit.paste(clipboard);
+			return;
+		}
+		case InsertLine: edit.insertLine(edit.getCursor().row); return;
+		case DeleteLine: edit.deleteLine(edit.getCursor().row); return;
+		case Expand: edit.expandPattern(); return;
+		case Shrink: edit.shrinkPattern(); return;
+		case SynthEditor:
+			if (ins>=0 && ins<doc.getNumInstruments()) editSynth(doc);
+			return;
+		case SynthApplied: refreshLists(doc); return;
+		case About: message(MILKYTRACKER_VERSION_STRING); return;
+		default:
+			if (action>=Mute0 && action<=Mute15) {
+				int c=(firstTrack&~15)+action-Mute0;
+				if (c<int(doc.getNumChannels())) {
+					muted[c]=!muted[c];
+					player->muteChannel(c,muted[c]);
+				}
+			}
+			return;
+		}
+		if (index<0) index=0;
+		if (index>=doc.getNumOrders()) index=doc.getNumOrders()-1;
+		doc.setCurrentOrderIndex(index);
+		if (!isClassic()) selectBlock(doc.getOrderPosition(index));
+	}
+
+	void update(unsigned now)
+	{
+		const XModule &m=*editor->getModule();
+		const bool playing=player->isPlaying();
+		PatternEditor &edit=*editor->getPatternEditor();
+		mp_sint32 order=editor->getCurrentOrderIndex(),row=edit.getCursor().row,bpm,ticks;
+		if (playing) {
+			player->getPosition(order,row);
+			if (order<0 || order>=m.header.ordnum) order=0;
+			editor->setCurrentOrderIndex(order);
+			if (!player->isPlayingPattern() && m.header.ord[order]!=editor->getCurrentPatternIndex())
+				selectBlock(m.header.ord[order]);
+			if (row>=0 && row<edit.getNumRows()) edit.getCursor().row=row;
+		}
+		if (playing && !wasPlaying) start=now-elapsed;
+		if (playing) elapsed=now-start;
+		wasPlaying=playing;
+		if (!needsUpdate(now)) return;
+		memset(&view,0,sizeof(view));
+		view.block=editor->getCurrentPatternIndex();
+		view.tracks=m.header.channum;
+		if (firstTrack>=view.tracks) firstTrack=0;
+		view.firstTrack=firstTrack;
+		player->getSpeed(bpm,ticks);
+		view.seconds=elapsed/1000;
+		view.order=order;
+		view.orderCount=m.header.ordnum;
+		view.blockCount=m.header.patnum;
+		view.row=edit.getCursor().row;
+		view.bpm=bpm;
+		view.ticks=ticks;
+		if (isClassic() && m.header.medRowsPerBeat) {
+			view.ticks=m.header.medRowsPerBeat;
+			view.bpm=(m.header.medBPM*view.ticks+2)/4==bpm ? m.header.medBPM : (bpm*4+view.ticks/2)/view.ticks;
+		}
+		view.playing=playing;
+		view.patternPlay=player->isPlayingPattern();
+		view.decimal=decimal;
+		view.repeat=editor->getRepeatPos();
+		view.octave=octave;
+		view.step=step;
+		memcpy(view.orders,m.header.ord,view.orderCount);
+		view.instruments=m.header.insnum;
+		view.cursor=edit.getCursor().channel;
+		view.rowCount=edit.getNumRows();
+		for (int i=0;i<16;++i) view.muted[i]=muted[(firstTrack&~15)+i];
+		for (int c=0;playing && c<(isClassic()?4:6) && firstTrack+c<view.tracks;++c) {
+			view.peaks[c]=player->getChannelLevel(firstTrack+c,isClassic()?view.trace[c]:NULL);
+			if (c<4) view.levels[c]=view.peaks[c];
+		}
+		editor->getTitle(view.title,20);
+		view.ins=editor->getCurrentInstrumentIndex()+1;
+		if (view.ins>0 && view.ins<=m.header.insnum)
+			editor->getInstrumentName(view.ins-1,view.instrument,20);
+		for (char *name : {view.title,view.instrument})
+			for (; *name; ++name) if ((unsigned char)*name<32) *name=' ';
+		const TXMPattern &p=*edit.getPattern();
+		const bool classic=isClassic();
+		for (int i=0;i<(classic?12:39);++i) {
+			int r=view.row+i-(classic?4:19);
+			char *line=view.lines[i];
+			if (!classic) memset(line,' ',80);
+			if (r<0 || r>=p.rows || !p.patternData) continue;
+			if (!classic) {
+				char num[8];
+				snprintf(num,sizeof(num),"%03d",r);
+				memcpy(line,num,3);
+			}
+			for (int c=0;c<(classic?4:6) && firstTrack+c<view.tracks && firstTrack+c<p.channum;++c) {
+				const mp_ubyte *slot=p.patternData+(r*p.channum+firstTrack+c)*(2+p.effnum*2);
+				char buf[10];
+				cell(buf,slot,p.effnum,classic && (m.header.flags&XModule::MODULE_MEDTIMING),decimal);
+				if (classic) memcpy(view.rows[i][c],buf,10);
+				else memcpy(line+4+c*13,buf,9);
+			}
+		}
+		draw(view);
+	}
+
+public:
+	Session() : master(1),player(master.createPlayerController(false)),view() {}
+	int loop(const char *file)
+	{
+		if (!player || !openInterface(!file)) return -1;
+		TMixerSettings settings;
+		settings.mixFreq=PlayerMaster::getPreferredSampleRate();
+		settings.bufferSize=PlayerMaster::getPreferredBufferSize();
+		settings.mixerVolume=256;
+		settings.mixerShift=1;
+		settings.resampler=4;
+		settings.ramping=1;
+		settings.numVirtualChannels=TrackerConfig::numVirtualChannels;
+		settings.setAudioDriverName(PlayerMaster::getPreferredAudioDriverID());
+		if (!master.applyNewMixerSettings(settings,false)) return -1;
+		std::unique_ptr<ModuleEditor> song(new ModuleEditor);
+		if (file && !song->openSong(file)) {
+			message("Could not load the requested module.");
+			return -1;
+		}
+		attach(song);
+		if (!master.start()) {
+			message("Could not start the audio driver.");
+			return -1;
+		}
+		if (file) command(Play);
+		for (;;) {
+			waitFrame();
+#ifndef MILKY_AMIGA_PPC
+			auto *driver=static_cast<AudioDriverInterface_Amiga *>(const_cast<AudioDriverInterface *>(master.getCurrentDriver()));
+			if (driver) driver->bufferAudio();
+#endif
+			Action action=poll();
+			if (action==Quit && (!editor->hasChanged() || confirm("Discard unsaved changes and quit?"))) break;
+			if (action!=None) command(action);
+			update(PPGetTickCount());
+		}
+		player->stop();
+		master.stop(true);
+		return 0;
+	}
+};
+}
+
+int run(const char *file)
+{
+	Session session;
+	return session.loop(file);
+}
 }

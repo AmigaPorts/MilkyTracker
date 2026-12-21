@@ -1042,6 +1042,16 @@ int main(int argc, char *argv[])
 	}
 
 	globalMutex = new PPMutex();
+#ifdef MILKY_MUI
+	if (parser.hasOption("-mui") || parser.hasOption("-octamed")) {
+		MUIInterface::configure(parser.hasOption("-mui"),parser.hasOption("-octamed"));
+		int result=MUIInterface::enabled() ? MUIInterface::run(loadFile) : -1;
+		MUIInterface::dispose();
+		free(loadFile);
+		delete globalMutex;
+		return result;
+	}
+#endif
 
 	// Store current working path (init routine is likely to change it)
 	PPPath_POSIX path;
@@ -1086,10 +1096,6 @@ int main(int argc, char *argv[])
 		free(loadFile);
 	}
 
-#ifdef MILKY_MUI
-	MUIInterface::configure(parser.hasOption("-mui"),parser.hasOption("-octamed"));
-	MUIInterface::openInterface();
-#endif
 	// enable system screensaver
 	SDL_EnableScreenSaver();
 
@@ -1097,16 +1103,6 @@ int main(int argc, char *argv[])
 	done = 0;
 	while (!done)
 	{
-#ifdef MILKY_MUI
-		if (MUIInterface::enabled())
-		{
-			globalMutex->lock();
-			myTracker->processMUI();
-			globalMutex->unlock();
-			if (!SDL_WaitEventTimeout(&event, 20)) continue;
-		}
-		else
-#endif
 		if (!SDL_WaitEvent(&event)) break;
 		switch (event.type)
 		{
@@ -1162,9 +1158,6 @@ int main(int argc, char *argv[])
 	globalMutex->lock();
 #ifdef HAVE_LIBRTMIDI
 	delete myMidiReceiver;
-#endif
-#ifdef MILKY_MUI
-	MUIInterface::dispose();
 #endif
 	delete myTracker;
 	myTracker = NULL;

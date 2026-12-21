@@ -140,6 +140,8 @@ add_executable(tracker
     Tracker.cpp
     TrackerConfig.cpp
     TrackerInit.cpp
+    TrackerLayout.cpp
+    PPUIBackend.cpp
     TrackerKeyboard.cpp
     TrackerSettings.cpp
     TrackerSettingsDatabase.cpp
@@ -246,6 +248,10 @@ if(SYNTH)
         Synth.h
         synth/SynthFM.h
         synth/SynthFM.cpp
+        DialogInstrumentSynth.cpp
+        DialogInstrumentSynth.h
+        SynthEditorModel.cpp
+        SynthEditorModel.h
         Synth.cpp
         Synths.cpp
     )

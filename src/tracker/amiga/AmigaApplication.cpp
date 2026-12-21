@@ -9,9 +9,6 @@
 #include "PPSystem_Amiga.h"
 #include "PPPath_Amiga.h"
 #include "PlayerMaster.h"
-#ifdef MILKY_MUI
-#include "MUIInterface.h"
-#endif
 #include "../../milkyplay/drivers/amiga/AudioDriver_Paula.h"
 #include "../../milkyplay/drivers/amiga/AudioDriver_AHI.h"
 #include "../../milkyplay/drivers/amiga/AudioDriver_Arne.h"
@@ -250,10 +247,6 @@ int AmigaApplication::start()
             }
 
             if(screen) {
-#ifdef MILKY_MUI_STANDARD
-                window = MUIInterface::openEditor(screen,windowSize.width,windowSize.height);
-                if (!window)
-#endif
                 window = OpenWindowTags(NULL,
                     WA_CustomScreen  , (_sfdc_vararg) screen,
                     WA_Left          , 0,
@@ -421,9 +414,6 @@ AmigaApplication::loop()
             }
         }
 
-#ifdef MILKY_MUI
-        if (MUIInterface::enabled()) tracker->processMUI();
-#endif
         // After that handle Intuition messages
         if(signal & portMask) {
             struct IntuiMessage * msg;
@@ -678,9 +668,6 @@ int AmigaApplication::stop()
 
     // Clean Intuition UI
     if(window) {
-#ifdef MILKY_MUI_STANDARD
-        if (!MUIInterface::closeEditor(window))
-#endif
             CloseWindow(window);
     }
     if(pubScreen)

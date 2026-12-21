@@ -81,7 +81,7 @@ class Synth
 	bool additive;
     MSynth *synth;
     MSynth synths[SYNTH_LAST+1];
-    DialogSliders *sliders;
+    DialogSliders *sliders = NULL;
 
     SampleEditor *sampleEditor;
     PPScreen *screen;
@@ -150,6 +150,7 @@ class Synth
 
     void setParam( int i, float v);
     MSynthParam& getParam( int i ){ return synth->param[i]; }
+    const MSynth &generator(int index) const { return synths[index]; }
     int getMaxParam(){ return synth->nparams; }
     
 	// spec here: https://github.com/coderofsalvation/ASCIISYNTH

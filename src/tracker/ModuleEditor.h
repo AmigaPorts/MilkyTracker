@@ -186,6 +186,8 @@ public:
 	void setChanged() { changed = true; }
 	bool hasChanged() const { return changed; }
 
+	bool setMEDProgram(int index,TXMSample &base,const MEDProgram::Table &volume,
+	                   const MEDProgram::Table &waveform,unsigned hold,unsigned decay);
 	void reloadCurrentPattern();
 	void reloadSample(mp_sint32 insIndex, mp_sint32 smpIndex);
 	void reloadEnvelope(mp_sint32 insIndex, mp_sint32 smpIndex, mp_sint32 type);

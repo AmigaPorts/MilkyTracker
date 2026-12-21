@@ -1,0 +1,298 @@
+// MUI lays out real objects at the coordinates emitted by the tracker. No
+// PPUI screen, display buffer or PPUI control tree exists in this backend.
+namespace {
+#include "NativeTiny.inc"
+static TextFont tiny;
+static ULONG tinyLoc[96];
+static void prepareTiny()
+{
+	tiny=*font;
+	tiny.tf_XSize=5;
+	tiny.tf_YSize=6;
+	tiny.tf_Baseline=5;
+	tiny.tf_LoChar=32;
+	tiny.tf_HiChar=126;
+	tiny.tf_CharData=tinyStrike;
+	tiny.tf_Modulo=sizeof(tinyStrike[0]);
+	tiny.tf_CharLoc=tinyLoc;
+	tiny.tf_CharSpace=tiny.tf_CharKern=NULL;
+	for (int i=0;i<96;++i) tinyLoc[i]=(ULONG(i*8)<<16)|5;
+}
+
+class MUIBackend : public TrackerUI
+{
+	struct Slot { Item geometry; Object *object; };
+	Slot slots[128];
+	unsigned count;
+	int currentPanel;
+	struct Hook hook;
+	static ULONG layout(struct Hook *hook,Object *,struct MUI_LayoutMsg *msg)
+	{
+		auto &b=*static_cast<MUIBackend *>(hook->h_Data);
+		if (msg->lm_Type==MUILM_MINMAX) {
+			msg->lm_MinMax={640,480,640,480,640,480};
+			return 0;
+		}
+		if (msg->lm_Type!=MUILM_LAYOUT) return MUILM_UNKNOWN;
+		for (unsigned i=0;i<b.count;++i) {
+			const auto &s=b.slots[i];
+			const Item &r=s.geometry;
+			MUI_Layout(s.object,r.x,r.y,r.width,r.height,0);
+		}
+		return TRUE;
+	}
+public:
+	Object *find(int id)
+	{
+		for (unsigned i=0;i<count;++i)
+			if (slots[i].geometry.id==id) return slots[i].object;
+		return NULL;
+	}
+
+	void create(const Item &item) override
+	{
+		int id=item.id;
+		if (item.kind==Panel) { currentPanel=id; return; }
+		if ((item.style&Hidden) || currentPanel==CONTAINER_OPENREMOVETABS || item.kind==Tabs ||
+		    id==STATICTEXT_ABOUT_TIME || id==BUTTON_ABOUT_ESTIMATESONGLENGTH || item.kind==Peak)
+			return;
+		if (count>=sizeof(slots)/sizeof(slots[0])) { failed=true; return; }
+		Object *obj=NULL;
+		TextFont *face=(item.style&Tiny) || (item.text && strlen(item.text)*8+2>unsigned(item.width)) ? &tiny:font;
+		switch (item.kind) {
+		case Button:
+			obj=MUI_NewObject(MUIC_Text,MUIA_Frame,item.height<10?MUIV_Frame_None:MUIV_Frame_Button,InnerSpacing(0,0),
+				MUIA_InputMode,MUIV_InputMode_RelVerify,MUIA_Background,MUII_ButtonBack,
+				MUIA_Font,(ULONG)face,MUIA_Text_PreParse,(ULONG)"\33c",
+				MUIA_Text_SetVMax,FALSE,MUIA_Text_Contents,(ULONG)(item.style&Vertical ? "F":item.text),MUIA_Text_SetMin,FALSE,TAG_DONE);
+			break;
+		case Label:
+			obj=MUI_NewObject(MUIC_Text,InnerSpacing(0,0),MUIA_Font,(ULONG)face,
+				MUIA_Text_SetVMax,FALSE,MUIA_Text_Contents,(ULONG)(item.style&Vertical ? "F":item.text),MUIA_Text_SetMin,FALSE,TAG_DONE);
+			break;
+		case List:
+			if (id==LISTBOX_SONGTITLE)
+				obj=MUI_NewObject(MUIC_String,StringFrame,InnerSpacing(0,0),MUIA_Font,(ULONG)font,
+					MUIA_String_MaxLen,21,TAG_DONE);
+			else
+				obj=MUI_NewObject(MUIC_List,InputListFrame,InnerSpacing(0,0),MUIA_Font,(ULONG)font,
+					MUIA_List_ConstructHook,MUIV_List_ConstructHook_String,
+					MUIA_List_DestructHook,MUIV_List_DestructHook_String,TAG_DONE);
+			break;
+		case Pattern: case Scopes:
+			obj=MUI_NewObject(MUIC_Rectangle,MUIA_InputMode,MUIV_InputMode_RelVerify,
+				MUIA_ShowSelState,FALSE,MUIA_Background,MUII_SHADOW,TAG_DONE);
+			break;
+		default: break;
+		}
+		if (obj && item.kind==List && id!=LISTBOX_SONGTITLE)
+			obj=MUI_NewObject(MUIC_Listview,MUIA_Listview_List,(ULONG)obj,
+				id==LISTBOX_ORDERLIST ? MUIA_Listview_ScrollerPos:TAG_IGNORE,MUIV_Listview_ScrollerPos_None,TAG_DONE);
+		if (!obj) { failed=true; return; }
+		slots[count++]={item,obj};
+	}
+
+	void endPanel() override { currentPanel=0; }
+	bool failed;
+	Object *root(bool compact)
+	{
+		failed=false;
+		count=currentPanel=0;
+		hook={};
+#ifdef __amigaos4__
+		hook.h_Entry=(HOOKFUNC)layout;
+#else
+		hook.h_Entry=(HOOKFUNC)HookEntry;
+		hook.h_SubEntry=(HOOKFUNC)layout;
+#endif
+		hook.h_Data=this;
+		buildTrackerLayout(*this,640,480,!compact,48);
+		if (failed) {
+			for (unsigned i=0;i<count;++i) MUI_DisposeObject(slots[i].object);
+			return NULL;
+		}
+		TagItem tags[136]={{MUIA_Group_LayoutHook,(ULONG)&hook},{MUIA_InnerTop,0},
+			{MUIA_InnerLeft,0},{MUIA_InnerBottom,0},{MUIA_InnerRight,0}};
+		for (unsigned i=0;i<count;++i) tags[5+i]={MUIA_Group_Child,(ULONG)slots[i].object};
+		return MUI_NewObjectA(MUIC_Group,tags);
+	}
+	void connect()
+	{
+		for (unsigned i=0;i<count;++i) {
+			auto &s=slots[i];
+			int id=s.geometry.id;
+			if (s.geometry.kind==Label) continue;
+			ULONG attr=MUIA_Pressed;
+			if (s.geometry.kind==List) attr=id==LISTBOX_SONGTITLE ? MUIA_String_Acknowledge : MUIA_List_Active;
+			DoMethod(s.object,MUIM_Notify,attr,attr==MUIA_Pressed?FALSE:MUIV_EveryTime,
+				application,2,MUIM_Application_ReturnID,id);
+		}
+	}
+} normal;
+
+static bool openStandard()
+{
+	TextAttr attr={(STRPTR)"topaz.font",8,FS_NORMAL,FPF_ROMFONT};
+	font=OpenFont(&attr);
+	if (!font) return false;
+	prepareTiny();
+	static UWORD pens[]={1,0,1,2,3,4,1,0,2,1,2,1,(UWORD)~0};
+	classicScreen=OpenScreenTags(NULL,SA_Pens,(ULONG)pens,
+#ifndef MILKY_AMIGA_PPC
+		SA_DisplayID,HIRESLACE_KEY,
+#endif
+		SA_Width,640,SA_Height,480,SA_Depth,4,SA_Type,CUSTOMSCREEN,
+		SA_Quiet,TRUE,SA_ShowTitle,FALSE,SA_Title,(ULONG)MILKYTRACKER_VERSION_STRING,TAG_DONE);
+	if (!classicScreen) return false;
+	UWORD palette[]={0x99a,0x000,0xeee,0x445,0xadf,0xfc8,0x9ec,0x8be};
+	LoadRGB4(&classicScreen->ViewPort,palette,8);
+	if (!show(normal.root(false),MILKYTRACKER_VERSION_STRING,classicScreen)) return false;
+	normal.connect();
+	return true;
+}
+
+static void number(int id,int n)
+{
+	char buf[16];
+	snprintf(buf,sizeof(buf),"%d",n);
+	Object *obj=normal.find(id);
+	if (obj) SetAttrs(obj,MUIA_Text_Contents,(ULONG)buf,TAG_DONE);
+}
+
+static void showList(int id,const char *entries,int count,int stride,int active)
+{
+	Object *list=normal.find(id);
+	SetAttrs(list,MUIA_List_Quiet,TRUE,TAG_DONE);
+	DoMethod(list,MUIM_List_Clear);
+	for (int i=0;i<count;++i)
+		DoMethod(list,MUIM_List_InsertSingle,(ULONG)(entries+i*stride),MUIV_List_Insert_Bottom);
+	DoMethod(list,MUIM_NoNotifySet,MUIA_List_Active,active);
+	SetAttrs(list,MUIA_List_Quiet,FALSE,TAG_DONE);
+}
+
+static Action standardAction(ULONG id)
+{
+	switch (id) {
+	case MAINMENU_PLAY_SONG: return Play;
+	case MAINMENU_PLAY_PATTERN: return PlayBlock;
+	case MAINMENU_PLAY_POSITION: return ContinueSong;
+	case MAINMENU_STOP: return Stop;
+	case MAINMENU_LOAD: case MAINMENU_DISKMENU: return Open;
+	case MAINMENU_SAVE: case MAINMENU_SAVEAS: return Save;
+	case MAINMENU_ABOUT: return About;
+	case BUTTON_INSTRUMENTEDITOR_LOAD: return LoadInstrument;
+	case BUTTON_INSTRUMENTEDITOR_SAVE: return SaveInstrument;
+	case BUTTON_ORDERLIST_INSERT: return InsertOrder;
+	case BUTTON_ORDERLIST_DELETE: return DeleteOrder;
+	case BUTTON_ORDERLIST_SEQENTRY: return SeqOrder;
+	case BUTTON_ORDERLIST_CLNENTRY: return CloneOrder;
+	case BUTTON_ORDERLIST_NEXT: return IncBlock;
+	case BUTTON_ORDERLIST_PREVIOUS: return DecBlock;
+	case BUTTON_ORDERLIST_SONGLENGTH_PLUS: return Longer;
+	case BUTTON_ORDERLIST_SONGLENGTH_MINUS: return Shorter;
+	case BUTTON_ORDERLIST_REPEAT_PLUS: return IncRepeat;
+	case BUTTON_ORDERLIST_REPEAT_MINUS: return DecRepeat;
+	case BUTTON_BPM_PLUS: return Faster;
+	case BUTTON_BPM_MINUS: return Slower;
+	case BUTTON_SPEED_PLUS: return MoreTicks;
+	case BUTTON_SPEED_MINUS: return FewerTicks;
+	case BUTTON_OCTAVE_PLUS: return NextOctave;
+	case BUTTON_OCTAVE_MINUS: return PrevOctave;
+	case BUTTON_ADD_PLUS: return MoreStep;
+	case BUTTON_ADD_MINUS: return LessStep;
+	case BUTTON_PATTERN_PLUS: return NextBlock;
+	case BUTTON_PATTERN_MINUS: return PrevBlock;
+	case BUTTON_PATTERN_SIZE_PLUS: return MoreRows;
+	case BUTTON_PATTERN_SIZE_MINUS: return FewerRows;
+	case BUTTON_PATTERN_EXPAND: return Expand;
+	case BUTTON_PATTERN_SHRINK: return Shrink;
+	case BUTTON_MENU_ITEM_ADDCHANNELS: return MoreChannels;
+	case BUTTON_MENU_ITEM_SUBCHANNELS: return FewerChannels;
+	case BUTTON_INSTRUMENTS_PLUS: return NextInstrument;
+	case BUTTON_INSTRUMENTS_MINUS: return PrevInstrument;
+	case MAINMENU_SMPEDIT: case MAINMENU_INSEDIT: return SynthEditor;
+	case LISTBOX_SONGTITLE: return SetTitle;
+	case LISTBOX_INSTRUMENTS: input=1+value(normal.find(id),MUIA_List_Active); return SetInstrument;
+	case LISTBOX_ORDERLIST: input=value(normal.find(id),MUIA_List_Active); return SetOrder;
+	case LISTBOX_SAMPLES: input=value(normal.find(id),MUIA_List_Active); return SetSample;
+	case PATTERN_EDITOR: {
+		struct Window *w=nativeWindow();
+		if (w->MouseX<32 || w->MouseY<166) return None;
+		input=((w->MouseY-166)/8)*6+(w->MouseX-32)/104;
+		return GridSelect;
+	}
+	case SCOPES_CONTROL: return Action(Mute0+nativeWindow()->MouseX*6/640);
+	default: return None;
+	}
+}
+
+static void standardLists(ModuleEditor &module)
+{
+	char list[ModuleEditor::MAX_INSTRUMENTS][24]={};
+	int ins=module.getCurrentInstrumentIndex();
+	for (int i=0;i<module.getNumInstruments();++i) {
+		snprintf(list[i],24,"%02X ",i+1);
+		module.getInstrumentName(i,list[i]+3,16);
+	}
+	showList(LISTBOX_INSTRUMENTS,list[0],module.getNumInstruments(),24,ins);
+	if (ins<0 || ins>=module.getNumInstruments()) return;
+	memset(list,0,sizeof(list));
+	for (int i=0;i<module.getNumSamples(ins);++i) {
+		snprintf(list[i],24,"%02X ",i);
+		module.getSampleName(ins,i,list[i]+3,16);
+	}
+	showList(LISTBOX_SAMPLES,list[0],module.getNumSamples(ins),24,module.getCurrentSampleIndex());
+}
+
+static void paintNormal(const View &v,bool all)
+{
+	static View last;
+	struct Window *w=nativeWindow();
+	if (!w) return;
+	if (all || v.bpm!=last.bpm) number(STATICTEXT_SPEED_BPM,v.bpm);
+	if (all || v.ticks!=last.ticks) number(STATICTEXT_SPEED_SPEED,v.ticks);
+	if (all || v.orderCount!=last.orderCount) number(STATICTEXT_ORDERLIST_SONGLENGTH,v.orderCount);
+	if (all || v.block!=last.block) number(STATICTEXT_PATTERN_INDEX,v.block);
+	if (all || v.rowCount!=last.rowCount) number(STATICTEXT_PATTERN_LENGTH,v.rowCount);
+	if (all || v.repeat!=last.repeat) number(STATICTEXT_ORDERLIST_REPEAT,v.repeat);
+	if (all || v.octave!=last.octave) number(STATICTEXT_SPEED_OCTAVE,v.octave);
+	if (all || v.step!=last.step) number(STATICTEXT_SPEED_PATTERNADD,v.step);
+	if (strcmp(v.title,last.title))
+		SetAttrs(normal.find(LISTBOX_SONGTITLE),MUIA_String_Contents,(ULONG)v.title,TAG_DONE);
+	if (v.orderCount!=last.orderCount || memcmp(v.orders,last.orders,sizeof(v.orders))) {
+		char list[256][6];
+		for (int i=0;i<v.orderCount;++i) snprintf(list[i],6,"%02X %02X",i,v.orders[i]);
+		showList(LISTBOX_ORDERLIST,list[0],v.orderCount,6,v.order);
+	} else if (v.order!=last.order)
+		DoMethod(normal.find(LISTBOX_ORDERLIST),MUIM_NoNotifySet,MUIA_List_Active,v.order);
+	struct RastPort rp=*w->RPort;
+	SetFont(&rp,font);
+	SetDrMd(&rp,JAM2);
+	if (all || memcmp(v.lines,last.lines,sizeof(v.lines)) || v.row!=last.row) {
+		for (int r=0;r<39;++r) {
+			SetAPen(&rp,r==19 ? 1 : 2);
+			SetBPen(&rp,r==19 ? 4 : 1);
+			Move(&rp,0,166+8*r+font->tf_Baseline);
+			Text(&rp,v.lines[r],80);
+		}
+	}
+	for (int c=0;c<6;++c) {
+		int x=c*106;
+		if (all) {
+			SetAPen(&rp,1);
+			RectFill(&rp,x,118,x+104,165);
+		}
+		int h=v.peaks[c]*42/512;
+		if (h>42) h=42;
+		if (all || h!=last.peaks[c]*42/512) {
+			SetAPen(&rp,1);
+			RectFill(&rp,x+2,119,x+102,164-h);
+			if (h>0) {
+				SetAPen(&rp,6);
+				RectFill(&rp,x+2,165-h,x+102,164);
+			}
+		}
+	}
+	last=v;
+}
+}

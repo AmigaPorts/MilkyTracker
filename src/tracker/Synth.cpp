@@ -55,16 +55,16 @@ PPString Synth::ASCIISynthExport(  ) {       // see
 }
 
 bool Synth::ASCIISynthImport( PPString preset ) {
-  if( preset.startsWith(SYN_PREFIX_V1) ){ // detect synth version(s) 
-    const char *str = preset.getStrBuffer();
-    printf("ASCIISYNTH IMPORT: '%s'\n",str);
-    int ID = str[ SYN_PREFIX_CHARS ] - SYN_OFFSET_CHAR; 
-    synth = &(synths[ID]);
-    for( int i = 0; i < preset.length() && i < SYN_PARAMS_MAX; i++ ){ 
-       setParam(i, str[ i + SYN_PREFIX_CHARS ] - SYN_OFFSET_CHAR ); 
-    }
-    return true;
-  }else return false;
+	if (!preset.startsWith(SYN_PREFIX_V1) || preset.length()<=SYN_PREFIX_CHARS) return false;
+	const char *str=preset.getStrBuffer()+SYN_PREFIX_CHARS;
+	const int id=str[0]-SYN_OFFSET_CHAR;
+	if (id<0 || id>SYNTH_LAST) return false;
+	selectSynth(id);
+	for (int i=1;i<synth->nparams && i+SYN_PREFIX_CHARS<preset.length();++i) {
+		int v=str[i]-SYN_OFFSET_CHAR;
+		if (v>=synth->param[i].min && v<=synth->param[i].max) setParam(i,v);
+	}
+	return true;
 }
 
 void Synth::attach( SampleEditor *s, PPScreen *screen, DialogResponder *dr, Tracker *t ){

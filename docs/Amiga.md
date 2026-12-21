@@ -17,7 +17,7 @@ a screen at run time.
 | AMIGA_FRONTEND | Display and input | Runtime |
 | --- | --- | --- |
 | NATIVE (default) | 640×480 interlaced planar, 16 colors on OCS/ECS/AGA or 256 on AGA. Window or fullscreen on RTG | OS 3.x, optional Picasso96 or CyberGraphX |
-| MUI | Native build with standard MUI selected by default | MUI 3.8, with GadTools setup fallback |
+| MUI | Native build with standard MUI selected by default | MUI 3.8 |
 | SDL12 | SDL 1.2 RTG fullscreen, RGB565 software surface | CGX or Picasso96 with CGX support |
 | SDL2 | SDL2 RTG fullscreen, RGB565 software surface | Matching sdl2.library v33 in LIBS: for the shared build |
 
@@ -27,44 +27,47 @@ Each Amiga display backend has two independent build options,
 `AMIGA_MUI` and `AMIGA_MUI_OCTAMED`. Both default to ON when CMake finds
 the SDK. Set either or both to OFF to omit them. Use `AMIGA_FRONTEND=NATIVE`
 for a 68k build without MUI. The `MUI` frontend preset needs standard MUI.
-MUI loads on request. The regular editor remains available if opening
-muimaster.library fails.
+An explicit MUI request requires muimaster.library v19 or newer. If the
+requested interface cannot open, the program exits. Run the native build
+without either switch to use PPUI.
 
 | Interface | AmigaOS 3.x | PPC SDL |
 | --- | --- | --- |
-| Standard | `MilkyTracker MUI RTG Work:Modules/Fairlight` | `MilkyTracker -mui` |
-| Classic | `MilkyTracker OCTAMED RTG Work:Modules/Fairlight` | `MilkyTracker -octamed` |
+| Standard | `MilkyTracker MUI Work:Modules/Fairlight` | `MilkyTracker -mui` |
+| Classic | `MilkyTracker OCTAMED Work:Modules/Fairlight` | `MilkyTracker -octamed` |
 
-Standard mode keeps the actual PPUI controls, layout and keyboard handling.
-On native fullscreen displays a borderless MUI window hosts the editor.
-SDL and Workbench windowed displays keep their own editor window and
-provide a MUI command window on F12. The 68k `SETUP MUI` combination
-selects the MUI display, audio and mixer requester. Plain `SETUP` uses
-the original GadTools selector unless the MUI frontend preset is in use.
+Both choices open a dedicated native screen on 68k, bypassing SDL video,
+RTG and PPUI startup. They use the same ModuleEditor and PlayerMaster as
+the regular tracker. Supplying a module on the command line starts playback.
+Run `MilkyTracker SETUP MUI` for the native MUI audio and mixer selector.
+Plain `SETUP` uses the original GadTools selector on the native build.
 
-Classic mode uses a separate 640×256 high-resolution screen on 68k.
-The selected editor backend stays open underneath. The title uses
-the version from the MilkyTracker build. The pattern monitor shows four
-tracks at a time. Click a track number to mute or unmute it. The arrows
-above the volume controls page through tracks. CH.MODE changes the
-module channel count. The other arrow pairs adjust ticks and instrument.
-Click BPM to decrease tempo and its numeric value to increase it.
+Standard mode uses the shared main editor layout at 640×480 interlaced.
+TrackerLayout supplies control IDs and dimensions to separate PPUI and
+MUI implementations. MUI creates native buttons, lists and strings.
+The pattern and scopes use custom drawing. Load and Save open an Amiga
+ASL requester on the editor screen. Use the filename extension to choose
+MED, MOD or XM. The default is XM.
 
-| Classic control | MilkyTracker action |
+Classic mode uses a 640×256 high-resolution screen. With no module it
+opens on an in-app MilkyTracker welcome page. The title, transport,
+channel switches, pattern and meters stay on the same screen. Ctrl-Q quits.
+
+| Classic control | Action |
 | --- | --- |
+| FILES | Browse directories, devices and assigns. Choose a file and LOAD SONG or enter a name, choose MED, MOD or XM and SAVE SONG |
 | PLAY SONG, PLAY BLOCK, CONT., STOP | Start, resume or stop song or pattern playback |
-| FILES, MISC, STS | Disk menu, quick options, settings |
-| INSTR, NOTES, TRANS, RANGE | Instrument editor, instrument editor, transpose, advanced edit |
-| SMPED, SLIST, SYNTH | Sample editor, sample editor, MilkySynth |
-| VOL, FILTER | Sample volume and filter tools |
-| HEX, DEC | Change the display of volume command parameters |
-| MIDI | Settings. MIDI playback is unavailable |
-| EDIT, title or pattern area | Return to the PPUI editor for detailed editing |
+| Order arrows, +/−, INS, DEL, INSv | Move the sequence cursor, change its block, insert zero, delete or insert the edited block |
+| Tempo sliders | Adjust tempo and lines per beat in MED BPM mode, otherwise tempo and ticks per line |
+| CH.MODE, channel switches | Change track count while stopped or mute individual channels |
+| HEX, DEC | Display volume command parameters in hexadecimal or decimal |
+| BLOCK, EDIT | Track and block clipboard, pattern resizing, row operations and undo |
+| INSTR, SYNTH | Choose an instrument or open the shared synth editor |
 
-Use the Amiga screen cycling shortcut to return to the other screen.
-These controls use MilkyTracker commands. The classic view does not
-implement every original submenu or direct pattern entry. The meters
-estimate peaks from a short interval of each active sample.
+Both MUI modes are in progress. Some menu actions, tabs, editing tools
+and keyboard entry still need native implementations. PPUI-only tools
+stay unavailable in MUI. The meters estimate peaks from a short interval
+of each active sample.
 
 ### Display and audio selection
 
@@ -232,18 +235,26 @@ When the program switches waves, the driver writes the next loop address
 and length and lets Paula finish the current loop. A new note restarts DMA.
 This also applies to the first four tracks in Paula + AHI mode.
 
-Keep the module open and export to MED to preserve the waveforms and
-programs. A saved XM contains wave zero and an approximate envelope and
-vibrato. Reopening the XM loses the program. The sample editor can change
-wave zero in place. Replacing the sample buffer detaches the program.
-The XM preview envelope does not control the running synth. MED export
-rejects incompatible edits to that envelope or vibrato.
+The synth editor has separate modes for MilkySynth and the MED player.
+MilkySynth generates a PCM sample on Apply. MED mode edits live volume
+and waveform tables in pages of six hexadecimal bytes, plus length, speed,
+hold and decay. Use the first mapped sample as wave zero. Existing extra
+waves are preserved. Editing those extra waveforms is still pending.
+
+Save to MED to keep the live programs. Export to XM renders one C-4 at
+the initial tempo into a 16-bit sample, up to eight seconds long. The
+exporter looks for a repeating program state to set a loop. XM playback
+transposes the entire recording, so changes of pitch also change modulation
+speed. The original document retains its live tables and waveforms.
+Reopening the XM restores PCM only. Replacing the underlying sample buffer
+detaches the program. MED export rejects incompatible edits to the preview
+envelope or vibrato.
 
 The following limitations still apply.
 
 * MilkyPlay accepts up to 64 tracks from MED. The editor limits songs
   to 32 channels. The order and pattern tables each hold 256 entries.
-* There is no synth table editor. Hold extensions, unusual table commands,
+* Hold extensions, unusual table commands,
   timing and pitch can still differ from the original player. The XM
   conversion can drop extra command pages and trailing unused blocks.
 * The loader does not implement MMDC packing, linked subsongs, external
@@ -318,8 +329,9 @@ renders were within 0.8 seconds of libopenmpt’s reported durations.
 FS-UAE checks used Kickstart 3.1, PAL and accelerated CPUs with extra fast
 RAM. The 68020 soft-float build ran on OCS and ECS. The 68040 build ran
 on AGA, Picasso96 uaegfx, SDL 1.2 and SDL2. MUI 3.8
-checks covered setup, the full standard editor on RTG and the classic
-screen with Fairlight. Stop, Play Block and SMPED were exercised.
+checks covered the selector, native standard ASL load and playback,
+the classic FILES page, Fairlight transport and Fugue synth editing.
+The latter included saving a live MED program and exporting PCM to XM.
 The 16-track OSS.r-type test with emulated Toccata showed completed nonzero
 AHI writes with no I/O errors and all four Paula DMA channels enabled.
 These checks do not measure analog output, long-term synchronization,

@@ -463,6 +463,7 @@ public:
 							  StatusEventListener* statusEventListener = NULL);
 
 	virtual			~PlayerSTD();
+	static mp_uint32 referenceFrequency(const TXMSample &sample,const MEDVoice &voice,bool linear);
 
 	virtual PlayerTypes getType() const { return PlayerType_Generic; }
 

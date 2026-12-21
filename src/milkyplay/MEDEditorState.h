@@ -13,12 +13,16 @@ class MEDEditorState
 		mp_ubyte channel, position;
 	};
 	std::vector<Jump> jumps;
-	mp_ubyte gain[64], pan[64];
+	mp_ubyte gain[64], pan[64], rowsPerBeat;
+	mp_uword bpm,speed;
 	std::unique_ptr<MEDBank> bank;
 
 public:
 	void capture(XModule &module)
 	{
+		rowsPerBeat=module.header.medRowsPerBeat;
+		bpm=module.header.medBPM;
+		speed=module.header.speed;
 		memcpy(gain,module.header.trackGain,sizeof(gain));
 		memcpy(pan,module.header.pan,sizeof(pan));
 		jumps.clear();
@@ -39,6 +43,9 @@ public:
 	void restore(XModule &module)
 	{
 		module.header.flags |= XModule::MODULE_MEDTIMING;
+		module.header.medRowsPerBeat=rowsPerBeat;
+		module.header.medBPM=bpm;
+		module.header.speed=speed;
 		memcpy(module.header.trackGain,gain,sizeof(gain));
 		memcpy(module.header.pan,pan,sizeof(pan));
 		for (unsigned i=0; i<module.header.smpnum; ++i)

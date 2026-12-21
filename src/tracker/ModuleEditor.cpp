@@ -203,6 +203,43 @@ PPSystemString ModuleEditor::getModuleFileName(ModSaveTypes extension/* = ModSav
 	return s.stripPath();
 }
 
+bool ModuleEditor::setMEDProgram(int index,TXMSample &base,const MEDProgram::Table &volume,
+                                 const MEDProgram::Table &waveform,unsigned hold,unsigned decay)
+{
+	if (index<0 || index>=63 || index>=module->header.insnum || !base.sample || !base.samplen ||
+	    volume.length>128 || waveform.length>128 || hold>255 || decay>255) return false;
+	int n=module->instr[index].snum[0];
+	if (n<0 || n>=module->header.smpnum || module->smp+n!=&base) return false;
+	// Allocate outside the player lock. A new program uses the selected
+	// sample as wave zero. Existing extra waves stay owned by the bank.
+	std::unique_ptr<MEDBank> bank;
+	std::unique_ptr<MEDProgram> program;
+	if (!module->medBank) {
+		bank.reset(new(std::nothrow) MEDBank);
+		if (!bank) return false;
+	}
+	if (!module->medBank || !module->medBank->find(index+1,base)) {
+		program.reset(new(std::nothrow) MEDProgram);
+		if (!program) return false;
+		program->count=1;
+		program->hybrid=(base.type&19)!=1 || base.loopstart || base.looplen!=base.samplen ||
+		                base.samplen>131070 || (base.samplen&1);
+		program->identity=base.sample;
+		program->preview.capture(*module,base);
+	}
+	enterCriticalSection();
+	if (bank) bank.swap(module->medBank);
+	auto &dest=module->medBank->programs[index];
+	if (program) program.swap(dest);
+	dest->volume=volume;
+	dest->waveform=waveform;
+	dest->hold=hold;
+	dest->decay=decay;
+	leaveCriticalSection();
+	changed=true;
+	return true;
+}
+
 void ModuleEditor::reloadCurrentPattern()
 {
 	TXMPattern* pattern = patternEditor->getPattern();
@@ -735,7 +772,7 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 		try
 		{
 #endif
-			res = module->saveExtendedModule(tempFile, isMagicMOD) == MP_OK;
+			res = module->saveExtendedModule(tempFile, isMagicMOD, NULL, XModule::XMUsage::EditorTransfer) == MP_OK;
 			if(!res)
 				return res;
 

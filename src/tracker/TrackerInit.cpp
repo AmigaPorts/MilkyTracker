@@ -256,153 +256,7 @@ void Tracker::initUI()
 	initInputContainerDefault(0, screen->getHeight()-UPPERSECTIONDEFAULTHEIGHT()-INPUTCONTAINERHEIGHT_DEFAULT);
 	initInputContainerExtended(0, screen->getHeight()-UPPERSECTIONDEFAULTHEIGHT()-INPUTCONTAINERHEIGHT_EXTENDED);
 #else
-	PPContainer* containerAbout = new PPContainer(CONTAINER_ABOUT, screen, this, PPPoint(isClassic ? 116-2 : 0, 0), PPSize((306-116+2)+14+(isClassic?0:114),24), false);
-	containerAbout->setColor(TrackerConfig::colorThemeMain);
-
-	// Song title edit field
-	PPListBox* listBox = new PPListBox(LISTBOX_SONGTITLE, screen, this, PPPoint(116-2+2, 2+8), PPSize(200+2,12), true, true, false);
-	listBox->showSelection(false);
-	listBox->setSingleButtonClickEdit(true);
-	listBox->setBorderColor(TrackerConfig::colorThemeMain);
-
-	char str[MP_MAXTEXT+1];
-	moduleEditor->getTitle(str, ModuleEditor::MAX_TITLETEXT);
-
-	listBox->addItem(str);
-	listBox->setMaxEditSize(ModuleEditor::MAX_TITLETEXT);
-
-	containerAbout->addControl(listBox);
-	
-	PPStaticText* staticText = playTimeText = new PPStaticText(STATICTEXT_ABOUT_TIME, screen, this, PPPoint(116+2, 2+8+3), "", false);
-	containerAbout->addControl(staticText);
-
-	button = new PPButton(BUTTON_ABOUT_ESTIMATESONGLENGTH, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - 6*8-4, 2+8+2), PPSize(6*8, 9));
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setText("estimate");
-	containerAbout->addControl(button);
-
-	peakLevelControl = new PeakLevelControl(PEAKLEVEL_CONTROL, screen, this, PPPoint(116-2+2, 2+8), PPSize(200+2,12));
-	peakLevelControl->setBorderColor(TrackerConfig::colorThemeMain);
-	containerAbout->addControl(peakLevelControl);
-
-    if( !screen->getClassic() ){
-      staticText = new PPStaticText(0, NULL, NULL, PPPoint(4, 14), "patterns", true);
-      staticText->setFont( PPFont::getFont( PPFont::FONT_TINY ) );
-      containerAbout->addControl(staticText);
-    }
-
-	staticText = new PPStaticText(STATICTEXT_ABOUT_HEADING, screen, this, PPPoint(116, 3), "Song title:", true);
-	staticText->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	containerAbout->addControl(staticText);
-
-	// switch to Peak level
-	pp_int32 aboutButtonOffset = 51;
-
-	button = new PPButton(BUTTON_ABOUT_FOLLOWSONG, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - aboutButtonOffset, 1), PPSize(12, 9), false, true, false);
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setText("F");
-	containerAbout->addControl(button);
-
-	button = new PPButton(BUTTON_ABOUT_PROSPECTIVE, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - aboutButtonOffset + 12, 1), PPSize(12, 9), false, true, false);
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setText("P");
-	button->setPressed(true);
-	containerAbout->addControl(button);
-
-	button = new PPButton(BUTTON_ABOUT_WRAPCURSOR, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - aboutButtonOffset + 12*2, 1), PPSize(12, 9), false, true, false);
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setText("W");
-	containerAbout->addControl(button);
-
-	button = new PPButton(BUTTON_ABOUT_LIVESWITCH, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - aboutButtonOffset + 12*3, 1), PPSize(12, 9), false, true, false);
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setText("L");
-	containerAbout->addControl(button);
-
-	aboutButtonOffset+=34;
-
-	button = new PPButton(BUTTON_ABOUT_SHOWPEAK, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - aboutButtonOffset, 1), PPSize(30, 9), false, true, false);
-	button->setColor(TrackerConfig::colorThemeMain);
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setText("Peak");
-	button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
-	containerAbout->addControl(button);
-
-	aboutButtonOffset+=30;
-
-	button = new PPButton(BUTTON_ABOUT_SHOWTIME, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - aboutButtonOffset, 1), PPSize(30, 9), false, true, false);
-	button->setColor(TrackerConfig::colorThemeMain);
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setText("Time");
-	button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
-	containerAbout->addControl(button);
-
-	aboutButtonOffset+=30;
-
-	button = new PPButton(BUTTON_ABOUT_SHOWTITLE, screen, this, PPPoint(containerAbout->getLocation().x + containerAbout->getSize().width - aboutButtonOffset, 1), PPSize(30, 9), false, true, false);
-	button->setColor(TrackerConfig::colorThemeMain);
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setText("Title");
-	button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
-	containerAbout->addControl(button);
-
-	screen->addControl(containerAbout);
-
-	// small sections
-	initSectionOrderlist(0, isClassic ? 0 : 24);
-
-	initSectionSpeed(116-2, 24);
-
-	initSectionPattern(116-4+99, 24 );
-
-	// Main options
-	initSectionMainOptions(0, isClassic ? 64 : 88);
-
-	// ---------- Instrument & Sample listboxes ---------- 
-	initListboxesSection(320, 0);
-	
-#ifndef __LOWRES__
-	scopesControl = new ScopesControl(SCOPES_CONTROL, screen, this, 
-									  PPPoint(0, UPPERSECTIONDEFAULTHEIGHTWOINS()), 
-									  PPSize(screen->getWidth(), SCOPESHEIGHT()));
-	scopesControl->setBorderColor(TrackerConfig::colorThemeMain);
-	for (c = 0; c < TrackerConfig::MAXCHANNELS; c++)
-		scopesControl->recordChannel(c, playerController->isChannelRecording(c));
-	screen->addControl(scopesControl);
-	screen->paintControl(scopesControl, false);
-
-	PPContainer* containerOpenRemoveTabs = new PPContainer(CONTAINER_OPENREMOVETABS, screen, this, 
-														   PPPoint(0, screen->getHeight()-TABHEADERHEIGHT()),
-														   PPSize(TABHEADERHEIGHT()*2, TABHEADERHEIGHT()), 
-														   false);
-	containerOpenRemoveTabs->setColor(TrackerConfig::colorThemeMain);
-
-	button = new PPButton(BUTTON_TAB_OPEN, screen, this, 
-						  PPPoint(1, screen->getHeight()-TABHEADERHEIGHT()+1), 
-						  PPSize(TABHEADERHEIGHT()-2, TABHEADERHEIGHT()-2), 
-						  false);
-	button->setText("+");
-	containerOpenRemoveTabs->addControl(button);
-
-	button = new PPButton(BUTTON_TAB_CLOSE, screen, this, 
-						  PPPoint(TABHEADERHEIGHT(), screen->getHeight()-TABHEADERHEIGHT()+1), 
-						  PPSize(TABHEADERHEIGHT()-2, TABHEADERHEIGHT()-2), 
-						  false);
-	button->setText("-");
-	containerOpenRemoveTabs->addControl(button);
-	screen->addControl(containerOpenRemoveTabs);
-	
-	TabHeaderControl* tabHeader = new TabHeaderControl(TABHEADER_CONTROL, screen, this, 
-													   PPPoint(TABHEADERHEIGHT()*2, screen->getHeight() - TABHEADERHEIGHT()), 
-													   PPSize(screen->getWidth()-TABHEADERHEIGHT()*2, TABHEADERHEIGHT()));
-	tabHeader->setColor(TrackerConfig::colorThemeMain);
-	screen->addControl(tabHeader);
-	
-#endif
-
-	patternEditorControl = new PatternEditorControl(PATTERN_EDITOR, screen, this, 
-													PPPoint(0,UPPERSECTIONDEFAULTHEIGHT()), 
-													PPSize(screen->getWidth(),MAXEDITORHEIGHT()-UPPERSECTIONDEFAULTHEIGHT()));
+	initMainEditor();
 #endif
 	// first thing to do is, attach pattern editor
 	patternEditorControl->attachPatternEditor(moduleEditor->getPatternEditor());
@@ -462,6 +316,8 @@ void Tracker::initUI()
 ////////////////////////////////////////////////////////////////////
 // Build orderlist section
 ////////////////////////////////////////////////////////////////////
+// The PDA layout has a separate on-screen keyboard and menu hierarchy.
+#ifdef __LOWRES__
 void Tracker::initSectionOrderlist(pp_int32 x, pp_int32 y)
 {
 	// setup controls
@@ -1295,6 +1151,8 @@ void Tracker::initListboxesSection(pp_int32 x, pp_int32 y)
 	screen->addControl(container);
 
 }
+
+#endif
 
 void Tracker::showMessageBox(pp_int32 id, const PPString& caption, MessageBoxTypes type, bool update/* = true*/)
 {

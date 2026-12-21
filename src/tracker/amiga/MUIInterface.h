@@ -1,36 +1,57 @@
 #ifndef MILKYTRACKER_MUI_INTERFACE_H
 #define MILKYTRACKER_MUI_INTERFACE_H
 
-struct Screen;
-struct Window;
+class ModuleEditor;
 namespace MUIInterface
 {
 	enum Action {
 		None, Play, Stop, PlayBlock, ContinueSong, ContinueBlock,
-		PrevOrder, NextOrder, PrevInstrument, NextInstrument, Slower, Faster,
+		FirstOrder, PrevOrder, NextOrder, LastOrder, InsertAdvance, PrevInstrument, NextInstrument, Slower, Faster,
 		FewerTicks, MoreTicks, PrevTracks, NextTracks, InsertOrder, DeleteOrder,
-		IncBlock, DecBlock, Channels4, Channels5, Channels6, Channels7, Channels8, Mute0, Mute1, Mute2, Mute3,
+		IncBlock, DecBlock, Channels4, Channels5, Channels6, Channels7, Channels8, Mute0, Mute1, Mute2, Mute3, Mute4, Mute5, Mute6, Mute7,
+		Mute8, Mute9, Mute10, Mute11, Mute12, Mute13, Mute14, Mute15,
+		SetOrder, SetBPM, SetTicks, SetInstrument, SetRow, GridSelect,
+		Undo, Redo, CutTrack, CopyTrack, PasteTrack, CutBlock, CopyBlock, PasteBlock,
+		InsertLine, DeleteLine, Expand, Shrink, PlayRow,
+		PlayPage, FilePage, BlockPage, EditPage, InstrumentPage, MiscPage,
 		Hex, Decimal, Open, Save, Instruments, Settings, Samples, Transpose, Advanced,
-		SynthEditor, Volume, Quick, SampleFilter,
-		Disk, Editor, SwitchMode, Quit, Run, Hit
+		SynthEditor, SynthApplied, Volume, Quick, SampleFilter,
+		Directory, SelectEntry, EnterEntry, SelectVolume, Parent, Rescan, FormatMED, FormatXM, FormatMOD,
+		SetSample, SetTitle, Longer, Shorter, IncRepeat, DecRepeat, MoreRows, FewerRows, PrevBlock, NextBlock,
+		MoreChannels, FewerChannels, CloneOrder, SeqOrder, NextOctave, PrevOctave, MoreStep, LessStep,
+		Disk, SaveInstrument, LoadInstrument, Optimize, About, Editor, SwitchMode, Quit, Run
 	};
 	struct View {
 		char title[24], instrument[24], rows[12][4][10];
-		int firstTrack, tracks, block, row, levels[4], orders[5];
+		int firstTrack, tracks, block, row, levels[4], rowCount, instruments, cursor;
+		unsigned char orders[256];
 		int order, orderCount, blockCount, bpm, ticks, ins, seconds;
-		bool playing, muted[4];
+		bool playing, patternPlay, decimal, muted[16];
+		char lines[39][80];
+		int peaks[6],repeat,octave,step,sample;
+		signed char trace[4][48];
 	};
 
 	void configure(bool standard, bool octamed);
 	bool enabled();
 	bool setup(char **screens, const char **drivers, const char **mixers,
 	           unsigned &screen, unsigned &driver, unsigned &mixer);
-	struct Window *openEditor(struct Screen *screen, int width, int height);
-	bool closeEditor(struct Window *w);
-	void openInterface();
-	void menu();
+	int run(const char *file);
+	bool openInterface(bool welcome);
+	bool isClassic();
+	bool confirm(const char *message);
+	void message(const char *message);
+	const char *fileName(bool save,bool instrument);
+	const char *songTitle();
+	Action saveFormat();
+	void refreshFiles();
+	void selectPage(Action page);
+	void editSynth(ModuleEditor &module);
+	void refreshLists(ModuleEditor &module);
+	void waitFrame();
 	Action poll();
-	bool needsUpdate();
+	int inputValue();
+	bool needsUpdate(unsigned now);
 	void draw(const View &view);
 	void dispose();
 }

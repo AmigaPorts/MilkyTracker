@@ -24,6 +24,11 @@ struct Image : std::vector<Byte>
 	}
 };
 
+unsigned tempoForRows(unsigned tempo,unsigned rows)
+{
+	return (tempo*4+rows/2)/rows;
+}
+
 unsigned volume(unsigned v) { return std::min(64u,(v*64+127)/255); }
 
 bool encode(Byte *dest, unsigned cmd, unsigned arg)
@@ -125,6 +130,12 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 	TXMSample *samples[63] = {};
 	const MEDProgram *programs[63] = {};
 	bool studio = h.channum>4;
+	// Keep original beat grouping only when the header and every tempo
+	// change can be expressed without changing the playback speed.
+	unsigned beat=h.medRowsPerBeat ? h.medRowsPerBeat : 4;
+	unsigned bpm=h.medBPM;
+	if (bpm<7 || (bpm*beat+2)/4!=h.speed) bpm=tempoForRows(h.speed,beat);
+	if (bpm<7 || (bpm*beat+2)/4!=h.speed) beat=4;
 	int lowest = 120;
 	unsigned pages[256] = {};
 	for (unsigned i=0; i<h.insnum; ++i)
@@ -169,7 +180,14 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 			if (slot[0] && slot[0]<=120) lowest=std::min<int>(lowest,slot[0]);
 			unsigned commands=0;
 			for (unsigned e=0; e<p.effnum; ++e)
-				if (slot[2+2*e] || slot[3+2*e]) ++commands;
+				{
+					unsigned cmd=slot[2+2*e], arg=slot[3+2*e];
+					if (cmd || arg) ++commands;
+					if (beat!=4 && (cmd==0x16 || (cmd==15 && arg>=32))) {
+						unsigned v=tempoForRows(arg,beat);
+						if (v<7 || v>0xf0 || (v*beat+2)/4!=arg) beat=4;
+					}
+				}
 			if (commands>1) { studio=true; pages[i]=std::max(pages[i],commands-1); }
 		}
 	}
@@ -183,10 +201,10 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 	unsigned song=b.pointer(8,788);
 	b.word(song+504,h.patnum);
 	b.word(song+506,studio ? 1 : h.ordnum);
-	b.word(song+764,h.speed);
+	b.word(song+764,beat==4 ? h.speed : bpm);
 	b[song+766]=transpose;
 	b[song+767]=0x30;
-	b[song+768]=studio ? 0xa3 : 0x23;
+	b[song+768]=(studio ? 0xa0 : 0x20)|(beat-1);
 	b[song+769]=h.tempo;
 	b[song+786]=volume(h.mainvol);
 	b[song+787]=h.insnum;
@@ -255,6 +273,7 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
 				if (!cmd && !arg) continue;
 				Byte *dest=page ? b.data()+extra[page-1]+cell*2 : out+2;
 				if (!encode(dest,cmd,arg)) return MP_UNSUPPORTED;
+				if (beat!=4 && dest[0]==15 && dest[1]<=0xf0) dest[1]=tempoForRows(dest[1],beat);
 				++page;
 			}
 		}

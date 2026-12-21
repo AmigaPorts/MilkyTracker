@@ -1,0 +1,143 @@
+// The synth is a secondary MUI window on the same screen. The application
+// loop keeps servicing Paula and AHI while a program is being edited.
+namespace {
+class NativeSynth
+{
+	enum { Choose=0x20000, Back, Forward, Apply, Cancel, Parameter, Entry=Parameter+SynthEditorModel::Rows };
+	std::unique_ptr<SynthEditorModel> model;
+	Object *dialog=NULL,*mode,*status,*prev,*next,*apply,*cancel;
+	Object *name[SynthEditorModel::Rows],*sliders[SynthEditorModel::Rows],*number[SynthEditorModel::Rows];
+
+	static Object *caption(int width)
+	{
+		return MUI_NewObject(MUIC_Text,MUIA_Font,(ULONG)font,InnerSpacing(0,0),
+			MUIA_Text_SetMin,FALSE,width?MUIA_FixWidth:TAG_IGNORE,width,TAG_DONE);
+	}
+	static void notifyDialog(Object *obj,ULONG attr,ULONG id)
+	{
+		DoMethod(obj,MUIM_Notify,attr,attr==MUIA_Pressed ? FALSE : MUIV_EveryTime,
+		         application,2,MUIM_Application_ReturnID,id);
+	}
+	bool readFields()
+	{
+		for (int i=0;i<SynthEditorModel::Rows;++i) {
+			auto f=model->field(i);
+			if (!*f.name) continue;
+			const char *text=(const char *)value(number[i],MUIA_String_Contents);
+			char *end=NULL;
+			long n=strtol(text,&end,f.hex ? 16 : 10);
+			if (text==end || *end || n<f.min || n>f.max) {
+				SetAttrs(status,MUIA_Text_Contents,(ULONG)"Value outside range. Correct the selected field.",TAG_DONE);
+				SetAttrs(dialog,MUIA_Window_ActiveObject,(ULONG)number[i],TAG_DONE);
+				return false;
+			}
+			model->change(i,n);
+		}
+		return true;
+	}
+	void refresh()
+	{
+		char text[80];
+		model->describe(text,sizeof(text));
+		SetAttrs(status,MUIA_Text_Contents,(ULONG)text,TAG_DONE);
+		SetAttrs(prev,MUIA_Disabled,model->page()==0,TAG_DONE);
+		SetAttrs(next,MUIA_Disabled,model->page()+1==model->pages(),TAG_DONE);
+		for (int i=0;i<SynthEditorModel::Rows;++i) {
+			auto f=model->field(i);
+			SetAttrs(name[i],MUIA_Text_Contents,(ULONG)f.name,TAG_DONE);
+			SetAttrs(sliders[i],MUIA_NoNotify,TRUE,MUIA_Disabled,!*f.name,
+				MUIA_Numeric_Min,f.min,MUIA_Numeric_Max,*f.name?f.max:1,MUIA_Numeric_Value,f.value,TAG_DONE);
+			snprintf(text,sizeof(text),f.hex?"%02X":"%d",f.value);
+			SetAttrs(number[i],MUIA_NoNotify,TRUE,MUIA_Disabled,!*f.name,
+				MUIA_String_Accept,(ULONG)(f.hex?"0123456789ABCDEFabcdef":"0123456789-"),
+				MUIA_String_Contents,(ULONG)(*f.name?text:""),TAG_DONE);
+		}
+	}
+public:
+	bool active() const { return dialog!=NULL; }
+	void open(ModuleEditor &doc)
+	{
+		if (active()) return;
+		model.reset(new SynthEditorModel(doc));
+		static const char *names[SynthEditorModel::ModeCount+1];
+		for (int i=0;i<SynthEditorModel::ModeCount;++i) names[i]=SynthEditorModel::label(i);
+		mode=cycle(names,model->mode());
+		prev=button("_Prev");
+		next=button("_Next");
+		apply=button("_Apply");
+		cancel=button("_Cancel");
+		Object *header=MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
+			Child,(ULONG)mode,Child,(ULONG)prev,Child,(ULONG)next,TAG_DONE);
+		Object *footer=MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
+			Child,(ULONG)apply,Child,(ULONG)cancel,TAG_DONE);
+		status=caption(0);
+		TagItem tags[SynthEditorModel::Rows+5]={{MUIA_Group_Spacing,1},
+			{MUIA_Group_Child,(ULONG)header},{MUIA_Group_Child,(ULONG)status}};
+		for (int i=0;i<SynthEditorModel::Rows;++i) {
+			name[i]=caption(168);
+			number[i]=MUI_NewObject(MUIC_String,StringFrame,InnerSpacing(0,0),MUIA_Font,(ULONG)font,
+				MUIA_String_MaxLen,6,MUIA_FixWidth,48,MUIA_CycleChain,TRUE,TAG_DONE);
+			sliders[i]=MUI_NewObject(MUIC_Slider,SliderFrame,InnerSpacing(0,0),
+				MUIA_Slider_Horiz,TRUE,MUIA_Font,(ULONG)font,MUIA_Numeric_Format,(ULONG)" ",
+				MUIA_Numeric_Min,0,MUIA_Numeric_Max,255,MUIA_FixWidth,224,TAG_DONE);
+			tags[i+3]={MUIA_Group_Child,(ULONG)MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
+				Child,(ULONG)name[i],Child,(ULONG)sliders[i],Child,(ULONG)number[i],TAG_DONE)};
+		}
+		tags[SynthEditorModel::Rows+3]={MUIA_Group_Child,(ULONG)footer};
+		Object *root=MUI_NewObjectA(MUIC_Group,tags);
+		if (!root) { model.reset(); return; }
+		dialog=MUI_NewObject(MUIC_Window,MUIA_Window_Screen,(ULONG)classicScreen,
+			MUIA_Window_Title,(ULONG)"MilkyTracker - Instrument synth",MUIA_Window_SizeGadget,FALSE,
+			MUIA_Window_RootObject,(ULONG)root,TAG_DONE);
+		if (!dialog) { MUI_DisposeObject(root); model.reset(); return; }
+		DoMethod(application,OM_ADDMEMBER,(ULONG)dialog);
+		notifyDialog(dialog,MUIA_Window_CloseRequest,Cancel);
+		notifyDialog(mode,MUIA_Cycle_Active,Choose);
+		notifyDialog(prev,MUIA_Pressed,Back);
+		notifyDialog(next,MUIA_Pressed,Forward);
+		notifyDialog(apply,MUIA_Pressed,Apply);
+		notifyDialog(cancel,MUIA_Pressed,Cancel);
+		for (int i=0;i<SynthEditorModel::Rows;++i) {
+			notifyDialog(sliders[i],MUIA_Numeric_Value,Parameter+i);
+			notifyDialog(number[i],MUIA_String_Acknowledge,Entry+i);
+		}
+		refresh();
+		SetAttrs(window,MUIA_Window_Sleep,TRUE,TAG_DONE);
+		SetAttrs(dialog,MUIA_Window_Open,TRUE,TAG_DONE);
+		if (!value(dialog,MUIA_Window_Open)) close();
+	}
+	void close()
+	{
+		if (!dialog) return;
+		SetAttrs(dialog,MUIA_Window_Open,FALSE,TAG_DONE);
+		DoMethod(application,OM_REMMEMBER,(ULONG)dialog);
+		MUI_DisposeObject(dialog);
+		dialog=NULL;
+		model.reset();
+		SetAttrs(window,MUIA_Window_Sleep,FALSE,MUIA_Window_Activate,TRUE,TAG_DONE);
+		redraw=true;
+	}
+	Action handle(ULONG id)
+	{
+		if (id==Cancel) { close(); return None; }
+		if (!readFields()) {
+			if (id==Choose) DoMethod(mode,MUIM_NoNotifySet,MUIA_Cycle_Active,model->mode());
+			return None;
+		}
+		if (id==Apply) {
+			const char *error=model->apply();
+			if (!error) { close(); return SynthApplied; }
+			SetAttrs(status,MUIA_Text_Contents,(ULONG)error,TAG_DONE);
+			return None;
+		}
+		if (id==Choose) model->select(value(mode,MUIA_Cycle_Active));
+		else if (id==Back || id==Forward) model->turn(id==Back?-1:1);
+		else if (id>=Parameter && id<Parameter+SynthEditorModel::Rows) {
+			int row=id-Parameter;
+			model->change(row,value(sliders[row],MUIA_Numeric_Value));
+		} else if (id<Entry || id>=Entry+SynthEditorModel::Rows) return None;
+		refresh();
+		return None;
+	}
+} synth;
+}

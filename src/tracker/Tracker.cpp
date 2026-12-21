@@ -21,9 +21,6 @@
  */
 
 #include "Tracker.h"
-#ifdef MILKY_MUI_STANDARD
-#include "amiga/MUIInterface.h"
-#endif
 #include "TrackerConfig.h"
 #include "TabManager.h"
 #include "PlayerController.h"
@@ -551,11 +548,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 			 event->getID() == eKeyChar ||
 			 event->getID() == eKeyUp)
 	{
-#ifdef MILKY_MUI_STANDARD
-		if (event->getID()==eKeyDown && *static_cast<const pp_uint16 *>(event->getDataPtr())==VK_F12 &&
-		    !getKeyModifier() && MUIInterface::enabled() && !screen->getModalControl())
-			MUIInterface::menu();
-#endif
 		processShortcuts(event);
 	}
 	else if (event->getID() == eTimer)

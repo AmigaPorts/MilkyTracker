@@ -143,6 +143,7 @@ void testMEDTiming()
 	XModule m;
 	CHECK(b.load(m)==MP_OK && m.header.speed==380);
 	CHECK(m.header.flags & XModule::MODULE_MEDTIMING);
+	CHECK(m.header.medBPM==190 && m.header.medRowsPerBeat==8 && m.header.tempo==7);
 	{
 		PlayerSTD player(48000);
 		player.setBufferSize(960);
@@ -205,7 +206,7 @@ void testWaveSwitch(XModule &m)
 void convertForEditor(XModule &m, const char *path)
 {
 	reserveOutput(path);
-	CHECK(m.saveExtendedModule(path)==MP_OK);
+	CHECK(m.saveExtendedModule(path,false,NULL,XModule::XMUsage::EditorTransfer)==MP_OK);
 	MEDEditorState state;
 	state.capture(m);
 	CHECK(m.loadModule(path)==MP_OK);
@@ -292,6 +293,18 @@ void testSynth()
 		CHECK(m.phead[0].patternData[4]==XModule::MEDSynthJump && m.phead[0].patternData[5]==1);
 		CHECK(m.medBank && m.medBank->find(1,m.smp[0]));
 		testWaveSwitch(m);
+		const char *xm="milkyplay-render.xm";
+		reserveOutput(xm);
+		CHECK(m.saveExtendedModule(xm)==MP_OK);
+		XModule rendered;
+		CHECK(rendered.loadModule(xm)==MP_OK);
+		std::remove(xm);
+		CHECK(!rendered.medBank && rendered.smp[0].samplen>500 && (rendered.smp[0].type&16));
+		CHECK(!rendered.smp[0].vibdepth && !rendered.smp[0].vibrate);
+		bool secondWave=false;
+		for (int j=335;j<665;++j) if (rendered.smp[0].getSampleValue(j)>42*256) secondWave=true;
+		CHECK(secondWave);
+		CHECK(m.medBank->find(1,m.smp[0]) && m.smp[0].sample[0]==42);
 		const char *out="milkyplay-synth.med";
 		reserveOutput(out);
 		CHECK(m.saveMEDModule(out)==MP_OK);
