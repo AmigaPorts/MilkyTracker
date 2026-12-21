@@ -70,6 +70,7 @@ class Session
 	bool muted[TrackerConfig::MAXCHANNELS]={};
 	int firstTrack=0;
 	Preferences prefs;
+	int nextScope=0;
 	unsigned start=0, elapsed=0;
 	bool wasPlaying=false, decimal=false;
 	// Only the classic sequence view has a selectable blank row. The
@@ -435,8 +436,14 @@ class Session
 			view.tracks==m.header.channum && view.rowCount==edit.getNumRows();
 		if (reuse && advance)
 			memmove(view.lines,view.lines+advance,(GridRows-advance)*sizeof(view.lines[0]));
-		memset(view.levels,0,sizeof(view.levels));
-		memset(view.trace,0,sizeof(view.trace));
+		// Leave the scrolling frame to the native blitter. Stagger signal
+		// updates between row advances to keep the PAL audio deadline.
+		bool spread=reuse && !advance;
+		bool keepScopes=reuse && advance;
+		if (!reuse) {
+			memset(view.levels,0,sizeof(view.levels));
+			memset(view.trace,0,sizeof(view.trace));
+		}
 		memset(view.muted,0,sizeof(view.muted));
 		if (isClassic()) memset(view.rows,0,sizeof(view.rows));
 		view.block=editor->getCurrentPatternIndex();
@@ -473,10 +480,15 @@ class Session
 			for (int c=0;playing && c<4 && firstTrack+c<view.tracks;++c)
 				view.levels[c]=player->getChannelLevel(firstTrack+c,showTrace()?view.trace[c]:NULL);
 		} else {
-			for (int i=0;i<GridTracks && firstTrack+i<view.tracks;++i) {
+			int remaining=spread ? 2 : GridTracks;
+			for (int i=0;i<GridTracks && firstTrack+i<view.tracks;++i)
 				view.muted[i]=muted[firstTrack+i];
-				if (playing && !view.muted[i])
-					view.levels[i]=player->getChannelLevel(firstTrack+i,view.trace[i]);
+			for (int j=0;!keepScopes && j<remaining;++j) {
+				int i=spread ? nextScope : j;
+				nextScope=(i+1)%GridTracks;
+				if (firstTrack+i>=view.tracks || !playing || view.muted[i]) continue;
+				memset(view.trace[i],0,sizeof(view.trace[i]));
+				view.levels[i]=player->getChannelLevel(firstTrack+i,view.trace[i]);
 			}
 		}
 		memset(view.title,0,sizeof(view.title));

@@ -14,9 +14,9 @@ private:
 	struct MsgPort *port = NULL;
 	AHIRequest *request[2] = {};
 	bool opened = false, pending[2] = {};
-	unsigned next = 0;
+	unsigned next = 0, filled = 0;
 	// AHI needs more than one PAL frame of queued audio while the
-	// tracker scrolls. Hybrid DMA stays at exactly one PAL frame.
+	// tracker scrolls. Hybrid mode fills the write one PAL frame at a time.
 	enum { Batch = 2 };
 	mp_sword samples[2][Batch * Frames * 2];
 public:
@@ -51,6 +51,7 @@ class AudioDriver_PaulaAHI : public AudioDriver_Paula_ResampleHW
 {
 	AHIOutput output;
 public:
+	void discardQueuedAudio() override { output.drain(); }
 	mp_sint32 initDevice(mp_sint32, mp_uint32, MasterMixer *owner) override;
 	mp_sint32 closeDevice() override;
 	mp_sint32 stop() override;

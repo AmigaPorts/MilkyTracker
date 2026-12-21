@@ -129,7 +129,7 @@ void AHIOutput::drain()
 		WaitIO(io);
 		pending[i] = false;
 	}
-	next = 0;
+	next = filled = 0;
 }
 
 void AHIOutput::close()
@@ -151,7 +151,7 @@ void AHIOutput::pump(MasterMixer &mixer, MixerProxyMixDown *proxy, bool wait)
 	if (!opened) return;
 	AHIRequest *req = request[next];
 	IORequest *io = (IORequest *)req;
-	const unsigned count = wait && !proxy ? Batch : 1;
+	const unsigned count = wait || proxy ? Batch : 1;
 	if (pending[next])
 	{
 		if (!wait && !CheckIO(io)) return;
@@ -176,8 +176,12 @@ void AHIOutput::pump(MasterMixer &mixer, MixerProxyMixDown *proxy, bool wait)
 	}
 	if (proxy)
 	{
-		proxy->setBuffer(MixerProxyMixDown::MixDownBuffer, samples[next]);
+		// Each call also delivers the next 20 ms of Paula register changes.
+		// Never mix two such blocks back to back in one vertical blank.
+		proxy->setBuffer(MixerProxyMixDown::MixDownBuffer, samples[next]+filled*Frames*2);
 		mixer.mixerHandler(NULL,proxy);
+		if (++filled<count) return;
+		filled=0;
 	}
 	else
 	{

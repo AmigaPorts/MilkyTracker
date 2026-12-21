@@ -128,12 +128,13 @@ MilkyTracker RTG HYBRID Work:Modules/Studio.med
   Connect both physical outputs to hear all tracks. AHI latency can shift
   their relative timing. The 68k pump is designed for PAL 50 Hz, using
   480-frame stereo mixer blocks at 24 kHz. NTSC timing needs testing.
-  In MUI with AHI alone, two linked requests each hold two blocks
-  (40 ms per write). Transport changes cancel pending writes. Hybrid
-  and PPUI still submit one block per write.
+  Hybrid and MUI AHI use linked 40 ms writes. Hybrid updates the
+  Paula registers once per PAL frame and fills the AHI request over
+  two successive frames. MUI transport changes cancel pending writes.
+  With PPUI, AHI alone uses one block per write.
 * For diagnostics, configure with `-DMILKY_AUDIO_TRACE=ON` and redirect
-  console output. A full write is 3,840 bytes for MUI with AHI alone
-  or 1,920 bytes for one block. The trace reports elapsed time per
+  console output. A full write is 3,840 bytes for hybrid or MUI AHI
+  and 1,920 bytes for one block. The trace reports elapsed time per
   25 completions and how often the other write had already finished. DMA mask
   `f` indicates all four Paula channels are enabled.
 

@@ -22,6 +22,7 @@ extern unsigned int milkytracker_help_len;
 #include <initializer_list>
 #include <exec/memory.h>
 #include <graphics/modeid.h>
+#include <graphics/gfxbase.h>
 #include <cstring>
 #include <proto/exec.h>
 #include <proto/dos.h>
@@ -291,7 +292,19 @@ bool openInterface(bool welcome,bool classicLayout)
 	return true;
 }
 
-void waitFrame() { WaitTOF(); }
+void waitFrame()
+{
+#ifdef MILKY_AMIGA_PPC
+	WaitTOF();
+#else
+	// A native refresh may already have crossed vertical blank. Charge
+	// that frame to the refresh instead of waiting through another one.
+	static ULONG last=0;
+	const volatile struct GfxBase *gfx=reinterpret_cast<struct GfxBase *>(GfxBase);
+	if (last==gfx->VBCounter) WaitTOF();
+	last=gfx->VBCounter;
+#endif
+}
 
 Action poll()
 {
@@ -345,7 +358,7 @@ bool needsUpdate(unsigned now,bool playing)
 	// Draw the last frame on stop even if it falls inside the throttle
 	// interval. Idle screens need no repeated pattern formatting.
 	static bool lastPlaying=false;
-	if (!redraw && playing==lastPlaying && (!playing || now-lastDraw<50)) return false;
+	if (!redraw && playing==lastPlaying && (!playing || now-lastDraw<(classic?50:15))) return false;
 	lastPlaying=playing;
 	lastDraw=now;
 	return true;
