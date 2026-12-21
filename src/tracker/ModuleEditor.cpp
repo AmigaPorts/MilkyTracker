@@ -117,7 +117,7 @@ public:
 	}
 };
 
-ModuleEditor::ModuleEditor(mp_uword numChannels) :
+ModuleEditor::ModuleEditor(mp_uword numChannels, ModSaveTypes format) :
 	module(NULL),
 	patternEditor(NULL),
 	sampleEditor(NULL),
@@ -142,7 +142,7 @@ ModuleEditor::ModuleEditor(mp_uword numChannels) :
 
 	module = new XModule();
 
-	createNewSong(numChannels);
+	createNewSong(numChannels, format);
 
 	changesListener = new ChangesListener(*this);
 
@@ -680,7 +680,7 @@ void ModuleEditor::createEmptySong(bool clearPatterns/* = true*/, bool clearInst
 			changed = true;
 		}
 
-		buildInstrumentTable();
+		if (clearInstruments) buildInstrumentTable();
 
 		lastRequestedPatternIndex = 0;
 
@@ -688,13 +688,19 @@ void ModuleEditor::createEmptySong(bool clearPatterns/* = true*/, bool clearInst
 	}
 }
 
-bool ModuleEditor::createNewSong(mp_uword numChannels/*= 8*/)
+bool ModuleEditor::createNewSong(mp_uword numChannels, ModSaveTypes format)
 {
 	module->createEmptySong(true, true, numChannels);
+	if (format == ModSaveTypeMED)
+	{
+		module->header.insnum = 63;
+		module->header.smpnum = 63*16;
+		module->header.flags |= XModule::MODULE_MEDTIMING;
+	}
 
 	changed = false;
 
-	eSaveType = ModSaveTypeXM;
+	eSaveType = format;
 
 	moduleFileName = TrackerConfig::untitledSong;
 
@@ -867,7 +873,7 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 	return res;
 }
 
-bool ModuleEditor::saveSong(const SYSCHAR* fileName, ModSaveTypes saveType, bool includeInfo)
+bool ModuleEditor::saveSong(const SYSCHAR* fileName, ModSaveTypes saveType, bool includeInfo, bool stripPaths)
 {
 	// too risky
 	//cleanUnusedPatterns();
@@ -886,7 +892,7 @@ bool ModuleEditor::saveSong(const SYSCHAR* fileName, ModSaveTypes saveType, bool
 			break;
 
 		case ModSaveTypeMED:
-			res = module->saveMEDModule(fileName,includeInfo) == MP_OK;
+			res = module->saveMEDModule(fileName,includeInfo,stripPaths) == MP_OK;
 			break;
 
 		case ModSaveTypeTMM:

@@ -45,7 +45,7 @@ struct ClassicUI {
 	Object *quality, *tempoMode, *filter, *stSlides, *effectKeys[4];
 	bool effects[4];
 	Object *switches[16], *pageKeys[6], *trackKeys[5];
-	Object *info, *colorIndex, *widths[4], *swatches[8], *rgb[3];
+	Object *info, *warning, *colorValues[3], *widths[4], *swatches[8], *rgb[3];
 	UWORD colors[8], original[8];
 	char backgrounds[8][16];
 	int selected;
@@ -134,13 +134,13 @@ static Object *field(const char *text,int width=0,bool inset=true,bool left=fals
 static Object *slider(Action action,int min,int max,int initial,const char *help)
 {
 	const bool rgb=action>=RedLevel && action<=BlueLevel;
-	const bool rate=action==SetBPM || action==SetTicks || action==SampleLevel;
+	const bool rate=rgb || action==SetBPM || action==SetTicks || action==SampleLevel;
 	TagItem tags[]={
-		{MUIA_Frame,ULONG(rate || rgb ? MUIV_Frame_None : MUIV_Frame_Slider)},
+		{MUIA_Frame,ULONG(rate ? MUIV_Frame_None : MUIV_Frame_Slider)},
 		{MUIA_Background,ULONG(rate ? MUII_SHADOWFILL : MUII_BACKGROUND)},
 		{MUIA_InnerLeft,rate ? 2UL : 0UL},{MUIA_InnerRight,rate ? 2UL : 0UL},
 		{MUIA_InnerTop,rate ? 1UL : 0UL},{MUIA_InnerBottom,rate ? 1UL : 0UL},
-		{rgb ? MUIA_FixHeight : TAG_IGNORE,11},{MUIA_Font,(ULONG)(rgb ? &small : font)},
+		{MUIA_Font,(ULONG)(rgb ? &small : font)},
 		{MUIA_Slider_Horiz,TRUE},{MUIA_Numeric_Min,(ULONG)min},{MUIA_Numeric_Max,(ULONG)max},
 		{rate ? MUIA_Numeric_Format : TAG_IGNORE,(ULONG)""},{MUIA_Numeric_Value,(ULONG)initial},
 		{MUIA_ShortHelp,(ULONG)help},{MUIA_CycleChain,TRUE},{TAG_DONE,0}
@@ -299,14 +299,7 @@ static void textField(Object *obj,const char *s);
 #include "MUIBlock.inc"
 #include "MUIEdit.inc"
 
-static Object *swatch(int i)
-{
-	snprintf(ui.backgrounds[i],sizeof(ui.backgrounds[i]),"2:p%lu",pen(i));
-	return ui.swatches[i]=bindControl(MUI_NewObject(MUIC_Rectangle,ButtonFrame,
-		InnerSpacing(0,0),MUIA_InputMode,MUIV_InputMode_RelVerify,MUIA_CycleChain,TRUE,
-		MUIA_Background,(ULONG)ui.backgrounds[i],MUIA_FixHeight,10,MUIA_ShowSelState,FALSE,
-		TAG_DONE),Action(Color0+i));
-}
+#include "MUIMisc.inc"
 
 static Object *toolPages()
 {
@@ -314,17 +307,7 @@ static Object *toolPages()
 	Object *blocks=blockPanel.make();
 	Object *edit=editPanel.make();
 	Object *instruments=instrumentPanel.make();
-	Object *misc=group(Horizontal,{
-		group(Vertical,{
-			group(Horizontal,{field("R",14,false),ui.rgb[0]=slider(RedLevel,0,15,0,"Red")}),
-			group(Horizontal,{field("G",14,false),ui.rgb[1]=slider(GreenLevel,0,15,0,"Green")}),
-			group(Horizontal,{field("B",14,false),ui.rgb[2]=slider(BlueLevel,0,15,0,"Blue")}),
-			group(Horizontal,{swatch(0),swatch(1),swatch(2),swatch(3),swatch(4),swatch(5),swatch(6),swatch(7)})},164),
-		group(Vertical,{ui.colorIndex=field("0",0,false),key(ResetColors,"RES"),key(UndoColors,"UNDO")},42),
-		group(Vertical,{
-			group(Horizontal,{key(Settings,"SETTINGS"),key(Quick,"QUICK OPTIONS")}),
-			group(Horizontal,{key(Optimize,"OPTIMIZE"),key(About,"ABOUT")}),
-			key(Editor,"MAIN EDITOR")})});
+	Object *misc=miscPanel.make();
 	Object *welcome=group(Vertical,{
 		field(MILKYTRACKER_VERSION_STRING,0,false),
 		field("The MilkyTracker team",0,false),
@@ -334,11 +317,13 @@ static Object *toolPages()
 
 static Object *banner(const char *text,int width=0,bool inset=false,bool logo=false)
 {
-	return MUI_NewObject(MUIC_Text,InnerSpacing(0,0),MUIA_Background,MUII_FILL,
+	Object *obj=MUI_NewObject(MUIC_Text,InnerSpacing(0,0),MUIA_Background,MUII_FILL,
+		logo?MUIA_InputMode:TAG_IGNORE,MUIV_InputMode_RelVerify,MUIA_ShowSelState,FALSE,
 		MUIA_Frame,inset?MUIV_Frame_Text:MUIV_Frame_None,
 		MUIA_Font,(ULONG)(logo ? &heading : font),MUIA_Text_PreParse,(ULONG)(inset?"\33l\338":"\33c\338"),
 		MUIA_Text_SetVMax,FALSE,MUIA_Text_Contents,(ULONG)text,MUIA_Text_SetMin,FALSE,
 		width ? MUIA_FixWidth : TAG_IGNORE,width,TAG_DONE);
+	return logo?bindControl(obj,About):obj;
 }
 
 static Object *classicRoot()
@@ -399,7 +384,7 @@ static Object *classicRoot()
 		MUIA_ShowSelState,FALSE,MUIA_Background,MUII_SHADOW,MUIA_FixHeight,ClassicGrid::Height,TAG_DONE),GridSelect);
 	ui.body=group(Pages,{pattern,browser.body()},ClassicGrid::Width,ClassicGrid::Height);
 	Object *bottom=info.make(0,197,640,11,{
-		{ui.memory=field("",0,true,true),0,197,176,11},{banner("",0,true),176,197,228,11},
+		{ui.memory=field("",0,true,true),0,197,176,11},{ui.warning=banner("",0,true),176,197,228,11},
 		{ui.title=banner("",0,true),404,197,202,11},{field("NRM"),606,197,34,11}
 	});
 	ui.scope=(Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_FillArea,FALSE,MUIA_Background,MUII_BACKGROUND,TAG_DONE);
@@ -523,7 +508,7 @@ static void prepareBarPens()
 	RectFill(&rp,24,32,31,63);
 }
 
-static bool openClassic(bool welcome)
+static bool openClassic(bool welcome,const bool *effects)
 {
 	frameGroupClass=createAreaClass(MUIC_Group);
 	frameTextClass=createAreaClass(MUIC_Text);
@@ -532,7 +517,7 @@ static bool openClassic(bool welcome)
 	if (!frameGroupClass || !frameTextClass || !frameSwitchClass || !frameSliderClass) return false;
 	ui=ClassicUI();
 	ui.includeInfo=true;
-	for (int i=History;i<=Trace;++i) ui.effects[i-History]=true;
+	memcpy(ui.effects,effects,sizeof(ui.effects));
 	ui.welcome=welcome;
 	ui.page=welcome ? 6 : 0;
 	TextAttr attr={(STRPTR)"topaz.font",8,FS_NORMAL,FPF_ROMFONT};
@@ -594,20 +579,23 @@ static void updateColors(bool apply)
 		mapColors(ui.colors,8);
 		if (windowed) prepareBarPens();
 	}
-	char number[]={char('0'+ui.selected),0};
-	SetAttrs(ui.colorIndex,MUIA_Text_Contents,(ULONG)number,TAG_DONE);
 	for (int c=0;c<8;++c) {
 		if (windowed && apply) {
 			snprintf(ui.backgrounds[c],sizeof(ui.backgrounds[c]),"2:p%lu",pen(c));
 			SetAttrs(ui.swatches[c],MUIA_Background,(ULONG)ui.backgrounds[c],TAG_DONE);
 		}
-		if (c==ui.selected) for (int j=0;j<3;++j)
-			DoMethod(ui.rgb[j],MUIM_NoNotifySet,MUIA_Numeric_Value,(ui.colors[c]>>(8-4*j))&15);
+		if (c==ui.selected) for (int j=0;j<3;++j) {
+			int n=(ui.colors[c]>>(8-4*j))&15;
+			char digit[]={"0123456789ABCDEF"[n],0};
+			textField(ui.colorValues[j],digit);
+			DoMethod(ui.rgb[j],MUIM_NoNotifySet,MUIA_Numeric_Value,n);
+		}
 	}
 }
 
 static Action classicAction(Action action,Action fileAction=Open)
 {
+	if (action>=ArmAll && action<=ConfirmMisc) return miscPanel.handle(action);
 	if (action==SetSpacing) return editPanel.acknowledge();
 	if (action==SetBlockRows || action==SetFactor) return blockPanel.handle(action);
 	if (action>=InstrumentName && action<=LevelUp) return instrumentPanel.handle(action);
@@ -639,6 +627,7 @@ static Action classicAction(Action action,Action fileAction=Open)
 	if (action==Disk) action=FilePage;
 	if (action==Editor) action=EditPage;
 	if (action==About || (action>=PlayPage && action<=MiscPage)) {
+		miscPanel.disarm();
 		SetAttrs(ui.body,MUIA_Group_ActivePage,action==FilePage?1:0,TAG_DONE);
 		if (action==FilePage) browser.begin(fileAction);
 	}
@@ -676,9 +665,14 @@ static Action classicAction(Action action,Action fileAction=Open)
 		struct Window *w=nativeWindow();
 		int x=w->MouseX-int(WORD(value(pattern,MUIA_LeftEdge)));
 		int y=w->MouseY-int(WORD(value(pattern,MUIA_TopEdge)));
-		input=ClassicGrid(ui.last.tracks).hit(x,y,ui.last.tracks-ui.last.firstTrack);
+		const ClassicGrid grid(ui.last.tracks,ui.last.options.eightColumns);
+		input=grid.hit(x,y,ui.last.tracks-ui.last.firstTrack);
 		if (input<0) return None;
 		if (shiftClick) return SelectRange;
+		if (!ui.last.options.mouseCursor) {
+			input%=grid.columns;
+			return MuteVisible;
+		}
 		break;
 	}
 	default: break;
@@ -704,6 +698,7 @@ static void highlight(Object *obj,bool active)
 static void syncControls(const View &v,bool all)
 {
 	const View &old=ui.last;
+	miscPanel.update(v.options,old.options,all);
 	char buf[64];
 	if (all || v.seconds!=old.seconds) {
 		snprintf(buf,sizeof(buf),"%02d:%02d",v.seconds/60,v.seconds%60);
@@ -787,7 +782,7 @@ static void updatePattern(RastPort &rp,const View &v,const ClassicGrid &grid,int
 {
 	// On the private screen only the ink plane moves. Labels, dividers
 	// and the row highlight stay fixed. Workbench pen numbers can vary.
-	const bool overlay=rebuild || windowed;
+	const bool overlay=rebuild || windowed || twoPlanes;
 	int start=0;
 	SetDrMd(&rp,JAM2);
 	if (!overlay) {
@@ -832,7 +827,7 @@ static void updatePattern(RastPort &rp,const View &v,const ClassicGrid &grid,int
 	}
 
 	SetDrMd(&rp,JAM1);
-	if (!windowed) SetWriteMask(&rp,6);
+	if (!windowed && !twoPlanes) SetWriteMask(&rp,6);
 	if (!overlay) return;
 	SetFont(&rp,font);
 	SetAPen(&rp,pen(Rose));
@@ -860,7 +855,7 @@ static void updatePattern(RastPort &rp,const View &v,const ClassicGrid &grid,int
 		int col=v.editing.column;
 		int left=grid.left(v.cursor-v.firstTrack)+(col?col+2:0)*grid.cell;
 		int right=left+(col?1:3)*grid.cell;
-		if (!windowed) SetWriteMask(&rp,4);
+		if (!windowed && !twoPlanes) SetWriteMask(&rp,4);
 		SetAPen(&rp,pen(Red));
 		RectFill(&rp,left,grid.CursorTop,right,grid.CursorTop);
 		RectFill(&rp,left,grid.CursorTop+1,left,grid.CursorBottom-1);
@@ -873,10 +868,10 @@ static void paintGrid(RastPort &screen,const View &v,bool all)
 {
 	const View &old=ui.last;
 	const int x=WORD(value(pattern,MUIA_LeftEdge)),y=WORD(value(pattern,MUIA_TopEdge));
-	const ClassicGrid grid(v.tracks);
+	const ClassicGrid grid(v.tracks,v.options.eightColumns);
 	if (value(pattern,MUIA_Width)<grid.Width || value(pattern,MUIA_Height)<grid.Height) return;
 	const int visible=std::min(grid.columns,v.tracks-v.firstTrack);
-	const bool rebuild=all || v.firstTrack!=old.firstTrack || v.tracks!=old.tracks ||
+	const bool rebuild=all || v.options.eightColumns!=old.options.eightColumns || v.firstTrack!=old.firstTrack || v.tracks!=old.tracks ||
 		v.cursor!=old.cursor || v.editing.column!=old.editing.column || memcmp(v.muted,old.muted,sizeof(v.muted));
 	const bool lines=rebuild || v.row!=old.row || v.block!=old.block ||
 	                 v.editing.firstRow!=old.editing.firstRow || v.editing.lastRow!=old.editing.lastRow ||
@@ -908,8 +903,8 @@ static void paintGrid(RastPort &screen,const View &v,bool all)
 		WaitBlit();
 		// The v4 trace flips the middle two planes. On a shared
 		// Workbench screen use an allocated pen instead.
-		SetDrMd(&rp,windowed ? JAM1 : COMPLEMENT);
-		SetWriteMask(&rp,windowed ? 0xff : 6);
+		SetDrMd(&rp,windowed || twoPlanes ? JAM1 : COMPLEMENT);
+		SetWriteMask(&rp,windowed || twoPlanes ? 0xff : 6);
 		SetAPen(&rp,pen(Rose));
 	}
 	for (int c=0;c<voices;++c) {

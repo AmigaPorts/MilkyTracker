@@ -10,14 +10,15 @@ struct ClassicGrid {
 	       CursorTop=Center*RowHeight-2, CursorBottom=(Center+1)*RowHeight };
 	const int columns, cell, origin, stride;
 
-	explicit ClassicGrid(int tracks) :
-		columns(tracks<=4 ? 4 : tracks<=8 ? 8 : 16),
+	explicit ClassicGrid(int tracks,bool eightColumns=false) :
+		columns(tracks<=4 ? 4 : eightColumns || tracks<=8 ? 8 : 16),
 		cell(64/columns), origin(4*cell), stride(9*cell) {}
 
 	static char instrumentDigit(unsigned value) {
 		return "0123456789ABCDEFGHIJKLMNOPQRSTUV"[value&31];
 	}
 
+	int bank(int channel) const { return channel & ~(columns-1); }
 	int left(int channel) const { return origin+channel*stride; }
 	int label(int channel) const { return left(channel)+4*cell-8; }
 	int divider(int channel) const { return left(channel)-1; }

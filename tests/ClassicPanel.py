@@ -1,4 +1,4 @@
-"""Check the fullscreen PLAY, INSTR, BLOCK, EDIT or FILES panel in four native 640x256 Amiga bitplanes."""
+"""Check classic fullscreen panels in two or four native 640x256 Amiga bitplanes."""
 
 import argparse
 from pathlib import Path
@@ -28,7 +28,18 @@ def edit_letters():
             x += width + 2
 
 
-def panel(files=False, instr=False, block=False, edit=False):
+def misc_letters():
+    for y, width in ((22, 8), (32, 8), (42, 9)):
+        yield 13, y, width, 6
+    for x in (231, 239, 247, 255, 263):
+        yield x, 21, 6, 5
+    yield 270, 21, 2, 5
+    yield 231, 32, 7, 5
+    yield 240, 32, 6, 5
+    yield 248, 32, 2, 5
+
+
+def panel(files=False, instr=False, block=False, edit=False, misc=False):
     # Keep these independent of the MUI layout. Text, switch state and
     # dynamic values inside a control can change without moving its frame.
     expected = dict.fromkeys(rectangle(0, 13, 640, 64), 3)
@@ -62,7 +73,23 @@ def panel(files=False, instr=False, block=False, edit=False):
     for y in range(15, 65, 10):
         row(462, y, 10, [58] * 3)
 
-    if edit:
+    if misc:
+        for y in (20, 30, 40):
+            row(24, y, 10, [134, 12])
+        row(10, 50, 12, [20] * 8)
+        row(170, 20, 21, [22])
+        row(170, 41, 21, [22])
+        row(192, 18, 11, [37])
+        for box in misc_letters():
+            omit(*box)
+        row(274, 18, 11, [32, 32])
+        row(192, 29, 11, [37])
+        row(252, 29, 11, [43, 43])
+        row(192, 40, 11, [57, 54])
+        row(192, 51, 11, [76, 35, 35])
+        for y in (18, 29, 40, 51):
+            row(340, y, 12 if y == 51 else 11, [118])
+    elif edit:
         for x, y, width in edit_letters():
             omit(x, y, width, 5)
         row(58, 18, 11, [22] * 16 + [24, 24])
@@ -180,18 +207,19 @@ def panel(files=False, instr=False, block=False, edit=False):
     return expected
 
 
-def check(path, files=False, instr=False, block=False, edit=False):
+def check(path, files=False, instr=False, block=False, edit=False, misc=False):
     data = path.read_bytes()
     size = 80 * 256
-    if len(data) != 4 * size:
-        raise ValueError(f"{path} requires four consecutive 20480-byte planes")
+    if len(data) not in (2 * size, 4 * size):
+        raise ValueError(f"{path} requires two or four consecutive 20480-byte planes")
+    depth = len(data) // size
 
     def pen(x, y):
         offset = y * 80 + x // 8
         mask = 128 >> (x % 8)
-        return sum(1 << p for p in range(4) if data[p * size + offset] & mask)
+        return sum(1 << p for p in range(depth) if data[p * size + offset] & mask)
 
-    expected = panel(files, instr, block, edit)
+    expected = panel(files, instr, block, edit, misc)
     errors = [(x, y, value, pen(x, y)) for (x, y), value in expected.items()
               if value != pen(x, y)]
     if errors:
@@ -201,11 +229,18 @@ def check(path, files=False, instr=False, block=False, edit=False):
             for i in range(x, x + width):
                 if not any(pen(i, j) == 0 for j in range(y, y + 5)):
                     raise ValueError(f"{path} missing EDIT caption ink at column {i}, row {y}")
+    if misc:
+        for x, y, width, height in misc_letters():
+            for i in range(x, x + width):
+                if not any(pen(i, j) == 0 for j in range(y, y + height)):
+                    raise ValueError(f"{path} missing MISC caption ink at column {i}, row {y}")
     if files or block or edit:
         page = "FILES" if files else "BLOCK" if block else "EDIT"
         print(f"{path} passed {len(expected)} {page} frame and margin pixels")
         return
     tracks = [(286, 51, 134, 11)] if instr else [(106, 19, 186, 13), (332, 19, 88, 13)]
+    if misc:
+        tracks = [(26, y, 130, 8) for y in (21, 31, 41)]
     for x, y, width, height in tracks:
         # The native MUI knob can move. Both a knob and an alternating
         # background must be present even at either end of the slider.
@@ -219,6 +254,7 @@ def check(path, files=False, instr=False, block=False, edit=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     page = parser.add_mutually_exclusive_group()
+    page.add_argument("--misc", action="store_true", help="check the MISC page instead of PLAY")
     page.add_argument("--edit", action="store_true", help="check the EDIT page instead of PLAY")
     page.add_argument("--block", action="store_true", help="check the BLOCK page instead of PLAY")
     page.add_argument("--instr", action="store_true", help="check the INSTR page instead of PLAY")
@@ -227,6 +263,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     for path in args.planes:
         try:
-            check(path, args.files, args.instr, args.block, args.edit)
+            check(path, args.files, args.instr, args.block, args.edit, args.misc)
         except ValueError as error:
             sys.exit(str(error))

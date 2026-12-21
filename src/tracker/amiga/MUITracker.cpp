@@ -2,6 +2,7 @@
 // editor and audio engine are shared with the desktop tracker.
 #include "MUIInterface.h"
 #include "MEDShortcuts.h"
+#include "ClassicPreferences.h"
 #include "NoteEvents.h"
 #include "TrackerUI.h"
 #include "ModuleEditor.h"
@@ -19,6 +20,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <utility>
 #include <initializer_list>
 #ifndef MILKY_AMIGA_PPC
 #include "../../milkyplay/drivers/amiga/AudioDriver_Amiga.h"
@@ -105,6 +107,8 @@ class Session
 	bool muted[TrackerConfig::MAXCHANNELS]={};
 	int firstTrack=0;
 	Preferences prefs;
+	ClassicOptions options;
+	bool effects[4]={true,true,true,false};
 	int savedStep=1;
 	bool chord=false;
 	int nextScope=0,previewChannel=-1;
@@ -117,23 +121,35 @@ class Session
 	bool wasPlaying=false;
 	// Only the classic sequence view has a selectable blank row. The
 	// document and replayer must always hold an actual order index.
-	bool afterLast=false, entry=false;
+	bool afterLast=false, entry=false, recording=false;
 	View view;
 
-	void attach(std::unique_ptr<ModuleEditor> &song)
+	static std::unique_ptr<ModuleEditor> emptySong()
+	{
+		return std::unique_ptr<ModuleEditor>(isClassic() ?
+			new ModuleEditor(4,ModuleEditor::ModSaveTypeMED) : new ModuleEditor);
+	}
+
+	void attach(std::unique_ptr<ModuleEditor> song)
+	{
+		// Keep the previous document alive until the player has switched.
+		editor.swap(song);
+		resetPlayback();
+	}
+
+	void resetPlayback()
 	{
 		memset(muted,0,sizeof(muted));
-		song->setCurrentOrderIndex(0);
-		song->setCurrentPatternIndex(song->getOrderPosition(0));
-		song->reloadCurrentPattern();
-		song->setCurrentInstrumentIndex(0);
-		song->setCurrentSampleIndex(0);
-		if (song->getNumInstruments()) song->reloadSample(0,0);
-		song->setPlayerController(player);
-		player->attachModuleEditor(song.get());
+		editor->setCurrentOrderIndex(0);
+		editor->setCurrentPatternIndex(editor->getOrderPosition(0));
+		editor->reloadCurrentPattern();
+		editor->setCurrentInstrumentIndex(0);
+		editor->setCurrentSampleIndex(0);
+		if (editor->getNumInstruments()) editor->reloadSample(0,0);
+		editor->setPlayerController(player);
+		player->attachModuleEditor(editor.get());
 		for (int i=0;i<TrackerConfig::numPlayerChannels;++i) player->muteChannel(i,false);
-		song->attachPlayerCriticalSection(player->getCriticalSection());
-		editor.swap(song);
+		editor->attachPlayerCriticalSection(player->getCriticalSection());
 		if (isClassic()) {
 			notes.discard();
 			view.meters=ClassicMeters();
@@ -145,8 +161,9 @@ class Session
 		}
 		editState.column=0;
 		editState.alpha=false;
-		afterLast=entry=false;
+		afterLast=entry=recording=false;
 		firstTrack=0;
+		previewChannel=-1;
 		elapsed=0;
 		estimate=-1;
 		wasPlaying=false;
@@ -202,7 +219,7 @@ class Session
 			std::unique_ptr<ModuleEditor> song(new ModuleEditor);
 			ok=song->openSong(name);
 			if (ok) {
-				attach(song);
+				attach(std::move(song));
 				if (isClassic()) selectPage(PlayPage);
 			}
 		} else if (instrument || sample) {
@@ -218,11 +235,13 @@ class Session
 			}
 			if (ok && !save) {
 				if (instrument) editor->setCurrentSampleIndex(0);
+				if (options.addPaths && strlen(name)<=ModuleEditor::MAX_INSTEXT)
+					editor->setInstrumentName(i,name,MP_MAXTEXT);
 				editor->reloadSample(i,editor->getCurrentSampleIndex());
 				refreshLists(*editor);
 			}
 		} else {
-			ok=editor->saveSong(name,songFormat.type,saveInfo());
+			ok=editor->saveSong(name,songFormat.type,saveInfo(),options.removePaths);
 		}
 		if (!ok) message(save ? "Could not save in this format." : "Could not load this file.");
 		else if (save) refreshFiles();
@@ -381,7 +400,7 @@ class Session
 		i=(i+view.tracks*7)%(view.tracks*7);
 		pos.channel=i/7;
 		editState.column=i%7;
-		firstTrack=pos.channel&~15;
+		firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(pos.channel);
 	}
 
 	void advanceEdit()
@@ -400,7 +419,7 @@ class Session
 			}
 			pos.row=MEDKeyEditor::advanceRow(pos.row,edit.getNumRows(),e.vertical,prefs.step,prefs.wrap);
 		}
-		firstTrack=pos.channel&~15;
+		firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(pos.channel);
 	}
 
 	void editCommand(Action action)
@@ -653,10 +672,31 @@ class Session
 			estimate=-1;
 			return;
 		}
-		case ClearSong:
-			if (confirm("Clear the song and all instruments?")) {
-				std::unique_ptr<ModuleEditor> blank(new ModuleEditor);
-				attach(blank);
+		case AddPaths: options.addPaths=!options.addPaths; return;
+		case RemovePaths: options.removePaths=!options.removePaths; return;
+		case NoteB: options.noteB=!options.noteB; return;
+		case PTKeys: options.ptKeys=!options.ptKeys; return;
+		case MouseCursor: options.mouseCursor=!options.mouseCursor; return;
+		case DepthTwo: options.depthTwo=!options.depthTwo; return;
+		case EightColumns:
+			options.eightColumns=!options.eightColumns;
+			firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(edit.getCursor().channel);
+			return;
+		case WorkbenchOpen: case WorkbenchClose: workbench(action==WorkbenchOpen); return;
+		case SaveClassicPrefs:
+			readEffects(effects);
+			if (!ClassicPreferences::save(options,prefs,editState,savedStep,effects))
+				message("Could not save classic preferences to ENVARC:.");
+			return;
+		case ClearSequence:
+			edit.reset();
+			edit.resetCursor();
+			doc.createEmptySong(true,false);
+			resetPlayback();
+			return;
+		case ClearSong: case ClearAllConfirmed:
+			if (action==ClearAllConfirmed || confirm("Clear the song and all instruments?")) {
+				attach(emptySong());
 			}
 			return;
 		case ClearInstrument:
@@ -673,6 +713,12 @@ class Session
 				doc.setChanged();
 				refreshLists(doc);
 			}
+			return;
+		case RecordBlock:
+			entry=recording=true;
+			editState.alpha=false;
+			editState.column=0;
+			player->playPattern(block,order,0,muted,false);
 			return;
 		case Play: elapsed=0; wasPlaying=false; player->playSong(0,0,muted); return;
 		case ContinueSong: player->playSong(order,row,muted); return;
@@ -748,14 +794,14 @@ class Session
 			return;
 		case ScreenLeft: case ScreenRight: case CursorLeft: case CursorRight: {
 			auto &cursor=edit.getCursor();
-			const int width=isClassic()?ClassicGrid(view.tracks).columns:gridTracks();
+			const int width=isClassic()?ClassicGrid(view.tracks,options.eightColumns).columns:gridTracks();
 			int c=cursor.channel+(action==ScreenRight?width:action==ScreenLeft?-width:action==CursorRight?1:-1);
 			editState.column=0;
 			if (action==ScreenRight && c>=view.tracks) c=view.tracks-1;
 			if (action==ScreenLeft && c<0) c=0;
 			if (c<0 || c>=(isClassic()?view.tracks:int(doc.getNumChannels()))) return;
 			cursor.channel=c;
-			if (isClassic()) firstTrack=c&~15;
+			if (isClassic()) firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(c);
 			else if (c<firstTrack) firstTrack=c;
 			else if (c>=firstTrack+gridTracks()) firstTrack=c-gridTracks()+1;
 			return;
@@ -793,7 +839,8 @@ class Session
 			// Align high MED notes with the loader's octave folding. XM
 			// entries outside the note range retain the normal editor guard.
 			if (transpose) while (pitch>=PatternTools::getNoteOffNote()) pitch-=12;
-			if (action==EnterNote && player->isPlaying()) return;
+			const bool live=recording && action==EnterNote && player->isPlayingPattern();
+			if (action==EnterNote && player->isPlaying() && !live) return;
 			if (action==PreviewNote || action==NoteOff || (prefs.medKeys && action==EnterNote)) {
 				int key=action==NoteOff ? PatternTools::getNoteOffNote() : pitch;
 				if ((action!=NoteOff && key>=PatternTools::getNoteOffNote()) || edit.getCursor().channel>=int(doc.getNumChannels())) return;
@@ -801,7 +848,7 @@ class Session
 				player->playNote(edit.getCursor().channel,key,ins+1);
 				if (!entry) return;
 			}
-			if (!entry || player->isPlaying() || !edit.getNumRows()) return;
+			if (!entry || (!live && player->isPlaying()) || !edit.getNumRows()) return;
 			if (edit.getCursor().channel>=int(doc.getNumChannels())) return;
 			int note=pitch;
 			if (action==EraseNote) note=0xff;
@@ -820,7 +867,7 @@ class Session
 					return true;
 				});
 			} else written=edit.writeNote(note,true);
-			if (written) {
+			if (written && !live) {
 				if (chord && action==EnterNote && edit.getCursor().channel+1<view.tracks)
 					command(CursorRight);
 				else advanceEdit();
@@ -828,7 +875,7 @@ class Session
 			return;
 		}
 		case SetRow: case GridSelect: case SelectRange: {
-			const int width=isClassic()?ClassicGrid(view.tracks).columns:gridTracks();
+			const int width=isClassic()?ClassicGrid(view.tracks,options.eightColumns).columns:gridTracks();
 			int r=inputValue();
 			if (action!=SetRow) {
 				int c=firstTrack+inputValue()%width;
@@ -889,8 +936,12 @@ class Session
 				doc.reloadSample(ins,inputValue());
 			}
 			return;
-		case PrevTracks: if (firstTrack>=16) firstTrack-=16; return;
-		case NextTracks: if (firstTrack+16<view.tracks) firstTrack+=16; return;
+		case PrevTracks: case NextTracks: {
+			const int step=options.eightColumns?8:16;
+			const int target=firstTrack+(action==NextTracks?step:-step);
+			if (target>=0 && target<view.tracks) firstTrack=target;
+			return;
+		}
 		case ToggleTempoMode: {
 			auto &h=doc.getModule()->header;
 			if (view.bpm<1 || view.bpm>240) {
@@ -1186,6 +1237,7 @@ class Session
 		view.filter=player->getAmigaFilter();
 		view.stSlides=!m.header.med.slideFirstTick;
 		view.entry=entry;
+		view.options=options;
 		view.medKeys=prefs.medKeys;
 		view.chord=chord;
 		view.instrumentEnabled=edit.isInstrumentEnabled();
@@ -1273,6 +1325,7 @@ class Session
 				const mp_ubyte *slot=p.patternData+(r*p.channum+firstTrack+c)*(2+p.effnum*2);
 				char buf[10];
 				cell(buf,slot,p.effnum,classic,classic && (m.header.flags&XModule::MODULE_MEDTIMING),view.decimal);
+				if (classic && !options.noteB && buf[0]=='B') buf[0]='H';
 				if (classic) memcpy(view.rows[i][c],buf,10);
 				else memcpy(line+GridLeft+1+c*GridStride,buf,10);
 			}
@@ -1285,8 +1338,9 @@ public:
 	int loop(const char *file)
 	{
 		editState.vertical=1;
-		prefs.medKeys=initialMedKeys();
-		if (prefs.medKeys || isClassic()) prefs.octave=1;
+		if (initialMedKeys() || isClassic()) prefs.octave=1;
+		if (isClassic()) ClassicPreferences::load(options,prefs,editState,savedStep,effects);
+		if (initialMedKeys()) prefs.medKeys=true;
 		bool classicLayout=false;
 #ifdef MILKY_MUI_STANDARD
 		if (!isClassic() && XMFile::exists(System::getConfigFileName())) {
@@ -1295,7 +1349,7 @@ public:
 			if (settings.serialize(config)) classicLayout=settings.classicLayout();
 		}
 #endif
-		if (!player || !openInterface(!file,classicLayout)) return -1;
+		if (!player || !openInterface(!file,classicLayout,options.depthTwo,effects)) return -1;
 		TMixerSettings settings;
 		settings.mixFreq=PlayerMaster::getPreferredSampleRate();
 		settings.bufferSize=PlayerMaster::getPreferredBufferSize();
@@ -1307,12 +1361,12 @@ public:
 		settings.setAudioDriverName(PlayerMaster::getPreferredAudioDriverID());
 		if (isClassic()) player->setNoteEvents(&notes);
 		if (!master.applyNewMixerSettings(settings,false)) return -1;
-		std::unique_ptr<ModuleEditor> song(new ModuleEditor);
+		auto song=file ? std::unique_ptr<ModuleEditor>(new ModuleEditor) : emptySong();
 		if (file && !song->openSong(file)) {
 			message("Could not load the requested module.");
 			return -1;
 		}
-		attach(song);
+		attach(std::move(song));
 		// Finish the initial gadget layout before starting the audio clock.
 		update(PPGetTickCount(),true);
 		if (!master.start()) {
@@ -1336,6 +1390,8 @@ public:
 			// this thread. Stop both clocks before leaving the audio loop.
 			const bool blocking=action==Open || action==Save || action==LoadInstrument ||
 				action==SaveInstrument || action==LoadSample || action==SaveSample ||
+				action==ClearAllConfirmed || action==ClearSequence || action==SaveClassicPrefs ||
+				action==WorkbenchOpen || action==WorkbenchClose ||
 				action==ClearSong || action==ClearInstrument || action==ClearSample ||
 				action==RemoveInstrument || action==ApplyPatternEdit || action==EstimateTime ||
 				(!player->isPlaying() && ((action>=AppendBlock && action<=JoinBlock) ||
@@ -1347,10 +1403,12 @@ public:
 			}
 #ifndef MILKY_AMIGA_PPC
 			// A transport change invalidates already mixed output.
-			if (driver && (action==Stop || action==Play || action==PlayBlock ||
+			if (driver && (action==Stop || action==Play || action==PlayBlock || action==RecordBlock ||
 			               action==ContinueSong || action==ContinueBlock))
 				driver->discardQueuedAudio();
 #endif
+			if (blocking || !player->isPlayingPattern() || action==PlayBlock || action==ContinueBlock ||
+			    action==Stop || action==ToggleEntry || action==PlayRow) recording=false;
 			if (action!=None && action!=Quit) command(action);
 			if (blocking && !master.start()) {
 				message("Could not restart the audio driver.");

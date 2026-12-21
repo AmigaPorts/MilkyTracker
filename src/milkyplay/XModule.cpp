@@ -2675,8 +2675,6 @@ void XModule::createEmptySong(bool clearPatterns/* = true*/, bool clearInstrumen
 {
 	moduleLoaded = true;
 
-	type = ModuleType_XM;
-
 	mp_uint32 i;
 
 	if (clearPatterns)
@@ -2688,12 +2686,10 @@ void XModule::createEmptySong(bool clearPatterns/* = true*/, bool clearInstrumen
 		for (i = 0; i < header.patnum; i++)
 #endif
 		{
-			if (phead[i].patternData)
-			{
-				delete[] phead[i].patternData;
-				phead[i].patternData = NULL;
-			}
-
+			delete[] phead[i].patternData;
+			// operator= deep copies the buffer, even for an empty source.
+			// A null pointer tells ModuleEditor to allocate a fresh block.
+			memset(&phead[i], 0, sizeof(TXMPattern));
 		}
 		memset(header.ord, 0, sizeof(header.ord));
 		// song length
@@ -2813,9 +2809,11 @@ void XModule::createEmptySong(bool clearPatterns/* = true*/, bool clearInstrumen
 		header.pitchenvnum = 0;
 	}
 
-	// clear entire song
+	// Preserve the playback rules when clearing only the sequence or
+	// only the instruments of an existing document.
 	if (clearPatterns && clearInstruments)
 	{
+		type = ModuleType_XM;
 		memset(&header,0,sizeof(TXMHeader));
 
 		header.insnum = 128;
@@ -2842,13 +2840,11 @@ void XModule::createEmptySong(bool clearPatterns/* = true*/, bool clearInstrumen
 		}
 
 		setDefaultPanning();
+		header.flags = XModule::MODULE_XMNOTECLIPPING |
+			XModule::MODULE_XMARPEGGIO |
+			XModule::MODULE_XMPORTANOTEBUFFER |
+			XModule::MODULE_XMVOLCOLUMNVIBRATO;
 	}
-
-	header.flags = XModule::MODULE_XMNOTECLIPPING |
-		XModule::MODULE_XMARPEGGIO |
-		XModule::MODULE_XMPORTANOTEBUFFER |
-		XModule::MODULE_XMVOLCOLUMNVIBRATO;
-
 }
 
 void XModule::removeOrderSkips()

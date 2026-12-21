@@ -768,7 +768,7 @@ public:
 	///////////////////////////////////////////////////
 	// Module exporters								 //
 	///////////////////////////////////////////////////
-	mp_sint32		saveMEDModule(const SYSCHAR* fileName, bool includeInfo=true);
+	mp_sint32		saveMEDModule(const SYSCHAR* fileName, bool includeInfo=true, bool stripPaths=false);
 	enum class XMUsage { Export, EditorTransfer };
 	mp_sint32		saveExtendedModule(const SYSCHAR* fileName, bool isMagic = false, const char* trackerString = NULL, XMUsage usage = XMUsage::Export);	// FT2 (.XM)
 	mp_sint32		saveProtrackerModule(const SYSCHAR* fileName, bool isMagic = false); 									// Protracker compatible (.MOD)

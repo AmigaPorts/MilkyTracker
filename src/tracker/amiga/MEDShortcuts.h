@@ -55,6 +55,41 @@ inline int noteOffset(unsigned code)
 	return -1;
 }
 
+// Optional ProTracker overlay. A right-hand modifier used in a chord
+// must not fire a second transport command on release.
+class PTKeyboard {
+	unsigned pending=0;
+public:
+	void reset() { pending=0; }
+
+	Action lookup(unsigned code,unsigned qualifier,bool playing)
+	{
+		unsigned mod=qualifier&0xfb;
+		if (code>=128) {
+			bool tap=(code&127)==pending;
+			pending=0;
+			if (tap && code==0xe1) return RecordBlock;
+			if (tap && code==0xe5) return ContinueSong;
+			if (tap && code==0xe7) return PlayBlock;
+			return None;
+		}
+		pending=0;
+		if ((code==0x61 && !(mod&~2u)) || (code==0x65 && !(mod&~32u)) ||
+		    (code==0x67 && !(mod&~128u))) pending=code;
+		if (code==0x40 && !mod) return playing?Stop:ToggleEntry;
+		if (code==0x42 && !(mod&~3u)) return mod?CursorLeft:CursorRight;
+		if (code>=0x52 && code<=0x54) {
+			if (mod==1 || mod==2) return Action(CutTrack+code-0x52);
+			if (mod==16 || mod==32) return Action(CutBlock+code-0x52);
+		}
+		if (code==0x4e || code==0x4f) {
+			if (mod==1) return code==0x4f?NextOrder:PrevOrder;
+			if (mod==16) return code==0x4f?PrevBlock:NextBlock;
+		}
+		return None;
+	}
+};
+
 inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 {
 	const unsigned mod=((qualifier&3)?Shift:0) | ((qualifier&8)?Control:0) |

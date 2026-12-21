@@ -121,6 +121,12 @@ refreshes the file and volume lists. Hold a scrollbar arrow to repeat.
 | Channel switches | Mute individual tracks. The first row controls tracks 0–7, the second 8–F |
 | BLOCK → TRKS | Set this block to 4, 8, 12 or 16 tracks. Reducing the width asks before deleting populated cells |
 | MISC | Pick one of eight colours and adjust the RGB sliders. RES restores defaults. UNDO restores the colours from when you entered MISC |
+| MISC → H>B | Show B in note names. Switch it off for H |
+| MISC → NO16 | Show wide blocks in banks of eight tracks. All tracks keep playing |
+| MISC → MOUSE2 | Click in the pattern to move the cursor. Switch it off for click-to-mute. Shift-click selects a range in either mode |
+| MISC → PATHS | ADD uses the path as the instrument name on sample or instrument load if it fits 22 characters. REM drops Amiga drive and directory prefixes from instrument names on MED export |
+| MISC → WB | Open or close Workbench from a private screen. CLOSE asks first |
+| MISC → CLEAR SONG ONLY | Select this and then CONFIRM to clear the sequence and patterns while keeping the instruments. CLEAR ALL starts a blank four-track MED document. QUIT checks for unsaved work |
 | FILES → INFO | Include the palette, title and instrument names on MED export. Off omits them and preserves playback data |
 | FILTER | Switch the Paula low-pass filter. Shift-click to write FF8 (off) or FF9 (on) for the current state at the cursor while stopped |
 | STS | Use Soundtracker slide timing. Turn it off to begin slides on the first tick of each row |
@@ -173,11 +179,32 @@ keypad 7, 8, 2 and 1 moves to first, previous, next and last. Use Ctrl
 with keypad 4 and 6 for − and +, 0 to insert zero, 5 to insert the
 edited block and the decimal key to delete.
 
+Click the MilkyTracker title for the in-app welcome page.
+On MISC, clicking an armed CLEAR or QUIT button again cancels it. Leaving
+the page also cancels it. OPTIMIZE opens the tracker’s optimization tools.
+MilkyTracker opens the native editor dialogs on demand.
+
+SAVE PREFS stores classic options, shortcuts, octave, spacing, advance
+directions, keypad mode and PLAY effects in `ENVARC:milkytracker-classic.prefs`.
+Programmed notes last for the session. Song colours travel with MED files.
+For a four-colour private screen, enable DEP2, save preferences and restart
+in fullscreen. The default private screen uses four bitplanes for the
+eight song colours and meter gradients. Windowed mode uses Workbench pens.
+
+PTKEY enables a ProTracker keyboard overlay. Space stops playback or toggles
+editing while stopped. Tab and Shift-Tab move between tracks. Shift-Left
+and Shift-Right go to the next and previous order. Left Alt with Left or
+Right changes blocks. Shift-F3 through F5 cut, copy and paste tracks.
+Alt-F3 through F5 do the same for blocks. Tap right Alt to continue the
+song, right Amiga to play the block or right Shift to record in the block.
+Transport taps act on release so modifier chords remain usable.
+
 ### Optional OctaMED shortcuts
 
 In either native MUI layout, open Configuration, set Shortcuts to OctaMED
 and choose Apply. Choose MilkyTracker to switch back. The setting lasts
-for the session. To start in this mode use `MilkyTracker OCTAMED MEDKEYS`
+for the session unless saved with MISC → SAVE PREFS in classic mode.
+To start in this mode use `MilkyTracker OCTAMED MEDKEYS`
 or `MilkyTracker MUI MEDKEYS` on 68k. On PPC add `-medkeys` to `-mui`
 or `-octamed`. PPUI keeps its own key bindings.
 
@@ -502,6 +529,7 @@ ctest --test-dir build-tests --output-on-failure
 For a native layout regression check, open PLAY in fullscreen classic MUI.
 Dump the four 640×256 screen bitplanes in order from plane 0 to plane 3,
 80 bytes per row, most significant bit first, without a header or palette.
+With DEP2 enabled, dump just planes 0 and 1.
 Run `python3 tests/ClassicPanel.py PLAY.planes` to check the bevels, margins,
 timer frame and both slider tracks. For a dump taken on the FILES page, run
 `python3 tests/ClassicPanel.py --files FILES.planes` to check the toolbar,
@@ -510,7 +538,9 @@ path fields, lists and scrollbar frames. Use `python3 tests/ClassicPanel.py
 slider. Use `python3 tests/ClassicPanel.py --block BLOCK.planes` to check the
 BLOCK controls, margins, number fields and single and double length arrows.
 Use `python3 tests/ClassicPanel.py --edit EDIT.planes` to check the EDIT
-frames, margins and proportional label spacing. The checks assume the
+frames, margins and proportional label spacing. Use
+`python3 tests/ClassicPanel.py --misc MISC.planes` to check the MISC
+palette, button frames and all three RGB slider tracks. The checks assume the
 default MUI theme and are independent of song position and host scaling.
 
 The test executable also accepts a source module and an unused output path for a

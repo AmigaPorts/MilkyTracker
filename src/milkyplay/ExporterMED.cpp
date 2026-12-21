@@ -121,7 +121,7 @@ unsigned synthHeader(Image &image, const MEDProgram &prog, const TXMSample &base
 }
 }
 
-mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo)
+mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool stripPaths)
 {
 	const TXMHeader &h = header;
 	if (!h.channum || h.channum>64 || !h.patnum || h.patnum>256 ||
@@ -330,7 +330,15 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo)
 	unsigned length=b.size();
 	for (unsigned i=0; i<h.insnum; ++i)
 	{
-		if (includeInfo) memcpy(b.data()+names+42*i,instr[i].name,MP_MAXTEXT);
+		if (includeInfo) {
+			// REM applies to the exported instrument names only. A fixed
+			// width tracker name need not have a terminating NUL.
+			const char *name=instr[i].name;
+			unsigned start=0;
+			if (stripPaths) for (unsigned j=0;j<MP_MAXTEXT && name[j];++j)
+				if (name[j]==':' || name[j]=='/') start=j+1;
+			memcpy(b.data()+names+42*i,name+start,MP_MAXTEXT-start);
+		}
 		if (!samples[i]) continue;
 		const TXMSample &s=*samples[i];
 		unsigned meta=song+i*8, settings=ext+i*extSize;

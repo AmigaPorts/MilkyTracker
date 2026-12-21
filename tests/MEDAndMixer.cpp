@@ -3,6 +3,7 @@
 #include "../src/tracker/BlockEditor.h"
 #include "../src/tracker/MEDKeyEditor.h"
 #include "../src/tracker/amiga/MEDShortcuts.h"
+#include "../src/tracker/amiga/ClassicPreferences.h"
 #include "MEDEditorState.h"
 #include "ChannelMixer.h"
 #include "PlayerSTD.h"
@@ -105,6 +106,12 @@ void testMED(unsigned v)
 	CHECK(copy.loadModule(output)==MP_OK && copy.header.trackGain[0]==33);
 	CHECK(!memcmp(copy.phead[0].patternData,row,4));
 	CHECK(copy.smp[0].getSampleValue(0)==42);
+	strcpy(m.instr[0].name,"DH0:Samples/Bass");
+	CHECK(m.saveMEDModule(output,true,true)==MP_OK);
+	CHECK(!strcmp(m.instr[0].name,"DH0:Samples/Bass"));
+	CHECK(copy.loadModule(output)==MP_OK && !strcmp(copy.instr[0].name,"Bass"));
+	CHECK(m.saveMEDModule(output)==MP_OK);
+	CHECK(copy.loadModule(output)==MP_OK && !strcmp(copy.instr[0].name,"DH0:Samples/Bass"));
 	// Reject an unsupported command before touching an existing destination.
 	m.phead[0].patternData[2]=0xee;
 	CHECK(m.saveMEDModule(output)==MP_UNSUPPORTED);
@@ -131,6 +138,16 @@ void testMED(unsigned v)
 	CHECK(copy.loadModule(output)==MP_OK && copy.smp[0].getSampleValue(1)==1500);
 	CHECK(!memcmp(copy.header.sig,"MMD3",4));
 	std::remove(output);
+
+	// CLEAR SONG ONLY must leave a genuinely unallocated first block.
+	// ModuleEditor uses that null pointer to create its 64-row replacement.
+	const auto flags=copy.header.flags;
+	const auto sample=copy.smp[0].sample;
+	copy.createEmptySong(true,false);
+	CHECK(copy.header.flags==flags && copy.header.insnum==1 && copy.header.patnum==0);
+	CHECK(copy.header.ordnum==1 && copy.header.ord[0]==0 && copy.header.restart==0);
+	CHECK(!copy.phead[0].patternData && !copy.phead[0].medTracks && !copy.phead[0].rows);
+	CHECK(copy.smp[0].sample==sample && copy.smp[0].getSampleValue(1)==1500);
 	b.resize(1223);
 	CHECK(b.load(m)!=MP_OK);
 	b.dword(4,b.size());
@@ -1009,6 +1026,40 @@ static void checkMEDShortcuts()
 {
 	using namespace MUIInterface;
 	using MEDKeys::lookup;
+	MEDKeys::PTKeyboard pt;
+	CHECK(pt.lookup(0x40,0,true)==Stop && pt.lookup(0x40,0,false)==ToggleEntry);
+	CHECK(pt.lookup(0x42,1,false)==CursorLeft && pt.lookup(0x42,0,false)==CursorRight);
+	CHECK(pt.lookup(0x4f,1,false)==NextOrder && pt.lookup(0x4e,16,false)==NextBlock);
+	CHECK(pt.lookup(0x61,2,false)==None && pt.lookup(0xe1,0,false)==RecordBlock);
+	CHECK(pt.lookup(0x65,32,false)==None && pt.lookup(0xe5,0,false)==ContinueSong);
+	CHECK(pt.lookup(0x67,128,false)==None && pt.lookup(0xe7,0,false)==PlayBlock);
+	CHECK(pt.lookup(0x61,2,false)==None && pt.lookup(0x53,2,false)==CopyTrack);
+	CHECK(pt.lookup(0xe1,0,false)==None && pt.lookup(0x54,16,false)==PasteBlock);
+	ClassicOptions o;
+	Preferences prefs;
+	EditView edit={};
+	bool effects[]={false,true,true,false};
+	int spacing=8;
+	unsigned char data[ClassicPreferences::Size];
+	o.ptKeys=o.depthTwo=o.eightColumns=true;
+	edit.vertical=-1;
+	edit.map2=true;
+	prefs.step=0;
+	ClassicPreferences::encode(data,o,prefs,edit,spacing,effects);
+	o=ClassicOptions();
+	edit=EditView();
+	prefs=Preferences();
+	effects[1]=false;
+	spacing=1;
+	CHECK(ClassicPreferences::decode(data,o,prefs,edit,spacing,effects));
+	CHECK(o.ptKeys && o.depthTwo && o.eightColumns && !o.removePaths && o.mouseCursor);
+	CHECK(edit.vertical==-1 && edit.map2 && prefs.step==0 && spacing==8 && effects[1]);
+	data[4]=0;
+	data[10]=3;
+	CHECK(!ClassicPreferences::decode(data,o,prefs,edit,spacing,effects) && o.ptKeys);
+	data[10]=0;
+	data[3]=0;
+	CHECK(!ClassicPreferences::decode(data,o,prefs,edit,spacing,effects) && o.ptKeys);
 	CHECK(lookup(0x20,8,true)==ToggleAdvance && lookup(0x44,0,true)==HoldNote);
 	CHECK(lookup(0x4e,0,true)==FieldRight && lookup(0x4e,0,false)==CursorRight);
 	CHECK(lookup(0x4e,16,true)==CursorRight);

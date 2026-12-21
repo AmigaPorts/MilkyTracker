@@ -52,17 +52,20 @@ static void preparePanelFont()
 	for (int c=0;c<96;++c) {
 		const int ch=c+32;
 		int width=6;
-		if (ch=='N' || ch=='M') width=7;
+		if (ch=='N' || ch=='M' || ch=='W') width=7;
 		if (ch=='C' || ch=='E' || ch=='L' || ch=='F') width=5;
 		if (ch=='=') width=4;
 		if (ch=='I' || ch==':' || ch=='.' || ch==' ') width=2;
 		locations[c]=(ULONG(c*16)<<16)|width;
-		advances[c]=ch==' '?2:width+2;
+		advances[c]=ch==' '?2:width+(ch=='S'?1:2);
 		keyAdvances[c]=ch==' '?2:width+1;
 		for (int y=0;y<5;++y) {
 			unsigned src=narrow[y][c]>>9;
 			unsigned ink=width==7?src:width==5?((src>>2)&24)|(src&7):((src>>1)&56)|(src&7);
 			switch (ch) {
+			case 'S': ink=y==0 || y==2?30:y==1?48:y==3?3:62; break;
+			case 'W': ink=0x63 | (y==2?8:y==3?20:0); break;
+			case '>': ink=y==2?63:y&1?60:48; break;
 			case 'N': ink=0x63 | (0x20>>y); break;
 			case '/': ink=3u<<y; break;
 			case '=': ink=y&1?15:0; break;
@@ -102,6 +105,7 @@ static void prepareLabels()
 		for (int y=0;y<5;++y) {
 			UBYTE bits=index>=0 ? capitals[index][y] : 0;
 			if (ch=='.' && y==4) bits=0x18;
+			if (ch=='^') bits=y==0?0x18:y==1?0x3c:y==2?0x7e:0x18;
 			if (ch=='v') bits=y<2 ? 0x18 : y==2 ? 0x7e : y==3 ? 0x3c : 0x18;
 			narrow[y][c]=bits<<9;
 		}

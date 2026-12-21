@@ -148,7 +148,7 @@ private:
 
 	DialogSynth * dialogSynth;
 public:
-	ModuleEditor(mp_uword numChannels = 8);
+	ModuleEditor(mp_uword numChannels = 8, ModSaveTypes format = ModSaveTypeXM);
 	~ModuleEditor();
 
 	XModule* getModule() { return module; }
@@ -261,12 +261,12 @@ public:
 
 	TEnvelope* getEnvelope(mp_sint32 insIndex, mp_sint32 smpIndex, mp_sint32 type);
 
-	bool createNewSong(mp_uword numChannels = 8);
+	bool createNewSong(mp_uword numChannels = 8, ModSaveTypes format = ModSaveTypeXM);
 	void createEmptySong(bool clearPatterns = true, bool clearInstruments = true, mp_sint32 numChannels = 8);
 	bool isEmpty() const;
 
 	bool openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFileName = NULL);
-	bool saveSong(const SYSCHAR* fileName, ModSaveTypes saveType = ModSaveTypeXM, bool includeInfo=true);
+	bool saveSong(const SYSCHAR* fileName, ModSaveTypes saveType = ModSaveTypeXM, bool includeInfo=true, bool stripPaths=false);
 	mp_sint32 saveBackup(const SYSCHAR* fileName);
 
 	void increaseSongLength();

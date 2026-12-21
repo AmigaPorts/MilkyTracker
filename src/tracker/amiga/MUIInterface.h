@@ -50,6 +50,9 @@ namespace MUIInterface
 		PickKey0, PickKey9=PickKey0+9, WriteKey0, WriteKey9=WriteKey0+9,
 		LeftAltNote, RightAltNote=LeftAltNote+32, LastAltNote=RightAltNote+31,
 		FieldDigit0, FieldDigit31=FieldDigit0+31, FieldLeft, FieldRight, ToggleAdvance, HoldNote,
+		ArmAll, ArmSong, ArmQuit, ConfirmMisc, ClearAllConfirmed, ClearSequence,
+		AddPaths, RemovePaths, NoteB, PTKeys, EightColumns, MouseCursor, DepthTwo,
+		SaveClassicPrefs, WorkbenchOpen, WorkbenchClose, RecordBlock,
 		EraseCell, AutoSpace, CycleOctave, ToggleChord, Quit, Run
 	};
 	// Standard grid columns use 11 cells per channel after the row number.
@@ -65,7 +68,12 @@ namespace MUIInterface
 		int firstRow, lastRow, firstTrack, lastTrack;
 		char contents[10];
 	};
+	struct ClassicOptions {
+		bool addPaths=false, removePaths=false, noteB=true, ptKeys=false;
+		bool eightColumns=false, mouseCursor=true, depthTwo=false;
+	};
 	struct View {
+		ClassicOptions options;
 		EditView editing;
 		InstrumentView details;
 		char title[24], instrument[24], rows[ClassicGrid::Rows][16][10];
@@ -95,7 +103,9 @@ namespace MUIInterface
 	bool setup(char **screens, const char **drivers, const char **mixers,
 	           unsigned &screen, unsigned &driver, unsigned &mixer);
 	int run(const char *file);
-	bool openInterface(bool welcome,bool classicLayout);
+	bool openInterface(bool welcome,bool classicLayout,bool depthTwo,const bool *effects);
+	void readEffects(bool *effects);
+	void workbench(bool open);
 	bool isClassic();
 	bool confirm(const char *message);
 	void message(const char *message);

@@ -95,6 +95,14 @@ static bool checkClassicGrid()
 	if (ClassicGrid::Top+ClassicGrid::Height!=197 ||
 	    ClassicGrid::Top+ClassicGrid::CursorTop!=131 ||
 	    ClassicGrid::Top+ClassicGrid::CursorBottom!=141) return false;
+	for (int tracks : {12,16,24,32}) {
+		ClassicGrid grid(tracks,true);
+		if (grid.columns!=8 || grid.bank(7)!=0 || grid.bank(8)!=8 ||
+		    grid.bank(tracks-1)!=(tracks-1)/8*8) return false;
+		const int remaining=tracks-grid.bank(tracks-1);
+		if (grid.hit(grid.left(remaining-1),0,remaining)!=remaining-1 ||
+		    grid.hit(grid.left(remaining),0,remaining)!=-1) return false;
+	}
 	for (int tracks : {4,8,12,16}) {
 		ClassicGrid grid(tracks);
 		const int origin=tracks==4 ? 64 : tracks==8 ? 32 : 16;

@@ -100,7 +100,7 @@ static struct MUI_CustomClass *createAreaClass(const char *base)
 #endif
 }
 
-static bool classic,windowed,smallLayout;
+static bool classic,windowed,smallLayout,twoPlanes;
 void setSmall(bool enabled) { smallLayout=enabled; }
 bool isSmall() { return smallLayout; }
 static ULONG palettePens[16];
@@ -174,6 +174,14 @@ static ULONG value(Object *object, ULONG attr)
 static void mapColors(UWORD *palette,int count)
 {
 	if (!windowed) {
+		if (twoPlanes) {
+			// Reserve the desktop contrast pairs and fold the signal pens
+			// onto them. The full eight MED colours stay in the document.
+			static const UBYTE reduced[]={0,1,2,3,2,0,1,1,2,2,3,3,3,1,1,1};
+			LoadRGB4(&classicScreen->ViewPort,palette,4);
+			for (int i=0;i<16;++i) palettePens[i]=reduced[i];
+			return;
+		}
 		LoadRGB4(&classicScreen->ViewPort,palette,count);
 		for (int i=0;i<count;++i) palettePens[i]=i;
 		return;
@@ -195,7 +203,7 @@ static bool editorScreen(UWORD *pens,UWORD *palette,int height)
 #ifndef MILKY_AMIGA_PPC
 		SA_DisplayID,classic?HIRES_KEY:(smallLayout?LORES_KEY:HIRESLACE_KEY),
 #endif
-		SA_Width,smallLayout?320:640,SA_Height,height,SA_Depth,4,SA_Type,CUSTOMSCREEN,
+		SA_Width,smallLayout?320:640,SA_Height,height,SA_Depth,twoPlanes?2:4,SA_Type,CUSTOMSCREEN,
 		SA_Quiet,TRUE,SA_ShowTitle,FALSE,SA_Title,(ULONG)MILKYTRACKER_VERSION_STRING,TAG_DONE);
 	if (!classicScreen) return false;
 	memset(borrowed,0,sizeof(borrowed));
@@ -380,15 +388,23 @@ static bool enteringText()
 
 static bool handleKey(const IntuiMessage *event)
 {
-	if (event && event->Class==IDCMP_MOUSEBUTTONS && event->Code==SELECTDOWN)
+	static MEDKeys::PTKeyboard pt;
+	if (event && event->Class==IDCMP_MOUSEBUTTONS && event->Code==SELECTDOWN) {
+		pt.reset();
 		shiftClick=(event->Qualifier & (IEQUALIFIER_LSHIFT|IEQUALIFIER_RSHIFT))!=0;
+	}
 	if (!event || event->Class!=IDCMP_RAWKEY || !activeView ||
 	    sections.active() || enteringText()) return false;
 #ifdef SYNTH
 	if (synth.active()) return false;
 #endif
-	Action action=MEDKeys::lookup(event->Code,event->Qualifier,classic);
-	if (classic && activeView->medKeys && event->Code<128) {
+	Action action=None;
+	if (classic && activeView->options.ptKeys)
+		action=pt.lookup(event->Code,event->Qualifier,activeView->playing);
+	else pt.reset();
+	const bool ptAction=action!=None;
+	if (!ptAction) action=MEDKeys::lookup(event->Code,event->Qualifier,classic);
+	if (!ptAction && classic && activeView->medKeys && event->Code<128) {
 		const auto &e=activeView->editing;
 		if (event->Code==0x40 && !activeView->playing && e.spaceDelete &&
 		    !(event->Qualifier & (3|8|48|192))) action=EraseNote;
@@ -401,7 +417,7 @@ static bool handleKey(const IntuiMessage *event)
 	}
 	if (action==None) return false;
 	// Classic already offered Ctrl-F1..F6 and the Ctrl-keypad sequence keys.
-	if (!activeView->medKeys && !(classic && (event->Qualifier&IEQUALIFIER_CONTROL) &&
+	if (!ptAction && !activeView->medKeys && !(classic && (event->Qualifier&IEQUALIFIER_CONTROL) &&
 	    ((action>=PlayPage && action<=MiscPage) || (action>=FirstOrder && action<=InsertAdvance) ||
 	     (action>=InsertOrder && action<=DecBlock)))) return false;
 	// Never let key repeat retrigger transport or destructive clipboard operations.
@@ -413,13 +429,14 @@ static bool handleKey(const IntuiMessage *event)
 	return true;
 }
 
-bool openInterface(bool welcome,bool classicLayout)
+bool openInterface(bool welcome,bool classicLayout,bool depthTwo,const bool *effects)
 {
+	twoPlanes=classic && !windowed && depthTwo;
 	areaClass=createAreaClass(MUIC_Rectangle);
 	if (!areaClass) return false;
 	bool ok=false;
 #ifdef MILKY_MUI_OCTAMED
-	if (classic) ok=openClassic(welcome);
+	if (classic) ok=openClassic(welcome,effects);
 #endif
 #ifdef MILKY_MUI_STANDARD
 	if (!classic) ok=openStandard(classicLayout);
@@ -500,6 +517,7 @@ Action poll()
 		const bool shortcut=id>=MedCommand && id<NoteKey;
 		const Action key=id>=NoteKey ? EnterNote : Action(id-(shortcut?MedCommand:KeyCommand));
 		if (key==Quit) return Quit;
+		if (!shortcut && key==ToggleEntry && classic && activeView && activeView->options.ptKeys) return None;
 		if (med && !shortcut && (key==ToggleEntry || key==EraseNote ||
 		    (key>=CursorUp && key<=CursorRight))) return None;
 		if (key==EnterNote) input=id-NoteKey;
@@ -523,6 +541,25 @@ Action poll()
 	return standardAction(id);
 #else
 	return None;
+#endif
+}
+
+void workbench(bool open)
+{
+	if (windowed) {
+		message("Workbench controls require a private screen.");
+		return;
+	}
+	if (open) {
+		if (!OpenWorkBench()) message("Could not open Workbench.");
+	} else if (confirm("Close the Workbench screen?") && !CloseWorkBench())
+		message("Workbench is still in use.");
+}
+
+void readEffects(bool *effects)
+{
+#ifdef MILKY_MUI_OCTAMED
+	if (classic) memcpy(effects,ui.effects,sizeof(ui.effects));
 #endif
 }
 
@@ -598,13 +635,15 @@ void draw(const View &view)
 {
 	// Escape belongs to the MED editor. Keep the window close gadget
 	// and modal dialogs independent of the editor shortcuts.
-	static bool medKeys=false;
-	if (!activeView || medKeys!=view.medKeys) {
+	static bool medKeys=false,ptKeys=false;
+	if (!activeView || medKeys!=view.medKeys || ptKeys!=view.options.ptKeys) {
 		medKeys=view.medKeys;
+		ptKeys=view.options.ptKeys;
 		// In MED mode Tab marks a line. MUI processes gadget traversal
 		// independently of the raw-key handler and would also move focus.
 		ULONG disabled=medKeys ? MUIKEYF_WINDOW_CLOSE : 0;
 		if (classic && medKeys) disabled|=MUIKEYF_GADGET_NEXT;
+		if (classic && ptKeys) disabled|=MUIKEYF_GADGET_NEXT|MUIKEYF_GADGET_PREV;
 		SetAttrs(window,MUIA_Window_DisableKeys,disabled,TAG_DONE);
 	}
 	activeView=&view;
@@ -668,6 +707,7 @@ void loadColors(const unsigned short *rgb)
 {
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) {
+		miscPanel.disarm();
 		memcpy(ui.colors,rgb ? rgb : defaults,sizeof(ui.colors));
 		memcpy(ui.original,ui.colors,sizeof(ui.colors));
 		updateColors(true);
