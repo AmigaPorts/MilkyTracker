@@ -470,6 +470,12 @@ public:
 
 	virtual			~PlayerSTD();
 	// Set before starting audio. The consumer must outlive the player.
+	void resetTrackVolume(unsigned channel)
+	{
+		if (module && chninfo && channel<unsigned(initialNumChannels))
+			chninfo[channel].masterVol=XModule::vol64to255(module->header.trackVolume(channel));
+	}
+
 	void setNoteEvents(NoteEvents *events) { noteEvents=events; }
 	static mp_uint32 referenceFrequency(const TXMSample &sample,const MEDVoice &voice,bool linear);
 

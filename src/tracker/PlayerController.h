@@ -185,6 +185,8 @@ public:
 	
 	mp_sint32 getSongMainVolume();
 	void resetMainVolume();
+	// Re-read a document volume at the next player tick. -1 selects the master.
+	void queueVolumeUpdate(mp_sint32 channel = -1);
 	
 	// in seconds
 	void resetPlayTimeCounter();

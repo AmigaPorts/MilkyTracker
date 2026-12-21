@@ -619,11 +619,11 @@ struct MED
 		const Byte *volumes = version>=2 ? at(dword(song+516),h.channum) : song+770;
 		if (version>=2 && dword(song+516) && !volumes) return MP_LOADER_FAILED;
 		for (unsigned i=0; i<h.channum; ++i)
-		{
 			h.pan[i] = pans ? pan(pans[i]) : ((i+1)&2 ? 255 : 0);
-			if (volumes && (version>=2 || i<16))
-				h.trackGain[i] = 1+std::min<unsigned>(volumes[i],64);
-		}
+		// The v4 VOL page edits all sixteen entries, even if no block
+		// uses the upper tracks. SoundStudio stores a variable-size table.
+		if (volumes) for (unsigned i=0; i<(version>=2 ? h.channum : 16); ++i)
+			h.trackGain[i] = 1+std::min<unsigned>(volumes[i],64);
 		for (unsigned i=0; i<h.insnum; ++i)
 		{
 			mp_sint32 result = instrument(i,dword(samples+4*i));

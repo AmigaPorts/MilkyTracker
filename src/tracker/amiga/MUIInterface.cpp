@@ -381,7 +381,7 @@ static bool enteringText()
 #endif
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) return browser.editing(active) || instrumentPanel.editing(active) ||
-		blockPanel.editing(active) || editPanel.editing(active);
+		blockPanel.editing(active) || editPanel.editing(active) || volumePanel.editing(active);
 #endif
 	return false;
 }
@@ -418,7 +418,7 @@ static bool handleKey(const IntuiMessage *event)
 	if (action==None) return false;
 	// Classic already offered Ctrl-F1..F6 and the Ctrl-keypad sequence keys.
 	if (!ptAction && !activeView->medKeys && !(classic && (event->Qualifier&IEQUALIFIER_CONTROL) &&
-	    ((action>=PlayPage && action<=MiscPage) || (action>=FirstOrder && action<=InsertAdvance) ||
+	    ((action>=PlayPage && action<=VolumePage) || (action>=FirstOrder && action<=InsertAdvance) ||
 	     (action>=InsertOrder && action<=DecBlock)))) return false;
 	// Never let key repeat retrigger transport or destructive clipboard operations.
 	if (!(event->Qualifier&IEQUALIFIER_REPEAT) || action==CursorUp || action==CursorDown ||

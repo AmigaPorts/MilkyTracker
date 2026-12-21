@@ -241,6 +241,29 @@ void convertForEditor(XModule &m, const char *path)
 	std::remove(path);
 }
 
+void testMEDVolumes()
+{
+	for (unsigned version=0;version<=3;++version) {
+		Fixture b(version);
+		b[64+786]=37;
+		if (version<2) b[64+785]=54; // Track 15, unused by this four-track block
+		XModule m;
+		CHECK(b.load(m)==MP_OK);
+		convertForEditor(m,"milkyplay-volumes.xm");
+		CHECK(m.header.mainvol==XModule::vol64to255(37));
+		CHECK(m.header.trackVolume(0)==32 && m.header.trackVolume(1)==0);
+		CHECK(m.header.trackVolume(15)==(version<2 ? 54 : 64));
+		const char *out="milkyplay-volumes.med";
+		reserveOutput(out);
+		CHECK(m.saveMEDModule(out,false)==MP_OK);
+		CHECK(m.loadModule(out)==MP_OK);
+		std::remove(out);
+		CHECK(m.header.mainvol==XModule::vol64to255(37));
+		CHECK(m.header.trackVolume(0)==32 && m.header.trackVolume(1)==0);
+		CHECK(m.header.trackVolume(15)==(version<2 ? 54 : 64));
+	}
+}
+
 void testBlockEditor()
 {
 	using namespace BlockEditor;
@@ -658,12 +681,14 @@ void testMEDPlayFlags(bool sts, bool decimal, bool initialFilter)
 	CHECK(med.slideFirstTick==!sts && med.decimalVolume==decimal && med.filterOn==initialFilter);
 
 	struct Trace : Paula {
-		int period[2]={};
+		int period[2]={}, level[2]={};
 		BlockTiming beginBlock(const TXMHeader *,unsigned,mp_uint32 &) override { return {1,true}; }
 		void tickDone(ChannelMixer::TMixerChannel *ch,mp_uint32 n,bool enabled) override {
 			CHECK(n==4);
 			period[0]=ch[0].period;
 			period[1]=ch[1].period;
+			level[0]=ch[0].vol;
+			level[1]=ch[1].vol;
 			Paula::tickDone(ch,n,enabled);
 		}
 	} trace;
@@ -691,7 +716,17 @@ void testMEDPlayFlags(bool sts, bool decimal, bool initialFilter)
 		CHECK(note.volume==(c==0 ? 32 : c==1 ? 64 : 42));
 	}
 	CHECK(!events.pop(note));
-	pulse(); pulse();
+	// Adjust both levels on a sustained note without restarting the song.
+	const int full=trace.level[1];
+	CHECK(full>0 && trace.level[0]<full);
+	m.header.trackGain[0]=65;
+	player.resetTrackVolume(0);
+	pulse();
+	CHECK(trace.level[0]==full && trace.level[1]==full);
+	player.setSongMainVolume(128);
+	pulse();
+	CHECK(trace.level[0]==trace.level[1] && trace.level[0]>0 && trace.level[0]<full);
+	player.setSongMainVolume(255);
 	const int step=2*1024; // hardware periods have ten fractional bits
 	const int first=sts ? 0 : 1;
 	CHECK(pulse()==volume-4*first);
@@ -1082,6 +1117,7 @@ static void checkMEDShortcuts()
 	CHECK(lookup(0x23,128,true)==SampleFilter && lookup(0x23,65,true)==WriteFilter);
 	CHECK(lookup(0x45,0,false)==ToggleEntry);
 	CHECK(lookup(0xc5,0,true)==None);
+	CHECK(lookup(0x56,8,true)==VolumePage && lookup(0x56,8,false)==Volume);
 	CHECK(lookup(0x50,8,true)==FilePage && lookup(0x50,8,false)==Open);
 	CHECK(lookup(0x50,0,true)==Octave12 && lookup(0x54,0,true)==Octave56);
 	CHECK(lookup(0x33,128,true)==CopyTrack && lookup(0x33,65,true)==CopyBlock);
@@ -1119,6 +1155,7 @@ int main(int argc, char **argv)
 	testSamplePool();
 	testSynchronousMixer();
 	testMEDTiming();
+	testMEDVolumes();
 	testMEDHoldDecay();
 	testClassicTempo();
 	testClassicMeters();

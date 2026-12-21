@@ -120,6 +120,7 @@ refreshes the file and volume lists. Hold a scrollbar arrow to repeat.
 | Octave pair, E, SP, CHRD | Cycle the octave pair, toggle editing, toggle the row step or advance across tracks while entering a chord |
 | Channel switches | Mute individual tracks. The first row controls tracks 0–7, the second 8–F |
 | BLOCK → TRKS | Set this block to 4, 8, 12 or 16 tracks. Reducing the width asks before deleting populated cells |
+| VOL | Select a track in the two rows of eight levels. The left field changes that track, the right field changes the whole song. Type a level and press Return, or use single arrows for one step and double arrows for ten |
 | MISC | Pick one of eight colours and adjust the RGB sliders. RES restores defaults. UNDO restores the colours from when you entered MISC |
 | MISC → H>B | Show B in note names. Switch it off for H |
 | MISC → NO16 | Show wide blocks in banks of eight tracks. All tracks keep playing |
@@ -172,7 +173,12 @@ without overwriting its initial state. The physical low-pass filter affects
 Paula outputs only, including the split mixer and the hardware tracks in
 hybrid mode. A separate AHI card bypasses it.
 
-Use Ctrl-F1 through Ctrl-F6 for FILES, PLAY, INSTR, BLOCK, EDIT and MISC.
+Use Ctrl-F1 through Ctrl-F7 for FILES, PLAY, INSTR, BLOCK, EDIT, MISC and VOL.
+The VOL page follows the visible bank of 16 tracks. Levels run from 1 to 64.
+Adjustments take effect on the next player tick. MED saves include these
+levels even when INFO is off. Classic MMD0 and MMD1 songs retain all 16
+levels, including unused tracks. SoundStudio saves one per song track.
+For the volume of a single sample use INSTR instead.
 The sequence cursor can move one step past the last order. At this blank
 entry, + appends a zero and − removes the last order. Ctrl with numeric
 keypad 7, 8, 2 and 1 moves to first, previous, next and last. Use Ctrl
@@ -227,7 +233,8 @@ or `-octamed`. PPUI keeps its own key bindings.
 | Amiga-X/C/V, add Shift for a block | Cut, copy or paste a track or block |
 
 Classic panel and sequence shortcuts above remain available. Ctrl-F7 opens
-the sample volume controls, Ctrl-F9 transpose and Ctrl-F10 advanced editing.
+VOL in the classic layout and sample controls in the standard layout.
+Ctrl-F9 opens transpose and Ctrl-F10 opens advanced editing.
 In the classic layout Left and Right move between fields. Ctrl-A toggles
 downward advance. A or Return enters a hold. Ctrl-Shift-0 through 9 picks
 the cell under the cursor. Shift-0 through 9 writes the programmed cell or
@@ -540,7 +547,9 @@ BLOCK controls, margins, number fields and single and double length arrows.
 Use `python3 tests/ClassicPanel.py --edit EDIT.planes` to check the EDIT
 frames, margins and proportional label spacing. Use
 `python3 tests/ClassicPanel.py --misc MISC.planes` to check the MISC
-palette, button frames and all three RGB slider tracks. The checks assume the
+palette, button frames and all three RGB slider tracks. Run
+`python3 tests/ClassicPanel.py --volume VOL.planes` on tracks 0–15 for
+the volume selectors, arrows and caption spacing. The checks assume the
 default MUI theme and are independent of song position and host scaling.
 
 The test executable also accepts a source module and an unused output path for a

@@ -105,7 +105,7 @@ class Session
 	PlayerMaster master;
 	PlayerController *player;
 	bool muted[TrackerConfig::MAXCHANNELS]={};
-	int firstTrack=0;
+	int firstTrack=0, volumeTrack=0;
 	Preferences prefs;
 	ClassicOptions options;
 	bool effects[4]={true,true,true,false};
@@ -148,6 +148,7 @@ class Session
 		if (editor->getNumInstruments()) editor->reloadSample(0,0);
 		editor->setPlayerController(player);
 		player->attachModuleEditor(editor.get());
+		player->resetMainVolume();
 		for (int i=0;i<TrackerConfig::numPlayerChannels;++i) player->muteChannel(i,false);
 		editor->attachPlayerCriticalSection(player->getCriticalSection());
 		if (isClassic()) {
@@ -162,7 +163,7 @@ class Session
 		editState.column=0;
 		editState.alpha=false;
 		afterLast=entry=recording=false;
-		firstTrack=0;
+		firstTrack=volumeTrack=0;
 		previewChannel=-1;
 		elapsed=0;
 		estimate=-1;
@@ -614,12 +615,39 @@ class Session
 		estimate=-1;
 	}
 
+	void changeVolume(Action action)
+	{
+		if (action<=VolumeTrack15) {
+			volumeTrack=action-VolumeTrack0;
+			return;
+		}
+		auto &h=editor->getModule()->header;
+		const bool master=action>=MasterDown10;
+		const unsigned track=(firstTrack&~15)+volumeTrack;
+		if (!master && track>=64) return;
+		const int current=master ? XModule::vol255to64(h.mainvol) : h.trackVolume(track);
+		const int offset=action-(master ? SetMasterVolume : SetTrackVolume);
+		const int delta[]={-10,-1,0,1,10};
+		const int requested=offset ? current+delta[2+offset] : inputValue();
+		const int level=std::max(1,std::min(64,requested));
+		if (level==current) return;
+		if (master) {
+			h.mainvol=XModule::vol64to255(level);
+			player->queueVolumeUpdate();
+		} else {
+			h.trackGain[track]=level+1;
+			player->queueVolumeUpdate(track);
+		}
+		editor->setChanged();
+	}
+
 	void command(Action action)
 	{
 		ModuleEditor &doc=*editor;
 		PatternEditor &edit=*doc.getPatternEditor();
 		const int order=doc.getCurrentOrderIndex(), block=doc.getCurrentPatternIndex();
 		const int row=edit.getCursor().row, ins=doc.getCurrentInstrumentIndex();
+		if (action>=VolumeTrack0 && action<=MasterUp10) { changeVolume(action); return; }
 		if (action>=InstrumentName && action<=LevelUp) { editInstrument(action); return; }
 		if (action>=EditOctave1 && action<=HoldNote && action!=SelectRange &&
 		    !(action>=LeftAltNote && action<=LastAltNote)) {
@@ -1213,6 +1241,11 @@ class Session
 		view.seconds=elapsed/1000;
 		view.estimate=estimate;
 		view.mainVolume=player->getSongMainVolume()*64/255;
+		if (classic) {
+			view.volumeTrack=volumeTrack;
+			view.masterVolume=XModule::vol255to64(m.header.mainvol);
+			for (int i=0;i<16;++i) view.trackVolumes[i]=m.header.trackVolume((firstTrack&~15)+i);
+		}
 		view.follow=prefs.follow;
 		view.wrap=prefs.wrap;
 		view.order=order+int(afterLast);

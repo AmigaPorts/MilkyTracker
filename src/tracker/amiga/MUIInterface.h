@@ -19,7 +19,7 @@ namespace MUIInterface
 		OrderAbove2, OrderAbove, OrderCenter, OrderBelow, OrderBelow2, SetOrder, SetBPM, SetTicks, SetInstrument, SetRow, GridSelect,
 		Undo, Redo, CutTrack, CopyTrack, PasteTrack, CutBlock, CopyBlock, PasteBlock,
 		InsertLine, DeleteLine, Expand, Shrink, PlayRow,
-		PlayPage, FilePage, BlockPage, EditPage, InstrumentPage, MiscPage,
+		PlayPage, FilePage, BlockPage, EditPage, InstrumentPage, MiscPage, VolumePage,
 		Hex, Decimal, Open, Save, Instruments, Settings, Samples, Transpose, Advanced,
 		OpenSection, SectionApplied, ApplyPatternEdit, AddInstrument, RemoveInstrument, ToggleInstrument,
 		SynthEditor, SynthApplied, Volume, Quick, SampleFilter, WriteFilter, ToggleSTSlides, ToggleTempoMode,
@@ -53,6 +53,9 @@ namespace MUIInterface
 		ArmAll, ArmSong, ArmQuit, ConfirmMisc, ClearAllConfirmed, ClearSequence,
 		AddPaths, RemovePaths, NoteB, PTKeys, EightColumns, MouseCursor, DepthTwo,
 		SaveClassicPrefs, WorkbenchOpen, WorkbenchClose, RecordBlock,
+		VolumeTrack0, VolumeTrack15=VolumeTrack0+15,
+		TrackDown10, TrackDown1, SetTrackVolume, TrackUp1, TrackUp10,
+		MasterDown10, MasterDown1, SetMasterVolume, MasterUp1, MasterUp10,
 		EraseCell, AutoSpace, CycleOctave, ToggleChord, Quit, Run
 	};
 	// Standard grid columns use 11 cells per channel after the row number.
@@ -74,6 +77,8 @@ namespace MUIInterface
 	};
 	struct View {
 		ClassicOptions options;
+		int volumeTrack, masterVolume;
+		unsigned char trackVolumes[16];
 		EditView editing;
 		InstrumentView details;
 		char title[24], instrument[24], rows[ClassicGrid::Rows][16][10];

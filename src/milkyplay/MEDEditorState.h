@@ -14,7 +14,7 @@ class MEDEditorState
 	};
 	std::vector<Command> commands;
 	mp_ubyte gain[64], pan[64], rowsPerBeat;
-	mp_uword bpm,speed;
+	mp_uword bpm,speed,mainVolume;
 	MEDSettings settings;
 	mp_ubyte widths[256];
 	std::unique_ptr<MEDBank> bank;
@@ -28,6 +28,7 @@ public:
 		rowsPerBeat=module.header.medRowsPerBeat;
 		bpm=module.header.medBPM;
 		speed=module.header.speed;
+		mainVolume=module.header.mainvol;
 		memcpy(gain,module.header.trackGain,sizeof(gain));
 		memcpy(pan,module.header.pan,sizeof(pan));
 		commands.clear();
@@ -56,6 +57,7 @@ public:
 		module.header.medRowsPerBeat=rowsPerBeat;
 		module.header.medBPM=bpm;
 		module.header.speed=speed;
+		module.header.mainvol=mainVolume;
 		memcpy(module.header.trackGain,gain,sizeof(gain));
 		memcpy(module.header.pan,pan,sizeof(pan));
 		for (unsigned i=0; i<module.header.smpnum; ++i)

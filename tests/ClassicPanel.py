@@ -39,7 +39,22 @@ def misc_letters():
     yield 248, 32, 2, 5
 
 
-def panel(files=False, instr=False, block=False, edit=False, misc=False):
+def volume_letters():
+    # Coordinates of the labels on the first bank (tracks 0 through 15).
+    for x, widths in ((14, [6, 6, 5]), (43, [6, 5, 5, 6, 6, 2, 6, 5]),
+                      (106, [6, 6, 5, 6, 7, 5, 6]), (167, [6, 5]),
+                      (188, [6, 6, 6, 5, 6, 6]), (241, [5]), (250, [6]), (260, [4, 5, 2])):
+        for w in widths:
+            yield x, 21, w, 5
+            x += w + 2
+    for y, widths in ((30, [7, 6, 6, 6, 5, 6]), (36, [6, 6, 5, 6, 7, 5])):
+        x = 183
+        for w in widths:
+            yield x, y, w, 5
+            x += w + 2
+
+
+def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=False):
     # Keep these independent of the MUI layout. Text, switch state and
     # dynamic values inside a control can change without moving its frame.
     expected = dict.fromkeys(rectangle(0, 13, 640, 64), 3)
@@ -73,7 +88,36 @@ def panel(files=False, instr=False, block=False, edit=False, misc=False):
     for y in range(15, 65, 10):
         row(462, y, 10, [58] * 3)
 
-    if misc:
+    if volume:
+        # The values and selected track change. Require the exact 8 x 2
+        # grid of recessed fields and both sets of four raised controls.
+        for y in (28, 39, 51):
+            for x in range(20, 180 if y != 51 else 40, 20):
+                bevel(x, y, 20, 11, True)
+                omit(x + 2, y + 1, 16, 9)
+        for x in (52, 169):
+            bevel(x, 51, 28, 11, True)
+            omit(x + 2, 52, 24, 9)
+            row(x + 28, 51, 11, [20] * 4)
+            # Single and double triangles, two pixels at the tip and
+            # six at the base. Include the blank area around the glyphs.
+            for k in range(4):
+                left = x + 30 + 20 * k
+                expected.update(dict.fromkeys(rectangle(left, 52, 16, 9), 3))
+                for start in ((2, 8) if k in (0, 3) else (5,)):
+                    for y in range(54, 59):
+                        width = 6 - 2 * abs(y - 56)
+                        first = left + start + (6 - width if k < 2 else 0)
+                        expected.update(dict.fromkeys(rectangle(first, y, width, 1), 0))
+        for box in volume_letters():
+            omit(*box)
+        for y, width in enumerate((6, 6, 12, 10, 8, 6, 4, 2), 42):
+            expected.update(dict.fromkeys(rectangle(190 - width // 2, y, width, 1), 0))
+        for y in (55, 57):
+            expected.update(dict.fromkeys(rectangle(43, y, 2, 1), 0))
+        expected.update(dict.fromkeys(rectangle(279, 18, 2, 45), 0))
+        omit(281, 18, 177, 45)  # decorative area
+    elif misc:
         for y in (20, 30, 40):
             row(24, y, 10, [134, 12])
         row(10, 50, 12, [20] * 8)
@@ -207,7 +251,7 @@ def panel(files=False, instr=False, block=False, edit=False, misc=False):
     return expected
 
 
-def check(path, files=False, instr=False, block=False, edit=False, misc=False):
+def check(path, files=False, instr=False, block=False, edit=False, misc=False, volume=False):
     data = path.read_bytes()
     size = 80 * 256
     if len(data) not in (2 * size, 4 * size):
@@ -219,7 +263,7 @@ def check(path, files=False, instr=False, block=False, edit=False, misc=False):
         mask = 128 >> (x % 8)
         return sum(1 << p for p in range(depth) if data[p * size + offset] & mask)
 
-    expected = panel(files, instr, block, edit, misc)
+    expected = panel(files, instr, block, edit, misc, volume)
     errors = [(x, y, value, pen(x, y)) for (x, y), value in expected.items()
               if value != pen(x, y)]
     if errors:
@@ -229,14 +273,15 @@ def check(path, files=False, instr=False, block=False, edit=False, misc=False):
             for i in range(x, x + width):
                 if not any(pen(i, j) == 0 for j in range(y, y + 5)):
                     raise ValueError(f"{path} missing EDIT caption ink at column {i}, row {y}")
-    if misc:
-        for x, y, width, height in misc_letters():
+    if misc or volume:
+        page = "VOL" if volume else "MISC"
+        for x, y, width, height in (volume_letters() if volume else misc_letters()):
             for i in range(x, x + width):
                 if not any(pen(i, j) == 0 for j in range(y, y + height)):
-                    raise ValueError(f"{path} missing MISC caption ink at column {i}, row {y}")
-    if files or block or edit:
-        page = "FILES" if files else "BLOCK" if block else "EDIT"
-        print(f"{path} passed {len(expected)} {page} frame and margin pixels")
+                    raise ValueError(f"{path} missing {page} caption ink at column {i}, row {y}")
+    if files or block or edit or volume:
+        page = "FILES" if files else "BLOCK" if block else "VOL" if volume else "EDIT"
+        print(f"{path} passed {len(expected)} {page} layout pixels")
         return
     tracks = [(286, 51, 134, 11)] if instr else [(106, 19, 186, 13), (332, 19, 88, 13)]
     if misc:
@@ -254,6 +299,7 @@ def check(path, files=False, instr=False, block=False, edit=False, misc=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     page = parser.add_mutually_exclusive_group()
+    page.add_argument("--volume", action="store_true", help="check the VOL page instead of PLAY")
     page.add_argument("--misc", action="store_true", help="check the MISC page instead of PLAY")
     page.add_argument("--edit", action="store_true", help="check the EDIT page instead of PLAY")
     page.add_argument("--block", action="store_true", help="check the BLOCK page instead of PLAY")
@@ -263,6 +309,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     for path in args.planes:
         try:
-            check(path, args.files, args.instr, args.block, args.edit, args.misc)
+            check(path, args.files, args.instr, args.block, args.edit, args.misc, args.volume)
         except ValueError as error:
             sys.exit(str(error))

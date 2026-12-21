@@ -133,6 +133,11 @@ struct TXMHeader
 	mp_ubyte	medRowsPerBeat; // Zero outside MED BPM mode. Independent of ticks per line.
 	mp_ubyte	trackGain[64]; // MED volume + 1. Zero means no per-track setting.
 
+	unsigned trackVolume(unsigned channel) const
+	{
+		return channel<64 && trackGain[channel] ? trackGain[channel]-1 : 64;
+	}
+
 	bool medSPD() const { return med.spd || (med.channels>4 && !medRowsPerBeat); }
 
 	unsigned medTempo(unsigned value) const

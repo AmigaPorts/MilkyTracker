@@ -244,7 +244,7 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 	}
 	else memcpy(b.data()+song+508,h.ord,h.ordnum);
 	for (unsigned c=0; c<(studio ? h.channum : 16); ++c)
-		b[tracks+c]=h.trackGain[c] ? h.trackGain[c]-1 : 64;
+		b[tracks+c]=h.trackVolume(c);
 	unsigned blocks=b.pointer(16,h.patnum*4);
 	unsigned instruments=b.pointer(24,h.insnum*4);
 	unsigned exp=b.pointer(32,84);

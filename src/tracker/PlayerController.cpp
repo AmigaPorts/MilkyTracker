@@ -56,6 +56,14 @@ public:
 			// i.e. keyboard playback
 			switch (updateCommandBuff[idx].code)
 			{
+				case UpdateCommandCodeMainVolume:
+					player.setSongMainVolume((mp_ubyte)module.header.mainvol);
+					break;
+
+				case UpdateCommandCodeTrackVolume:
+					player.resetTrackVolume(updateCommandBuff[idx].data[0]);
+					break;
+
 				case UpdateCommandCodeNote:
 				{
 					UpdateCommandNote* command = reinterpret_cast<UpdateCommandNote*>(&updateCommandBuff[idx]);
@@ -92,6 +100,16 @@ public:
 	virtual void patternEndReached(PlayerSTD& player, XModule& module, mp_sint32& newOrderIndex)
 	{
 		handleQueuedPositions(player, newOrderIndex);
+	}
+
+	void queueVolumeUpdate(mp_sint32 channel)
+	{
+		// Read the current document on the player thread, like a restart.
+		// No mixer suspension or stale volume value across a song change.
+		UpdateCommand& command = updateCommandBuff[rbWriteIndex & (UPDATEBUFFSIZE-1)];
+		command.data[0] = channel;
+		command.code = channel < 0 ? UpdateCommandCodeMainVolume : UpdateCommandCodeTrackVolume;
+		rbWriteIndex++;
 	}
 
 	void playNote(mp_ubyte chn, mp_sint32 note, mp_sint32 ins, mp_sint32 vol/* = -1*/)
@@ -207,6 +225,8 @@ private:
 		UpdateCommandCodeInvalid = 0,
 		UpdateCommandCodeNote,
 		UpdateCommandCodeSample,
+		UpdateCommandCodeMainVolume,
+		UpdateCommandCodeTrackVolume,
 	};
 
 	struct UpdateCommand
@@ -1014,6 +1034,12 @@ mp_sint32 PlayerController::getSongMainVolume()
 		return 255;
 
 	return player->getSongMainVolume();
+}
+
+void PlayerController::queueVolumeUpdate(mp_sint32 channel)
+{
+	if (player && module && channel >= -1 && channel < module->header.channum)
+		playerStatusTracker->queueVolumeUpdate(channel);
 }
 
 void PlayerController::resetMainVolume()
