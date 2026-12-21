@@ -563,11 +563,18 @@ bool PPScreen::hasFocus(PPControl* control) const
 void PPScreen::addControl(PPControl* control)
 {
 	rootContainer->addControl(control);
+//#endif
+
 }
 
 bool PPScreen::removeControl(PPControl* control)
 {
+//#ifdef __AMIGA__
+//	DoMethod(this->obj, OM_REMMEMBER, control->obj);
+//	return true;
+//#endif
 	return rootContainer->removeControl(control);
+
 }
 
 void PPScreen::addTimerEventControl(PPControl* control)

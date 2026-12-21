@@ -81,6 +81,7 @@ private:
 	bool classic;
 
 public:
+	Object * obj;
 	PPScreen(PPDisplayDeviceBase* displayDevice, EventListenerInterface* eventListener = NULL);
 
 	virtual ~PPScreen();

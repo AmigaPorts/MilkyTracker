@@ -28,7 +28,7 @@
 #include "PPUIConfig.h"
 #include "CheckBox.h"
 
-PPButton::PPButton(pp_int32 id, PPScreen* parentScreen, EventListenerInterface* eventListener, 
+PPButton:: PPButton(pp_int32 id, PPScreen* parentScreen, EventListenerInterface* eventListener, 
 				   const PPPoint& location, const PPSize& size, 
 				   bool border/*= true*/, 
 				   bool clickable/*= true*/, 
@@ -90,7 +90,8 @@ void PPButton::paint(PPGraphicsAbstract* g)
 			nsbColor.scaleFixed(flat ? 65536 : 60000);
 		}
 		
-		g->fillVerticalShaded(nsbColor, nsdColor, invertShading);
+		g->fillVerticalShaded(nsbColor, /*nsdColor*/nsbColor, invertShading);
+		//g->fill(nsbColor);
 
 	}
 
@@ -265,12 +266,17 @@ void PPButton::setText(const PPString& text)
 	// Fall back to tiny font if string doesn't fit with current font
 	if (autoSizeFont &&
 		font != PPFont::getFont(PPFont::FONT_TINY) &&
-		!verticalText && 
+		!verticalText &&
 		((signed)font->getStrWidth(text) > size.width - (lastCharIsPeriod ? -6 : 2) ||
 		 (signed)font->getCharHeight() > size.height))
 	{
 		font = PPFont::getFont(PPFont::FONT_TINY);
 	}
+
+#else
+	SetAttrs(this->obj, MUIA_Text_Contents, (ULONG)this->text.getStrBuffer(), TAG_DONE);
+#endif
+
 }
 
 void PPButton::handleButtonPress(bool& lMouseDown, bool& rMouseDown)
@@ -310,5 +316,19 @@ void PPButton::handleButtonRelease(bool& lMouseDown, bool& rMouseDown, PPEvent* 
 		}
 		
 	}
+}
+
+void PPButton::setTinyText() {
+#ifdef __AMIGA__
+	SetAttrs(this->obj, MUIA_Font, (ULONG)MUIV_Font_Tiny, TAG_END);
+#endif
+}
+
+void PPButton::setPressed(bool pressed) {
+	this->pressed = pressed;
+#ifdef __AMIGA__
+	DoMethod(this->obj, MUIM_Notify, MUIA_Pressed, pressed, this->parentScreen->app, 2, MUIM_Application_ReturnID, (ULONG)this->getID());
+#endif
+
 }
 
