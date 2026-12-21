@@ -601,6 +601,8 @@ mp_sint32 XIInstrument::save(const SYSCHAR* fileName)
 	clean();
 
 	XMFile f(fileName, true);
+	if (!f.isOpenForWriting())
+		return MP_DEVICE_ERROR;
 	
 	f.write("Extended Instrument: ", 1, 21);
 

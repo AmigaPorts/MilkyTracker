@@ -126,10 +126,12 @@ class Session
 			if (isClassic()) message("Select a file or enter a filename.");
 			return;
 		}
-		if (action==Save && isClassic()) {
+		if (save && isClassic()) {
 			const char *ext=strrchr(name,'.');
-			const char *suffix=saveFormat()==FormatXM?".xm":saveFormat()==FormatMOD?".mod":".med";
-			if (!ext || strcasecmp(ext,suffix)) {
+			const char *suffix=instrument?".xi":sample?".wav":
+				saveFormat()==FormatXM?".xm":saveFormat()==FormatMOD?".mod":".med";
+			bool iff=sample && ext && (!strcasecmp(ext,".iff") || !strcasecmp(ext,".8svx"));
+			if (!iff && (!ext || strcasecmp(ext,suffix))) {
 				path.append(suffix);
 				name=path.getStrBuffer();
 			}

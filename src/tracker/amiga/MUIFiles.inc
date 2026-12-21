@@ -10,6 +10,9 @@ class FileBrowser
 	std::vector<Entry> entries;
 	std::vector<std::string> volumes;
 	Object *drawer, *file, *files, *roots, *disk, *formats[3];
+	struct Command { Action action; Object *button; };
+	Command commands[6];
+	Action pending;
 	char directory[512], selected[768];
 
 	static Object *stringField(Action action,int size)
@@ -66,14 +69,20 @@ public:
 		format=FormatMED;
 		Object *options=group(Vertical,{field("SAVE FORMAT",0,false),
 			formats[0]=key(FormatMED,"MED"),formats[1]=key(FormatXM,"XM"),formats[2]=key(FormatMOD,"MOD")},94);
+		commands[0]={Open,key(Open,"LOAD SONG")};
+		commands[1]={Save,key(Save,"SAVE SONG")};
+		commands[2]={LoadInstrument,key(LoadInstrument,"LOAD INSTR")};
+		commands[3]={SaveInstrument,key(SaveInstrument,"SAVE INSTR")};
+		commands[4]={LoadSample,key(LoadSample,"LOAD SMP")};
+		commands[5]={SaveSample,key(SaveSample,"SAVE SMP")};
 		Object *actions=group(Horizontal,{
 			group(Vertical,{key(Parent,"UP"),key(Rescan,"SCAN")},40),
-			group(Vertical,{key(Open,"LOAD SONG"),key(Save,"SAVE SONG")},94),
-			group(Vertical,{key(LoadInstrument,"LOAD INSTR"),key(SaveInstrument,"SAVE INSTR")},94),
-			group(Vertical,{key(PlayPage,"PLAY"),key(Quit,"QUIT")})});
+			group(Vertical,{commands[0].button,commands[1].button},94),
+			group(Vertical,{commands[2].button,commands[3].button},94),
+			group(Vertical,{commands[4].button,commands[5].button})});
 		return frame(group(Horizontal,{options,group(Vertical,{actions,
 			group(Horizontal,{field("DIR",40,false),drawer=stringField(Directory,sizeof(directory))}),
-			group(Horizontal,{field("FILE",40,false),file=stringField(Open,256)})})}),MUIV_Frame_Text,2);
+			group(Horizontal,{field("FILE",40,false),file=stringField(AcceptFile,256)})})}),MUIV_Frame_Text,2);
 	}
 	Object *body()
 	{
@@ -82,6 +91,14 @@ public:
 		disk=field("",0,false);
 		return group(Vertical,{group(Horizontal,{disk},640,10),
 			group(Horizontal,{left,list(roots,SelectVolume,188)})},640,120);
+	}
+	void begin(Action action)
+	{
+		pending=action;
+		for (const auto &command:commands) highlight(command.button,command.action==pending);
+		// Invalidate the previous selection even if the drawer is now unavailable.
+		SetAttrs(file,MUIA_String_Contents,(ULONG)"",TAG_DONE);
+		scan();
 	}
 	void scan(const char *requested=NULL)
 	{
@@ -163,6 +180,7 @@ public:
 	}
 	Action handle(Action a)
 	{
+		if (a==AcceptFile) return pending;
 		if (a==Directory) scan(contents(drawer));
 		else if (a==Rescan) scan();
 		else if (a==SelectVolume) {
@@ -188,7 +206,7 @@ public:
 					if (AddPart(name,(STRPTR)e.name.c_str(),sizeof(name))) scan(name);
 				} else {
 					SetAttrs(file,MUIA_String_Contents,(ULONG)e.name.c_str(),TAG_DONE);
-					if (a==EnterEntry) return Open;
+					if (a==EnterEntry) return pending;
 				}
 			}
 		}

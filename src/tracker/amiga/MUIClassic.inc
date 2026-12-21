@@ -298,14 +298,15 @@ static bool openClassic(bool welcome)
 	return nativeWindow()!=NULL;
 }
 
-static Action classicAction(Action action)
+static Action classicAction(Action action,Action fileAction=Open)
 {
 	if (action>=Directory && action<=FormatMOD) return browser.handle(action);
-	if (action==Disk || (action==LoadInstrument && ui.page!=FilePage-PlayPage)) action=FilePage;
+	if (action==LoadInstrument && ui.page!=FilePage-PlayPage) return classicAction(FilePage,action);
+	if (action==Disk) action=FilePage;
 	if (action==Editor) action=EditPage;
 	if (action==About || (action>=PlayPage && action<=MiscPage)) {
 		SetAttrs(ui.body,MUIA_Group_ActivePage,action==FilePage?1:0,TAG_DONE);
-		if (action==FilePage) browser.scan();
+		if (action==FilePage) browser.begin(fileAction);
 	}
 	if (action==About) {
 		ui.welcome=true;

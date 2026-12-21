@@ -365,7 +365,15 @@ Action poll()
 	if (id==Quit || id==MUIV_Application_ReturnID_Quit || (SetSignal(0,SIGBREAKF_CTRL_C)&SIGBREAKF_CTRL_C))
 		return Quit;
 	if (!id) return None;
-	if (sections.active()) return sections.handle(id);
+	if (sections.active()) {
+		Action action=sections.handle(id);
+#ifdef MILKY_MUI_OCTAMED
+		if (classic && (action==LoadSample || action==SaveSample ||
+		                action==LoadInstrument || action==SaveInstrument))
+			return classicAction(FilePage,action);
+#endif
+		return action;
+	}
 #ifdef SYNTH
 	if (synth.active()) return synth.handle(id);
 #endif
@@ -377,7 +385,7 @@ Action poll()
 #endif
 #ifdef MILKY_MUI_OCTAMED
 		if (classic) {
-			if (key==Open || key==Save) return classicAction(FilePage);
+			if (key==Open || key==Save) return classicAction(FilePage,key);
 			if (ui.page!=EditPage-PlayPage || key==ToggleEntry) return None;
 		}
 #endif

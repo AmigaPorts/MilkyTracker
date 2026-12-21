@@ -17,7 +17,7 @@ namespace MUIInterface
 		PlayPage, FilePage, BlockPage, EditPage, InstrumentPage, MiscPage,
 		Hex, Decimal, Open, Save, Instruments, Settings, Samples, Transpose, Advanced,
 		OpenSection, SectionApplied, SynthEditor, SynthApplied, Volume, Quick, SampleFilter,
-		Directory, SelectEntry, EnterEntry, SelectVolume, Parent, Rescan, FormatMED, FormatXM, FormatMOD,
+		Directory, SelectEntry, EnterEntry, AcceptFile, SelectVolume, Parent, Rescan, FormatMED, FormatXM, FormatMOD,
 		SetSample, SetTitle, Longer, Shorter, IncRepeat, DecRepeat, MoreRows, FewerRows, PrevBlock, NextBlock,
 		MoreChannels, FewerChannels, CloneOrder, SeqOrder, NextOctave, PrevOctave, MoreStep, LessStep,
 		History, Meters, Trace, FromRow, Disk, SaveInstrument, LoadInstrument, Optimize, About, Editor,

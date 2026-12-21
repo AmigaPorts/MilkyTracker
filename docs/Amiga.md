@@ -67,7 +67,7 @@ and autovibrato. Sample edits the name, volume, pan, finetune and loop type.
 Use Synth in either editor to open the synthesizer explicitly. These native
 sections cover a subset of the desktop controls.
 
-Use File or Ctrl-O to load and Ctrl-S to save. Both open an Amiga
+In standard MUI use Load or Ctrl-O to load and Ctrl-S to save. Both open an Amiga
 ASL requester on the editor screen. Use the filename extension to choose
 MED, MOD or XM. The default is XM. The sample list has its own Load, Save
 and Clear buttons. Loading a multichannel sample mixes it down to mono.
@@ -76,6 +76,10 @@ Save as .iff or .8svx for IFF, or use .wav for WAV.
 Classic mode uses a 640×256 high-resolution screen. With no module it
 opens on an in-app MilkyTracker welcome page. The title, transport,
 channel switches, pattern and meters stay on the same screen. Ctrl-Q quits.
+In classic mode Ctrl-O, Ctrl-S and the editors' Load and Save buttons open
+FILES with a fresh filename field. Enter or a double-click uses the highlighted
+operation. SAVE INSTR writes XI. SAVE SMP writes WAV unless you enter an
+.iff or .8svx filename. Existing files require confirmation.
 
 | Classic control | Action |
 | --- | --- |

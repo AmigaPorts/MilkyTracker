@@ -1689,13 +1689,10 @@ bool ModuleEditor::saveInstrument(const SYSCHAR* fileName, mp_sint32 index)
 
 	XIInstrument* ins = extractXIInstrument(index);
 
-	bool res = true;
-
-	if (ins)
-	{
-		ins->save(fileName);
-	}
-
+	if (!ins)
+		return false;
+	bool res = ins->save(fileName) == MP_OK;
+	delete ins;
 	return res;
 }
 
