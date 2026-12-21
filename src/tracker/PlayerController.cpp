@@ -691,15 +691,16 @@ void PlayerController::setSpeed(mp_sint32 BPM, mp_sint32 speed, bool adjustModul
 	if (!player)
 		return;
 
-	if (BPM < 32)
-		BPM = 32;
-	if (BPM > 255)
-		BPM = 255;
-
-	if (speed < 1)
-		speed = 1;
-	if (speed > 31)
-		speed = 31;
+	// MED beat lengths can put the effective tempo outside FT2's range.
+	// Keep it intact when selecting a tab or readjusting playback speed.
+	const bool med = module && (module->header.flags & XModule::MODULE_MEDTIMING);
+	const int minBPM = med ? 1 : 32;
+	const int maxBPM = med ? XModule::MED_MAX_BPM : 255;
+	const int maxSpeed = med ? 32 : 31;
+	if (BPM < minBPM) BPM = minBPM;
+	if (BPM > maxBPM) BPM = maxBPM;
+	if (speed < 1) speed = 1;
+	if (speed > maxSpeed) speed = maxSpeed;
 
 	if (player->isPlaying())
 	{

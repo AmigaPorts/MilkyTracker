@@ -1,6 +1,7 @@
 // Self-contained fixtures. No copyrighted modules or Amiga runtime required.
 #include "XModule.h"
 #include "ChannelMixer.h"
+#include "PlayerSTD.h"
 #include "MixerProxy.h"
 #include "ProxyProcessor.h"
 #include <cstdio>
@@ -128,6 +129,35 @@ void testMED(unsigned v)
 	CHECK(b.load(m)!=MP_OK);
 }
 
+void testMEDTiming()
+{
+	Fixture b(2);
+	// Amorel's Stop! uses 190 BPM and eight rows per beat.
+	b.word(64+764,190);
+	b[64+768]=0x27;
+	b[970]=0x0f; b[971]=0xfd;
+	b[974]=0x0f; b[975]=0xfe;
+	b[976]=1; b[978]=0x0f; b[979]=0xff;
+	XModule m;
+	CHECK(b.load(m)==MP_OK && m.header.speed==380);
+	CHECK(m.header.flags & XModule::MODULE_MEDTIMING);
+	{
+		PlayerSTD player(48000);
+		player.setBufferSize(960);
+		CHECK(player.startPlaying(&m)==MP_OK);
+		player.setTempo(380);
+		CHECK(player.isPlaying() && !player.isIdle());
+		CHECK(player.getTempo()==380 && player.getSpeed()==7);
+		player.stopPlaying();
+	}
+	auto *row=m.phead[0].patternData;
+	CHECK(row[2]==3 && row[3]==255);
+	CHECK(row[6]==15 && row[7]==0);
+	CHECK(row[8]==XModule::NOTE_CUT);
+	b.word(64+764,400);
+	CHECK(b.load(m)==MP_OK && m.header.speed==XModule::MED_MAX_BPM);
+}
+
 void testSynth()
 {
 	Fixture b(1);
@@ -230,6 +260,7 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	for (unsigned i=0; i<4; ++i) testMED(i);
+	testMEDTiming();
 	testSynth();
 	for (unsigned n : {2,4,8}) { testSplit(n,false); testSplit(n,true); }
 }

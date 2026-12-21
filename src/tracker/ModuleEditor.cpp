@@ -752,6 +752,7 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 #endif
 		if (res && type == XModule::ModuleType_MED)
 		{
+			module->header.flags |= XModule::MODULE_MEDTIMING;
 			memcpy(module->header.trackGain,medGain,sizeof(medGain));
 			memcpy(module->header.pan,medPan,sizeof(medPan));
 			for (mp_sint32 i=0; i<module->header.smpnum; ++i)

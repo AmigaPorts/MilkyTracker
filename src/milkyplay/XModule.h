@@ -564,7 +564,11 @@ public:
 		MODULE_ITNEWGXX					= 16384,
 		MODULE_ITLINKPORTAMEM			= 32768,
 		MODULE_ITTEMPOSLIDE				= 65536,
+		MODULE_MEDTIMING                = 131072,
 	};
+
+	// The 250 Hz player clock must be faster than the song tick rate.
+	enum { MED_MAX_BPM = 624 };
 
 	enum
 	{

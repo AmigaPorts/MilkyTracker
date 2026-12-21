@@ -172,8 +172,11 @@ struct MED
 			case 0xf2: cmd=0x3d; arg=3; break;
 			case 0xf3: cmd=0x39; arg=2; break;
 			case 0xf8: case 0xf9: cmd=0x30; arg=0xf9-arg; break;
+			// OctaMED Pro 4 Commands describes FFD as 3FF without
+			// retrigger, and FFE as an explicit end of playback.
+			case 0xfd: cmd=3; arg=255; break;
 			case 0xfe: arg=0; break;
-			case 0xff: if (!*note) *note=XModule::NOTE_CUT; return;
+			case 0xff: *note=XModule::NOTE_CUT; return;
 			default: return;
 			}
 			break;
@@ -526,7 +529,8 @@ struct MED
 		bpm = song[768]&32;
 		hexVolume = song[767]&16;
 		rowsPerBeat = (song[768]&31)+1;
-		h.speed = clamp(tempo(word(song+764)),1,65535);
+		h.flags |= XModule::MODULE_MEDTIMING;
+		h.speed = clamp(tempo(word(song+764)),1,XModule::MED_MAX_BPM);
 		h.tempo = clamp(song[769],1,32);
 		h.mainvol = song[786] ? XModule::vol64to255(song[786]) : 255;
 		strcpy(h.tracker, version < 2 ? "OctaMED" : "MED SoundStudio");

@@ -213,7 +213,17 @@ samples, invalid offsets, an XM intermediate, synth envelopes, PCM export
 and mixer routing for two, four and eight tracks. Real-file smoke tests
 used Fairlight, Fugue and five files from the
 [libxmp test collection](https://github.com/libxmp/libxmp/tree/master/test-dev/data/m)
-including OSS.r-type. Real MMD2 coverage is still needed.
+including OSS.r-type, plus [Amorel’s Stop! and Oldgabba from Modland](https://ftp.modland.com/pub/modules/OctaMED%20MMD2/Amorel/).
+All nine produced non-silent audio under AddressSanitizer. Stop! uses 190
+BPM with eight lines per beat. That becomes 380 BPM at the editor’s four
+lines per beat. The player tracks effective initial tempos up to 624 BPM.
+Tempo changes inside patterns are still limited to an 8-bit operand.
+
+OctaMED 4’s Commands guide says FFE stops the song. In Jarre-Like.MED,
+block 12, row 50 contains FFE. MilkyPlay stops there at 152.46 seconds.
+Removing only FFE in a temporary copy gave 154.55 seconds. The installed
+libopenmpt reported 154.88 seconds for the original. The other eight
+renders were within 0.8 seconds of libopenmpt’s reported durations.
 
 FS-UAE checks used Kickstart 3.1, PAL and accelerated CPUs with extra fast
 RAM. The 68020 soft-float build ran on OCS and ECS. The 68040 build ran
