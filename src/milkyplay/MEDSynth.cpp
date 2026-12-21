@@ -4,6 +4,34 @@
 #include "XModule.h"
 #include <algorithm>
 
+void MEDHoldDecay::apply(TEnvelope &env) const
+{
+	env={};
+	env.type=hold ? 1 : 0;
+	env.num=2;
+	env.env[0][1]=256;
+	if (!hold) {
+		env.env[1][0]=32;
+		env.env[1][1]=256;
+		return;
+	}
+	if (hold>1) {
+		env.env[1][0]=hold-1;
+		env.env[1][1]=256;
+		++env.num;
+	}
+	env.env[env.num-1][0]=hold+(decay ? 64/decay : 0);
+}
+
+bool MEDHoldDecay::matches(const TEnvelope &env) const
+{
+	if (!(env.type&1)) return !hold;
+	if (!hold || env.type!=1 || env.num!=(hold>1 ? 3 : 2)) return false;
+	if (env.env[0][0] || env.env[0][1]!=256) return false;
+	if (hold>1 && (env.env[1][0]!=hold-1 || env.env[1][1]!=256)) return false;
+	return env.env[env.num-1][0]==hold+(decay ? 64/decay : 0) && !env.env[env.num-1][1];
+}
+
 MEDProgram::MEDProgram() : volume(), waveform(), hold(0), decay(0), count(0),
                            hybrid(false), identity(NULL), preview() {}
 

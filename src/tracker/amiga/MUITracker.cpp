@@ -272,12 +272,97 @@ class Session
 		} else message("No matching notes.");
 	}
 
+	InstrumentView instrumentDetails()
+	{
+		InstrumentView result={};
+		const int i=editor->getCurrentInstrumentIndex();
+		auto &s=*editor->getSampleEditor();
+		if (i<0 || i>=editor->getNumInstruments() || !s.isEditableSample()) return result;
+		const TXMSample &base=*s.getSample();
+		const XModule &m=*editor->getModule();
+		const MEDProgram *program=m.medBank ? m.medBank->find(i+1,base) : NULL;
+		if (program) {
+			result.kind=program->hybrid ? InstrumentView::Hybrid : InstrumentView::Synth;
+			result.hold=program->hold;
+			result.decay=program->decay;
+		} else if (i<63) {
+			const auto &gate=m.header.med.sampleGate[i];
+			if (base.venvnum && base.venvnum<=m.numVEnvs && gate.matches(m.venvs[base.venvnum-1])) {
+				result.hold=gate.hold;
+				result.decay=gate.decay;
+			}
+		}
+		result.length=base.samplen;
+		result.start=s.getRepeatStart();
+		result.repeat=s.getLoopType() ? s.getRepeatLength() : 0;
+		result.pitch=s.getRelNoteNum();
+		result.fine=s.getFinetune()/16;
+		result.level=s.getFT2Volume();
+		return result;
+	}
+
+	void editInstrument(Action action)
+	{
+		const int index=editor->getCurrentInstrumentIndex();
+		if (index<0 || index>=editor->getNumInstruments()) return;
+		if (action==InstrumentName) {
+			if (strcmp(instrumentName(),view.instrument))
+				editor->setInstrumentName(index,instrumentName(),ModuleEditor::MAX_INSTEXT);
+			return;
+		}
+		auto &s=*editor->getSampleEditor();
+		if (!s.isEditableSample()) return;
+		const auto current=instrumentDetails();
+		int n=inputValue();
+		switch (action) {
+		case PitchDown: case PitchUp: case SamplePitch:
+			if (action!=SamplePitch) n=current.pitch+(action==PitchUp ? n : -n);
+			if (n==current.pitch || n< -48 || n>71) return;
+			s.increaseRelNoteNum(n-current.pitch);
+			break;
+		case FineDown: case FineUp: case SampleFine:
+			if (action!=SampleFine) n=current.fine+(action==FineUp ? 1 : -1);
+			if (n< -8 || n>7 || n*16==s.getFinetune()) return;
+			s.setFinetune(n*16);
+			break;
+		case LevelDown: case LevelUp: case SampleLevel:
+			if (action!=SampleLevel) n=current.level+(action==LevelUp ? 1 : -1);
+			if (n<0 || n>64 || n==current.level) return;
+			s.setFT2Volume(n);
+			break;
+		case LoopStart:
+			if (current.kind==InstrumentView::Synth || n<0 || unsigned(n)>=current.length ||
+			    unsigned(n)==current.start) return;
+			s.setRepeatStart(n);
+			break;
+		case LoopLength:
+			if (current.kind==InstrumentView::Synth || n<0 || unsigned(n)>current.length-current.start ||
+			    unsigned(n)==current.repeat) return;
+			if (!n) s.setLoopType(0);
+			s.setRepeatLength(n);
+			if (n && !s.getLoopType()) s.setLoopType(1);
+			break;
+		case SampleHold: case SampleDecay: {
+			if (n<0 || n>127) return;
+			const int hold=action==SampleHold ? n : current.hold;
+			const int decay=action==SampleDecay ? n : current.decay;
+			if (hold==current.hold && decay==current.decay) return;
+			if (!editor->setMEDHoldDecay(index,*s.getSample(),{mp_ubyte(hold),mp_ubyte(decay)}))
+				message("Use a MED instrument (1-63) without a custom volume envelope.");
+			return;
+		}
+		default: return;
+		}
+		editor->setChanged();
+	}
+
 	void command(Action action)
 	{
 		ModuleEditor &doc=*editor;
 		PatternEditor &edit=*doc.getPatternEditor();
 		const int order=doc.getCurrentOrderIndex(), block=doc.getCurrentPatternIndex();
 		const int row=edit.getCursor().row, ins=doc.getCurrentInstrumentIndex();
+		if (action>=InstrumentName && action<=LevelUp) { editInstrument(action); return; }
 		int index=order+int(afterLast);
 		mp_sint32 bpm,ticks;
 		switch (action) {
@@ -492,11 +577,18 @@ class Session
 			refreshLists(doc);
 			return;
 		}
-		case FirstInstrument: case LastInstrument: case InstrumentUp: case InstrumentDown:
+		case FirstInstrument: case LastInstrument: case LastUsedInstrument: case InstrumentUp: case InstrumentDown:
 		case SetInstrument: case PrevInstrument: case NextInstrument: {
 			int i=action==SetInstrument ? inputValue()-1 : ins+(action==NextInstrument ? 1:-1);
 			if (action==FirstInstrument) i=0;
 			if (action==LastInstrument) i=doc.getNumInstruments()-1;
+			if (action==LastUsedInstrument) {
+				for (i=doc.getNumInstruments()-1;i>0;--i) {
+					int slot=0;
+					while (slot<doc.getNumSamples(i) && !doc.getSampleInfo(i,slot)->samplen) ++slot;
+					if (slot<doc.getNumSamples(i)) break;
+				}
+			}
 			if (action==InstrumentUp) i=ins>16 ? ins-16 : 0;
 			if (action==InstrumentDown) i=ins+16<doc.getNumInstruments() ? ins+16 : doc.getNumInstruments()-1;
 			if (i!=ins && i>=0 && i<doc.getNumInstruments()) {
@@ -666,8 +758,8 @@ class Session
 			openSection(request,doc,prefs,master.getCurrentDriverName());
 			return;
 		}
-		case SynthEditor:
-			if (ins>=0 && ins<doc.getNumInstruments()) editSynth(doc);
+		case SynthEditor: case MEDSynth: case MEDHybrid:
+			if (ins>=0 && ins<doc.getNumInstruments()) editSynth(doc,action);
 			return;
 		case SectionApplied: case SynthApplied: refreshLists(doc); return;
 		case SoloVisible: {
@@ -851,7 +943,8 @@ class Session
 		editor->getTitle(view.title,20);
 		view.ins=editor->getCurrentInstrumentIndex()+1;
 		if (view.ins>0 && view.ins<=m.header.insnum)
-			editor->getInstrumentName(view.ins-1,view.instrument,20);
+			editor->getInstrumentName(view.ins-1,view.instrument,classic ? ModuleEditor::MAX_INSTEXT : 20);
+		if (classic) view.details=instrumentDetails();
 		for (char *name : {view.title,view.instrument})
 			for (; *name; ++name) if ((unsigned char)*name<32) *name=' ';
 		for (int i=retained;i<visibleRows;++i) {

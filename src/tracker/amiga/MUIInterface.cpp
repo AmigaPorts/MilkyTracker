@@ -346,15 +346,23 @@ void openSection(TrackerSection section,ModuleEditor &module,Preferences &prefs,
 #ifdef SYNTH
 #include "MUISynth.inc"
 #endif
-void editSynth(ModuleEditor &module)
+void editSynth(ModuleEditor &module,Action action)
 {
 #ifdef SYNTH
-	synth.open(module);
+	synth.open(module,action);
 #else
 	message("Synth editing was disabled at build time.");
 #endif
 }
 
+
+const char *instrumentName()
+{
+#ifdef MILKY_MUI_OCTAMED
+	if (classic) return instrumentPanel.name();
+#endif
+	return "";
+}
 
 static bool enteringText()
 {
@@ -364,7 +372,7 @@ static bool enteringText()
 	if (!classic) return active==(ULONG)normal.find(LISTBOX_SONGTITLE);
 #endif
 #ifdef MILKY_MUI_OCTAMED
-	if (classic) return browser.editing(active);
+	if (classic) return browser.editing(active) || instrumentPanel.editing(active);
 #endif
 	return false;
 }

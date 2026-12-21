@@ -52,6 +52,8 @@ public:
 
 	mp_ubyte nbu[96];
 	
+	// Editor copy/swap metadata. XI files store only the resulting curve.
+	MEDHoldDecay medGate{};
 	TEnvelope venv;
 	TEnvelope penv;
 

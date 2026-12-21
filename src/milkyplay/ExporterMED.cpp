@@ -168,7 +168,8 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo)
 			if (!programs[i]->hybrid && ((s.type&16) || s.samplen>131070 || (s.samplen&1) ||
 			    (s.type&3)!=1 || s.loopstart || s.looplen!=s.samplen)) return MP_UNSUPPORTED;
 		}
-		else if (s.venvnum && (venvs[s.venvnum-1].type&1)) return MP_UNSUPPORTED;
+		else if (s.venvnum && (venvs[s.venvnum-1].type&1) &&
+		         !h.med.sampleGate[i].matches(venvs[s.venvnum-1])) return MP_UNSUPPORTED;
 		if ((s.type&18) || ((s.type&1) && ((s.loopstart|s.looplen)&1 ||
 		    s.loopstart>131070 || s.looplen>131070 || s.looplen<4))) studio=true;
 	}
@@ -334,6 +335,10 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo)
 		b[meta+7]=transpose;
 		b[settings+3]=(s.finetune/16)&15;
 		if (prog) { b[settings]=prog->hold; b[settings+1]=prog->decay; }
+		else if (s.venvnum && h.med.sampleGate[i].matches(venvs[s.venvnum-1])) {
+			b[settings]=h.med.sampleGate[i].hold;
+			b[settings+1]=h.med.sampleGate[i].decay;
+		}
 		if (!synthetic && (s.type&3))
 		{
 			b.word(meta,s.loopstart/2); b.word(meta+2,s.looplen/2);

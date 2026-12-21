@@ -40,6 +40,13 @@ SynthEditorModel::SynthEditorModel(ModuleEditor &doc) :
 		}
 		tables[0].bytes[0]=64;
 		if (sample) {
+			if (instrument>=0 && instrument<63 && sample->venvnum && sample->venvnum<=m.numVEnvs) {
+				const auto &gate=m.header.med.sampleGate[instrument];
+				if (gate.matches(m.venvs[sample->venvnum-1])) {
+					hold=gate.hold;
+					decay=gate.decay;
+				}
+			}
 			char preset[MP_MAXTEXT+1]={};
 			memcpy(preset,sample->name,MP_MAXTEXT);
 			if (s.ASCIISynthImport(PPString(preset))) selected=int(s.getParam(0).value);
@@ -66,6 +73,12 @@ void SynthEditorModel::select(int mode)
 	if (mode<0 || mode>=ModeCount) return;
 	selected=mode;
 	current=0;
+}
+
+void SynthEditorModel::selectMED(MEDProgram::Type type)
+{
+	requested=type;
+	select(MEDVolume);
 }
 
 void SynthEditorModel::turn(int delta)
@@ -129,7 +142,10 @@ void SynthEditorModel::change(int row,int value)
 void SynthEditorModel::describe(char *text,unsigned size) const
 {
 	if (live())
-		snprintf(text,size,"MED live playback  /  %u wave%s  /  %d of %d",waves,waves==1?"":"s",current+1,pages());
+		snprintf(text,size,"MED %s  /  %u wave%s  /  %d of %d",
+			requested==MEDProgram::Type::Hybrid ? "live hybrid" :
+			requested==MEDProgram::Type::Synth ? "live synth" : "live playback",
+			waves,waves==1?"":"s",current+1,pages());
 	else
 		snprintf(text,size,"Generate PCM sample  /  %d of %d",current+1,pages());
 }
@@ -140,8 +156,10 @@ const char *SynthEditorModel::apply()
 	if (!sample || module.getCurrentInstrumentIndex()!=instrument) return "Select an instrument first.";
 	if (live()) {
 		if (!sample->sample || !sample->samplen) return "Generate or load wave zero first.";
-		if (!module.setMEDProgram(instrument,*sample,tables[0],tables[1],hold,decay))
-			return "Use instrument 1-63 and its first mapped sample.";
+		if (!module.setMEDProgram(instrument,*sample,tables[0],tables[1],hold,decay,requested))
+			return requested==MEDProgram::Type::Synth ?
+				"Use a fully looped even 8-bit wave or choose HYBRID." :
+				"Use instrument 1-63 and its first mapped sample.";
 		existing=true;
 	} else {
 		if (existing) return "Choose another sample to keep the MED program.";

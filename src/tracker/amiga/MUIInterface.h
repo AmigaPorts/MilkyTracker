@@ -32,11 +32,20 @@ namespace MUIInterface
 		PreviewNote, ReleaseNote, NoteOff, ToggleFollow, ToggleWrap, EnterHex, SoloVisible, InsertCell, DeleteCell, SetFirstTrack, MuteVisible, ToggleEntry, EnterNote, CursorUp, CursorDown, CursorLeft, CursorRight, EraseNote,
 		Octave12, Octave23, Octave34, Octave45, Octave56, RowStart, RowQuarter, RowMiddle, RowThreeQuarters, RowLast,
 		FirstBlock, LastBlock, ScreenLeft, ScreenRight, FirstInstrument, LastInstrument, InstrumentUp, InstrumentDown,
+		InstrumentName, LoopStart, LoopLength, SamplePitch, SampleFine, SampleHold, SampleDecay,
+		PitchDown, PitchUp, FineDown, FineUp, SampleLevel, LevelDown, LevelUp, LastUsedInstrument,
+		MEDSynth, MEDHybrid,
 		EraseCell, AutoSpace, CycleOctave, ToggleChord, Quit, Run
 	};
 	// Standard grid columns use 11 cells per channel after the row number.
 	enum { GridTracks=7, GridRows=35, GridLeft=3, GridStride=11 };
+	struct InstrumentView {
+		unsigned length, start, repeat;
+		int pitch, fine, level, hold, decay;
+		enum Kind { Sample, Synth, Hybrid } kind;
+	};
 	struct View {
+		InstrumentView details;
 		char title[24], instrument[24], rows[ClassicGrid::Rows][16][10];
 		ClassicMeters meters;
 		int soundMode, firstTrack, tracks, block, row, levels[16], rowCount, instruments, cursor;
@@ -83,7 +92,8 @@ namespace MUIInterface
 	};
 	const PatternEdit &patternEdit();
 	void openSection(TrackerSection section,ModuleEditor &module,Preferences &prefs,const char *driver);
-	void editSynth(ModuleEditor &module);
+	void editSynth(ModuleEditor &module,Action action=SynthEditor);
+	const char *instrumentName();
 	void refreshLists(ModuleEditor &module);
 	void waitFrame();
 	Action poll();

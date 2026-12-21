@@ -55,10 +55,12 @@ class NativeSynth
 	}
 public:
 	bool active() const { return dialog!=NULL; }
-	void open(ModuleEditor &doc)
+	void open(ModuleEditor &doc,Action action)
 	{
 		if (active()) return;
 		model.reset(new SynthEditorModel(doc));
+		if (action==MEDSynth) model->selectMED(MEDProgram::Type::Synth);
+		if (action==MEDHybrid) model->selectMED(MEDProgram::Type::Hybrid);
 		static const char *names[SynthEditorModel::ModeCount+1];
 		for (int i=0;i<SynthEditorModel::ModeCount;++i) names[i]=SynthEditorModel::label(i);
 		mode=cycle(names,model->mode());

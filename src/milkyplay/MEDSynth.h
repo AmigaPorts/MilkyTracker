@@ -10,8 +10,18 @@ struct TXMSample;
 struct TEnvelope;
 class XModule;
 
+// MED keeps these two values even when several decay rates produce
+// exactly the same XM envelope. Keep the original rates across editing.
+struct MEDHoldDecay
+{
+	mp_ubyte hold, decay;
+	void apply(TEnvelope &env) const;
+	bool matches(const TEnvelope &env) const;
+};
+
 struct MEDProgram
 {
+	enum class Type { Automatic, Synth, Hybrid };
 	struct Table
 	{
 		mp_ubyte length, speed, bytes[128];

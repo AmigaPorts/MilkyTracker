@@ -6,15 +6,18 @@ static const UWORD defaults[]={0x000,0xccc,0x667,0x99a,0xf00,0xf88,0xfaa,0xfcc};
 // meet one-pixel horizontal edges a pixel short of opposite corners.
 // Keep the MUI superclass responsible for the complete gadget, including
 // selection, text and focus. Only the surrounding Intuition bevel differs.
-enum Relief { Flat, Raised, Recessed };
+enum Relief { Flat, Raised, Recessed, RaisedNumber };
 
 static void drawClassicBorder(Object *obj)
 {
-	const bool inset=value(obj,MUIA_UserData)==Recessed;
+	const ULONG relief=value(obj,MUIA_UserData);
+	const bool inset=relief==Recessed;
 	const WORD r=WORD(value(obj,MUIA_Width))-1,b=WORD(value(obj,MUIA_Height))-1;
 	if (r<3 || b<2) return;
-	WORD upper[]={1,0, r,0, r,b, WORD(r-1),WORD(b-1), WORD(r-1),1};
-	WORD lower[]={WORD(r-1),b, 0,b, 0,0, 1,1, 1,WORD(b-1)};
+	// The INSTR number box has a square two-pixel upper-left corner.
+	const WORD corner=relief==RaisedNumber ? 2 : 1;
+	WORD upper[]={corner,0, r,0, r,b, WORD(r-1),WORD(b-1), WORD(r-1),1};
+	WORD lower[]={WORD(r-1),b, 0,b, 0,0, 1,WORD(2-corner), 1,WORD(b-1)};
 	Border shadow={0,0,UBYTE(pen(inset ? White : Shadow)),0,JAM1,5,lower,NULL};
 	Border shine={0,0,UBYTE(pen(inset ? Shadow : White)),0,JAM1,5,upper,&shadow};
 	DrawBorder(_rp(obj),&shine,WORD(value(obj,MUIA_LeftEdge)),WORD(value(obj,MUIA_TopEdge)));
@@ -37,9 +40,9 @@ static ULONG narrowLoc[96];
 #include "ClassicLogo.inc"
 struct Binding { Object *object; ULONG attr, trigger; Action action; };
 struct ClassicUI {
-	Object *body, *pages, *orders[5], *entry, *space, *chord, *octave, *bpm, *ticks, *instrument, *row, *clock, *playSong, *playBlock, *hex, *dec;
+	Object *body, *pages, *orders[5], *entry, *space, *chord, *octave, *bpm, *ticks, *row, *clock, *playSong, *playBlock, *hex, *dec;
 	Object *position, *positions, *block, *blocks, *speed, *length, *name, *number, *memory, *title, *scope;
-	Object *quality, *tempoMode, *filter, *instrumentFilter, *stSlides, *effectKeys[4];
+	Object *quality, *tempoMode, *filter, *stSlides, *effectKeys[4];
 	bool effects[4];
 	Object *switches[16], *pageKeys[6], *trackKeys[5];
 	Object *info, *colorIndex, *widths[4], *swatches[8], *rgb[3];
@@ -91,7 +94,7 @@ static Object *bindControl(Object *obj, Action action, ULONG attr=MUIA_Pressed, 
 
 // MUI's KeyButton construction with a compact font and no mnemonic decoration.
 // The user's ButtonFrame, selection feedback and focus handling remain native.
-static Object *key(Action action,const char *label,int width=0,int height=0)
+static Object *key(Action action,const char *label,int width=0,int height=0,TextFont *custom=NULL)
 {
 	const bool compact=action==Play || action==PlayBlock || action==ContinueSong || action==ContinueBlock ||
 		action==Hex || action==Decimal || action==SampleFilter || action==InsertOrder ||
@@ -101,7 +104,7 @@ static Object *key(Action action,const char *label,int width=0,int height=0)
 		(action>=History && action<=Trace);
 	const bool shortKey=action==FileInfo || action==ToggleChord || action==Rescan ||
 		action==LoadSample || action==SaveSample || action==SampleWAV || action==SampleIFF;
-	TextFont *face=shortKey ? &captionFont : compact ? &small : font;
+	TextFont *face=custom ? custom : shortKey ? &captionFont : compact ? &small : font;
 	Object *obj=(Object *)NewObject(frameTextClass->mcc_Class,NULL,NoFrame,InnerSpacing(2,1),
 		MUIA_InputMode,MUIV_InputMode_RelVerify,MUIA_Background,MUII_ButtonBack,
 		MUIA_Font,(ULONG)face,MUIA_Text_PreParse,(ULONG)(action==Stop?"\33c\33b":"\33c"),
@@ -131,7 +134,7 @@ static Object *field(const char *text,int width=0,bool inset=true,bool left=fals
 static Object *slider(Action action,int min,int max,int initial,const char *help)
 {
 	const bool rgb=action>=RedLevel && action<=BlueLevel;
-	const bool rate=action==SetBPM || action==SetTicks;
+	const bool rate=action==SetBPM || action==SetTicks || action==SampleLevel;
 	TagItem tags[]={
 		{MUIA_Frame,ULONG(rate || rgb ? MUIV_Frame_None : MUIV_Frame_Slider)},
 		{MUIA_Background,ULONG(rate ? MUII_SHADOWFILL : MUII_BACKGROUND)},
@@ -289,7 +292,10 @@ static Object *playPage()
 }
 
 static void highlight(Object *obj,bool active);
+static void quiet(Object *obj,ULONG attr,ULONG n);
+static void textField(Object *obj,const char *s);
 #include "MUIFiles.inc"
+#include "MUIInstrument.inc"
 
 static Object *swatch(int i)
 {
@@ -312,10 +318,7 @@ static Object *toolPages()
 		group(Horizontal,{field("LINE",48,false),ui.row=slider(SetRow,0,63,0,"Cursor line"),key(PlayRow,"PLAY ROW",84)}),
 		group(Horizontal,{key(InsertLine,"INSERT LINE"),key(DeleteLine,"DELETE LINE"),key(Undo,"UNDO"),key(Redo,"REDO")}),
 		group(Horizontal,{key(Advanced,"ADVANCED EDIT"),key(Editor,"PATTERN EDITOR")})});
-	Object *instruments=group(Vertical,{
-		group(Horizontal,{key(PrevInstrument,"<",26),ui.instrument=slider(SetInstrument,1,128,1,"Instrument"),key(NextInstrument,">",26)}),
-		group(Horizontal,{key(LoadInstrument,"LOAD INSTR"),key(Instruments,"EDIT INSTR"),key(Samples,"SAMPLE EDITOR")}),
-		group(Horizontal,{key(SynthEditor,"SYNTH"),key(Volume,"VOLUME"),ui.instrumentFilter=key(SampleFilter,"FILTER")})});
+	Object *instruments=instrumentPanel.make();
 	Object *misc=group(Horizontal,{
 		group(Vertical,{
 			group(Horizontal,{field("R",14,false),ui.rgb[0]=slider(RedLevel,0,15,0,"Red")}),
@@ -610,6 +613,7 @@ static void updateColors(bool apply)
 
 static Action classicAction(Action action,Action fileAction=Open)
 {
+	if (action>=InstrumentName && action<=LevelUp) return instrumentPanel.handle(action);
 	if (action==FileInfo) {
 		ui.includeInfo=!ui.includeInfo;
 		highlight(ui.info,ui.includeInfo);
@@ -672,7 +676,6 @@ static Action classicAction(Action action,Action fileAction=Open)
 	case PlayBlock: return ui.effects[FromRow-History] ? ContinueBlock : PlayBlock;
 	case SetBPM: input=value(ui.bpm,MUIA_Numeric_Value); break;
 	case SetTicks: input=value(ui.ticks,MUIA_Numeric_Value); break;
-	case SetInstrument: input=value(ui.instrument,MUIA_Numeric_Value); break;
 	case SetRow: input=value(ui.row,MUIA_Numeric_Value); break;
 	case GridSelect: {
 		struct Window *w=nativeWindow();
@@ -718,7 +721,6 @@ static void syncControls(const View &v,bool all)
 	}
 	if (all || v.filter!=old.filter) {
 		highlight(ui.filter,v.filter);
-		highlight(ui.instrumentFilter,v.filter);
 	}
 	if (all || v.stSlides!=old.stSlides) highlight(ui.stSlides,v.stSlides);
 	if (all || v.decimal!=old.decimal) {
@@ -765,8 +767,7 @@ static void syncControls(const View &v,bool all)
 		quiet(ui.bpm,MUIA_Numeric_Value,v.bpm);
 		quiet(ui.ticks,MUIA_Numeric_Value,v.ticks);
 	}
-	if (all || v.instruments!=old.instruments) quiet(ui.instrument,MUIA_Numeric_Max,v.instruments);
-	if (all || v.ins!=old.ins) quiet(ui.instrument,MUIA_Numeric_Value,v.ins);
+	if (ui.page==InstrumentPage-PlayPage) instrumentPanel.update(v,old,all);
 	if (all || v.rowCount!=old.rowCount) quiet(ui.row,MUIA_Numeric_Max,v.rowCount>1 ? v.rowCount-1 : 1);
 	if (ui.page==EditPage-PlayPage && (all || v.row!=old.row)) quiet(ui.row,MUIA_Numeric_Value,v.row);
 	for (int i=0;i<16;++i) {

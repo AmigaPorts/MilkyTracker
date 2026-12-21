@@ -24,6 +24,7 @@ public:
 	int pages() const;
 	bool live() const { return selected>=MEDVolume; }
 	void select(int mode);
+	void selectMED(MEDProgram::Type type);
 	void turn(int delta);
 	Field field(int row) const;
 	void change(int row,int value);
@@ -37,5 +38,6 @@ private:
 	MEDProgram::Table tables[2];
 	unsigned hold,decay,waves;
 	bool existing;
+	MEDProgram::Type requested=MEDProgram::Type::Automatic;
 };
 #endif

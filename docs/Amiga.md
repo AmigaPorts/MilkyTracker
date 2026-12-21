@@ -126,10 +126,20 @@ refreshes the file and volume lists. Hold a scrollbar arrow to repeat.
 | STS | Use Soundtracker slide timing. Turn it off to begin slides on the first tick of each row |
 | HEX, DEC | Display and save MED Cxx volume commands in hexadecimal or packed decimal |
 | BLOCK, EDIT | Track and block clipboard, pattern resizing, row operations and undo |
-| INSTR, SYNTH | Choose an instrument or open the shared synth editor |
+| INSTR | Select the first, previous, next, last or last populated instrument. Edit the name and press Return to apply |
+| INSTR → TRANSPOSE, FINETUNE | Step in semitones or sixteenths of a semitone. Shift-click transpose for an octave |
+| INSTR → LEN, REP, RPL | Read sample length, set loop start and set repeat length in sample frames. Zero repeat length disables looping |
+| INSTR → HLD, DEC | Set MED Hold and Decay (0–127). An active custom envelope is protected |
+| INSTR → VOL | Set sample volume from 0 to 64. The display shows decimal and hexadecimal values |
+| INSTR → SAMPLE | Open the sample editor for the selected slot |
+| INSTR → SYNTH, HYBRID | Edit a live MED program. SYNTH requires a fully looped even-length 8-bit waveform. HYBRID accepts PCM as wave zero. Apply commits the change |
+| SYNTH in the right menu | Open the shared MilkySynth and MED editor |
 
 The classic pattern shows 15 rows with the cursor on the eighth. On the
 private planar screen the text scrolls underneath the fixed channel labels.
+In a Workbench window, the completed pattern is blitted from a bitmap.
+The grid and history areas supply their own backgrounds so MUI can update
+them without a separate erase pass.
 Click a row in any track to move there. Classic instrument numbers use
 base 32, so instrument 31 is 0V and 32 is 10. The SPD readout shows ticks
 in hexadecimal. BPM displays lines per beat in decimal.
@@ -396,6 +406,12 @@ Export rejects some unsupported features before opening the destination,
 including arbitrary XM envelopes, multiple mapped samples, nonzero restart
 positions and unencodable effects.
 
+For PCM instruments, the editor translates MED Hold and Decay to a volume
+envelope and keeps the original rates. MED export checks that the active
+curve still matches those rates. Editing the curve independently can make
+the song unsuitable for MED export. Live MED synth and hybrid instruments
+store the rates in the synth program.
+
 ### Synth playback and editing
 
 The player runs separate volume and waveform tables for each voice. It
@@ -460,7 +476,9 @@ Dump the four 640×256 screen bitplanes in order from plane 0 to plane 3,
 Run `python3 tests/ClassicPanel.py PLAY.planes` to check the bevels, margins,
 timer frame and both slider tracks. For a dump taken on the FILES page, run
 `python3 tests/ClassicPanel.py --files FILES.planes` to check the toolbar,
-path fields, lists and scrollbar frames. Both checks assume the default MUI
+path fields, lists and scrollbar frames. Use `python3 tests/ClassicPanel.py
+--instr INSTR.planes` to check the instrument fields, frames and volume
+slider. All three checks assume the default MUI
 theme and are independent of lettering, song position and host window scaling.
 
 The test executable also accepts a source module and an unused output path for a

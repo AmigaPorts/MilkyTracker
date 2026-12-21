@@ -222,6 +222,36 @@ void convertForEditor(XModule &m, const char *path)
 	std::remove(path);
 }
 
+void testMEDHoldDecay()
+{
+	const char *out="milkyplay-gate.med";
+	for (unsigned hold : {1u,15u,127u})
+	for (unsigned decay : {0u,3u,95u,127u}) {
+		Fixture b(1);
+		b.dword(32,1024);
+		b.dword(1028,1120);
+		b.word(1032,1);
+		b.word(1034,4);
+		b[1120]=hold;
+		b[1121]=decay;
+		XModule m;
+		CHECK(b.load(m)==MP_OK && m.smp[0].venvnum);
+		convertForEditor(m,"milkyplay-gate.xm");
+		CHECK(m.smp[0].venvnum);
+		auto &env=m.venvs[m.smp[0].venvnum-1];
+		CHECK(m.header.med.sampleGate[0].matches(env));
+		CHECK(env.env[env.num-1][0]==hold+(decay ? 64/decay : 0));
+		reserveOutput(out);
+		CHECK(m.saveMEDModule(out)==MP_OK);
+		// Editing the generated curve must never silently discard the new shape.
+		env.env[0][1]=128;
+		CHECK(m.saveMEDModule(out)==MP_UNSUPPORTED);
+		CHECK(m.loadModule(out)==MP_OK);
+		CHECK(m.header.med.sampleGate[0].hold==hold && m.header.med.sampleGate[0].decay==decay);
+		std::remove(out);
+	}
+}
+
 void testClassicTempo()
 {
 	for (unsigned value=1; value<=240; ++value) {
@@ -912,6 +942,7 @@ int main(int argc, char **argv)
 	testSamplePool();
 	testSynchronousMixer();
 	testMEDTiming();
+	testMEDHoldDecay();
 	testClassicTempo();
 	testClassicMeters();
 	for (unsigned flags=0;flags<8;++flags) testMEDPlayFlags(flags&1,flags&2,flags&4);

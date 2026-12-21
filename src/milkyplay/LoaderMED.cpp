@@ -473,19 +473,12 @@ struct MED
 		bool looping = loop ? (flags[5]&1) : word(meta+2)>1;
 		const Byte *hold = entry(4,index,2);
 		unsigned envelopeIndex = 0;
-		if (hold && hold[0] && !synth)
+		MEDHoldDecay &gate=h.med.sampleGate[index];
+		if (hold && !synth) gate={hold[0],hold[1]};
+		if (gate.hold)
 		{
-			TEnvelope env = {};
-			env.type = 1;
-			env.env[0][1] = 256;
-			env.num = 1;
-			if (hold[0] > 1)
-			{
-				env.env[1][0] = hold[0]-1;
-				env.env[1][1] = 256;
-				++env.num;
-			}
-			env.env[env.num++][0] = hold[0] + (hold[1] ? 64/hold[1] : 0);
+			TEnvelope env;
+			gate.apply(env);
 			if (!mod.addVolumeEnvelope(env)) return MP_OUT_OF_MEMORY;
 			envelopeIndex = ++h.volenvnum;
 		}

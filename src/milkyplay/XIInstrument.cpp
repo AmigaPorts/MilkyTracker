@@ -69,6 +69,7 @@ XIInstrument::XIInstrument(const XIInstrument& source) :
 	memcpy(tracker, source.tracker, sizeof(tracker));
 	memcpy(nbu, source.nbu, sizeof(nbu));
 	
+	medGate = source.medGate;
 	venv = source.venv;
 	penv = source.penv;
 	
@@ -167,6 +168,7 @@ void XIInstrument::clean()
 
 mp_sint32 XIInstrument::load(const SYSCHAR* fileName)
 {
+	medGate = {};
 	XMFile f(fileName);
 	
 	f.read(sig, 1, 21);
@@ -744,6 +746,7 @@ XIInstrument& XIInstrument::operator=(const XIInstrument& source)
 		memcpy(tracker, source.tracker, sizeof(tracker));
 		memcpy(nbu, source.nbu, sizeof(nbu));
 		
+		medGate = source.medGate;
 		venv = source.venv;
 		penv = source.penv;
 		

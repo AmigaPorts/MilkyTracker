@@ -1,4 +1,4 @@
-"""Check the fullscreen PLAY or FILES panel in four native 640x256 Amiga bitplanes."""
+"""Check the fullscreen PLAY, INSTR or FILES panel in four native 640x256 Amiga bitplanes."""
 
 import argparse
 from pathlib import Path
@@ -11,7 +11,7 @@ def rectangle(left, top, width, height):
             yield x, y
 
 
-def panel(files=False):
+def panel(files=False, instr=False):
     # Keep these independent of the MUI layout. Text, switch state and
     # dynamic values inside a control can change without moving its frame.
     expected = dict.fromkeys(rectangle(0, 13, 640, 64), 3)
@@ -45,7 +45,30 @@ def panel(files=False):
     for y in range(15, 65, 10):
         row(462, y, 10, [58] * 3)
 
-    if files:
+    if instr:
+        row(12, 18, 10, [20, 340])
+        expected[13, 18] = 2
+        row(12, 28, 11, [31, 31, 31, 31, 22])
+        row(12, 39, 11, [44, 102])
+        for x, width in [(158, 84), (242, 76)]:
+            bevel(x, 28, width, 22)
+            omit(x + 2, 29, width - 4, 7)
+            bevel(x + 6, 36, width - 48, 11, recessed=True)
+            omit(x + 8, 37, width - 52, 9)
+            row(x + width - 42, 36, 11, [18, 18])
+        for y in (28, 39):
+            omit(318, y, 26, 11)
+            bevel(344, y, 28, 11, recessed=True)
+            omit(346, y + 1, 24, 9)
+        omit(372, 18, 32, 32)
+        row(404, 18, 10, [52])
+        for y in (28, 39):
+            row(404, y, 11, [52])
+        omit(10, 50, 37, 13)
+        row(47, 50, 13, [50] * 3)
+        omit(197, 50, 37, 13)
+        row(234, 50, 13, [50, 138, 18, 18])
+    elif files:
         bevel(10, 18, 90, 45)
         omit(12, 19, 86, 7)
         for y in range(26, 62, 9):
@@ -97,7 +120,7 @@ def panel(files=False):
     return expected
 
 
-def check(path, files=False):
+def check(path, files=False, instr=False):
     data = path.read_bytes()
     size = 80 * 256
     if len(data) != 4 * size:
@@ -108,7 +131,7 @@ def check(path, files=False):
         mask = 128 >> (x % 8)
         return sum(1 << p for p in range(4) if data[p * size + offset] & mask)
 
-    expected = panel(files)
+    expected = panel(files, instr)
     errors = [(x, y, value, pen(x, y)) for (x, y), value in expected.items()
               if value != pen(x, y)]
     if errors:
@@ -116,23 +139,26 @@ def check(path, files=False):
     if files:
         print(f"{path} passed {len(expected)} FILES frame and margin pixels")
         return
-    for x, width in [(106, 186), (332, 88)]:
+    tracks = [(286, 51, 134, 11)] if instr else [(106, 19, 186, 13), (332, 19, 88, 13)]
+    for x, y, width, height in tracks:
         # The native MUI knob can move. Both a knob and an alternating
         # background must be present even at either end of the slider.
-        track = [pen(i, j) for i, j in rectangle(x, 19, width, 13)]
-        changes = sum(pen(i, j) != pen(i + 1, j) for i, j in rectangle(x, 19, width - 1, 13))
+        track = [pen(i, j) for i, j in rectangle(x, y, width, height)]
+        changes = sum(pen(i, j) != pen(i + 1, j) for i, j in rectangle(x, y, width - 1, height))
         if 1 not in track or 3 not in track or changes < len(track) // 2:
             raise ValueError(f"{path} has a missing slider handle or track at x={x}")
-    print(f"{path} passed {len(expected)} frame and margin pixels and both sliders")
+    print(f"{path} passed {len(expected)} frame and margin pixels and {len(tracks)} slider(s)")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--files", action="store_true", help="check the FILES page instead of PLAY")
+    page = parser.add_mutually_exclusive_group()
+    page.add_argument("--instr", action="store_true", help="check the INSTR page instead of PLAY")
+    page.add_argument("--files", action="store_true", help="check the FILES page instead of PLAY")
     parser.add_argument("planes", type=Path, nargs="+")
     args = parser.parse_args()
     for path in args.planes:
         try:
-            check(path, args.files)
+            check(path, args.files, args.instr)
         except ValueError as error:
             sys.exit(str(error))

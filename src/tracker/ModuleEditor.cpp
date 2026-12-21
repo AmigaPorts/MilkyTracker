@@ -204,12 +204,16 @@ PPSystemString ModuleEditor::getModuleFileName(ModSaveTypes extension/* = ModSav
 }
 
 bool ModuleEditor::setMEDProgram(int index,TXMSample &base,const MEDProgram::Table &volume,
-                                 const MEDProgram::Table &waveform,unsigned hold,unsigned decay)
+                                 const MEDProgram::Table &waveform,unsigned hold,unsigned decay,
+                                 MEDProgram::Type type)
 {
 	if (index<0 || index>=63 || index>=module->header.insnum || !base.sample || !base.samplen ||
 	    volume.length>128 || waveform.length>128 || hold>255 || decay>255) return false;
 	int n=module->instr[index].snum[0];
 	if (n<0 || n>=module->header.smpnum || module->smp+n!=&base) return false;
+	const bool needsHybrid=(base.type&19)!=1 || base.loopstart || base.looplen!=base.samplen ||
+	                       base.samplen>131070 || (base.samplen&1);
+	if (type==MEDProgram::Type::Synth && needsHybrid) return false;
 	// Allocate outside the player lock. A new program uses the selected
 	// sample as wave zero. Existing extra waves stay owned by the bank.
 	std::unique_ptr<MEDBank> bank;
@@ -222,8 +226,7 @@ bool ModuleEditor::setMEDProgram(int index,TXMSample &base,const MEDProgram::Tab
 		program.reset(new(std::nothrow) MEDProgram);
 		if (!program) return false;
 		program->count=1;
-		program->hybrid=(base.type&19)!=1 || base.loopstart || base.looplen!=base.samplen ||
-		                base.samplen>131070 || (base.samplen&1);
+		program->hybrid=needsHybrid;
 		program->identity=base.sample;
 		program->preview.capture(*module,base);
 	}
@@ -231,10 +234,32 @@ bool ModuleEditor::setMEDProgram(int index,TXMSample &base,const MEDProgram::Tab
 	if (bank) bank.swap(module->medBank);
 	auto &dest=module->medBank->programs[index];
 	if (program) program.swap(dest);
+	if (type!=MEDProgram::Type::Automatic) dest->hybrid=type==MEDProgram::Type::Hybrid;
 	dest->volume=volume;
 	dest->waveform=waveform;
 	dest->hold=hold;
 	dest->decay=decay;
+	leaveCriticalSection();
+	changed=true;
+	return true;
+}
+
+bool ModuleEditor::setMEDHoldDecay(int index,TXMSample &base,MEDHoldDecay gate)
+{
+	if (index<0 || index>=63 || index>=module->header.insnum) return false;
+	const MEDProgram *program=module->medBank ? module->medBank->find(index+1,base) : NULL;
+	if (program)
+		return setMEDProgram(index,base,program->volume,program->waveform,gate.hold,gate.decay);
+
+	if (!base.venvnum || base.venvnum>module->numVEnvs ||
+	    base.venvnum!=instruments[index].volumeEnvelope+1) return false;
+	TEnvelope &env=module->venvs[base.venvnum-1];
+	auto &previous=module->header.med.sampleGate[index];
+	// Never replace a hand-edited envelope with a two-parameter approximation.
+	if ((env.type&1) && !previous.matches(env)) return false;
+	enterCriticalSection();
+	if (previous.hold!=gate.hold || gate.hold) gate.apply(env);
+	previous=gate;
 	leaveCriticalSection();
 	changed=true;
 	return true;
@@ -1444,6 +1469,7 @@ void ModuleEditor::freeInstrument()
 	enterCriticalSection();
 
 	TEditorInstrument& removed = instruments[--module->header.insnum];
+	if (module->header.insnum<63) module->header.med.sampleGate[module->header.insnum]={};
 	for (mp_sint32 j = 0; j < 16; j++)
 		removed.usedSamples[j] = -1;
 
@@ -1475,6 +1501,7 @@ bool ModuleEditor::insertXIInstrument(mp_sint32 index, const XIInstrument* ins)
 
 	instruments[index].instrument->samp = ins->numsamples;
 
+	if (index<63) module->header.med.sampleGate[index]=ins->medGate;
 	memcpy(&module->venvs[instruments[index].volumeEnvelope], const_cast<TEnvelope*>(&ins->venv), sizeof(ins->venv));
 	memcpy(&module->penvs[instruments[index].panningEnvelope], const_cast<TEnvelope*>(&ins->penv), sizeof(ins->penv));
 
@@ -1609,6 +1636,7 @@ XIInstrument* ModuleEditor::extractXIInstrument(mp_sint32 index)
 
 	ins->numsamples = 16;
 
+	if (index<63) ins->medGate=module->header.med.sampleGate[index];
 	memcpy(&ins->venv, &module->venvs[instruments[index].volumeEnvelope], sizeof(ins->venv));
 	memcpy(&ins->penv, &module->penvs[instruments[index].panningEnvelope], sizeof(ins->penv));
 
