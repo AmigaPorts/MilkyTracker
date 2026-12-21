@@ -42,7 +42,9 @@ class AmigaApplication
 public:
     // Distinguish the two depths in the saved mode ID.
     static const LONG AGA_MODE = 0x7fff0008;
-    bool isPlanar() const { return displayID == HIRESLACE_KEY || displayID == AGA_MODE; }
+    static const LONG SDL_FULL = -5, SDL_WINDOW = -6, PLANAR_WINDOW = -7, AGA_WINDOW = -8;
+    bool isPlanarWindow() const { return displayID == PLANAR_WINDOW || displayID == AGA_WINDOW; }
+    bool isPlanar() const { return isPlanarWindow() || displayID == HIRESLACE_KEY || displayID == AGA_MODE; }
 
     enum AudioDriver {
         Paula = 0,
@@ -123,7 +125,7 @@ public:
     void                    loop();
     int                     stop();
 
-    bool                    isFullScreen() const { return displayID > -1; }
+    bool                    isFullScreen() const { return displayID >= 0 || displayID == SDL_FULL; }
     void                    setHybridTiming(unsigned frames, unsigned level) { dmaDelay=frames; dmaLevel=level; }
     bool                    isAMMX() const { return hasAMMX; }
     bool                    isSAGA() const { return useSAGA; }

@@ -71,18 +71,22 @@ static ULONG dispatchArea(register struct IClass *cl __asm("a0"),
 static bool createAreaClass()
 {
 #if !defined(__MORPHOS__)
-	areaClass=MUI_CreateCustomClass(NULL,MUIC_Area,NULL,0,(APTR)dispatchArea);
+	areaClass=MUI_CreateCustomClass(NULL,MUIC_Rectangle,NULL,0,(APTR)dispatchArea);
 #else
 	static const auto entry=[]() -> ULONG {
 		return dispatchArea((struct IClass *)REG_A0,(Object *)REG_A2,(Msg)REG_A1);
 	};
 	static struct EmulLibEntry gate={TRAP_LIB,0,reinterpret_cast<void (*)()>(+entry)};
-	areaClass=MUI_CreateCustomClass(NULL,MUIC_Area,NULL,0,(APTR)&gate);
+	areaClass=MUI_CreateCustomClass(NULL,MUIC_Rectangle,NULL,0,(APTR)&gate);
 #endif
 	return areaClass!=NULL;
 }
 
-static bool classic;
+static bool classic,windowed;
+static ULONG palettePens[16];
+static bool borrowed[16];
+void setWindowed(bool inWindow) { windowed=inWindow; }
+static ULONG pen(unsigned i) { return palettePens[i]; }
 static Object *pattern;
 static struct Screen *classicScreen;
 static bool redraw;
@@ -92,8 +96,9 @@ int inputValue() { return input; }
 static TextFont *font;
 static BitMap *meter;
 
-void configure(bool standard, bool octamed)
+void configure(bool standard, bool octamed, bool inWindow)
 {
+	setWindowed(inWindow);
 #ifdef MILKY_MUI_OCTAMED
 	classic=octamed;
 #endif
@@ -139,22 +144,56 @@ static ULONG value(Object *object, ULONG attr)
 	return result;
 }
 
+// A window shares the desktop colour map. Never load a private palette
+// into the public screen, even for the low-colour classic layout.
+static bool editorScreen(UWORD *pens,UWORD *palette,int height)
+{
+	if (windowed) classicScreen=LockPubScreen(NULL);
+	else classicScreen=OpenScreenTags(NULL,SA_Pens,(ULONG)pens,
+#ifndef MILKY_AMIGA_PPC
+		SA_DisplayID,classic?HIRES_KEY:HIRESLACE_KEY,
+#endif
+		SA_Width,640,SA_Height,height,SA_Depth,4,SA_Type,CUSTOMSCREEN,
+		SA_Quiet,TRUE,SA_ShowTitle,FALSE,SA_Title,(ULONG)MILKYTRACKER_VERSION_STRING,TAG_DONE);
+	if (!classicScreen) return false;
+	if (!windowed) LoadRGB4(&classicScreen->ViewPort,palette,16);
+	for (int i=0;i<16;++i) {
+		palettePens[i]=i;
+		if (!windowed) continue;
+		ColorMap *map=classicScreen->ViewPort.ColorMap;
+		ULONG r=(palette[i]>>8)*0x11111111UL,g=((palette[i]>>4)&15)*0x11111111UL,b=(palette[i]&15)*0x11111111UL;
+		LONG index=ObtainBestPenA(map,r,g,b,NULL);
+		borrowed[i]=index>=0;
+		palettePens[i]=index>=0?index:FindColor(map,r,g,b,-1);
+	}
+	return true;
+}
+
 static bool show(Object *contents, const char *title, struct Screen *target=NULL)
 {
 	if (!contents) return false;
+	const bool fullscreen=target && !windowed;
+	const int height=classic?256:480;
+	const bool scroll=target && windowed && (target->Width<660 || target->Height<height+32);
+	if (scroll) {
+		Object *page=MUI_NewObject(MUIC_Virtgroup, InnerSpacing(0,0), Child,(ULONG)contents,TAG_DONE);
+		if (!page) { MUI_DisposeObject(contents); return false; }
+		contents=MUI_NewObject(MUIC_Scrollgroup,MUIA_Scrollgroup_Contents,(ULONG)page,TAG_DONE);
+		if (!contents) { MUI_DisposeObject(page); return false; }
+	}
 	window = MUI_NewObject(MUIC_Window,
-	                       target ? MUIA_Window_Screen : TAG_IGNORE,(ULONG)target,
-	                       target ? MUIA_Window_Width : TAG_IGNORE,target ? target->Width : 0,
-	                       target ? MUIA_Window_Height : TAG_IGNORE,target ? target->Height : 0,
-	                       MUIA_Window_Borderless,target!=NULL,
-	                       MUIA_Window_Backdrop,target!=NULL,
-	                       MUIA_Window_DragBar,target==NULL,
-	                       MUIA_Window_CloseGadget,target==NULL,
-	                       MUIA_Window_DepthGadget,target==NULL,
-	                       MUIA_Window_SizeGadget,target==NULL,
-	                       MUIA_Window_NoMenus,target!=NULL,
-	                       target ? TAG_IGNORE : MUIA_Window_Title,(ULONG)title,
-	                       MUIA_Window_RootObject,(ULONG)contents,TAG_DONE);
+		target ? MUIA_Window_Screen : TAG_IGNORE,(ULONG)target,
+		fullscreen || scroll ? MUIA_Window_Width : TAG_IGNORE,scroll?MUIV_Window_Width_Screen(96):640,
+		fullscreen || scroll ? MUIA_Window_Height : TAG_IGNORE,scroll?MUIV_Window_Height_Screen(94):height,
+		MUIA_Window_Borderless,fullscreen,
+		MUIA_Window_Backdrop,fullscreen,
+		MUIA_Window_DragBar,!fullscreen,
+		MUIA_Window_CloseGadget,!fullscreen,
+		MUIA_Window_DepthGadget,!fullscreen,
+		MUIA_Window_SizeGadget,scroll,
+		MUIA_Window_NoMenus,fullscreen,
+		fullscreen ? TAG_IGNORE : MUIA_Window_Title,(ULONG)title,
+		MUIA_Window_RootObject,(ULONG)contents,TAG_DONE);
 	if (!window) { MUI_DisposeObject(contents); return false; }
 	application = MUI_NewObject(MUIC_Application,
 		MUIA_Application_Title,(ULONG)"MilkyTracker",
@@ -177,7 +216,14 @@ static void closeWindow()
 	if (areaClass) { MUI_DeleteCustomClass(areaClass); areaClass=NULL; }
 	pattern = NULL;
 	if (meter) { WaitBlit(); FreeBitMap(meter); meter=NULL; }
-	if (classicScreen) { CloseScreen(classicScreen); classicScreen=NULL; }
+	if (classicScreen) {
+		if (windowed) {
+			for (int i=0;i<16;++i)
+				if (borrowed[i]) ReleasePen(classicScreen->ViewPort.ColorMap,palettePens[i]);
+			UnlockPubScreen(NULL,classicScreen);
+		} else CloseScreen(classicScreen);
+		classicScreen=NULL;
+	}
 	if (font) { CloseFont(font); font=NULL; }
 }
 

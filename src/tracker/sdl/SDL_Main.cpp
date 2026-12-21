@@ -804,7 +804,7 @@ void crashHandler(int signum)
 #endif
 
 void initTracker(pp_uint32 bpp, PPDisplayDevice::Orientations orientation,
-				 bool swapRedBlue, bool noSplash)
+				 bool swapRedBlue, bool noSplash, int requestedFullscreen)
 {
 	// Initialize SDL
 	if ( SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) < 0 )
@@ -837,7 +837,7 @@ void initTracker(pp_uint32 bpp, PPDisplayDevice::Orientations orientation,
 	myTracker = new Tracker();
 
 	PPSize windowSize = myTracker->getWindowSizeFromDatabase();
-	bool fullScreen = myTracker->getFullScreenFlagFromDatabase();
+	bool fullScreen = requestedFullscreen < 0 ? myTracker->getFullScreenFlagFromDatabase() : requestedFullscreen != 0;
 	pp_int32 scaleFactor = myTracker->getScreenScaleFactorFromDatabase();
 
 #ifdef __LOWRES__
@@ -964,6 +964,10 @@ int main(int argc, char *argv[])
 	parser.addPositionalArg("input", "Input module file (.xm)", false);
 	
 	// Register all command line options
+#ifdef MILKY_AMIGA_PPC
+	parser.addOption("-windowed",false,"Open a desktop window");
+	parser.addOption("-fullscreen",false,"Use the entire screen");
+#endif
 #ifdef MILKY_MUI_STANDARD
 	parser.addOption("-mui", false, "Show MUI controls");
 #endif
@@ -1041,10 +1045,17 @@ int main(int argc, char *argv[])
 		return 0;
 	}
 
+#ifdef MILKY_AMIGA_PPC
+	if (parser.hasOption("-windowed") && parser.hasOption("-fullscreen")) {
+		fprintf(stderr, "Choose -windowed or -fullscreen.\n");
+		free(loadFile);
+		return 1;
+	}
+#endif
 	globalMutex = new PPMutex();
 #ifdef MILKY_MUI
 	if (parser.hasOption("-mui") || parser.hasOption("-octamed")) {
-		MUIInterface::configure(parser.hasOption("-mui"),parser.hasOption("-octamed"));
+		MUIInterface::configure(parser.hasOption("-mui"),parser.hasOption("-octamed"),parser.hasOption("-windowed"));
 		int result=MUIInterface::enabled() ? MUIInterface::run(loadFile) : -1;
 		MUIInterface::dispose();
 		free(loadFile);
@@ -1058,7 +1069,12 @@ int main(int argc, char *argv[])
 	PPSystemString oldCwd = path.getCurrent();
 
 	globalMutex->lock();
-	initTracker(defaultBPP, orientation, swapRedBlue, defaultBPP > 8 ? noSplash : true);
+	int requestedFullscreen=-1;
+#ifdef MILKY_AMIGA_PPC
+	if (parser.hasOption("-windowed")) requestedFullscreen=0;
+	if (parser.hasOption("-fullscreen")) requestedFullscreen=1;
+#endif
+	initTracker(defaultBPP, orientation, swapRedBlue, defaultBPP > 8 ? noSplash : true, requestedFullscreen);
 	globalMutex->unlock();
 
 #ifdef HAVE_LIBRTMIDI

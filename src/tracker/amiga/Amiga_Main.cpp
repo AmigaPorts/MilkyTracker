@@ -157,6 +157,7 @@ static struct {
 	long rtg;
 	long mui;
 	long octamed;
+	long windowed, fullscreen;
 	LONG *dmaDelay, *dmaLevel;
 	char *file;
 } args;
@@ -254,6 +255,15 @@ bool QueryClassicBrowser(bool currentSetting) {
 	return currentSetting;
 }
 
+// A planar Workbench usually cannot fit the editor and window borders.
+// Windowed planar modes are explicit choices for this launch only.
+static LONG persistentDisplayID(LONG id)
+{
+	if (id == AmigaApplication::PLANAR_WINDOW) return HIRESLACE_KEY;
+	if (id == AmigaApplication::AGA_WINDOW) return AmigaApplication::AGA_MODE;
+	return id;
+}
+
 static void loadBootConfig(AmigaApplication * app)
 {
 	TrackerSettingsDatabase * settingsDatabase = new TrackerSettingsDatabase();
@@ -264,7 +274,7 @@ static void loadBootConfig(AmigaApplication * app)
 	}
 
 	if(settingsDatabase->hasKey("AMIGA_DISPLAY_ID")) {
-		app->setDisplayID(settingsDatabase->restore("AMIGA_DISPLAY_ID")->getIntValue());
+		app->setDisplayID(persistentDisplayID(settingsDatabase->restore("AMIGA_DISPLAY_ID")->getIntValue()));
 	} else {
 		app->setDisplayID(-255);
 		args.setup = 1;
@@ -294,7 +304,7 @@ static void saveBootConfig(AmigaApplication * app)
 	}
 	XMFile f(System::getConfigFileName(), true);
 
-	settingsDatabase->store("AMIGA_DISPLAY_ID", app->getDisplayID());
+	settingsDatabase->store("AMIGA_DISPLAY_ID", persistentDisplayID(app->getDisplayID()));
 	settingsDatabase->store("AMIGA_AUDIO_DRIVER", app->getAudioDriver());
 	settingsDatabase->store("AMIGA_AUDIO_MIXER", app->getAudioMixer());
 
@@ -391,7 +401,7 @@ static void reallocDisplayModes(BOOL renew)
 		displayCount++;                                               \
 	} while(0);
 
-static Screen * discoverDisplayModes()
+static Screen * discoverDisplayModes(LONG preferred)
 {
 	ULONG modeID, readID;
 	ULONG result;
@@ -420,7 +430,10 @@ static Screen * discoverDisplayModes()
 #ifdef MILKY_AMIGA_SDL
 	displayModeNames[displayCount] = new char[64];
 	strcpy(displayModeNames[displayCount], "SDL RTG: 640x480, RGB565");
-	ADD_DISPLAY_MODE(-5, 640, 480, 16);
+	ADD_DISPLAY_MODE(AmigaApplication::SDL_FULL, 640, 480, 16);
+	displayModeNames[displayCount] = new char[64];
+	strcpy(displayModeNames[displayCount], "Win: SDL RTG 640x480, RGB565");
+	ADD_DISPLAY_MODE(AmigaApplication::SDL_WINDOW, 640, 480, 16);
 	return pubScreen;
 #endif
 	// All three chipsets can display four planes in interlaced hires.
@@ -428,11 +441,23 @@ static Screen * discoverDisplayModes()
 	displayModeNames[displayCount] = new char[64];
 	strcpy(displayModeNames[displayCount], "OCS/ECS/AGA: 640x480, 16 colors");
 	ADD_DISPLAY_MODE(HIRESLACE_KEY, 640, 480, 4);
-	if (args.aga || args.setup) SetChipRev(SETCHIPREV_BEST);
+	if (preferred == AmigaApplication::AGA_MODE || args.setup) SetChipRev(SETCHIPREV_BEST);
 	if (reinterpret_cast<struct GfxBase *>(GfxBase)->ChipRevBits0 & GFXF_AA_LISA) {
 		displayModeNames[displayCount] = new char[64];
 		strcpy(displayModeNames[displayCount], "AGA: 640x480, 256 colors");
 		ADD_DISPLAY_MODE(AmigaApplication::AGA_MODE, 640, 480, 8);
+	}
+	// A public planar screen needs a clipped Intuition RastPort. The
+	// direct chipset converter is reserved for our own borderless screen.
+	if (GetBitMapAttr(pubScreen->RastPort.BitMap,BMA_FLAGS)&BMF_STANDARD) {
+		displayModeNames[displayCount] = new char[64];
+		strcpy(displayModeNames[displayCount], "Win: Planar 640x480, 16 colors");
+		ADD_DISPLAY_MODE(AmigaApplication::PLANAR_WINDOW,640,480,4);
+		if (reinterpret_cast<struct GfxBase *>(GfxBase)->ChipRevBits0 & GFXF_AA_LISA) {
+			displayModeNames[displayCount] = new char[64];
+			strcpy(displayModeNames[displayCount], "Win: AGA 640x480, 256 colors");
+			ADD_DISPLAY_MODE(AmigaApplication::AGA_WINDOW,640,480,8);
+		}
 	}
 	if (!P96Base && !CyberGfxBase)
 		return pubScreen;
@@ -485,6 +510,9 @@ static Screen * discoverDisplayModes()
 			if (!IsCyberModeID(readID)) continue;
 			dimensionInfo.MaxDepth = GetCyberIDAttr(CYBRIDATTR_DEPTH,readID);
 		}
+		// Render RGB565 into true-colour desktop windows. Both RTG
+		// blitters convert the source format to the screen format.
+		if (isWindowed && dimensionInfo.MaxDepth>16) dimensionInfo.MaxDepth=16;
 		if (!(isWindowed && useSAGA && isV4Core) &&
 		    dimensionInfo.MaxDepth != 8 && dimensionInfo.MaxDepth != 16) continue;
 
@@ -513,7 +541,7 @@ static Screen * discoverDisplayModes()
 				ADD_DISPLAY_MODE(-3, 640, 480, 4);
 
 				displayModeNames[displayCount] = new char[256];
-				sprintf(displayModeNames[displayCount], "Win: 640x480 %ld-bit", dimensionInfo.MaxDepth);
+				sprintf(displayModeNames[displayCount], "Win: 640x480 %ld-bit", long(dimensionInfo.MaxDepth));
 				ADD_DISPLAY_MODE(-4, 640, 480, dimensionInfo.MaxDepth);
 			}
 		} else {
@@ -568,12 +596,13 @@ static int setup(AmigaApplication * app)
 	#ifdef MILKY_MUI
 	if (MUIInterface::enabled()) {
 		// Native MUI owns its screen. Never enumerate or start an SDL or RTG display.
-		unsigned mode=0, mix=app->getAudioMixer();
+		unsigned mode=args.windowed?1:0, mix=app->getAudioMixer();
 		if (mix>2) mix=0;
-		char label[]="Native MUI";
-		char *screens[]={label,NULL};
+		char full[]="MUI fullscreen", win[]="MUI window";
+		char *screens[]={full,win,NULL};
 		if (args.setup && !MUIInterface::setup(screens,driverNames,mixTypeNames,mode,driverIndex,mix))
 			return 1;
+		MUIInterface::setWindowed(mode==1);
 		app->setAudioDriver(drivers[driverIndex]);
 		app->setAudioMixer(mixTypes[mix]);
 		return 0;
@@ -581,7 +610,7 @@ static int setup(AmigaApplication * app)
 #endif
 	INFO("Starting setup", NULL);
 
-	if(!(pubScreen = discoverDisplayModes())) {
+	if(!(pubScreen = discoverDisplayModes(app->getDisplayID()))) {
 		ERROR("Error discovering display mode", NULL);
 		return -4;
 	}
@@ -594,11 +623,28 @@ static int setup(AmigaApplication * app)
 		}
 	}
 
-	if (args.rtg) {
 #ifdef MILKY_AMIGA_SDL
-		displayIndex = 0;
+	if (args.rtg || args.fullscreen || args.windowed) {
+		displayIndex = args.windowed ? 1 : 0;
 		foundDisplay = true;
+	}
 #else
+	if (args.windowed) {
+		foundDisplay=false;
+		for (int i=0;i<displayCount;++i) {
+			const LONG id=displayModeIDs[i];
+			if (id>=0) continue;
+			if (args.aga && id!=AmigaApplication::AGA_WINDOW) continue;
+			if (args.planar && id!=AmigaApplication::PLANAR_WINDOW) continue;
+			const bool planar=id==AmigaApplication::PLANAR_WINDOW || id==AmigaApplication::AGA_WINDOW;
+			if (args.rtg && planar) continue;
+			if (!foundDisplay || (!planar && displayModeDepths[i]>displayModeDepths[displayIndex])) {
+				foundDisplay=true;
+				displayIndex=i;
+			}
+		}
+		if (!foundDisplay) ret=-4;
+	} else if (args.rtg) {
 		foundDisplay = false;
 		for (int i=0; i<displayCount; ++i) {
 			if (displayModeIDs[i] < 0 || displayModeIDs[i]==HIRESLACE_KEY ||
@@ -611,9 +657,10 @@ static int setup(AmigaApplication * app)
 			}
 		}
 		if (!foundDisplay) ret = -4;
+	} else if (args.fullscreen && foundDisplay && displayModeIDs[displayIndex]<0)
+		foundDisplay=false;
 #endif
-		args.setup = 0;
-	}
+	if (args.rtg) args.setup=0;
 
 	// If not found, take first
 	if(!foundDisplay) {
@@ -891,11 +938,17 @@ static int boot(int argc, char * argv[])
 	if(args.file) app->setLoadFile(args.file);
 	if(args.ahi) app->setAudioDriver(AmigaApplication::AHI);
 	if(args.hybrid) app->setAudioDriver(AmigaApplication::PaulaAHI);
+	if (args.windowed && args.fullscreen) {
+		puts("Choose WINDOWED or FULLSCREEN.");
+		delete app;
+		return 5;
+	}
 	if (args.dmaDelay || args.dmaLevel) {
 		LONG delay=args.dmaDelay ? *args.dmaDelay : 40;
 		LONG level=args.dmaLevel ? *args.dmaLevel : 50;
 		if (delay<0 || delay>100 || delay%20 || level<0 || level>100) {
 			printf("DMADELAY must be 0 to 100 ms in 20 ms steps and DMALEVEL 0 to 100 percent.\n");
+			delete app;
 			return 5;
 		}
 		app->setHybridTiming(delay/20,level);
@@ -935,7 +988,7 @@ static int boot(int argc, char * argv[])
 #ifdef MILKY_MUI_DEFAULT
 	args.mui = 1;
 #endif
-	MUIInterface::configure(args.mui,args.octamed);
+	MUIInterface::configure(args.mui,args.octamed,args.windowed);
 	if (args.mui || args.octamed) {
 		ret=MUIInterface::enabled() ? setup(app) : -1;
 		if (!ret) {
@@ -987,7 +1040,7 @@ int main2(int argc, char * argv[])
 	struct RDArgs * rd;
 	int ret = 0;
 
-	rd = ReadArgs("SETUP/S,AHI/S,HYBRID/S,PLANAR/S,AGA/S,RTG/S,MUI/S,OCTAMED/S,DMADELAY/K/N,DMALEVEL/K/N,FILE", (LONG *) &args, NULL);
+	rd = ReadArgs("SETUP/S,AHI/S,HYBRID/S,PLANAR/S,AGA/S,RTG/S,MUI/S,OCTAMED/S,WINDOWED/S,FULLSCREEN/S,DMADELAY/K/N,DMALEVEL/K/N,FILE", (LONG *) &args, NULL);
 
 	INFO("Checking hardware", NULL);
 

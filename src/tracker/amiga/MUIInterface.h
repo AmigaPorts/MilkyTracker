@@ -37,7 +37,8 @@ namespace MUIInterface
 		signed char trace[GridTracks][48];
 	};
 
-	void configure(bool standard, bool octamed);
+	void configure(bool standard, bool octamed, bool inWindow=false);
+	void setWindowed(bool inWindow);
 	bool enabled();
 	bool setup(char **screens, const char **drivers, const char **mixers,
 	           unsigned &screen, unsigned &driver, unsigned &mixer);

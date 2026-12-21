@@ -272,12 +272,19 @@ int AmigaApplication::start()
                 ret = 6;
             }
         } else if (pubScreen = LockPubScreen(NULL)) {
+            int innerWidth=windowSize.width,innerHeight=windowSize.height;
+            if (isPlanarWindow()) {
+                const int maxWidth=pubScreen->Width-pubScreen->WBorLeft-pubScreen->WBorRight;
+                const int maxHeight=pubScreen->Height-pubScreen->WBorTop-pubScreen->WBorBottom-pubScreen->Font->ta_YSize-4;
+                if (innerWidth>maxWidth) innerWidth=maxWidth;
+                if (innerHeight>maxHeight) innerHeight=maxHeight;
+            }
             window = OpenWindowTags(NULL,
                 WA_CustomScreen  , (_sfdc_vararg) pubScreen,
-                WA_Left          , (_sfdc_vararg)(pubScreen->Width - windowSize.width) / 2,
-                WA_Top           , (_sfdc_vararg)(pubScreen->Height - windowSize.height) / 2,
-                WA_InnerWidth    , (_sfdc_vararg)windowSize.width,
-                WA_InnerHeight   , (_sfdc_vararg)windowSize.height,
+                WA_Left          , (_sfdc_vararg)(isPlanarWindow()?0:(pubScreen->Width - innerWidth)/2),
+                WA_Top           , (_sfdc_vararg)(isPlanarWindow()?0:(pubScreen->Height - innerHeight)/2),
+                WA_InnerWidth    , (_sfdc_vararg)innerWidth,
+                WA_InnerHeight   , (_sfdc_vararg)innerHeight,
                 WA_Title         , (_sfdc_vararg) "Loading MilkyTracker ...",
                 WA_DragBar       , TRUE,
                 WA_DepthGadget   , TRUE,
@@ -379,6 +386,10 @@ AmigaApplication::setMousePosition(pp_int32 x, pp_int32 y)
 {
     mousePosition.x = x - window->BorderLeft;
     mousePosition.y = y - window->BorderTop;
+    if (isPlanarWindow()) {
+        mousePosition.x+=displayDevice->viewX();
+        mousePosition.y+=displayDevice->viewY();
+    }
 }
 
 #ifndef MILKY_AMIGA_SDL
@@ -452,6 +463,10 @@ AmigaApplication::loop()
                         keyQualifierCtrlPressed = (msg->Qualifier & IEQUALIFIER_CONTROL) ? true : false;
                         keyQualifierAltPressed = (msg->Qualifier & (IEQUALIFIER_LALT | IEQUALIFIER_RALT)) ? true : false;
 
+                        if (isPlanarWindow() && keyQualifierAltPressed && msg->Code>=0x4c && msg->Code<=0x4f) {
+                            displayDevice->panWindow(msg->Code);
+                            break;
+                        }
                         switch(msg->Code) {
                         case 0x7a:
                         case 0x7b:

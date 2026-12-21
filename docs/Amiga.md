@@ -18,8 +18,8 @@ a screen at run time.
 | --- | --- | --- |
 | NATIVE (default) | 640×480 interlaced planar, 16 colors on OCS/ECS/AGA or 256 on AGA. Window or fullscreen on RTG | OS 3.x, optional Picasso96 or CyberGraphX |
 | MUI | Native build with standard MUI selected by default | MUI 3.8 |
-| SDL12 | SDL 1.2 RTG fullscreen, RGB565 software surface | CGX or Picasso96 with CGX support |
-| SDL2 | SDL2 RTG fullscreen, RGB565 software surface | Matching sdl2.library v33 in LIBS: for the shared build |
+| SDL12 | SDL 1.2 RTG window or fullscreen, RGB565 software surface | CGX or Picasso96 with CGX support |
+| SDL2 | SDL2 RTG window or fullscreen, RGB565 software surface | Matching sdl2.library v33 in LIBS: for the shared build |
 
 ### Optional MUI interfaces
 
@@ -36,10 +36,12 @@ without either switch to use PPUI.
 | Standard | `MilkyTracker MUI Work:Modules/Fairlight` | `MilkyTracker -mui` |
 | Classic | `MilkyTracker OCTAMED Work:Modules/Fairlight` | `MilkyTracker -octamed` |
 
-Both choices open a dedicated native screen on 68k, bypassing SDL video,
-RTG and PPUI startup. They use the same ModuleEditor and PlayerMaster as
+Both choices default to a dedicated native screen on 68k. Add `WINDOWED`
+to use the public screen. MUI provides scrollbars on small desktops and
+uses the available desktop colours. Both modes bypass SDL video, RTG
+initialization and PPUI. They use the same ModuleEditor and PlayerMaster as
 the regular tracker. Supplying a module on the command line starts playback.
-Run `MilkyTracker SETUP MUI` for the native MUI audio and mixer selector.
+Run `MilkyTracker SETUP MUI` for the native display, audio and mixer selector.
 Plain `SETUP` uses the original GadTools selector on the native build.
 
 Standard mode uses the shared main editor layout at 640×480 interlaced.
@@ -100,6 +102,14 @@ stay unavailable in MUI. The meters estimate peaks from a short interval
 of each active sample.
 
 ### Display and audio selection
+
+On OS 3.x, use `WINDOWED` or `FULLSCREEN` with the selected frontend.
+The planar OCS/ECS/AGA modes always start fullscreen unless you request
+a window on this launch with `WINDOWED` or the setup selector. A planar
+window uses the Workbench palette. Use Alt and the cursor keys to pan
+when the editor is larger than the window. RTG windows require an RTG
+desktop. On PPC use `-windowed` or `-fullscreen` with SDL or MUI.
+Amiga PPUI defaults to flat controls and honours a saved preference.
 
 Run `MilkyTracker SETUP` to choose a display and audio driver. The following
 examples skip the selector and load a module. Supply the actual path to your

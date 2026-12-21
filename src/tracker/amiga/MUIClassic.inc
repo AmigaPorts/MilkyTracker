@@ -261,18 +261,11 @@ static bool openClassic(bool welcome)
 	if (!font || font->tf_YSize!=8 || font->tf_LoChar>32 || font->tf_HiChar<127) return false;
 	prepareFont();
 	static UWORD pens[]={Ink,Paper,Ink,White,Shadow,Ink,White,Paper,White,Ink,White,Ink,(UWORD)~0};
-	classicScreen=OpenScreenTags(NULL,SA_Pens,(ULONG)pens,
-#ifndef MILKY_AMIGA_PPC
-		SA_DisplayID,HIRES_KEY,
-#endif
-		SA_Width,640,SA_Height,256,SA_Depth,4,SA_Type,CUSTOMSCREEN,
-		SA_Quiet,TRUE,SA_ShowTitle,FALSE,SA_Title,(ULONG)MILKYTRACKER_VERSION_STRING,TAG_DONE);
-	if (!classicScreen) return false;
 	UWORD palette[]={0x000,0x99a,0xccc,0x667,0x99a,0xf99,0x090,0xae0,0xff2,0xf92,0xf22,0x888,0x0b0,0x2d0,0x7f0,0xfe2};
-	LoadRGB4(&classicScreen->ViewPort,palette,sizeof(palette)/sizeof(palette[0]));
+	if (!editorScreen(pens,palette,256)) return false;
 	// Precompute one dithered gradient in chip RAM. One blit per visible
 	// channel suffices even on the four-bit OCS screen.
-	meter=AllocBitMap(16,56,4,BMF_CLEAR,classicScreen->RastPort.BitMap);
+	meter=AllocBitMap(16,56,GetBitMapAttr(classicScreen->RastPort.BitMap,BMA_DEPTH),BMF_CLEAR,classicScreen->RastPort.BitMap);
 	if (meter) {
 		RastPort rp;
 		InitRastPort(&rp);
@@ -282,7 +275,7 @@ static bool openClassic(bool welcome)
 		for (int y=0;y<56;++y) for (int x=0;x<16;++x) {
 			int k=(y*64)/55;
 			int n=k/8+((k%8)>bayer[(y%2)*4+x%4]);
-			SetAPen(&rp,ramp[n]);
+			SetAPen(&rp,MUIInterface::pen(ramp[n]));
 			WritePixel(&rp,x,55-y);
 		}
 	}
@@ -348,8 +341,8 @@ static Action classicAction(Action action)
 	case SetRow: input=value(ui.row,MUIA_Numeric_Value); break;
 	case GridSelect: {
 		struct Window *w=nativeWindow();
-		int x=w->MouseX-int(value(pattern,MUIA_LeftEdge));
-		int y=w->MouseY-int(value(pattern,MUIA_TopEdge));
+		int x=w->MouseX-int(WORD(value(pattern,MUIA_LeftEdge)));
+		int y=w->MouseY-int(WORD(value(pattern,MUIA_TopEdge)));
 		if (x<64 || x>=640 || y<24 || y>=120) return None;
 		input=((y-24)/8)*4+(x-64)/144;
 		break;
@@ -447,21 +440,21 @@ static void syncControls(const View &v,bool all)
 static void paintGrid(RastPort &rp,const View &v,bool all)
 {
 	const View &old=ui.last;
-	const int x=value(pattern,MUIA_LeftEdge),y=value(pattern,MUIA_TopEdge);
+	const int x=WORD(value(pattern,MUIA_LeftEdge)),y=WORD(value(pattern,MUIA_TopEdge));
 	if (value(pattern,MUIA_Width)<640 || value(pattern,MUIA_Height)<120) return;
 	SetDrMd(&rp,JAM2);
 	const bool header=all || v.firstTrack!=old.firstTrack || v.tracks!=old.tracks ||
 	                  memcmp(v.muted,old.muted,sizeof(v.muted));
 	if (header) {
-		SetAPen(&rp,Ink);
+		SetAPen(&rp,MUIInterface::pen(Ink));
 		RectFill(&rp,x,y,x+639,y+23);
 		SetFont(&rp,font);
-		SetBPen(&rp,Ink);
+		SetBPen(&rp,MUIInterface::pen(Ink));
 		for (int c=0;c<4 && v.firstTrack+c<v.tracks;++c) {
 			char label[20];
 			const bool mute=v.muted[(v.firstTrack&15)+c];
 			snprintf(label,sizeof(label),mute ? "%d MUTE" : "%d",v.firstTrack+c);
-			SetAPen(&rp,mute ? Grey : Rose);
+			SetAPen(&rp,MUIInterface::pen(mute ? Grey : Rose));
 			Move(&rp,x+124+144*c,y+9);
 			Text(&rp,label,strlen(label));
 		}
@@ -479,15 +472,15 @@ static void paintGrid(RastPort &rp,const View &v,bool all)
 				for (int c=0;c<4;++c)
 					if (v.rows[i][c][0]) memcpy(line+4+9*c,v.rows[i][c],9);
 			}
-			SetAPen(&rp,i==4 ? Light : White);
-			SetBPen(&rp,i==4 ? Shadow : Ink);
+			SetAPen(&rp,MUIInterface::pen(i==4 ? Light : White));
+			SetBPen(&rp,MUIInterface::pen(i==4 ? Shadow : Ink));
 			Move(&rp,x,y+24+i*8+wide.tf_Baseline);
 			Text(&rp,line,40);
 		}
-		SetAPen(&rp,Rose);
+		SetAPen(&rp,MUIInterface::pen(Rose));
 		for (int c=1;c<4;++c) RectFill(&rp,x+63+144*c,y,x+64+144*c,y+119);
 		if (v.cursor>=v.firstTrack && v.cursor<v.firstTrack+4) {
-			SetAPen(&rp,Red);
+			SetAPen(&rp,MUIInterface::pen(Red));
 			int edge=x+64+144*(v.cursor-v.firstTrack);
 			RectFill(&rp,edge,y+56,edge+47,y+56);
 			RectFill(&rp,edge,y+63,edge+47,y+63);
@@ -497,7 +490,7 @@ static void paintGrid(RastPort &rp,const View &v,bool all)
 		if (!v.levels[c]) continue;
 		const int edge=x+64+144*c;
 		if (ui.effects[Trace-History]) {
-			SetAPen(&rp,Rose);
+			SetAPen(&rp,MUIInterface::pen(Rose));
 			for (int i=0;i<48;++i)
 				WritePixel(&rp,edge+i*3,y+91-v.trace[c][i]*26/32);
 		}
@@ -512,15 +505,15 @@ static void paintGrid(RastPort &rp,const View &v,bool all)
 static void paintScope(RastPort &rp,const View &v,bool all)
 {
 	if (!all && (!ui.effects[0] || (!v.playing && !ui.last.playing))) return;
-	int x=value(ui.scope,MUIA_LeftEdge),y=value(ui.scope,MUIA_TopEdge);
+	int x=WORD(value(ui.scope,MUIA_LeftEdge)),y=WORD(value(ui.scope,MUIA_TopEdge));
 	int width=value(ui.scope,MUIA_Width),height=value(ui.scope,MUIA_Height);
 	if (height<10 || width<64) return;
-	SetBPen(&rp,Paper);
+	SetBPen(&rp,MUIInterface::pen(Paper));
 	if (all || !v.playing) {
 		memset(ui.bars,0,sizeof(ui.bars));
-		SetAPen(&rp,Paper);
+		SetAPen(&rp,MUIInterface::pen(Paper));
 		RectFill(&rp,x,y,x+width-1,y+height-1);
-		SetAPen(&rp,Ink);
+		SetAPen(&rp,MUIInterface::pen(Ink));
 		int bottom=y+height-8;
 		for (int edge : {x+14,x+width/2-8,x+width/2+8,x+width-15})
 			RectFill(&rp,edge,y+7,edge,bottom);
@@ -551,14 +544,14 @@ static void paintScope(RastPort &rp,const View &v,bool all)
 			if (old!=next) {
 				int px=left+j*8;
 				if (old>next) {
-					SetAPen(&rp,Paper);
+					SetAPen(&rp,MUIInterface::pen(Paper));
 					RectFill(&rp,px,bottom-old+1,px+7,bottom-next);
 				} else {
-					SetAPen(&rp,Red);
+					SetAPen(&rp,MUIInterface::pen(Red));
 					RectFill(&rp,px,bottom-next+1,px+7,bottom-old);
-					SetAPen(&rp,Rose);
+					SetAPen(&rp,MUIInterface::pen(Rose));
 					RectFill(&rp,px+2,bottom-next+1,px+5,bottom-old);
-					SetAPen(&rp,White);
+					SetAPen(&rp,MUIInterface::pen(White));
 					RectFill(&rp,px+3,bottom-next+1,px+4,bottom-old);
 				}
 			}
@@ -569,9 +562,9 @@ static void paintScope(RastPort &rp,const View &v,bool all)
 
 static void paintWelcome(RastPort &rp)
 {
-	const int x=value(pattern,MUIA_LeftEdge), y=value(pattern,MUIA_TopEdge);
+	const int x=WORD(value(pattern,MUIA_LeftEdge)), y=WORD(value(pattern,MUIA_TopEdge));
 	const int width=value(pattern,MUIA_Width), height=value(pattern,MUIA_Height);
-	SetAPen(&rp,Ink);
+	SetAPen(&rp,MUIInterface::pen(Ink));
 	RectFill(&rp,x,y,x+width-1,y+height-1);
 	const int w=sizeof(logo[0])*4, h=sizeof(logo)/sizeof(logo[0]);
 	if (width<w || height<h) return;
@@ -583,7 +576,7 @@ static void paintWelcome(RastPort &rp)
 			int next=i==w ? Ink : pens[(logo[r][i/4]>>(6-2*(i%4)))&3];
 			if (next==pen) continue;
 			if (pen!=Ink) {
-				SetAPen(&rp,pen);
+				SetAPen(&rp,MUIInterface::pen(pen));
 				RectFill(&rp,left+start,top+r,left+i-1,top+r);
 			}
 			start=i;

@@ -47,12 +47,12 @@ bool DisplayDevice_Amiga::init()
 	initialized = true;
 #if SDL_MAJOR_VERSION >= 2
 	sdlWindow = VIDEO(CreateWindow)("MilkyTracker",SDL_WINDOWPOS_UNDEFINED,
-	                               SDL_WINDOWPOS_UNDEFINED,width,height,SDL_WINDOW_FULLSCREEN);
+	                               SDL_WINDOWPOS_UNDEFINED,width,height,app->isFullScreen()?SDL_WINDOW_FULLSCREEN:0);
 	if (!sdlWindow) { ERROR("SDL video initialization failed: %s", VIDEO(GetError)()); return false; }
 	surface = VIDEO(GetWindowSurface)(sdlWindow);
 	VIDEO(StartTextInput)();
 #else
-	surface = SDL_SetVideoMode(width,height,16,SDL_SWSURFACE | SDL_FULLSCREEN);
+	surface = SDL_SetVideoMode(width,height,16,SDL_SWSURFACE | (app->isFullScreen()?SDL_FULLSCREEN:0));
 	SDL_WM_SetCaption("MilkyTracker",NULL);
 	SDL_EnableUNICODE(1);
 	SDL_EnableKeyRepeat(SDL_DEFAULT_REPEAT_DELAY,SDL_DEFAULT_REPEAT_INTERVAL);

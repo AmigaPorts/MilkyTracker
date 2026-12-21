@@ -52,7 +52,7 @@ class NativeSections
 			MUIA_List_ConstructHook,MUIV_List_ConstructHook_String,
 			MUIA_List_DestructHook,MUIV_List_DestructHook_String,TAG_DONE);
 		return MUI_NewObject(MUIC_Listview,MUIA_Listview_List,(ULONG)list,
-			MUIA_FixWidth,600,MUIA_FixHeight,isClassic()?150:330,TAG_DONE);
+			MUIA_FixWidth,600,MUIA_FixHeight,classicScreen->Height<400?150:330,TAG_DONE);
 	}
 	void fillManual()
 	{

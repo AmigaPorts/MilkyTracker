@@ -176,16 +176,9 @@ static bool openStandard(bool classicLayout)
 	if (!font) return false;
 	prepareTiny();
 	static UWORD pens[]={1,0,1,2,3,4,1,0,2,1,2,1,(UWORD)~0};
-	classicScreen=OpenScreenTags(NULL,SA_Pens,(ULONG)pens,
-#ifndef MILKY_AMIGA_PPC
-		SA_DisplayID,HIRESLACE_KEY,
-#endif
-		SA_Width,640,SA_Height,480,SA_Depth,4,SA_Type,CUSTOMSCREEN,
-		SA_Quiet,TRUE,SA_ShowTitle,FALSE,SA_Title,(ULONG)MILKYTRACKER_VERSION_STRING,TAG_DONE);
-	if (!classicScreen) return false;
 	UWORD palette[]={0x99a,0x000,0xeee,0x445,0xadf,0xfc8,0x9ec,0x000,
 	                 0x99a,0xeee,0xeee,0x445,0x000,0x000,0x000,0xadf};
-	LoadRGB4(&classicScreen->ViewPort,palette,16);
+	if (!editorScreen(pens,palette,480)) return false;
 	if (!show(normal.root(classicLayout),MILKYTRACKER_VERSION_STRING,classicScreen)) return false;
 	normal.connect();
 	return true;
@@ -273,10 +266,13 @@ static Action standardAction(ULONG id)
 	case LISTBOX_SAMPLES: input=value(normal.find(id),MUIA_List_Active); return SetSample;
 	case PATTERN_EDITOR: {
 		struct Window *w=nativeWindow();
-		if (w->MouseX<GridLeft*8 || w->MouseY<GridStart || w->MouseY>=GridStart+GridRows*8) return None;
-		input=(w->MouseX-GridLeft*8)/(GridStride*8);
+		Object *grid=normal.find(PATTERN_EDITOR);
+		int x=w->MouseX-WORD(value(grid,MUIA_LeftEdge));
+		int y=w->MouseY-WORD(value(grid,MUIA_TopEdge))-(GridStart-GridTop);
+		if (x<GridLeft*8 || y<0 || y>=GridRows*8) return None;
+		input=(x-GridLeft*8)/(GridStride*8);
 		if (input>=GridTracks) return None;
-		input+=((w->MouseY-GridStart)/8)*GridTracks;
+		input+=(y/8)*GridTracks;
 		return GridSelect;
 	}
 	default: return None;
@@ -312,11 +308,11 @@ static void paintSignal(RastPort &rp,Object *object,const View &v,int c,bool all
 	const int mid=(top+10+bottom)/2;
 	if (all || lastNormal.firstTrack!=v.firstTrack || lastNormal.tracks!=v.tracks ||
 	    v.muted[c]!=lastNormal.muted[c]) {
-		SetAPen(&rp,7);
+		SetAPen(&rp,pen(7));
 		RectFill(&rp,left,top,right,bottom);
 		if (!visible) return;
-		SetBPen(&rp,7);
-		SetAPen(&rp,v.muted[c]?5:4);
+		SetBPen(&rp,pen(7));
+		SetAPen(&rp,pen(v.muted[c]?5:4));
 		char label[12];
 		snprintf(label,sizeof(label),v.muted[c]?"%02d MUTE":"%02d",v.firstTrack+c+1);
 		Move(&rp,left+2,top+font->tf_Baseline+1);
@@ -324,11 +320,11 @@ static void paintSignal(RastPort &rp,Object *object,const View &v,int c,bool all
 	}
 	if (!visible) return;
 	// Pens 7 and 15 differ in one bit. Only redraw that bitplane for the trace.
-	SetWriteMask(&rp,8);
-	SetAPen(&rp,7);
+	if (!windowed) SetWriteMask(&rp,8);
+	SetAPen(&rp,pen(7));
 	RectFill(&rp,left,top+10,right-5,bottom);
-	SetAPen(&rp,15);
-	SetBPen(&rp,7);
+	SetAPen(&rp,pen(15));
+	SetBPen(&rp,pen(7));
 	if (!v.levels[c] || v.muted[c]) {
 		RectFill(&rp,left+1,mid,right-1,mid);
 	} else {
@@ -340,12 +336,12 @@ static void paintSignal(RastPort &rp,Object *object,const View &v,int c,bool all
 		Move(&rp,points[0],points[1]);
 		PolyDraw(&rp,47,points+2);
 	}
-	SetWriteMask(&rp,0xff);
+	if (!windowed) SetWriteMask(&rp,0xff);
 	int level=std::min(512,v.levels[c]);
 	int y=bottom-level*(bottom-top)/512;
-	SetAPen(&rp,7);
+	SetAPen(&rp,pen(7));
 	if (y>top) RectFill(&rp,right-4,top,right-1,y-1);
-	SetAPen(&rp,6);
+	SetAPen(&rp,pen(6));
 	RectFill(&rp,right-4,y,right-1,bottom);
 }
 
@@ -391,42 +387,85 @@ static void paintNormal(const View &v,bool all)
 
 static void paintPattern(RastPort &rp,const View &v,const View &last,bool all)
 {
+	Object *grid=normal.find(PATTERN_EDITOR);
+	const int left=WORD(value(grid,MUIA_LeftEdge)), top=WORD(value(grid,MUIA_TopEdge));
+	const int base=top+GridStart-GridTop;
 	if (all || last.entry!=v.entry) {
-		SetAPen(&rp,1);
-		RectFill(&rp,0,GridTop,639,GridStart-1);
-		SetBPen(&rp,1);
-		SetAPen(&rp,4);
+		SetAPen(&rp,pen(1));
+		RectFill(&rp,left,top,left+639,base-1);
+		SetBPen(&rp,pen(1));
+		SetAPen(&rp,pen(4));
 		const char *hint=v.entry?"EDIT  /  SPACE TO STOP EDITING":"NOTE  /  USE SPACE TO RECORD";
-		Move(&rp,32,GridStart-4);
+		Move(&rp,left+32,base-4);
 		Text(&rp,hint,strlen(hint));
 	}
 	const bool rebuild=all || v.tracks!=last.tracks || v.firstTrack!=last.firstTrack;
 	const int center=GridRows/2;
 	const int middle=GridStart+center*8;
+	// The desktop owns its bitplanes. Render through the clipped window
+	// RastPort using allocated pens and coordinates relative to the Area.
+	if (windowed) {
+		// Leave the first character cell of each track untouched on
+		// updates. Its divider is static even on a two-plane Workbench.
+		if (rebuild) {
+			SetAPen(&rp,pen(1));
+			RectFill(&rp,left,base,left+639,base+GridRows*8-1);
+			SetAPen(&rp,pen(0));
+			for (int c=0;c<GridTracks && v.firstTrack+c<=v.tracks;++c) {
+				int x=left+trackEdge(c);
+				RectFill(&rp,x,base,x,base+GridRows*8-1);
+			}
+		}
+		const int bottom=nativeWindow()->Height;
+		for (int r=0;r<GridRows;++r) {
+			int y=base+r*8;
+			if (y+8<=0 || y>=bottom) continue;
+			bool selection=r==center && (v.cursor!=last.cursor || v.entry!=last.entry);
+			if (!rebuild && !selection && !memcmp(v.lines[r],last.lines[r],80)) continue;
+			SetAPen(&rp,pen(r==center?1:2));
+			SetBPen(&rp,pen(r==center?2:1));
+			Move(&rp,left,y+font->tf_Baseline);
+			Text(&rp,v.lines[r],GridLeft);
+			for (int c=0;c<GridTracks && v.firstTrack+c<v.tracks;++c) {
+				int x=GridLeft+1+c*GridStride;
+				if (!rebuild && !selection &&
+				    !memcmp(v.lines[r]+x,last.lines[r]+x,GridStride-1)) continue;
+				Move(&rp,left+x*8,y+font->tf_Baseline);
+				Text(&rp,v.lines[r]+x,GridStride-1);
+				if (r==center && v.cursor==v.firstTrack+c) {
+					SetBPen(&rp,pen(v.entry?5:6));
+					Move(&rp,left+x*8,y+font->tf_Baseline);
+					Text(&rp,v.lines[r]+x,3);
+					SetBPen(&rp,pen(2));
+				}
+			}
+		}
+		return;
+	}
 	// Keep the background, selection and separators in the lower three
 	// planes. One native Text call then updates a full row in plane 3.
 	if (rebuild) {
-		SetAPen(&rp,1);
+		SetAPen(&rp,pen(1));
 		RectFill(&rp,0,GridStart,639,GridStart+GridRows*8-1);
 	}
 	if (rebuild || last.cursor!=v.cursor || last.entry!=v.entry) {
 		SetWriteMask(&rp,7);
-		SetAPen(&rp,4);
+		SetAPen(&rp,pen(4));
 		RectFill(&rp,0,middle,639,middle+7);
 		if (v.cursor>=v.firstTrack && v.cursor<v.firstTrack+GridTracks) {
 			int x=trackEdge(v.cursor-v.firstTrack)+8;
-			SetAPen(&rp,v.entry?5:6);
+			SetAPen(&rp,pen(v.entry?5:6));
 			RectFill(&rp,x,middle,x+23,middle+7);
 		}
-		SetAPen(&rp,0);
+		SetAPen(&rp,pen(0));
 		for (int c=0;c<GridTracks && v.firstTrack+c<=v.tracks;++c) {
 			int x=trackEdge(c);
 			RectFill(&rp,x,rebuild?GridStart:middle,x,rebuild?GridStart+GridRows*8-1:middle+7);
 		}
 	}
 	SetWriteMask(&rp,8);
-	SetAPen(&rp,9);
-	SetBPen(&rp,1);
+	SetAPen(&rp,pen(9));
+	SetBPen(&rp,pen(1));
 	// Scroll just the glyph plane. A jump, edit or repaint may have
 	// invalidated the overlap, so verify it before reusing screen pixels.
 	int delta=v.row-last.row;

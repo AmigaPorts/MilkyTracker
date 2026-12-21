@@ -3,6 +3,7 @@
 #include "../../tracker/amiga/Log.h"
 #include "Graphics.h"
 #include "PPMutex.h"
+#include <algorithm>
 
 #include <intuition/intuitionbase.h>
 
@@ -74,7 +75,11 @@ DisplayDevice_Amiga::~DisplayDevice_Amiga()
             if(unalignedScreenBuffer[i])
                 FreeMem(unalignedScreenBuffer[i], (pitch * height) + 32);
     } else if(useRTGMode) {
-        restorePalette();
+        if (lineBitmap) {
+            WaitBlit();
+            FreeBitMap(lineBitmap);
+            releasePens();
+        } else restorePalette();
 
         if(unalignedOffScreenBuffer)
             FreeMem(unalignedOffScreenBuffer, (pitch * height) + 32);
@@ -107,6 +112,10 @@ DisplayDevice_Amiga::init()
     // Detect display mode
     if(app->isPlanar()) {
         screenMode = PLANAR;
+        if (app->isPlanarWindow()) {
+            lineBitmap=AllocBitMap(width,1,GetBitMapAttr(rastPort->BitMap,BMA_DEPTH),BMF_CLEAR,rastPort->BitMap);
+            if (!lineBitmap) return false;
+        }
     } else if(useRTGWindowed) {
         screenMode = bpp == 16 ? RTG_WINDOWED_16 : RTG_WINDOWED_8;
 
@@ -264,6 +273,25 @@ DisplayDevice_Amiga::setActive(bool active)
     }
 }
 
+void DisplayDevice_Amiga::panWindow(unsigned key)
+{
+    const int w=window->Width-window->BorderLeft-window->BorderRight;
+    const int h=window->Height-window->BorderTop-window->BorderBottom;
+    const int x=offsetX+(key==0x4e?64:key==0x4f?-64:0);
+    const int y=offsetY+(key==0x4d?64:key==0x4c?-64:0);
+    offsetX=std::max(0,std::min(x,int(width)-w));
+    offsetY=std::max(0,std::min(y,int(height)-h));
+    update(PPRect(0,0,width,height));
+}
+
+void DisplayDevice_Amiga::releasePens()
+{
+    for (unsigned i=0;i<256;++i) {
+        if (allocatedPens[i]) ReleasePen(screen->ViewPort.ColorMap,desktopPens[i]);
+        allocatedPens[i]=false;
+    }
+}
+
 void
 DisplayDevice_Amiga::flush()
 {
@@ -309,8 +337,8 @@ DisplayDevice_Amiga::flush()
                 CopyRect_68080(s, d, stride, stride, pitch, rect->height());
             }
         } else if(screenMode == PLANAR) {
-            // The borderless screen is ours. Convert dirty spans in groups of
-            // eight pixels, respecting the bitmap's actual (possibly interleaved) pitch.
+            // Merge dirty spans. Public windows always go through the
+            // clipped RastPort, never directly into Workbench bitplanes.
             BitMap *bitmap = rastPort->BitMap;
             // Each byte of a long accumulates one plane, MSB first. AGA
             // needs two groups of four planes. Merge overlapping updates on
@@ -330,18 +358,36 @@ DisplayDevice_Amiga::flush()
                     if (rect.x2>right[y]) right[y]=rect.x2>640 ? 640 : rect.x2;
                 }
             }
-            WaitBlit();
-            for (int y=0; y<480; ++y) {
-                const UBYTE *line = static_cast<UBYTE *>(alignedOffScreenBuffer) + y*pitch;
-                for (int x=left[y]; x<right[y]; x+=8) {
-                    unsigned dest=y*bitmap->BytesPerRow+x/8;
-                    for (unsigned plane=0; plane<bpp; plane+=4) {
-                        ULONG bits=0;
-                        for (int k=0; k<8; ++k)
-                            bits=(bits<<1) | spread[(line[x+k]>>plane)&15];
-                        for (unsigned i=0; i<4; ++i) {
-                            bitmap->Planes[plane+i][dest]=bits;
-                            bits>>=8;
+            if (lineBitmap) {
+                RastPort temp;
+                InitRastPort(&temp);
+                temp.BitMap=lineBitmap;
+                UBYTE pixels[640];
+                const int w=window->Width-window->BorderLeft-window->BorderRight;
+                const int h=window->Height-window->BorderTop-window->BorderBottom;
+                for (int y=offsetY;y<offsetY+h && y<480;++y) {
+                    const int start=left[y]<offsetX?offsetX:left[y];
+                    const int end=right[y]>offsetX+w?offsetX+w:right[y];
+                    if (end<=start) continue;
+                    const UBYTE *line=static_cast<UBYTE *>(alignedOffScreenBuffer)+y*pitch;
+                    for (int x=start;x<end;++x) pixels[x-start]=desktopPens[line[x]];
+                    WritePixelLine8(rastPort,window->BorderLeft+start-offsetX,
+                                    window->BorderTop+y-offsetY,end-start,pixels,&temp);
+                }
+            } else {
+                WaitBlit();
+                for (int y=0; y<480; ++y) {
+                    const UBYTE *line = static_cast<UBYTE *>(alignedOffScreenBuffer) + y*pitch;
+                    for (int x=left[y]; x<right[y]; x+=8) {
+                        unsigned dest=y*bitmap->BytesPerRow+x/8;
+                        for (unsigned plane=0; plane<bpp; plane+=4) {
+                            ULONG bits=0;
+                            for (int k=0; k<8; ++k)
+                                bits=(bits<<1) | spread[(line[x+k]>>plane)&15];
+                            for (unsigned i=0; i<4; ++i) {
+                                bitmap->Planes[plane+i][dest]=bits;
+                                bits>>=8;
+                            }
                         }
                     }
                 }
@@ -419,6 +465,18 @@ DisplayDevice_Amiga::setPalette(PPColor * pppal)
 
     int nColors = 1 << currentGraphics->getOperatingBitDepth();
 
+    if (lineBitmap) {
+        releasePens();
+        currentGraphics->setPalette(pppal);
+        ColorMap *map=screen->ViewPort.ColorMap;
+        for (int i=0;i<nColors;++i) {
+            ULONG r=pppal[i].r*0x01010101UL,g=pppal[i].g*0x01010101UL,b=pppal[i].b*0x01010101UL;
+            LONG index=ObtainBestPenA(map,r,g,b,NULL);
+            allocatedPens[i]=index>=0;
+            desktopPens[i]=index>=0?index:FindColor(map,r,g,b,-1);
+        }
+        return;
+    }
     // Store old palette
     if (!app->isFullScreen()) storePalette();
 

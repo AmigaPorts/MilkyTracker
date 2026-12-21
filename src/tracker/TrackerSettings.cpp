@@ -132,7 +132,11 @@ void Tracker::buildDefaultSettings()
 #endif
 
 	// flat controls
+#if defined(AMIGA_ARCH) || defined(MILKY_AMIGA_PPC)
+	settingsDatabase->store("FLATCONTROLS", 1);
+#else
 	settingsDatabase->store("FLATCONTROLS", 0);
+#endif
 	
 	// classic UX
 	settingsDatabase->store("CLASSIC", 0);
