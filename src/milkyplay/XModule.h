@@ -38,7 +38,7 @@
 
 #include "XMFile.h"
 
-#ifdef __AMIGA__
+#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
 #	include <proto/exec.h>
 #endif
 #include "tmm.h"
@@ -77,6 +77,7 @@ struct TXMHeader
 	mp_uword	mainvol;
 	mp_ubyte	ord[MP_MAXORDERS];
 	mp_ubyte	pan[256];
+	mp_ubyte	trackGain[64]; // MED volume + 1. Zero means no per-track setting.
 };
 
 // ** BEWARE :) **
@@ -204,7 +205,7 @@ public:
 
 	static mp_ubyte* allocPaddedMem(mp_uint32 size)
 	{
-#ifdef __AMIGA__
+#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
 		extern APTR AllocSample(ULONG size);
 		mp_ubyte* result = (mp_ubyte *)AllocSample(getPaddedSize(size));
 #else
@@ -230,7 +231,7 @@ public:
 		if (mem == NULL)
 			return;
 
-#ifdef __AMIGA__
+#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
 		extern void FreeSample(APTR mem);
 		FreeSample(getPadStartAddr(mem));
 #else
@@ -663,6 +664,7 @@ public:
 	///////////////////////////////////////////////////
 	// Module exporters								 //
 	///////////////////////////////////////////////////
+	mp_sint32		saveMEDModule(const SYSCHAR* fileName);
 	mp_sint32		saveExtendedModule(const SYSCHAR* fileName, bool isMagic = false, const char* trackerString = NULL);	// FT2 (.XM)
 	mp_sint32		saveProtrackerModule(const SYSCHAR* fileName, bool isMagic = false); 									// Protracker compatible (.MOD)
 	mp_sint32		saveMagicalModule(const SYSCHAR* fileName, bool isExtended = true);										// Titan's Magic Module (.TMM)

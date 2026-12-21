@@ -27,6 +27,7 @@ add_library(milkyplay STATIC
     AudioDriver_WAVWriter.cpp
     ChannelMixer.cpp
     ExporterXM.cpp
+    ExporterMED.cpp
     LittleEndian.cpp
     Loader669.cpp
     LoaderAMF.cpp
@@ -169,9 +170,15 @@ elseif(AROS OR AMIGA)
             	drivers/amiga/AudioDriver_Arne.h
             	drivers/amiga/AudioDriver_Paula.h
         	)
-		message(STATUS "[m68k-amigaos] Enabled Paula and Arne")
+		option(MILKY_AUDIO_TRACE "Report completed AHI packets and Paula DMA state" OFF)
+		if(MILKY_AUDIO_TRACE)
+			target_compile_definitions(milkyplay PRIVATE MILKY_AUDIO_TRACE)
+		endif()
+		message(STATUS "[m68k-amigaos] Enabled Paula, AHI, Paula + AHI and Arne")
 	else()
-		message(STATUS "[*-amigaos] Enabled AHI")
+		target_sources(milkyplay PRIVATE drivers/sdl/AudioDriver_SDL.cpp)
+		target_include_directories(milkyplay PUBLIC drivers/sdl ${SDL_INCLUDE_DIRS})
+		message(STATUS "Enabled SDL audio (AHI backend)")
 	endif()
 
     target_include_directories(milkyplay PRIVATE

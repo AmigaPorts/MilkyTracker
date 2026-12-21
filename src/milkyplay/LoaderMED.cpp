@@ -153,6 +153,7 @@ struct MED
 		case 5: case 6: if (!arg) cmd -= 2; break;
 		case 9: if (!arg || arg > 32) return; cmd = 0x1c; break;
 		case 12:
+			if (!hexVolume && arg >= 0x99) return;
 			if (!hexVolume) arg = (arg>>4)*10 + (arg&15);
 			else arg = sevenBit ? ((arg&127)+1)/2 : arg&127;
 			arg = XModule::vol64to255(arg);
@@ -172,7 +173,7 @@ struct MED
 			case 0xf3: cmd=0x39; arg=2; break;
 			case 0xf8: case 0xf9: cmd=0x30; arg=0xf9-arg; break;
 			case 0xfe: arg=0; break;
-			case 0xff: *note=XModule::NOTE_CUT; return;
+			case 0xff: if (!*note) *note=XModule::NOTE_CUT; return;
 			default: return;
 			}
 			break;
@@ -187,7 +188,8 @@ struct MED
 			if (arg>>4) { cmd=0x3d; arg>>=4; }
 			else cmd=0x39;
 			break;
-		case 0x2e: cmd=8; arg=pan(arg); break;
+		case 0x20: if (arg || !*note) return; cmd=0x23; arg=2; break;
+		case 0x2e: if (arg>16 && arg<240) return; cmd=8; arg=pan(arg); break;
 		default: return;
 		}
 		out[0]=cmd;
@@ -263,12 +265,85 @@ struct MED
 		return MP_OK;
 	}
 
+	// All waveform offsets are relative to the synth header. Wave zero in a
+	// hybrid instrument has a six-byte PCM header instead of a word count.
+	const Byte *synthWave(const Byte *synth, unsigned index) const
+	{
+		Offset base = synth-data;
+		if (index >= word(synth+20) || !at(base,278+4*(index+1))) return NULL;
+		Offset relative = dword(synth+278+4*index);
+		if (relative < 278+4*word(synth+20) || relative > size-base) return NULL;
+		return at(base+relative,2);
+	}
+
+	// EN1/EN2 treat a waveform as 128 signed volume values. Approximate
+	// it with the editor's twelve points, retaining the largest bends.
+	bool waveEnvelope(const Byte *synth, unsigned index, bool loop, TEnvelope &env)
+	{
+		const Byte *wave = synthWave(synth,index);
+		if (!wave) return false;
+		bool pcm = !index && word(synth+4)==0xfffe;
+		if (pcm && (!at(wave-data,6) || word(wave+4)!=0)) return false;
+		unsigned bytes = pcm ? dword(wave) : 2*word(wave);
+		const Byte *values = at(wave-data+(pcm ? 6 : 2),bytes);
+		if (!values || bytes<128) return false;
+		const unsigned speed = std::max<unsigned>(1,synth[18]);
+		unsigned positions[12] = {0,127};
+		env.num = 2;
+		while (env.num<12)
+		{
+			int largest = 0;
+			unsigned insert = 0, pos = 0;
+			for (unsigned j=1; j<env.num; ++j)
+			{
+				int a=positions[j-1], b=positions[j];
+				int first=signedByte(values[a]), last=signedByte(values[b]);
+				for (int k=a+1; k<b; ++k)
+				{
+					int estimate = first+(last-first)*(k-a)/(b-a);
+					int error = signedByte(values[k])-estimate;
+					if (error<0) error=-error;
+					if (error>largest) { largest=error; insert=j; pos=k; }
+				}
+			}
+			if (!largest) break;
+			for (unsigned j=env.num; j>insert; --j) positions[j]=positions[j-1];
+			positions[insert]=pos;
+			++env.num;
+		}
+		for (unsigned j=0; j<env.num; ++j)
+		{
+			env.env[j][0] = positions[j]*speed;
+			env.env[j][1] = signedByte(values[positions[j]])+128;
+		}
+		if (loop) { env.type |= 4; env.loope=env.num-1; }
+		return true;
+	}
+
+	// Translate initial waveform selection and sine vibrato into sample
+	// properties. Later waveform changes need a running synth interpreter.
+	unsigned initialWave(const Byte *synth, unsigned &depth, unsigned &rate)
+	{
+		const Byte *table=synth+150;
+		unsigned count=std::min<unsigned>(word(synth+16),128);
+		for (unsigned i=0; i<count; )
+		{
+			unsigned op=table[i++];
+			if (op<0x80) return op;
+			if (i>=count || op<0xf0 || op>0xf5) break;
+			unsigned value=table[i++];
+			if (op==0xf4) depth=value;
+			if (op==0xf5) rate=(value+1)/2; // MED cycle 512, XM cycle 256
+		}
+		return 0;
+	}
+
 	// Map straightforward synth volume tables to an editable XM envelope.
 	// Waveform programs which switch waves use their initial waveform.
-	bool envelope(const Byte *synth, TXMSample &sample)
+	mp_sint32 envelope(const Byte *synth, TXMSample &sample)
 	{
 		TEnvelope env = {};
-		unsigned speed = synth[18], tick = 0, volume = 64;
+		unsigned speed = std::max<unsigned>(1,synth[18]), tick = 0, volume = 64;
 		unsigned count = std::min<unsigned>(word(synth+14),128);
 		const Byte *table = synth+22;
 		for (unsigned i=0; i<count && env.num<12 && tick < 65535; )
@@ -284,7 +359,12 @@ struct MED
 			}
 			if (i >= count) break;
 			unsigned value = table[i++];
-			if (op == 0xf0) speed = value;
+			if ((op == 0xf4 || op == 0xf5) && !env.num && !tick)
+			{
+				if (!waveEnvelope(synth,value,op==0xf5,env)) return MP_LOADER_FAILED;
+				break;
+			}
+			if (op == 0xf0) speed = std::max(1u,value);
 			else if (op == 0xf1) tick += value*speed;
 			else if (op == 0xf2 && value && env.num)
 			{
@@ -294,11 +374,11 @@ struct MED
 			}
 			else break;
 		}
-		if (env.num < 2) return true;
-		env.type = 1;
-		if (!mod.addVolumeEnvelope(env)) return false;
+		if (env.num < 2) return MP_OK;
+		env.type |= 1;
+		if (!mod.addVolumeEnvelope(env)) return MP_OUT_OF_MEMORY;
 		sample.venvnum = ++h.volenvnum;
-		return true;
+		return MP_OK;
 	}
 
 	mp_sint32 instrument(unsigned index, Offset offset)
@@ -314,16 +394,18 @@ struct MED
 		Offset bytes = dword(header);
 		const Byte *synth = NULL;
 		bool waveform = type == 0xffff;
+		unsigned depth=0, rate=0;
 		if (waveform || type == 0xfffe)
 		{
 			synth = at(offset,282);
 			if (!synth || word(synth+20)>64) return MP_LOADER_FAILED;
 			if (!word(synth+20)) return MP_OK;
-			Offset relative = dword(synth+278);
-			if (relative > size-offset) return MP_LOADER_FAILED;
-			offset += relative;
-			const Byte *wave = at(offset, waveform ? 2 : 6);
+			unsigned selected=initialWave(synth,depth,rate);
+			const Byte *wave=synthWave(synth,selected);
 			if (!wave) return MP_LOADER_FAILED;
+			if (selected) waveform=true;
+			offset = wave-data;
+			if (!waveform && !at(offset,6)) return MP_LOADER_FAILED;
 			bytes = waveform ? 2*word(wave) : dword(wave);
 			type = waveform ? 0 : word(wave+4);
 		}
@@ -343,7 +425,25 @@ struct MED
 		const Byte *loop = entry(4,index,18);
 		Offset start = loop ? dword(loop+10) : 2*word(meta);
 		Offset repeat = loop ? dword(loop+14) : 2*word(meta+2);
-		bool looping = flags ? (flags[5]&1) : word(meta+2)>1;
+		bool looping = loop ? (flags[5]&1) : word(meta+2)>1;
+		const Byte *hold = entry(4,index,2);
+		unsigned envelopeIndex = 0;
+		if (hold && hold[0] && !synth)
+		{
+			TEnvelope env = {};
+			env.type = 1;
+			env.env[0][1] = 256;
+			env.num = 1;
+			if (hold[0] > 1)
+			{
+				env.env[1][0] = hold[0]-1;
+				env.env[1][1] = 256;
+				++env.num;
+			}
+			env.env[env.num++][0] = hold[0] + (hold[1] ? 64/hold[1] : 0);
+			if (!mod.addVolumeEnvelope(env)) return MP_OUT_OF_MEMORY;
+			envelopeIndex = ++h.volenvnum;
+		}
 		ins.samp = count;
 		// In IFFOCT, the lowest note range selects the longest waveform.
 		static const Byte octaveMap[][8] = {
@@ -378,7 +478,14 @@ struct MED
 				s.looplen = std::min(repeat,length-start);
 				s.type |= flags && (flags[5]&8) ? 2 : 1;
 			}
-			if (synth && !envelope(synth,s)) return MP_OUT_OF_MEMORY;
+			s.venvnum = envelopeIndex;
+			if (synth)
+			{
+				s.vibdepth = depth;
+				s.vibrate = rate;
+				mp_sint32 result = envelope(synth,s);
+				if (result != MP_OK) return result;
+			}
 			s.sample = reinterpret_cast<mp_sbyte *>(mod.allocSampleMem(length<<wide));
 			if (!s.sample) return MP_OUT_OF_MEMORY;
 			// MED stereo is planar, with the length specified per channel.
@@ -435,9 +542,16 @@ struct MED
 			mp_sint32 result = pattern(i,dword(blocks+4*i));
 			if (result != MP_OK) return result;
 		}
-		const Byte *pans = version>=2 ? at(dword(song+524),h.channum) : NULL;
+		const bool freePan = version==3 || (version==2 && mixed && (dword(song+528)&2));
+		const Byte *pans = freePan ? at(dword(song+524),h.channum) : NULL;
+		const Byte *volumes = version>=2 ? at(dword(song+516),h.channum) : song+770;
+		if (version>=2 && dword(song+516) && !volumes) return MP_LOADER_FAILED;
 		for (unsigned i=0; i<h.channum; ++i)
+		{
 			h.pan[i] = pans ? pan(pans[i]) : ((i+1)&2 ? 255 : 0);
+			if (volumes && (version>=2 || i<16))
+				h.trackGain[i] = 1+std::min<unsigned>(volumes[i],64);
+		}
 		for (unsigned i=0; i<h.insnum; ++i)
 		{
 			mp_sint32 result = instrument(i,dword(samples+4*i));

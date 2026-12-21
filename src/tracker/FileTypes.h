@@ -42,6 +42,7 @@ struct FileTypes
 		FileTypeSongMOD,
 		FileTypeSongXM,
 		FileTypeSongTMM,
+		FileTypeSongMED,
 		FileTypeSongWAV,
 		FileTypePatternXP,
 		FileTypeTrackXT,

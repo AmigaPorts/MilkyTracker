@@ -74,7 +74,7 @@ protected:
 	mp_sint32           statRingBufferFull, statRingBufferFullMedian;
 	mp_sint32           statCountPerSecond;
 
-	struct Interrupt *	irqPlayAudio;
+	struct Interrupt *	irqPlayAudio = NULL;
 	struct Interrupt *	irqAudioOld;
 
 	virtual mp_sint32	alloc(mp_sint32 bufferSize);

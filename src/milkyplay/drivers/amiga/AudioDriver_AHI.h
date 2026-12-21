@@ -17,7 +17,8 @@ private:
 	unsigned next = 0;
 	mp_sword samples[2][Frames * 2];
 public:
-	bool open();
+	bool open(bool hybrid = false);
+	bool isOpen() const { return opened; }
 	void close();
 	void drain();
 	void pump(MasterMixer &mixer, MixerProxyMixDown *proxy);
@@ -31,7 +32,7 @@ class AudioDriver_AHI : public AudioDriverInterface_Amiga
 public:
 	mp_sint32 initDevice(mp_sint32, mp_uint32, MasterMixer *owner) override;
 	mp_sint32 closeDevice() override;
-	mp_sint32 start() override { running = true; return MP_OK; }
+	mp_sint32 start() override { if (!output.isOpen()) return MP_DEVICE_ERROR; running = true; return MP_OK; }
 	mp_sint32 stop() override;
 	mp_sint32 pause() override { return stop(); }
 	mp_sint32 resume() override { return start(); }

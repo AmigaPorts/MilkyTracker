@@ -16,6 +16,7 @@
 
 #   define LOG_PRINT(pre, fmt, ...) do { \
     FILE * fh = fopen("milkytracker.log", "at"); \
+    if (!fh) break; \
     fprintf(fh, pre " t=%08ld %s@%ld " fmt "\n", PPGetTickCount(), LOG_FILENAME, LOG_LINE, __VA_ARGS__); \
     fclose(fh); \
 } while(0);

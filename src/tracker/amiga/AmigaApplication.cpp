@@ -9,6 +9,10 @@
 #include "PPSystem_Amiga.h"
 #include "PPPath_Amiga.h"
 #include "PlayerMaster.h"
+#ifdef MILKY_MUI
+#include "MUIInterface.h"
+#include "PlayerLogic.h"
+#endif
 #include "../../milkyplay/drivers/amiga/AudioDriver_Paula.h"
 #include "../../milkyplay/drivers/amiga/AudioDriver_AHI.h"
 #include "../../milkyplay/drivers/amiga/AudioDriver_Arne.h"
@@ -47,6 +51,7 @@ AmigaApplication::AmigaApplication()
 , pubScreen(NULL)
 , audioDriver(Paula)
 , audioMixer(ResampleHW)
+, irqVerticalBlank(NULL)
 , vbSignal(-1)
 , vbCount(0)
 , mouseLeftSeconds(0)
@@ -150,7 +155,7 @@ int AmigaApplication::load(char * loadFile)
 
 void AmigaApplication::setWindowTitle(const char * title)
 {
-    if(!isFullScreen()) {
+    if(window && !isFullScreen()) {
         strcpy(currentTitle, title);
         SetWindowTitles(window, currentTitle, (CONST_STRPTR) (UBYTE *) ~0);
     }
@@ -170,6 +175,7 @@ void AmigaApplication::resetScreenAlert()
 
 void AmigaApplication::setScreenAlert(const char * title)
 {
+    if (!window) return;
     strcpy(currentAlert, title);
     if(isFullScreen()) {
         ShowTitle(screen, TRUE);
@@ -204,6 +210,7 @@ int AmigaApplication::start()
         INFO("Opening screen and window (fs=%ld, useP96=%ld, useCGX=%ld, w=%ld, h=%ld, displayID=%08lx, bpp=%ld)",
             isFullScreen() ? 1 : 0, useP96 ? 1 : 0, useCGX ? 1 : 0, windowSize.width, windowSize.height, displayID, bpp);
 
+#ifndef MILKY_AMIGA_SDL
         if(isFullScreen()) {
             // Open screen
             if(useP96) {
@@ -292,6 +299,7 @@ int AmigaApplication::start()
             ret = 4;
         }
 
+#endif
         if(!ret) {
             INFO("Initing display device", NULL);
 
@@ -375,6 +383,7 @@ AmigaApplication::setMousePosition(pp_int32 x, pp_int32 y)
     mousePosition.y = y - window->BorderTop;
 }
 
+#ifndef MILKY_AMIGA_SDL
 void
 AmigaApplication::loop()
 {
@@ -409,6 +418,15 @@ AmigaApplication::loop()
             }
         }
 
+#ifdef MILKY_MUI
+        switch (MUIInterface::poll()) {
+        case MUIInterface::Open: tracker->loadType(FileTypes::FileTypeSongAllModules); break;
+        case MUIInterface::Play: tracker->playerLogic->playSong(); break;
+        case MUIInterface::Stop: tracker->playerLogic->stopSong(); break;
+        case MUIInterface::Save: tracker->saveAs(); break;
+        default: break;
+        }
+#endif
         // After that handle Intuition messages
         if(signal & portMask) {
             struct IntuiMessage * msg;
@@ -634,6 +652,8 @@ AmigaApplication::loop()
 
     INFO("Leaving crunch mode", NULL);
 }
+
+#endif
 
 int AmigaApplication::stop()
 {

@@ -49,9 +49,13 @@
 
 #include "timestamp.h"
 #include <graphics/modeid.h>
+#include <cybergraphx/cybergraphics.h>
 #include <graphics/gfxbase.h>
 #include "AmigaApplication.h"
 #include "Log.h"
+#ifdef MILKY_MUI
+#include "MUIInterface.h"
+#endif
 #include "PPUI.h"
 #include "XMFile.h"
 #include "XModule.h"
@@ -150,6 +154,7 @@ static struct {
 	long hybrid;
 	long planar;
 	long aga;
+	long rtg;
 	char *file;
 } args;
 
@@ -446,12 +451,18 @@ static Screen * discoverDisplayModes()
 	displayModeDepths = new UWORD[MAX_DISPLAY_MODES];
 	memset(displayModeDepths, 0, MAX_DISPLAY_MODES * sizeof(UWORD));
 
+#ifdef MILKY_AMIGA_SDL
+	displayModeNames[displayCount] = new char[64];
+	strcpy(displayModeNames[displayCount], "SDL RTG: 640x480, RGB565");
+	ADD_DISPLAY_MODE(-5, 640, 480, 16);
+	return pubScreen;
+#endif
 	// All three chipsets can display four planes in interlaced hires.
 	// An AGA chipset also supports eight. Use the default monitor (PAL/NTSC).
 	displayModeNames[displayCount] = new char[64];
 	strcpy(displayModeNames[displayCount], "OCS/ECS/AGA: 640x480, 16 colors");
 	ADD_DISPLAY_MODE(HIRESLACE_KEY, 640, 480, 4);
-	if (args.aga) SetChipRev(SETCHIPREV_BEST);
+	if (args.aga || args.setup) SetChipRev(SETCHIPREV_BEST);
 	if (reinterpret_cast<struct GfxBase *>(GfxBase)->ChipRevBits0 & GFXF_AA_LISA) {
 		displayModeNames[displayCount] = new char[64];
 		strcpy(displayModeNames[displayCount], "AGA: 640x480, 256 colors");
@@ -499,13 +510,17 @@ static Screen * discoverDisplayModes()
 			continue;
 		if(dimensionInfo.Nominal.MaxY+1 < 480)
 			continue;
-		// On V4 we can always use PiP modes in all depths so no need to check for depth here
-		if(!(isWindowed && useSAGA && isV4Core) && dimensionInfo.MaxDepth != 8 && dimensionInfo.MaxDepth != 16)
-			continue;
-		if(P96Base && !p96GetModeIDAttr(readID, P96IDA_ISP96))
-			continue;
-		else if(CyberGfxBase && !IsCyberModeID(readID))
-			continue;
+		// DimensionInfo reports eight bitplanes even for some 16/32-bit
+		// modes. Query the RTG driver for the actual pixel depth.
+		if (P96Base) {
+			if (!p96GetModeIDAttr(readID, P96IDA_ISP96)) continue;
+			dimensionInfo.MaxDepth = p96GetModeIDAttr(readID,P96IDA_DEPTH);
+		} else {
+			if (!IsCyberModeID(readID)) continue;
+			dimensionInfo.MaxDepth = GetCyberIDAttr(CYBRIDATTR_DEPTH,readID);
+		}
+		if (!(isWindowed && useSAGA && isV4Core) &&
+		    dimensionInfo.MaxDepth != 8 && dimensionInfo.MaxDepth != 16) continue;
 
 		TRACE("%03ld: %08lx: %5ldx%5ld %2ldbpp Win: %c PAL: %c PF: %08lx Name: %s", 
 			displayCount, 
@@ -599,6 +614,27 @@ static int setup(AmigaApplication * app)
 		}
 	}
 
+	if (args.rtg) {
+#ifdef MILKY_AMIGA_SDL
+		displayIndex = 0;
+		foundDisplay = true;
+#else
+		foundDisplay = false;
+		for (int i=0; i<displayCount; ++i) {
+			if (displayModeIDs[i] < 0 || displayModeIDs[i]==HIRESLACE_KEY ||
+			    displayModeIDs[i]==AmigaApplication::AGA_MODE) continue;
+			if (!foundDisplay || displayModeDepths[i]>displayModeDepths[displayIndex] ||
+			    (displayModeDepths[i]==displayModeDepths[displayIndex] &&
+			     displayModeSizes[i].width<displayModeSizes[displayIndex].width)) {
+				displayIndex = i;
+				foundDisplay = true;
+			}
+		}
+		if (!foundDisplay) ret = -4;
+#endif
+		args.setup = 0;
+	}
+
 	// If not found, take first
 	if(!foundDisplay) {
 		displayIndex = 0;
@@ -609,6 +645,22 @@ static int setup(AmigaApplication * app)
     app->setBpp(displayModeDepths[displayIndex]);
 
 	// Show setup only if forced or if prefs have not been stored already
+	#ifdef MILKY_MUI
+	if (MUIInterface::available()) {
+		unsigned mode = displayIndex;
+		unsigned mix = app->getAudioMixer();
+		if (mix > 2) mix = 0;
+		if (args.setup && !MUIInterface::setup(displayModeNames,driverNames,mixTypeNames,
+		                                       mode,driverIndex,mix)) ret = 1;
+		else {
+			app->setDisplayID(displayModeIDs[mode]);
+			app->setWindowSize(displayModeSizes[mode]);
+			app->setBpp(displayModeDepths[mode]);
+			app->setAudioDriver(drivers[driverIndex]);
+			app->setAudioMixer(mixTypes[mix]);
+		}
+	} else
+#endif
 	if(args.setup) {
 		// Create Gadtools UI
 		gadget = CreateContext(&gadgetList);
@@ -925,6 +977,9 @@ static int boot(int argc, char * argv[])
 			ERROR("Starting tracker failed! (ret = %ld)", ret);
 			app->stop();
 		} else {
+#ifdef MILKY_MUI
+			MUIInterface::openTransport();
+#endif
 			do {
 				app->loop();
 			} while(app->stop() > 0);
@@ -934,6 +989,9 @@ static int boot(int argc, char * argv[])
 		}
 	}
 	
+#ifdef MILKY_MUI
+	MUIInterface::dispose();
+#endif
 	reallocDisplayModes(FALSE);
 
 	delete app;
@@ -946,7 +1004,7 @@ int main2(int argc, char * argv[])
 	struct RDArgs * rd;
 	int ret = 0;
 
-	rd = ReadArgs("SETUP/S,AHI/S,HYBRID/S,PLANAR/S,AGA/S,FILE", (LONG *) &args, NULL);
+	rd = ReadArgs("SETUP/S,AHI/S,HYBRID/S,PLANAR/S,AGA/S,RTG/S,FILE", (LONG *) &args, NULL);
 
 	INFO("Checking hardware", NULL);
 

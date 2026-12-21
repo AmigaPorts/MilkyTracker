@@ -68,6 +68,9 @@
 #include <errno.h>
 
 #include <SDL.h>
+#ifdef MILKY_AMIGA_PPC
+#include "amigaversion.h"
+#endif
 #include "SDL_KeyTranslation.h"
 
 #ifdef __amigaos4__
@@ -915,8 +918,7 @@ static void checkStack()
         }
 }
 
-static const char* const stackCookie __attribute__((used)) = "$STACK:100000";
-static const char* const versionStr __attribute__((used)) = "$VER: MilkyTracker 1.05 (05.12.24)";
+
 
 #include "SDL_syswm.h"
 
@@ -1054,18 +1056,25 @@ int main(int argc, char *argv[])
 		
 		struct stat statBuf;
 
-		if (stat(realpath(loadFile, loadFileAbsPath), &statBuf) != 0)
+#ifdef MILKY_AMIGA_PPC
+		// DOS paths are relative to oldCwd until the synchronous file event returns.
+		char *resolved = loadFile;
+#else
+		char *resolved = realpath(loadFile, loadFileAbsPath);
+#endif
+		if (!resolved || stat(resolved, &statBuf) != 0)
 		{
 			fprintf(stderr, "could not open %s: %s\n", loadFile, strerror(errno));
 		}
 		else
 		{
-			SendFile(realpath(loadFile, loadFileAbsPath));
-			path.change(newCwd);
+			SendFile(resolved);
 			pp_uint16 chr[3] = {VK_RETURN, 0, 0};
 			PPEvent event(eKeyDown, &chr, sizeof(chr));
 			RaiseEventSerialized(&event);
 		}
+		path.change(newCwd);
+		free(loadFile);
 	}
 
 	// enable system screensaver

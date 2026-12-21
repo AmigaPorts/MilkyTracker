@@ -1,0 +1,250 @@
+// MED PCM export. Use the OctaMED Pro 4 layout for classic songs and the
+// SoundStudio layout when mixing, wider samples or command pages are needed.
+#include "XModule.h"
+#include <algorithm>
+#include <vector>
+
+namespace {
+typedef mp_ubyte Byte;
+struct Image : std::vector<Byte>
+{
+	unsigned reserveBytes(unsigned count)
+	{
+		unsigned off = size();
+		resize(off+count+(count&1),0);
+		return off;
+	}
+	void word(unsigned off,unsigned n) { (*this)[off]=n>>8; (*this)[off+1]=n; }
+	void dword(unsigned off,unsigned n) { word(off,n>>16); word(off+2,n); }
+	unsigned pointer(unsigned off,unsigned count)
+	{
+		unsigned dest = reserveBytes(count);
+		dword(off,dest);
+		return dest;
+	}
+};
+
+unsigned volume(unsigned v) { return std::min(64u,(v*64+127)/255); }
+
+bool encode(Byte *dest, unsigned cmd, unsigned arg)
+{
+	switch (cmd)
+	{
+	case 0: case 1: case 2: case 3: case 5: case 6: case 7: case 11: break;
+	case 4: cmd=0x14; break;
+	case 8: cmd=0x2e; arg=(arg+4)/8-16; break;
+	case 9: cmd=0x19; break;
+	case 10: cmd=13; break;
+	case 12: arg=volume(arg); break;
+	case 13: cmd=0x1d; arg=(arg>>4)*10+(arg&15); break;
+	case 15:
+		if (!arg) arg=0xfe;
+		else if (arg<32) cmd=9;
+		else if (arg>0xf0) return false;
+		break;
+	case 0x16: if (!arg || arg>0xf0) return false; cmd=15; break;
+	case 0x1c: if (!arg || arg>32) return false; cmd=9; break;
+	case 0x20: cmd=0; break;
+	case 0x23: if (arg!=2) return false; cmd=0x20; arg=0; break;
+	case 0x30: cmd=15; arg=arg ? 0xf8 : 0xf9; break;
+	case 0x31: case 0x32: case 0x35: case 0x36: case 0x3a: case 0x3b: case 0x3e:
+		cmd-=0x20; break;
+	case 0x39: cmd=0x1f; break;
+	case 0x3c: cmd=0x18; break;
+	case 0x3d: cmd=0x1f; arg<<=4; break;
+	default: return false;
+	}
+	dest[0]=cmd;
+	dest[1]=arg;
+	return true;
+}
+}
+
+mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName)
+{
+	const TXMHeader &h = header;
+	if (!h.channum || h.channum>64 || !h.patnum || h.patnum>256 ||
+	    !h.ordnum || h.ordnum>256 || h.insnum>63 || h.smpnum>MP_MAXSAMPLES || h.restart ||
+	    !h.tempo || h.tempo>32 || h.speed<7) return MP_UNSUPPORTED;
+
+	TXMSample *samples[63] = {};
+	bool studio = h.channum>4;
+	int lowest = 120;
+	unsigned pages[256] = {};
+	for (unsigned i=0; i<h.insnum; ++i)
+	{
+		if (!instr[i].samp) continue;
+		for (unsigned n=0; n<96; ++n)
+		{
+			int k=instr[i].snum[n];
+			if (k<0 || k>=h.smpnum || !smp[k].sample || !smp[k].samplen) continue;
+			if (samples[i] && samples[i]!=smp+k) return MP_UNSUPPORTED;
+			samples[i]=smp+k;
+		}
+		if (!samples[i]) continue;
+		const TXMSample &s = *samples[i];
+		if (s.venvnum>numVEnvs || s.penvnum>numPEnvs ||
+		    (s.venvnum && (venvs[s.venvnum-1].type&1)) ||
+		    (s.penvnum && (penvs[s.penvnum-1].type&1))) return MP_UNSUPPORTED;
+		if ((s.type&18) || ((s.type&1) && ((s.loopstart|s.looplen)&1 ||
+		    s.loopstart>131070 || s.looplen>131070 || s.looplen<4))) studio=true;
+	}
+	// Check representability before opening the destination. Never silently
+	// discard an unsupported effect or replace a file with a partial export.
+	for (unsigned i=0; i<h.patnum; ++i)
+	{
+		const TXMPattern &p=phead[i];
+		if (p.rows>3200 || p.effnum>MP_NUMEFFECTS) return MP_UNSUPPORTED;
+		if (!p.patternData) continue;
+		if (!p.rows) return MP_UNSUPPORTED;
+		if (p.rows>256) studio=true;
+		for (unsigned row=0; row<p.rows; ++row)
+		for (unsigned ch=0; ch<h.channum && ch<p.channum; ++ch)
+		{
+			const Byte *slot=p.patternData+(row*p.channum+ch)*(2+p.effnum*2);
+			if (slot[1]>63) return MP_UNSUPPORTED;
+			if (slot[0] && slot[0]<=120) lowest=std::min<int>(lowest,slot[0]);
+			unsigned commands=0;
+			for (unsigned e=0; e<p.effnum; ++e)
+				if (slot[2+2*e] || slot[3+2*e]) ++commands;
+			if (commands>1) { studio=true; pages[i]=std::max(pages[i],commands-1); }
+		}
+	}
+	if (lowest<=36) studio=true;
+	const int base=studio ? 12 : 36;
+	const int transpose=std::min(0,lowest-base-1);
+	Image b;
+	b.reserveBytes(52);
+	memcpy(b.data(),studio ? "MMD3" : "MMD1",4);
+	b.word(48,0xffff);
+	unsigned song=b.pointer(8,788);
+	b.word(song+504,h.patnum);
+	b.word(song+506,studio ? 1 : h.ordnum);
+	b.word(song+764,h.speed);
+	b[song+766]=transpose;
+	b[song+767]=0x30;
+	b[song+768]=studio ? 0xa3 : 0x23;
+	b[song+769]=h.tempo;
+	b[song+786]=volume(h.mainvol);
+	b[song+787]=h.insnum;
+	unsigned tracks=song+770;
+	if (studio)
+	{
+		unsigned table=b.pointer(song+508,4);
+		b.pointer(song+512,2);
+		tracks=b.pointer(song+516,h.channum);
+		b.word(song+520,h.channum);
+		b.word(song+522,1);
+		unsigned pans=b.pointer(song+524,h.channum);
+		b.dword(song+528,3);
+		b.word(song+532,100);
+		b.word(song+534,h.channum);
+		for (unsigned c=0; c<h.channum; ++c) b[pans+c]=(h.pan[c]+4)/8-16;
+		unsigned seq=b.pointer(table,42+2*h.ordnum);
+		b.word(seq+40,h.ordnum);
+		for (unsigned i=0; i<h.ordnum; ++i) b.word(seq+42+i*2,h.ord[i]);
+	}
+	else memcpy(b.data()+song+508,h.ord,h.ordnum);
+	for (unsigned c=0; c<(studio ? h.channum : 16); ++c)
+		b[tracks+c]=h.trackGain[c] ? h.trackGain[c]-1 : 64;
+	unsigned blocks=b.pointer(16,h.patnum*4);
+	unsigned instruments=b.pointer(24,h.insnum*4);
+	unsigned exp=b.pointer(32,84);
+	unsigned extSize=studio ? 18 : 10;
+	unsigned ext=b.pointer(exp+4,h.insnum*extSize);
+	b.word(exp+8,h.insnum); b.word(exp+10,extSize);
+	unsigned names=b.pointer(exp+20,h.insnum*42);
+	b.word(exp+24,h.insnum); b.word(exp+26,42);
+	unsigned title=b.pointer(exp+44,MP_MAXTEXT);
+	unsigned len=0;
+	while (len<MP_MAXTEXT-1 && h.name[len]) ++len;
+	memcpy(b.data()+title,h.name,len);
+	b.dword(exp+48,len+1);
+
+	for (unsigned i=0; i<h.patnum; ++i)
+	{
+		const TXMPattern &p=phead[i];
+		unsigned rows=p.rows ? p.rows : 64;
+		unsigned cells=rows*h.channum;
+		unsigned block=b.pointer(blocks+i*4,8+cells*4);
+		b.word(block,h.channum); b.word(block+2,rows-1);
+		if (!p.patternData) continue;
+		unsigned extra[MP_NUMEFFECTS-1] = {};
+		if (pages[i])
+		{
+			unsigned info=b.pointer(block+4,36);
+			unsigned table=b.pointer(info+12,4+4*pages[i]);
+			b.word(table,pages[i]);
+			for (unsigned j=0; j<pages[i]; ++j) extra[j]=b.pointer(table+4+j*4,2*cells);
+		}
+		for (unsigned row=0; row<rows; ++row)
+		for (unsigned ch=0; ch<h.channum && ch<p.channum; ++ch)
+		{
+			const Byte *slot=p.patternData+(row*p.channum+ch)*(2+p.effnum*2);
+			unsigned cell=row*h.channum+ch;
+			Byte *out=b.data()+block+8+cell*4;
+			if (slot[0]) out[0]=slot[0]>120 ? 128 : slot[0]-base-transpose;
+			out[1]=slot[1];
+			unsigned page=0;
+			for (unsigned e=0; e<p.effnum; ++e)
+			{
+				Byte cmd=slot[2+e*2], arg=slot[3+e*2];
+				if (!cmd && !arg) continue;
+				Byte *dest=page ? b.data()+extra[page-1]+cell*2 : out+2;
+				if (!encode(dest,cmd,arg)) return MP_UNSUPPORTED;
+				++page;
+			}
+		}
+	}
+
+	unsigned length=b.size();
+	for (unsigned i=0; i<h.insnum; ++i)
+	{
+		memcpy(b.data()+names+42*i,instr[i].name,MP_MAXTEXT);
+		if (!samples[i]) continue;
+		const TXMSample &s=*samples[i];
+		unsigned meta=song+i*8, settings=ext+i*extSize;
+		b[meta+6]=volume(s.vol);
+		b[meta+7]=s.relnote;
+		b[settings+3]=(s.finetune/16)&15;
+		if (s.type&3)
+		{
+			b.word(meta,s.loopstart/2); b.word(meta+2,s.looplen/2);
+			b[settings+5]=(s.type&2) ? 9 : 1;
+			if (studio) {
+				b.dword(settings+10,s.loopstart); b.dword(settings+14,s.looplen);
+			}
+		}
+		b.dword(instruments+i*4,length);
+		if (s.samplen>(0x7ffffff0u-length)/2) return MP_UNSUPPORTED;
+		unsigned bytes=s.samplen << ((s.type&16)!=0);
+		length+=6+bytes+(bytes&1);
+	}
+	b.dword(4,length);
+	XMFile f(fileName,true);
+	if (!f.isOpenForWriting() || f.write(b.data(),1,b.size())!=mp_sint32(b.size())) return MP_DEVICE_ERROR;
+	for (unsigned i=0; i<h.insnum; ++i)
+	{
+		if (!samples[i]) continue;
+		TXMSample &s=*samples[i];
+		bool wide=s.type&16;
+		b.dword(0,s.samplen<<wide);
+		b.word(4,wide ? 16 : 0);
+		if (f.write(b.data(),1,6)!=6) return MP_DEVICE_ERROR;
+		Byte buf[1024];
+		unsigned used=0;
+		for (unsigned j=0; j<s.samplen; ++j)
+		{
+			int v=s.getSampleValue(j);
+			if (wide) buf[used++]=v>>8;
+			buf[used++]=v;
+			if (used==sizeof(buf)) {
+				if (f.write(buf,1,used)!=mp_sint32(used)) return MP_DEVICE_ERROR;
+				used=0;
+			}
+		}
+		if (used&1) buf[used++]=0;
+		if (used && f.write(buf,1,used)!=mp_sint32(used)) return MP_DEVICE_ERROR;
+	}
+	return MP_OK;
+}

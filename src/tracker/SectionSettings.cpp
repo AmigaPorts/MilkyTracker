@@ -641,7 +641,7 @@ public:
 		radioGroup->addItem("Amiga frequencies");
 		radioGroup->addItem("Linear frequencies");
 
-#ifdef __AMIGA__
+#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
 		extern bool ForceLogPeriod();
 		if(ForceLogPeriod()) {
 			radioGroup->enable(false);

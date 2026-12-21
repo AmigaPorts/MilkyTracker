@@ -27,21 +27,22 @@
 PPGraphics_4BIT::PPGraphics_4BIT(pp_int32 w, pp_int32 h, pp_int32 p, void* buff)
 : PPGraphicsFrameBuffer(w, h, p, buff)
 {
-	for(int i = 0; i < 4096; i++) {
-		paletteIndexCache[i] = -1;
-	}
+	setPalette(NULL);
+}
+
+void PPGraphics_4BIT::setPalette(PPColor *palette)
+{
+	PPGraphicsAbstract::setPalette(palette);
+	memset(paletteIndexCache, -1, sizeof(paletteIndexCache));
 }
 
 pp_uint8 PPGraphics_4BIT::lookupPaletteIndex(const PPColor& color)
 {
-	pp_int32 search = color.getRGB444();
-	pp_int8 cachedIndex = paletteIndexCache[search];
-	if(cachedIndex >= 0) {
-		return cachedIndex;
-	}
 	if (!currentPalette) return 0;
+	int key = color.getRGB444();
+	if (paletteIndexCache[key]>=0) return paletteIndexCache[key];
 	int best = 0, distance = 0x7fffffff;
-	for (int i=0; i<16; ++i) {
+	for (int i=0; i<(1<<4); ++i) {
 		int r = color.r - currentPalette[i].r;
 		int g = color.g - currentPalette[i].g;
 		int b = color.b - currentPalette[i].b;
@@ -49,9 +50,10 @@ pp_uint8 PPGraphics_4BIT::lookupPaletteIndex(const PPColor& color)
 		if (diff < distance) {
 			distance = diff;
 			best = i;
+			if (!diff) break;
 		}
 	}
-	paletteIndexCache[search] = best;
+	paletteIndexCache[key] = best;
 	return best;
 }
 

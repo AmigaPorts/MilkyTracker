@@ -27,11 +27,15 @@ SDL_Window* PPDisplayDevice::CreateWindow(pp_int32& w, pp_int32& h, pp_int32& bp
 {
 	size_t namelen = 0;
 	char rendername[256] = { 0 };
+#ifdef MILKY_AMIGA_PPC
+	const bool opengl_disable = true;
+#else
 	PFNGLGETSTRINGPROC glGetStringAPI = NULL;
 	bool opengl_disable = false;
 	if( getenv("NO_OPENGL") != NULL ){
 		opengl_disable = true;
 	}else printf("DISPLAY: set env-var NO_OPENGL=1 to disable hardware acceleration\n");
+#endif
 
 	for (int it = 0; it < SDL_GetNumRenderDrivers(); it++)
 	{
@@ -42,7 +46,7 @@ SDL_Window* PPDisplayDevice::CreateWindow(pp_int32& w, pp_int32& h, pp_int32& bp
 		strncat(rendername, info.name, sizeof(rendername) - namelen);
 		strncat(rendername, " ", sizeof(rendername) - namelen);
 
- #if !defined(__amigaos4__) && !defined(__MORPHOS__) // AmigaOS 4 SDL2 supports OGLES2, but it's not available to all users
+ #if !defined(MILKY_AMIGA_PPC) // AmigaOS 4 SDL2 supports OGLES2, but it's not available to all users
 		if ( !opengl_disable && strncmp("opengles2", info.name, 9) == 0)
 		{
 			drv_index = it;
@@ -65,7 +69,7 @@ SDL_Window* PPDisplayDevice::CreateWindow(pp_int32& w, pp_int32& h, pp_int32& bp
 		w = getDefaultWidth();
 		h = getDefaultHeight();
 		
-		theWindow = SDL_CreateWindow("MilkyTracker", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, w, h, SDL_WINDOW_OPENGL | flags);
+		theWindow = SDL_CreateWindow("MilkyTracker", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, w, h, opengl_disable ? flags : SDL_WINDOW_OPENGL | flags);
 		
 		if (theWindow == NULL)
 		{
@@ -75,7 +79,7 @@ SDL_Window* PPDisplayDevice::CreateWindow(pp_int32& w, pp_int32& h, pp_int32& bp
 		}
 	}
 
- #if !defined(__amigaos4__) && !defined(__MORPHOS__) // No need to create GL context.
+ #if !defined(MILKY_AMIGA_PPC) // No need to create GL context.
 	SDL_GLContext ctx = SDL_GL_CreateContext(theWindow);
 	SDL_GL_MakeCurrent(theWindow, ctx);
 	

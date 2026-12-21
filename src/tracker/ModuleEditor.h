@@ -90,7 +90,8 @@ public:
 		ModSaveTypeDefault = -1,
 		ModSaveTypeXM,
 		ModSaveTypeMOD,
-		ModSaveTypeTMM
+		ModSaveTypeTMM,
+		ModSaveTypeMED
 	};
 
 private:
@@ -209,7 +210,7 @@ public:
 	};
 	void setFrequency(Frequencies frequency);
 	Frequencies getFrequency() const { 
-#ifdef __AMIGA__
+#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
 		extern bool ForceLogPeriod();
 		if(ForceLogPeriod()) {
 			return FrequencyAmiga;

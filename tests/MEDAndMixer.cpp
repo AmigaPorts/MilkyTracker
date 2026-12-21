@@ -11,6 +11,13 @@
 #define CHECK(e) do { if (!(e)) { std::fprintf(stderr, "%d: %s\n", __LINE__, #e); std::exit(1); } } while (0)
 
 namespace {
+// Exclusive creation keeps a manual test run from overwriting an existing file.
+void reserveOutput(const char *name)
+{
+	FILE *file = std::fopen(name,"wbx");
+	CHECK(file && !std::fclose(file));
+}
+
 struct Fixture : std::vector<mp_ubyte>
 {
 	void word(unsigned off, unsigned n) { at(off) = n>>8; at(off+1) = n; }
@@ -40,6 +47,8 @@ struct Fixture : std::vector<mp_ubyte>
 		word(song+764,125);
 		b[song+768] = 0x23;
 		b[song+769] = 7;
+		if (version>=2) { dword(song+516,888); b[888]=32; }
+		else b[song+770]=32;
 		b[song+786] = 64; b[song+787] = 1;
 		if (version)
 		{
@@ -58,7 +67,7 @@ struct Fixture : std::vector<mp_ubyte>
 	int load(XModule &module)
 	{
 		const char *file = "milkyplay-test.med";
-		FILE *f = std::fopen(file,"wb");
+		FILE *f = std::fopen(file,"wbx");
 		CHECK(f && std::fwrite(data(),1,size(),f) == size());
 		CHECK(!std::fclose(f));
 		int result = module.loadModule(file);
@@ -73,19 +82,76 @@ void testMED(unsigned v)
 	XModule m;
 	CHECK(b.load(m) == MP_OK);
 	CHECK(m.header.ordnum == 1 && m.header.patnum == 1 && m.header.channum == 4);
+	CHECK(m.header.trackGain[0]==33);
 	CHECK(m.header.speed == 125 && m.header.tempo == 7);
 	CHECK(m.header.smpnum == 1 && m.smp[0].relnote == -1 && m.smp[0].sample[0] == 42);
 	const mp_ubyte *row = m.phead[0].patternData;
 	CHECK(row[0] == (v==3 ? 13 : 37) && row[1]==1 && row[2]==0x1c && row[3]==7);
+	const char *output="milkyplay-roundtrip.med";
+	reserveOutput(output);
+	CHECK(m.saveMEDModule(output)==MP_OK);
+	XModule copy;
+	CHECK(copy.loadModule(output)==MP_OK && copy.header.trackGain[0]==33);
+	CHECK(!memcmp(copy.phead[0].patternData,row,4));
+	CHECK(copy.smp[0].getSampleValue(0)==42);
+	// Reject an unsupported command before touching an existing destination.
+	m.phead[0].patternData[2]=0xee;
+	CHECK(m.saveMEDModule(output)==MP_UNSUPPORTED);
+	CHECK(copy.loadModule(output)==MP_OK && copy.smp[0].getSampleValue(0)==42);
+	m.phead[0].patternData[2]=0x1c;
+	std::remove(output);
+
+	// Exercise the XM intermediate used by the editor's openSong path.
+	const char *xm="milkyplay-edit.xm";
+	reserveOutput(xm);
+	CHECK(m.saveExtendedModule(xm)==MP_OK);
+	CHECK(copy.loadModule(xm)==MP_OK);
+	std::remove(xm);
+	reserveOutput(output);
+	CHECK(copy.saveMEDModule(output)==MP_OK);
+	CHECK(copy.loadModule(output)==MP_OK && copy.smp[0].getSampleValue(0)==42);
+	std::remove(output);
 	b.word(1204,0x70); // 16-bit stereo delta, separate left and right planes
 	b.word(1206,1000); b.word(1222,2000);
 	CHECK(b.load(m)==MP_OK);
 	CHECK(m.smp[0].samplen==8 && m.smp[0].getSampleValue(1)==1500);
+	reserveOutput(output);
+	CHECK(m.saveMEDModule(output)==MP_OK);
+	CHECK(copy.loadModule(output)==MP_OK && copy.smp[0].getSampleValue(1)==1500);
+	CHECK(!memcmp(copy.header.sig,"MMD3",4));
+	std::remove(output);
 	b.resize(1223);
 	CHECK(b.load(m)!=MP_OK);
 	b.dword(4,b.size());
 	CHECK(b.load(m)!=MP_OK);
 	b.dword(864,0xfffffffe);
+	CHECK(b.load(m)!=MP_OK);
+}
+
+void testSynth()
+{
+	Fixture b(1);
+	b.resize(1640);
+	b.dword(4,b.size());
+	b.word(1204,0xffff);
+	b.word(1214,3); b.word(1216,6);
+	b[1218]=2; b[1219]=1; b.word(1220,2);
+	b[1222]=0xf4; b[1223]=1; b[1224]=0xff;
+	b[1350]=0xf4; b[1351]=2; b[1352]=0xf5; b[1353]=84;
+	b[1354]=0; b[1355]=0xff;
+	b.dword(1478,286); b.dword(1482,304);
+	b.word(1486,8); b[1488]=42;
+	b.word(1504,64);
+	for (int i=0; i<128; ++i) b[1506+i]=127-2*i;
+	XModule m;
+	CHECK(b.load(m)==MP_OK);
+	CHECK(m.smp[0].vibdepth==2 && m.smp[0].vibrate==42);
+	CHECK(m.smp[0].sample[0]==42 && m.smp[0].venvnum==1);
+	CHECK(m.venvs[0].num==2 && m.venvs[0].env[0][1]==255);
+	CHECK(m.venvs[0].env[1][0]==254 && m.venvs[0].env[1][1]==1);
+	b[1222]=0xf5;
+	CHECK(b.load(m)==MP_OK && m.venvs[0].type==5);
+	b.dword(1482,0xfffffffc);
 	CHECK(b.load(m)!=MP_OK);
 }
 
@@ -150,8 +216,20 @@ void testSplit(unsigned n, bool ramping)
 }
 }
 
-int main()
+int main(int argc, char **argv)
 {
+	if (argc==3) {
+		XModule m;
+		CHECK(m.loadModule(argv[1])==MP_OK);
+		reserveOutput(argv[2]);
+		CHECK(m.saveMEDModule(argv[2])==MP_OK);
+		XModule copy;
+		CHECK(copy.loadModule(argv[2])==MP_OK);
+		CHECK(copy.header.patnum==m.header.patnum && copy.header.ordnum==m.header.ordnum);
+		CHECK(copy.header.speed==m.header.speed && copy.header.tempo==m.header.tempo);
+		return 0;
+	}
 	for (unsigned i=0; i<4; ++i) testMED(i);
+	testSynth();
 	for (unsigned n : {2,4,8}) { testSplit(n,false); testSplit(n,true); }
 }

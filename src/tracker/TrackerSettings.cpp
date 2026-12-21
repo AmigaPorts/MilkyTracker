@@ -543,7 +543,7 @@ void Tracker::applySettingByKey(PPDictionaryKey* theKey, TMixerSettings& setting
 	}
 	else if (theKey->getKey().compareTo("INTERNALDISKBROWSER") == 0)
 	{
-#ifndef __AMIGA__
+#if !defined(__AMIGA__) || defined(MILKY_AMIGA_PPC)
 		useClassicBrowser = (v2 != 0);
 #else
 		useClassicBrowser = QueryClassicBrowser(useClassicBrowser);

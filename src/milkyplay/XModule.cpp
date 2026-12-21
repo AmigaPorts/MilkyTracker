@@ -194,7 +194,7 @@ void TXMSample::postProcessSamples()
 	}
 
 	sample2x = sample4x = sample8x = NULL;
-#ifdef __AMIGA__
+#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
 	extern void PrepareDMASample(TXMSample &s, APTR padded);
 	PrepareDMASample(*this, loopBufferProps);
 #endif

@@ -382,7 +382,8 @@ void PlayerSTD::restart(mp_uint32 startPosition/* = 0*/, mp_uint32 startRow/* = 
 	reset();
 
 	for (i = 0; i < initialNumChannels; i++)
-		chninfo[i].masterVol = 0xff;
+		chninfo[i].masterVol = i < 64 && module->header.trackGain[i]
+			? XModule::vol64to255(module->header.trackGain[i]-1) : 0xff;
 
 	for (i = 0; i < module->header.channum; i++)
 		chninfo[i].pan = customPanningTable ? customPanningTable[i] : module->header.pan[i];

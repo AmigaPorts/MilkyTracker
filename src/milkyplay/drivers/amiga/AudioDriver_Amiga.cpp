@@ -64,6 +64,7 @@ AudioDriver_Amiga::initDevice(mp_sint32 bufferSizeInWords, mp_uint32 mixFrequenc
 
     // Create interrupt for playback
     irqPlayAudio = (struct Interrupt *) AllocMem(sizeof(struct Interrupt), MEMF_PUBLIC | MEMF_CLEAR);
+    if (!irqPlayAudio) return MP_OUT_OF_MEMORY;
     irqPlayAudio->is_Node.ln_Type = NT_INTERRUPT;
     irqPlayAudio->is_Node.ln_Pri = 127;
     irqPlayAudio->is_Node.ln_Name = (char *) "mt-saga-play-irq";
@@ -80,6 +81,7 @@ AudioDriver_Amiga::initDevice(mp_sint32 bufferSizeInWords, mp_uint32 mixFrequenc
     custom.adkcon = 0xff;
 
     mp_sint32 newBufferSize = alloc(bufferSizeInWords);
+    if (newBufferSize < 0) closeDevice();
 
 #if DEBUG_DRIVER
     printf("%s\n", __PRETTY_FUNCTION__);
@@ -156,6 +158,7 @@ AudioDriver_Amiga::dealloc()
 mp_sint32
 AudioDriver_Amiga::closeDevice()
 {
+    if (!irqPlayAudio) return MP_OK;
 #if DEBUG_DRIVER
     printf("%s\n", __PRETTY_FUNCTION__);
 #endif
@@ -168,6 +171,7 @@ AudioDriver_Amiga::closeDevice()
     dealloc();
 
     FreeMem(irqPlayAudio, sizeof(struct Interrupt));
+    irqPlayAudio = NULL;
 
 	return MP_OK;
 }
@@ -251,6 +255,7 @@ AudioDriver_Amiga::enableIRQ()
 mp_sint32
 AudioDriver_Amiga::start()
 {
+    if (!allocated) return MP_DEVICE_ERROR;
 #if DEBUG_DRIVER
     printf("%s\n", __PRETTY_FUNCTION__);
 #endif
@@ -264,6 +269,7 @@ AudioDriver_Amiga::start()
 mp_sint32
 AudioDriver_Amiga::stop()
 {
+    if (!allocated) return MP_OK;
 #if DEBUG_DRIVER
     printf("%s\n", __PRETTY_FUNCTION__);
 #endif

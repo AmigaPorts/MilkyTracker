@@ -32,9 +32,11 @@
 #include "DisplayDeviceBase.h"
 
 #include <SDL.h>
+#if !defined(MILKY_AMIGA_PPC)
 #include <SDL_opengl.h>
 
 typedef const GLubyte *(APIENTRYP PFNGLGETSTRINGPROC) (GLenum name);
+#endif
 
 // Forwards
 class PPGraphicsAbstract;

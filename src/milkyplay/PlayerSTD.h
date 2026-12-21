@@ -343,7 +343,7 @@ private:
 			}
 		}
 
-#ifdef __AMIGA__
+#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
 		extern bool ForceLogPeriod();
 		if(ForceLogPeriod()) {
 			return getlogperiod(note,relnote,finetune);

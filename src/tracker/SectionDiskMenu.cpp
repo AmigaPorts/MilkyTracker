@@ -292,6 +292,10 @@ pp_int32 SectionDiskMenu::handleEvent(PPObject* sender, PPEvent* event)
 						tracker.saveTypeWithDialog(FileTypes::FileTypeSongMOD);
 						break;
 						
+					case 3:
+						tracker.saveTypeWithDialog(FileTypes::FileTypeSongMED);
+						break;
+
 					case 2:
 						tracker.sectionSwitcher->showUpperSection(tracker.sectionHDRecorder);
 						break;
@@ -603,9 +607,11 @@ void SectionDiskMenu::init(pp_int32 px, pp_int32 py)
 	radioGroupLocations[RADIOGROUPTOINDEX(DISKMENU_NORMAL_RADIOGROUP_SONGTYPE)] = radioGroup->getLocation(); 
 	radioGroup->setColor(TrackerConfig::colorThemeMain);
 
+	radioGroup->setSpacerHeight(2);
 	radioGroup->addItem(".xm");
 	radioGroup->addItem(".mod");
 	radioGroup->addItem(".wav");
+	radioGroup->addItem(".med");
 	container->addControl(radioGroup);
 
 	// ---- Pattern ----------
@@ -925,6 +931,10 @@ void SectionDiskMenu::show(bool bShow)
 					radioGroup->setChoice(0);
 					break;
 					
+				case ModuleEditor::ModSaveTypeMED:
+					radioGroup->setChoice(3);
+					break;
+
 				case ModuleEditor::ModSaveTypeMOD:
 					radioGroup->setChoice(1);
 					break;
@@ -1045,6 +1055,10 @@ void SectionDiskMenu::selectSaveType(pp_uint32 type)
 		case FileTypes::FileTypeSongAllModules:
 		case FileTypes::FileTypeSongXM:
 			static_cast<PPRadioGroup*>(static_cast<PPContainer*>(sectionContainer)->getControlByID(DISKMENU_NORMAL_RADIOGROUP_SONGTYPE))->setChoice(0);
+			classicViewState = BrowseModules;
+			break;
+		case FileTypes::FileTypeSongMED:
+			static_cast<PPRadioGroup*>(static_cast<PPContainer*>(sectionContainer)->getControlByID(DISKMENU_NORMAL_RADIOGROUP_SONGTYPE))->setChoice(3);
 			classicViewState = BrowseModules;
 			break;
 		case FileTypes::FileTypeSongWAV:
@@ -1543,6 +1557,10 @@ void SectionDiskMenu::saveCurrent()
 					saveType = FileTypes::FileTypeSongXM;
 					break;
 					
+				case 3:
+					saveType = FileTypes::FileTypeSongMED;
+					break;
+
 				case 1:
 					saveType = FileTypes::FileTypeSongMOD;
 					break;

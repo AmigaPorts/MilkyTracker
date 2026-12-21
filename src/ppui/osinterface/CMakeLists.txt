@@ -98,7 +98,7 @@ elseif(WIN32)
         PUBLIC
             win32
     )
-elseif(AROS OR AMIGAOS3 OR WARPOS)
+elseif(AROS OR AMIGAOS3)
     target_sources(osinterface
         PRIVATE
             # Sources

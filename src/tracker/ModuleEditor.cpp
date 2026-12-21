@@ -253,6 +253,10 @@ void ModuleEditor::adjustExtension(bool hasExtension/* = true*/)
 			moduleFileName.append(".mod");
 			break;
 
+		case ModSaveTypeMED:
+			moduleFileName.append(".med");
+			break;
+
 		case ModSaveTypeTMM:
 			moduleFileName.append(".tmm");
 			break;
@@ -724,6 +728,13 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 			}
 		}
 
+		// XM has no module-level pan or track volume table.
+		mp_ubyte medGain[64], medPan[64];
+		if (type == XModule::ModuleType_MED)
+		{
+			memcpy(medGain,module->header.trackGain,sizeof(medGain));
+			memcpy(medPan,module->header.pan,sizeof(medPan));
+		}
 		PPSystemString tempFile(getTempFilename());
 #if !defined(__AMIGA__)
 		try
@@ -739,6 +750,13 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 			return false;
 		}
 #endif
+		if (res && type == XModule::ModuleType_MED)
+		{
+			memcpy(module->header.trackGain,medGain,sizeof(medGain));
+			memcpy(module->header.pan,medPan,sizeof(medPan));
+			for (mp_sint32 i=0; i<module->header.smpnum; ++i)
+				module->smp[i].flags &= ~2; // MED panning belongs to tracks
+		}
 		// restore one shot looping flag
 		if (isMagicMOD || type == XModule::ModuleType_MOD)
 		{
@@ -813,11 +831,16 @@ bool ModuleEditor::saveSong(const SYSCHAR* fileName, ModSaveTypes saveType/* = e
 			res = module->saveProtrackerModule(fileName) == 0;
 			break;
 
+		case ModSaveTypeMED:
+			res = module->saveMEDModule(fileName) == MP_OK;
+			break;
+
 		case ModSaveTypeTMM:
 			res = module->saveMagicalModule(fileName, playerController->getPlayMode() == PlayerController::PlayMode_FastTracker2) == 0;
 			break;
 	}
 
+	if (!res) return false;
 	eSaveType = saveType;
 
 	moduleFileName = fileName;

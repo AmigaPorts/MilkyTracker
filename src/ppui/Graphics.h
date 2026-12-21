@@ -89,6 +89,7 @@ static inline void set_pixel_transp(PPGraphicsAbstract* g, pp_int32 x, pp_int32 
 SUBCLASS_GRAPHICS(PPGraphicsFrameBuffer,
 	pp_int8 paletteIndexCache[4096];
 , PPGraphics_4BIT, 4,
+	virtual void setPalette(PPColor *palette);
 	virtual void setColor(pp_int32 r,pp_int32 g,pp_int32 b);
 	virtual void setColor(const PPColor& color);
 	virtual void setSafeColor(pp_int32 r,pp_int32 g,pp_int32 b);
@@ -97,7 +98,11 @@ SUBCLASS_GRAPHICS(PPGraphicsFrameBuffer,
 	virtual bool needsPalette() { return true; }
 	virtual pp_uint8 lookupPaletteIndex(const PPColor& color);
 )
-SUBCLASS_GRAPHICS(PPGraphicsFrameBuffer, __EMPTY__, PPGraphics_8BIT, 8,
+SUBCLASS_GRAPHICS(PPGraphicsFrameBuffer,
+	pp_int16 paletteIndexCache[4096];
+, PPGraphics_8BIT, 8,
+	virtual pp_uint8 lookupPaletteIndex(const PPColor& color);
+	virtual void setPalette(PPColor *palette);
 	virtual void setColor(pp_int32 r,pp_int32 g,pp_int32 b);
 	virtual void setColor(const PPColor& color);
 	virtual void setSafeColor(pp_int32 r,pp_int32 g,pp_int32 b);

@@ -149,7 +149,7 @@ elseif(WIN32)
             win32
     )
 elseif(AROS OR AMIGA)
-	if(AMIGAOS3)
+	if(AMIGAOS3 AND NOT AMIGA_FRONTEND MATCHES "^SDL")
 		enable_language(ASM_VASM)
 	
 		target_sources(ppui
@@ -161,7 +161,11 @@ elseif(AROS OR AMIGA)
 				# Headers
 				amiga/DisplayDevice_Amiga.h
 		)
-	else()
+	elseif(NOT AMIGAOS3)
+		target_link_libraries(ppui PRIVATE ${SDL_LIBRARY})
+		if(MORPHOS)
+			target_link_libraries(ppui PRIVATE GL)
+		endif()
 		target_sources(ppui
 			PRIVATE
 				# Sources

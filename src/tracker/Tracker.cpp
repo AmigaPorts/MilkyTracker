@@ -2558,6 +2558,7 @@ pp_uint32 Tracker::fileTypeToHint(FileTypes type)
 	{
 		case FileTypes::FileTypeSongAllModules:
 		case FileTypes::FileTypeSongMOD:
+		case FileTypes::FileTypeSongMED:
 		case FileTypes::FileTypeSongXM:
 			return DecompressorBase::HintModules;
 
@@ -2989,6 +2990,11 @@ bool Tracker::prepareSavingWithDialog(FileTypes eSaveType)
 									fileExtProvider.getModuleDescription(FileExtProvider::ModuleExtensionXM));
 			break;
 
+		case FileTypes::FileTypeSongMED:
+			savePanel = new PPSavePanel(screen, "Export MED (PCM)", moduleEditor->getModuleFileName(ModuleEditor::ModSaveTypeMED));
+			savePanel->addExtension(fileExtProvider.getModuleExtension(FileExtProvider::ModuleExtensionMED), "OctaMED / MED SoundStudio");
+			break;
+
 		case FileTypes::FileTypeSongTMM:
 			savePanel = new PPSavePanel(screen, "Save Titan's Magic Module", moduleEditor->getModuleFileName(ModuleEditor::ModSaveTypeTMM));
 			savePanel->addExtension(fileExtProvider.getModuleExtension(FileExtProvider::ModuleExtensionTMM),
@@ -3096,6 +3102,12 @@ bool Tracker::saveTypeWithDialog(FileTypes eSaveType, EventListenerInterface* fi
 				case FileTypes::FileTypeSongXM:
 					commitListBoxChanges();
 					res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeXM);
+					break;
+
+				case FileTypes::FileTypeSongMED:
+					commitListBoxChanges();
+					res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeMED);
+					if (!res) loadingParameters.lastError = "MED export failed. Check the path, effects and PCM instruments.";
 					break;
 
 				case FileTypes::FileTypeSongTMM:
@@ -3240,6 +3252,10 @@ void Tracker::saveAs()
 
 		case ModuleEditor::ModSaveTypeXM:
 			saveType(FileTypes::FileTypeSongXM);
+			break;
+
+		case ModuleEditor::ModSaveTypeMED:
+			saveType(FileTypes::FileTypeSongMED);
 			break;
 
 		case ModuleEditor::ModSaveTypeTMM:

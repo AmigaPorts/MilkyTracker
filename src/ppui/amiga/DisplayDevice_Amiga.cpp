@@ -312,18 +312,36 @@ DisplayDevice_Amiga::flush()
             // The borderless screen is ours. Convert dirty spans in groups of
             // eight pixels, respecting the bitmap's actual (possibly interleaved) pitch.
             BitMap *bitmap = rastPort->BitMap;
-            WaitBlit();
+            // Each byte of a long accumulates one plane, MSB first. AGA
+            // needs two groups of four planes. Merge overlapping updates on
+            // each row before writing to the slower chip RAM.
+            static const ULONG spread[16] = {
+                0x00000000,0x00000001,0x00000100,0x00000101,
+                0x00010000,0x00010001,0x00010100,0x00010101,
+                0x01000000,0x01000001,0x01000100,0x01000101,
+                0x01010000,0x01010001,0x01010100,0x01010101
+            };
+            // Both native modes use a 640 x 480 logical surface.
+            UWORD left[480], right[480] = {};
+            for (int y=0; y<480; ++y) left[y]=640;
             for (const PPRect &rect : drawCommands) {
-                int left = rect.x1 < 0 ? 0 : rect.x1 & ~7;
-                int right = rect.x2 > width ? width : rect.x2;
-                for (int y = rect.y1 < 0 ? 0 : rect.y1; y < rect.y2 && y < height; ++y) {
-                    const UBYTE *line = static_cast<UBYTE *>(alignedOffScreenBuffer) + y*pitch;
-                    for (int x = left; x < right; x += 8) {
-                        for (unsigned plane = 0; plane < bpp; ++plane) {
-                            unsigned bits = 0;
-                            for (int k = 0; k < 8; ++k)
-                                bits = (bits << 1) | ((line[x+k] >> plane) & 1);
-                            bitmap->Planes[plane][y*bitmap->BytesPerRow + x/8] = bits;
+                for (int y=rect.y1<0 ? 0 : rect.y1; y<rect.y2 && y<480; ++y) {
+                    if (rect.x1<left[y]) left[y]=rect.x1<0 ? 0 : rect.x1 & ~7;
+                    if (rect.x2>right[y]) right[y]=rect.x2>640 ? 640 : rect.x2;
+                }
+            }
+            WaitBlit();
+            for (int y=0; y<480; ++y) {
+                const UBYTE *line = static_cast<UBYTE *>(alignedOffScreenBuffer) + y*pitch;
+                for (int x=left[y]; x<right[y]; x+=8) {
+                    unsigned dest=y*bitmap->BytesPerRow+x/8;
+                    for (unsigned plane=0; plane<bpp; plane+=4) {
+                        ULONG bits=0;
+                        for (int k=0; k<8; ++k)
+                            bits=(bits<<1) | spread[(line[x+k]>>plane)&15];
+                        for (unsigned i=0; i<4; ++i) {
+                            bitmap->Planes[plane+i][dest]=bits;
+                            bits>>=8;
                         }
                     }
                 }
@@ -372,23 +390,12 @@ DisplayDevice_Amiga::storePalette()
         return;
     }
 
-    int nColors = 1 << currentGraphics->getOperatingBitDepth();
-
     if(useRTGMode) {
-        pp_uint16 * hi = (pp_uint16 *) screen->ViewPort.ColorMap->ColorTable;
-        pp_uint16 * lo = (pp_uint16 *) screen->ViewPort.ColorMap->LowColorBits;
-        int i = 0;
-
-        paletteStore[i++] = (screen->ViewPort.ColorMap->Count << 16) | 0;
-        for(int j = 0; j < screen->ViewPort.ColorMap->Count; j++) {
-            pp_uint32 h = hi[j], l = lo[j];
-
-            paletteStore[i++] = ((h & 0xf00) >> 4 | (l & 0xf00)     ) << 24;
-            paletteStore[i++] = ((h & 0x0f0)      | (l & 0x0f0) >> 4) << 24;
-            paletteStore[i++] = ((h & 0x00f) << 4 | (l & 0x00f)     ) << 24;
-        }
-        paletteStore[i] = 0;
-
+        ULONG count = screen->ViewPort.ColorMap->Count;
+        if (count > 256) count = 256;
+        paletteStore[0] = count << 16;
+        GetRGB32(screen->ViewPort.ColorMap,0,count,(ULONG *)(paletteStore+1));
+        paletteStore[1+count*3] = 0;
         paletteStored = true;
     }
 }
@@ -434,9 +441,9 @@ DisplayDevice_Amiga::setPalette(PPColor * pppal)
 
         palette[j++] = (nColors << 16) | 0;
         for(i = 0; i < nColors; i++) {
-            palette[j++] = pppal[i].r << 24;
-            palette[j++] = pppal[i].g << 24;
-            palette[j++] = pppal[i].b << 24;
+            palette[j++] = pp_uint32(pppal[i].r) * 0x01010101UL;
+            palette[j++] = pp_uint32(pppal[i].g) * 0x01010101UL;
+            palette[j++] = pp_uint32(pppal[i].b) * 0x01010101UL;
         }
         palette[j] = 0;
 
