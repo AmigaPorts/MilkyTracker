@@ -12,6 +12,8 @@ struct ClassicUI {
 	Object *body, *pages, *orders, *bpm, *ticks, *instrument, *row, *clock, *playSong, *playBlock, *hex, *dec;
 	Object *position, *block, *speed, *name, *number, *memory, *title, *scope;
 	UBYTE bars[2][37];
+	Object *effectKeys[4];
+	bool effects[4];
 	Object *switches[16], *pageKeys[6], *trackKeys[5];
 	Binding bindings[160];
 	unsigned count;
@@ -62,13 +64,14 @@ static Object *key(Action action,const char *label,int width=0,int height=0)
 	const bool compact=action==Play || action==PlayBlock || action==ContinueSong || action==ContinueBlock ||
 		action==Hex || action==Decimal || action==SampleFilter || action==InsertOrder ||
 		action==DeleteOrder || action==InsertAdvance || action==Settings || action==Advanced ||
-		(action==Instruments && width) || (action==Samples && width);
+		(action>=History && action<=Trace);
 	Object *obj=MUI_NewObject(MUIC_Text,ButtonFrame,InnerSpacing(0,0),
 		MUIA_InputMode,MUIV_InputMode_RelVerify,MUIA_Background,MUII_ButtonBack,
 		MUIA_Font,(ULONG)(compact?&small:font),MUIA_Text_PreParse,(ULONG)(action==Stop?"\33c\33b":"\33c"),
 		MUIA_Text_SetVMax,FALSE,MUIA_Text_SetMax,FALSE,height ? MUIA_FixHeight : TAG_IGNORE,height,
 		MUIA_Text_Contents,(ULONG)label,MUIA_Text_SetMin,FALSE,
 		MUIA_CycleChain,TRUE,width ? MUIA_FixWidth : TAG_IGNORE,width,TAG_DONE);
+	if (action>=History && action<=FromRow) ui.effectKeys[action-History]=obj;
 	if (action==Play) ui.playSong=obj;
 	if (action==PlayBlock) ui.playBlock=obj;
 	if (action==Hex) ui.hex=obj;
@@ -140,13 +143,13 @@ static Object *playPage()
 		arrow(Slower,MUII_ArrowLeft),arrow(Faster,MUII_ArrowRight),
 		ui.ticks=slider(SetTicks,1,32,6,"Lines per beat in MED BPM mode, otherwise ticks per line"),arrow(FewerTicks,MUII_ArrowLeft),arrow(MoreTicks,MUII_ArrowRight)});
 	Object *options=group(Horizontal,{field("VOL",25,false),key(Hex,"HEX",28),key(Decimal,"DEC",28),
-		key(SampleFilter,"FILTER",52),key(Instruments,"E1",23),key(Samples,"E2",23),
-		key(Advanced,"E3",23),key(Settings,"STS",29),field("BPM",28,false),ui.speed=field("125/06")});
+		key(SampleFilter,"FILTER",52),key(History,"E1",23),key(Meters,"E2",23),
+		key(Trace,"E3",23),key(Settings,"STS",29),field("BPM",28,false),ui.speed=field("125/06")});
 	Object *mode=group(Vertical,{group(Horizontal,{field("CH.MODE",0,false),key(Quick,"HQ",23)}),group(Horizontal,{
 		key(Channels4,"4"),key(Channels5,"5"),key(Channels6,"6"),key(Channels7,"7"),key(Channels8,"8")})},80);
 	Object *transport=group(Horizontal,{mode,key(Stop,"STOP",48,18),group(Vertical,{
 		group(Horizontal,{key(Play,"PLAY SONG"),key(ContinueSong,"CONT. SONG")}),
-		group(Horizontal,{group(Horizontal,{key(PlayBlock,"PLAY BLOCK"),key(PlayRow,"D",18)}),key(ContinueBlock,"CONT. BLOCK")})})});
+		group(Horizontal,{group(Horizontal,{key(PlayBlock,"PLAY BLOCK"),key(FromRow,"D",18)}),key(ContinueBlock,"CONT. BLOCK")})})});
 	return frame(group(Horizontal,{list,arrows,sequence,group(Vertical,{rates,options,transport})}),MUIV_Frame_Text,2);
 }
 
@@ -250,6 +253,7 @@ static void prepareFont()
 static bool openClassic(bool welcome)
 {
 	ui=ClassicUI();
+	for (int i=History;i<=Trace;++i) ui.effects[i-History]=true;
 	ui.welcome=welcome;
 	ui.page=welcome ? 6 : 0;
 	TextAttr attr={(STRPTR)"topaz.font",8,FS_NORMAL,FPF_ROMFONT};
@@ -287,6 +291,17 @@ static bool openClassic(bool welcome)
 		const Binding &b=ui.bindings[i];
 		notify(b.object,b.attr,b.trigger,b.action);
 	}
+	static const struct { const char *key; Action action; } shortcuts[]={
+		{"control f1",FilePage},{"control f2",PlayPage},{"control f3",InstrumentPage},
+		{"control f4",BlockPage},{"control f5",EditPage},{"control f6",MiscPage},
+		{"control numericpad 1",LastOrder},{"control numericpad 2",NextOrder},
+		{"control numericpad 4",DecBlock},{"control numericpad 5",InsertAdvance},
+		{"control numericpad 6",IncBlock},{"control numericpad 7",FirstOrder},
+		{"control numericpad 8",PrevOrder},{"control numericpad 0",InsertOrder},
+		{"control numericpad .",DeleteOrder}
+	};
+	for (const auto &entry:shortcuts)
+		notify(window,MUIA_Window_InputEvent,(ULONG)entry.key,entry.action);
 	return nativeWindow()!=NULL;
 }
 
@@ -316,8 +331,17 @@ static Action classicAction(Action action)
 		SetAttrs(ui.pages,MUIA_Group_ActivePage,ui.page,TAG_DONE);
 		return None;
 	}
+	if (action>=History && action<=FromRow) {
+		bool &enabled=ui.effects[action-History];
+		enabled=!enabled;
+		return None;
+	}
 	switch (action) {
-	case SetOrder: input=int(value(ui.orders,MUIA_List_Active))-2; break;
+	case PlayBlock: return ui.effects[FromRow-History] ? ContinueBlock : PlayBlock;
+	case SetOrder:
+		input=int(value(ui.orders,MUIA_List_Active))-2;
+		if (input<0 || input>ui.last.orderCount) return None;
+		break;
 	case SetBPM: input=value(ui.bpm,MUIA_Numeric_Value); break;
 	case SetTicks: input=value(ui.ticks,MUIA_Numeric_Value); break;
 	case SetInstrument: input=value(ui.instrument,MUIA_Numeric_Value); break;
@@ -386,7 +410,7 @@ static void syncControls(const View &v,bool all)
 	if (changed) {
 		SetAttrs(ui.orders,MUIA_List_Quiet,TRUE,TAG_DONE);
 		DoMethod(ui.orders,MUIM_List_Clear);
-		for (int i=-2;i<v.orderCount+2;++i) {
+		for (int i=-2;i<v.orderCount+3;++i) {
 			buf[0]=0;
 			if (i>=0 && i<v.orderCount) snprintf(buf,sizeof(buf),"\33r\338%02d",v.orders[i]);
 			DoMethod(ui.orders,MUIM_List_InsertSingle,(ULONG)buf,MUIV_List_Insert_Bottom);
@@ -414,8 +438,10 @@ static void syncControls(const View &v,bool all)
 	}
 	if (all || v.tracks!=old.tracks)
 		for (int i=0;i<5;++i) highlight(ui.trackKeys[i],i+4==v.tracks);
-	if (all)
+	if (all) {
 		for (int i=0;i<6;++i) highlight(ui.pageKeys[i],i==ui.page);
+		for (int i=0;i<4;++i) highlight(ui.effectKeys[i],ui.effects[i]);
+	}
 }
 
 static void paintGrid(RastPort &rp,const View &v,bool all)
@@ -443,7 +469,7 @@ static void paintGrid(RastPort &rp,const View &v,bool all)
 	SetFont(&rp,&wide);
 	const bool lines=header || v.row!=old.row || v.block!=old.block || v.cursor!=old.cursor ||
 	                 memcmp(v.rows,old.rows,sizeof(v.rows));
-	if (lines || v.playing || old.playing) {
+	if (lines || ((ui.effects[Trace-History] || ui.effects[Meters-History]) && (v.playing || old.playing))) {
 		for (int i=lines ? 0 : 5;i<12;++i) {
 			char line[41];
 			memset(line,' ',40);
@@ -470,9 +496,12 @@ static void paintGrid(RastPort &rp,const View &v,bool all)
 	for (int c=0;c<4;++c) {
 		if (!v.levels[c]) continue;
 		const int edge=x+64+144*c;
-		SetAPen(&rp,Rose);
-		for (int i=0;i<48;++i)
-			WritePixel(&rp,edge+i*3,y+91-v.trace[c][i]*26/32);
+		if (ui.effects[Trace-History]) {
+			SetAPen(&rp,Rose);
+			for (int i=0;i<48;++i)
+				WritePixel(&rp,edge+i*3,y+91-v.trace[c][i]*26/32);
+		}
+		if (!ui.effects[Meters-History]) continue;
 		int h=v.levels[c]*56/320;
 		if (h>56) h=56;
 		if (h && meter)
@@ -482,7 +511,7 @@ static void paintGrid(RastPort &rp,const View &v,bool all)
 
 static void paintScope(RastPort &rp,const View &v,bool all)
 {
-	if (!all && !v.playing && !ui.last.playing) return;
+	if (!all && (!ui.effects[0] || (!v.playing && !ui.last.playing))) return;
 	int x=value(ui.scope,MUIA_LeftEdge),y=value(ui.scope,MUIA_TopEdge);
 	int width=value(ui.scope,MUIA_Width),height=value(ui.scope,MUIA_Height);
 	if (height<10 || width<64) return;
@@ -504,7 +533,7 @@ static void paintScope(RastPort &rp,const View &v,bool all)
 		for (int i=14;i<width-14;i+=8)
 			RectFill(&rp,x+i,bottom,x+i,bottom+3);
 	}
-	if (!v.playing) return;
+	if (!v.playing || !ui.effects[0]) return;
 	for (int side=0;side<2;++side) {
 		int level=0;
 		for (int c=0;c<4;++c)

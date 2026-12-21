@@ -79,7 +79,8 @@ public:
 	{
 		Object *left=list(files,SelectEntry,452);
 		if (left) bindControl(left,EnterEntry,MUIA_Listview_DoubleClick,TRUE);
-		return group(Vertical,{disk=field("",0,false),
+		disk=field("",0,false);
+		return group(Vertical,{group(Horizontal,{disk},640,10),
 			group(Horizontal,{left,list(roots,SelectVolume,188)})},640,120);
 	}
 	void scan(const char *requested=NULL)

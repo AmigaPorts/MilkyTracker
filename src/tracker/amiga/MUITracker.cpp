@@ -4,6 +4,7 @@
 #include "ModuleEditor.h"
 #include "PlayerMaster.h"
 #include "PatternEditor.h"
+#include "SampleEditor.h"
 #include "PatternTools.h"
 #include "XMFile.h"
 #include "version.h"
@@ -53,6 +54,9 @@ class Session
 	int firstTrack=0, octave=4, step=1;
 	unsigned start=0, elapsed=0;
 	bool wasPlaying=false, decimal=false;
+	// Only the classic sequence view has a selectable blank row. The
+	// document and replayer must always hold an actual order index.
+	bool afterLast=false;
 	View view;
 
 	void attach(std::unique_ptr<ModuleEditor> &song)
@@ -69,6 +73,7 @@ class Session
 		for (int i=0;i<TrackerConfig::numPlayerChannels;++i) player->muteChannel(i,false);
 		song->attachPlayerCriticalSection(player->getCriticalSection());
 		editor.swap(song);
+		afterLast=false;
 		firstTrack=0;
 		elapsed=0;
 		wasPlaying=false;
@@ -86,9 +91,17 @@ class Session
 
 	void loadOrSave(Action action)
 	{
-		const bool save=action==Save || action==SaveInstrument;
+		const bool save=action==Save || action==SaveInstrument || action==SaveSample;
 		const bool instrument=action==LoadInstrument || action==SaveInstrument;
-		PPSystemString path(fileName(save,instrument));
+		const bool sample=action==LoadSample || action==SaveSample;
+		const int i=editor->getCurrentInstrumentIndex(), s=editor->getCurrentSampleIndex();
+		if ((sample || instrument) && (i<0 || i>=editor->getNumInstruments())) return;
+		if (sample && (s<0 || s>=editor->getNumSamples(i))) return;
+		if (action==SaveSample && !editor->getSampleEditor()->isEditableSample()) {
+			message("Select a non-empty sample.");
+			return;
+		}
+		PPSystemString path(fileName(action));
 		const char *name=path.getStrBuffer();
 		if (!name || !*name) {
 			if (isClassic()) message("Select a file or enter a filename.");
@@ -114,11 +127,22 @@ class Session
 				attach(song);
 				if (isClassic()) selectPage(PlayPage);
 			}
-		} else if (instrument) {
-			int i=editor->getCurrentInstrumentIndex();
-			ok=i>=0 && i<editor->getNumInstruments() &&
-			   (save ? editor->saveInstrument(name,i) : editor->loadInstrument(name,i));
-			if (ok) refreshLists(*editor);
+		} else if (instrument || sample) {
+			if (instrument)
+				ok=save ? editor->saveInstrument(name,i) : editor->loadInstrument(name,i);
+			else if (save) {
+				const char *ext=strrchr(name,'.');
+				bool iff=ext && (!strcasecmp(ext,".iff") || !strcasecmp(ext,".8svx"));
+				ok=editor->saveSample(name,i,s,iff ? ModuleEditor::SampleFormatTypeIFF : ModuleEditor::SampleFormatTypeWAV);
+			} else {
+				int channels=editor->getNumSampleChannels(name);
+				ok=channels>0 && editor->loadSample(name,i,s,channels>1 ? -1 : 0);
+			}
+			if (ok && !save) {
+				if (instrument) editor->setCurrentSampleIndex(0);
+				editor->reloadSample(i,editor->getCurrentSampleIndex());
+				refreshLists(*editor);
+			}
 		} else {
 			Action format=saveFormat();
 			const char *ext=strrchr(name,'.');
@@ -140,10 +164,36 @@ class Session
 		PatternEditor &edit=*doc.getPatternEditor();
 		const int order=doc.getCurrentOrderIndex(), block=doc.getCurrentPatternIndex();
 		const int row=edit.getCursor().row, ins=doc.getCurrentInstrumentIndex();
-		int index=order;
+		int index=order+int(afterLast);
 		mp_sint32 bpm,ticks;
 		switch (action) {
-		case Open: case Save: case SaveInstrument: case LoadInstrument: loadOrSave(action); return;
+		case Open: case Save: case SaveInstrument: case LoadInstrument: case LoadSample: case SaveSample:
+			loadOrSave(action);
+			return;
+		case ClearSong:
+			if (confirm("Clear the song and all instruments?")) {
+				player->stop();
+				std::unique_ptr<ModuleEditor> blank(new ModuleEditor);
+				attach(blank);
+			}
+			return;
+		case ClearInstrument:
+			if (ins>=0 && ins<doc.getNumInstruments() && confirm("Clear this instrument and its samples?")) {
+				player->stop();
+				if (!doc.zapInstrument(ins)) { message("Could not clear the instrument."); return; }
+				doc.setCurrentSampleIndex(0);
+				doc.reloadSample(ins,0);
+				refreshLists(doc);
+			}
+			return;
+		case ClearSample:
+			if (doc.getSampleEditor()->isEditableSample() && confirm("Clear the selected sample?")) {
+				player->stop();
+				doc.getSampleEditor()->clearSample();
+				doc.setChanged();
+				refreshLists(doc);
+			}
+			return;
 		case Play: elapsed=0; wasPlaying=false; player->playSong(0,0,muted); return;
 		case ContinueSong: player->playSong(order,row,muted); return;
 		case PlayRow: case PlayBlock: case ContinueBlock:
@@ -223,27 +273,45 @@ class Session
 		case MoreStep: if (step<16) ++step; return;
 		case LessStep: if (step>0) --step; return;
 		case PrevBlock: case NextBlock: selectBlock(block+(action==NextBlock?1:-1)); return;
-		case Longer: doc.increaseSongLength(); break;
-		case Shorter: doc.decreaseSongLength(); break;
+		case Longer: if (!player->isPlaying()) doc.increaseSongLength(); break;
+		case Shorter: if (!player->isPlaying()) doc.decreaseSongLength(); break;
 		case IncRepeat: doc.increaseRepeatPos(); return;
 		case DecRepeat: doc.decreaseRepeatPos(); return;
 		case SeqOrder: case CloneOrder:
+			if (player->isPlaying()) return;
 			if (doc.seqCurrentOrderPosition(order,action==CloneOrder)) ++index;
 			break;
-		case SetOrder: index=inputValue(); break;
+		case SetOrder:
+			if (inputValue()<0) return;
+			index=inputValue();
+			break;
 		case PrevOrder: --index; break;
 		case NextOrder: ++index; break;
 		case FirstOrder: index=0; break;
 		case LastOrder: index=doc.getNumOrders()-1; break;
 		case InsertOrder: case InsertAdvance:
+			if (player->isPlaying()) return;
 			if (doc.insertNewOrderPosition(order) && isClassic())
-				doc.getModule()->header.ord[order]=action==InsertOrder ? 0 : block;
+				doc.getModule()->header.ord[index]=action==InsertOrder ? 0 : block;
 			break;
-		case DeleteOrder: doc.deleteOrderPosition(order); break;
+		case DeleteOrder:
+			if (afterLast || player->isPlaying()) return;
+			doc.deleteOrderPosition(order);
+			break;
 		case IncBlock:
-			if (!isClassic() || doc.getOrderPosition(order)+1<view.blockCount) doc.increaseOrderPosition(order);
+			if (player->isPlaying()) return;
+			if (afterLast) {
+				if (doc.insertNewOrderPosition(order)) doc.getModule()->header.ord[index]=0;
+			} else if (!isClassic() || doc.getOrderPosition(order)+1<view.blockCount)
+				doc.increaseOrderPosition(order);
 			break;
-		case DecBlock: doc.decreaseOrderPosition(order); break;
+		case DecBlock:
+			if (player->isPlaying()) return;
+			if (afterLast) {
+				doc.decreaseSongLength();
+				index=doc.getNumOrders();
+			} else doc.decreaseOrderPosition(order);
+			break;
 		case Undo: if (edit.canUndo()) edit.undo(); return;
 		case Redo: if (edit.canRedo()) edit.redo(); return;
 		case CopyTrack: case CopyBlock: case CutTrack: case CutBlock: case PasteTrack: case PasteBlock: {
@@ -272,6 +340,7 @@ class Session
 			}
 			return;
 		}
+		afterLast=isClassic() && index>=doc.getNumOrders();
 		if (index<0) index=0;
 		if (index>=doc.getNumOrders()) index=doc.getNumOrders()-1;
 		doc.setCurrentOrderIndex(index);
@@ -285,6 +354,7 @@ class Session
 		PatternEditor &edit=*editor->getPatternEditor();
 		mp_sint32 order=editor->getCurrentOrderIndex(),row=edit.getCursor().row,bpm,ticks;
 		if (playing) {
+			afterLast=false;
 			player->getPosition(order,row);
 			if (order<0 || order>=m.header.ordnum) order=0;
 			editor->setCurrentOrderIndex(order);
@@ -295,7 +365,7 @@ class Session
 		if (playing && !wasPlaying) start=now-elapsed;
 		if (playing) elapsed=now-start;
 		wasPlaying=playing;
-		if (!needsUpdate(now)) return;
+		if (!needsUpdate(now,playing)) return;
 		memset(&view,0,sizeof(view));
 		view.block=editor->getCurrentPatternIndex();
 		view.tracks=m.header.channum;
@@ -303,7 +373,7 @@ class Session
 		view.firstTrack=firstTrack;
 		player->getSpeed(bpm,ticks);
 		view.seconds=elapsed/1000;
-		view.order=order;
+		view.order=order+int(afterLast);
 		view.orderCount=m.header.ordnum;
 		view.blockCount=m.header.patnum;
 		view.row=edit.getCursor().row;
@@ -325,7 +395,7 @@ class Session
 		view.rowCount=edit.getNumRows();
 		for (int i=0;i<16;++i) view.muted[i]=muted[(firstTrack&~15)+i];
 		for (int c=0;playing && c<(isClassic()?4:6) && firstTrack+c<view.tracks;++c) {
-			view.peaks[c]=player->getChannelLevel(firstTrack+c,isClassic()?view.trace[c]:NULL);
+			view.peaks[c]=player->getChannelLevel(firstTrack+c,showTrace()?view.trace[c]:NULL);
 			if (c<4) view.levels[c]=view.peaks[c];
 		}
 		editor->getTitle(view.title,20);

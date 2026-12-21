@@ -249,11 +249,24 @@ Action poll()
 #endif
 }
 
-bool needsUpdate(unsigned now)
+bool showTrace()
+{
+#ifdef MILKY_MUI_OCTAMED
+	return classic && ui.effects[Trace-History] && !ui.welcome && ui.page!=FilePage-PlayPage;
+#else
+	return false;
+#endif
+}
+
+bool needsUpdate(unsigned now,bool playing)
 {
 	struct Window *w=nativeWindow();
 	if (!w || !(w->Flags&WFLG_WINDOWACTIVE)) { redraw=true; return false; }
-	if (!redraw && now-lastDraw<35) return false;
+	// Draw the last frame on stop even if it falls inside the throttle
+	// interval. Idle screens need no repeated pattern formatting.
+	static bool lastPlaying=false;
+	if (!redraw && playing==lastPlaying && (!playing || now-lastDraw<35)) return false;
+	lastPlaying=playing;
 	lastDraw=now;
 	return true;
 }
@@ -282,15 +295,23 @@ const char *songTitle()
 #endif
 	return "";
 }
-const char *fileName(bool save,bool instrument)
+const char *fileName(Action action)
 {
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) return browser.path();
 #endif
 #ifdef MILKY_MUI_STANDARD
 	static char directory[512], path[768];
-	const char *title=instrument ? (save?"Save instrument":"Load instrument") :
-	                              (save?"Save module (.med, .xm, .mod)":"Load module");
+	const bool save=action==Save || action==SaveInstrument || action==SaveSample;
+	const char *title;
+	switch (action) {
+	case SaveInstrument: title="Save instrument"; break;
+	case LoadInstrument: title="Load instrument"; break;
+	case SaveSample: title="Save sample (.wav, .iff)"; break;
+	case LoadSample: title="Load sample"; break;
+	case Save: title="Save module (.med, .xm, .mod)"; break;
+	default: title="Load module"; break;
+	}
 	TagItem tags[]={{ASLFR_Window,(ULONG)nativeWindow()},{ASLFR_TitleText,(ULONG)title},
 		{ASLFR_InitialDrawer,(ULONG)directory},{ASLFR_DoSaveMode,ULONG(save)},
 		{ASLFR_SleepWindow,TRUE},{ASLFR_RejectIcons,TRUE},{TAG_DONE,0}};

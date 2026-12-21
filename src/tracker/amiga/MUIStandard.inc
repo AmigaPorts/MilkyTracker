@@ -63,6 +63,7 @@ public:
 		case Button:
 			obj=MUI_NewObject(MUIC_Text,MUIA_Frame,item.height<10?MUIV_Frame_None:MUIV_Frame_Button,InnerSpacing(0,0),
 				MUIA_InputMode,MUIV_InputMode_RelVerify,MUIA_Background,MUII_ButtonBack,
+				MUIA_CycleChain,TRUE,
 				MUIA_Font,(ULONG)face,MUIA_Text_PreParse,(ULONG)"\33c",
 				MUIA_Text_SetVMax,FALSE,MUIA_Text_Contents,(ULONG)(item.style&Vertical ? "F":item.text),MUIA_Text_SetMin,FALSE,TAG_DONE);
 			break;
@@ -180,6 +181,11 @@ static Action standardAction(ULONG id)
 	case MAINMENU_LOAD: case MAINMENU_DISKMENU: return Open;
 	case MAINMENU_SAVE: case MAINMENU_SAVEAS: return Save;
 	case MAINMENU_ABOUT: return About;
+	case MAINMENU_ZAP: return ClearSong;
+	case BUTTON_INSTRUMENTEDITOR_CLEAR: return ClearInstrument;
+	case BUTTON_SAMPLE_LOAD: return LoadSample;
+	case BUTTON_SAMPLE_SAVE: return SaveSample;
+	case BUTTON_SAMPLE_EDIT_CLEAR: return ClearSample;
 	case BUTTON_INSTRUMENTEDITOR_LOAD: return LoadInstrument;
 	case BUTTON_INSTRUMENTEDITOR_SAVE: return SaveInstrument;
 	case BUTTON_ORDERLIST_INSERT: return InsertOrder;
@@ -221,7 +227,10 @@ static Action standardAction(ULONG id)
 		input=((w->MouseY-166)/8)*6+(w->MouseX-32)/104;
 		return GridSelect;
 	}
-	case SCOPES_CONTROL: return Action(Mute0+nativeWindow()->MouseX*6/640);
+	case SCOPES_CONTROL: {
+		int x=nativeWindow()->MouseX;
+		return x>=0 && x<640 ? Action(Mute0+x*6/640) : None;
+	}
 	default: return None;
 	}
 }
@@ -277,19 +286,19 @@ static void paintNormal(const View &v,bool all)
 		}
 	}
 	for (int c=0;c<6;++c) {
-		int x=c*106;
+		int x=(c*640+5)/6, right=((c+1)*640+5)/6-1;
 		if (all) {
 			SetAPen(&rp,1);
-			RectFill(&rp,x,118,x+104,165);
+			RectFill(&rp,x,118,right,165);
 		}
 		int h=v.peaks[c]*42/512;
 		if (h>42) h=42;
 		if (all || h!=last.peaks[c]*42/512) {
 			SetAPen(&rp,1);
-			RectFill(&rp,x+2,119,x+102,164-h);
+			RectFill(&rp,x+2,119,right-2,164-h);
 			if (h>0) {
 				SetAPen(&rp,6);
-				RectFill(&rp,x+2,165-h,x+102,164);
+				RectFill(&rp,x+2,165-h,right-2,164);
 			}
 		}
 	}

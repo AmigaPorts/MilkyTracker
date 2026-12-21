@@ -19,7 +19,8 @@ namespace MUIInterface
 		Directory, SelectEntry, EnterEntry, SelectVolume, Parent, Rescan, FormatMED, FormatXM, FormatMOD,
 		SetSample, SetTitle, Longer, Shorter, IncRepeat, DecRepeat, MoreRows, FewerRows, PrevBlock, NextBlock,
 		MoreChannels, FewerChannels, CloneOrder, SeqOrder, NextOctave, PrevOctave, MoreStep, LessStep,
-		Disk, SaveInstrument, LoadInstrument, Optimize, About, Editor, SwitchMode, Quit, Run
+		History, Meters, Trace, FromRow, Disk, SaveInstrument, LoadInstrument, Optimize, About, Editor,
+		ClearSong, ClearInstrument, LoadSample, SaveSample, ClearSample, SwitchMode, Quit, Run
 	};
 	struct View {
 		char title[24], instrument[24], rows[12][4][10];
@@ -41,7 +42,7 @@ namespace MUIInterface
 	bool isClassic();
 	bool confirm(const char *message);
 	void message(const char *message);
-	const char *fileName(bool save,bool instrument);
+	const char *fileName(Action action);
 	const char *songTitle();
 	Action saveFormat();
 	void refreshFiles();
@@ -51,7 +52,8 @@ namespace MUIInterface
 	void waitFrame();
 	Action poll();
 	int inputValue();
-	bool needsUpdate(unsigned now);
+	bool needsUpdate(unsigned now,bool playing);
+bool showTrace();
 	void draw(const View &view);
 	void dispose();
 }

@@ -47,7 +47,9 @@ TrackerLayout supplies control IDs and dimensions to separate PPUI and
 MUI implementations. MUI creates native buttons, lists and strings.
 The pattern and scopes use custom drawing. Load and Save open an Amiga
 ASL requester on the editor screen. Use the filename extension to choose
-MED, MOD or XM. The default is XM.
+MED, MOD or XM. The default is XM. The sample list has its own Load, Save
+and Clear buttons. Loading a multichannel sample mixes it down to mono.
+Save as .iff or .8svx for IFF, or use .wav for WAV.
 
 Classic mode uses a 640×256 high-resolution screen. With no module it
 opens on an in-app MilkyTracker welcome page. The title, transport,
@@ -57,12 +59,21 @@ channel switches, pattern and meters stay on the same screen. Ctrl-Q quits.
 | --- | --- |
 | FILES | Browse directories, devices and assigns. Choose a file and LOAD SONG or enter a name, choose MED, MOD or XM and SAVE SONG |
 | PLAY SONG, PLAY BLOCK, CONT., STOP | Start, resume or stop song or pattern playback |
+| D | Start PLAY BLOCK at the current row |
+| E1, E2, E3 | Toggle the bottom history, vertical meters and waveform traces independently |
 | Order arrows, +/−, INS, DEL, INSv | Move the sequence cursor, change its block, insert zero, delete or insert the edited block |
 | Tempo sliders | Adjust tempo and lines per beat in MED BPM mode, otherwise tempo and ticks per line |
 | CH.MODE, channel switches | Change track count while stopped or mute individual channels |
 | HEX, DEC | Display volume command parameters in hexadecimal or decimal |
 | BLOCK, EDIT | Track and block clipboard, pattern resizing, row operations and undo |
 | INSTR, SYNTH | Choose an instrument or open the shared synth editor |
+
+Use Ctrl-F1 through Ctrl-F6 for FILES, PLAY, INSTR, BLOCK, EDIT and MISC.
+The sequence cursor can move one step past the last order. At this blank
+entry, + appends a zero and − removes the last order. Ctrl with numeric
+keypad 7, 8, 2 and 1 moves to first, previous, next and last. Use Ctrl
+with keypad 4 and 6 for − and +, 0 to insert zero, 5 to insert the
+edited block and the decimal key to delete.
 
 Both MUI modes are in progress. Some menu actions, tabs, editing tools
 and keyboard entry still need native implementations. PPUI-only tools
