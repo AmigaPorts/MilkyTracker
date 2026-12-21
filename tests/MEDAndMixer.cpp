@@ -1,6 +1,7 @@
 // Self-contained fixtures. No copyrighted modules or Amiga runtime required.
 #include "XModule.h"
 #include "../src/tracker/BlockEditor.h"
+#include "../src/tracker/MEDKeyEditor.h"
 #include "../src/tracker/amiga/MEDShortcuts.h"
 #include "MEDEditorState.h"
 #include "ChannelMixer.h"
@@ -287,6 +288,49 @@ void testBlockEditor()
 	highlight(m,1,36,37);
 	convertForEditor(m,"milkyplay-empty-block.xm");
 	CHECK(m.header.patnum==2 && m.phead[1].rows==37 && m.highlighted(1,36));
+}
+
+void testProgramKeys()
+{
+	Fixture b(1);
+	XModule m;
+	CHECK(b.load(m)==MP_OK);
+	auto &p=m.phead[0];
+	CHECK(BlockEditor::changeRows(p,BlockEditor::Resize,0,8));
+	auto note=[&](unsigned r,unsigned c) {
+		return p.patternData+r*BlockEditor::stride(p)+c*BlockEditor::slotSize(p);
+	};
+	MEDKeyEditor bank;
+	CHECK(bank.key().empty() && !bank.apply(p,0,0,0,4));
+	bank.cycle(-1);
+	CHECK(bank.current()==9 && bank.pick(p,0,0,0,0));
+	CHECK(bank.apply(p,9,2,7,4));
+	CHECK(!memcmp(note(7,2),note(0,0),BlockEditor::slotSize(p)));
+	bank.select(10);
+	CHECK(bank.pick(p,0,0,0,0));
+	note(7,1)[0]=64; note(7,1)[1]=3;
+	CHECK(bank.apply(p,10,1,7,4));
+	CHECK(note(7,1)[0]==64 && note(7,1)[1]==3 && note(7,1)[2]==note(0,0)[2] && note(7,1)[3]==7);
+	bank.cycle(1);
+	CHECK(bank.current()==0 && !bank.pick(p,-1,0,0,0));
+	note(0,1)[0]=12; note(1,0)[0]=13; note(1,1)[0]=14;
+	CHECK(bank.pick(p,1,1,0,0));
+	CHECK(bank.apply(p,0,2,3,4));
+	CHECK(note(3,3)[0]==12 && note(4,2)[0]==13 && note(4,3)[0]==14);
+	CHECK(bank.apply(p,0,3,7,4) && note(7,3)[0]==note(0,0)[0]);
+	BlockEditor::Clipboard clipboard;
+	CHECK(clipboard.capture(p,1,0,1,2));
+	bank.pickBuffer(clipboard);
+	clipboard.clear();
+	CHECK(bank.apply(p,0,2,4,4) && note(4,2)[0]==12 && note(5,2)[0]==14);
+	bank.clear();
+	CHECK(!bank.apply(p,0,2,4,4) && bank.apply(p,9,0,4,4));
+	CHECK(MEDKeyEditor::advanceRow(5,64,1,4,true)==8);
+	CHECK(MEDKeyEditor::advanceRow(5,64,-1,4,true)==4);
+	CHECK(MEDKeyEditor::advanceRow(0,64,-1,4,true)==60);
+	CHECK(MEDKeyEditor::advanceRow(63,64,1,4,true)==0);
+	CHECK(MEDKeyEditor::advanceRow(63,64,1,4,false)==63);
+	CHECK(MEDKeyEditor::advanceRow(7,8,0,2,true)==7);
 }
 
 void testMEDHoldDecay()
@@ -965,6 +1009,17 @@ static void checkMEDShortcuts()
 {
 	using namespace MUIInterface;
 	using MEDKeys::lookup;
+	CHECK(lookup(0x20,8,true)==ToggleAdvance && lookup(0x44,0,true)==HoldNote);
+	CHECK(lookup(0x4e,0,true)==FieldRight && lookup(0x4e,0,false)==CursorRight);
+	CHECK(lookup(0x4e,16,true)==CursorRight);
+	CHECK(lookup(10,9,true)==PickKey0 && lookup(9,2,true)==WriteKey9);
+	CHECK(lookup(1,9,false)==None && lookup(0x31,16,true)==LeftAltNote);
+	CHECK(lookup(0x10,32,true)==RightAltNote+12);
+	CHECK(MEDKeys::keypad(0x5a,false,false)==Mute0 && MEDKeys::keypad(0x3c,false,false)==Mute15);
+	CHECK(MEDKeys::keypad(0x5a,true,false)==PadInstrument0);
+	CHECK(MEDKeys::keypad(0x3c,false,true)==TracksOff && MEDKeys::keypad(0x43,false,true)==TracksOn);
+	CHECK(MEDKeys::keypad(0x5d,true,true)==NearestInstrument && MEDKeys::keypad(0x43,true,true)==PadAlpha);
+	CHECK(MEDKeys::digit(0x34)==31 && MEDKeys::digit(0x20)==10);
 	CHECK(lookup(0x42,0,true)==MarkRow && lookup(0x42,0,false)==None);
 	CHECK(lookup(0x41,16,true)==DeleteTrack && lookup(0x41,17,true)==InsertTrack);
 	CHECK(lookup(0x40,0,true)==Stop);
@@ -1009,6 +1064,7 @@ int main(int argc, char **argv)
 	}
 	for (unsigned i=0; i<4; ++i) testMED(i);
 	testBlockEditor();
+	testProgramKeys();
 	testSamplePool();
 	testSynchronousMixer();
 	testMEDTiming();

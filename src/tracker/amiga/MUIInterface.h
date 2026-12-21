@@ -39,6 +39,17 @@ namespace MUIInterface
 		SetBlockRows, FewerLines, MoreLines, TenFewerLines, TenMoreLines, SetFactor,
 		GrowLine, RemoveLine, Mark1, Mark2, Mark3, Mark4, Mark8, Mark16, ClearMarks, MarkRow,
 		AppendBlock, AppendDefault, InsertBlock, InsertDefault, RemoveLast, DeleteBlock, SplitBlock, JoinBlock,
+		EditOctave1, EditOctave2, EditOctave3, EditOctave4, EditOctave5,
+		EditOctave6, EditOctave7, EditOctave8, EditOctave9,
+		TracksOn, TracksOff, PadTracks, PadInstrument, PadMap2, SpaceDelete, SetSpacing,
+		AuditionRow, AdvanceUp, AdvanceDown, AdvanceTrackRight, AdvanceTrackLeft,
+		AdvanceFieldRight, AdvanceFieldLeft,
+		ClearProgram, PrevProgram, NextProgram, NumberProgram, LeftProgram, RightProgram,
+		PickNote, PickRange, PickBuffer, SelectRange, PadBank, PadAlpha, NearestInstrument,
+		PadInstrument0, PadInstrument15=PadInstrument0+15,
+		PickKey0, PickKey9=PickKey0+9, WriteKey0, WriteKey9=WriteKey0+9,
+		LeftAltNote, RightAltNote=LeftAltNote+32, LastAltNote=RightAltNote+31,
+		FieldDigit0, FieldDigit31=FieldDigit0+31, FieldLeft, FieldRight, ToggleAdvance, HoldNote,
 		EraseCell, AutoSpace, CycleOctave, ToggleChord, Quit, Run
 	};
 	// Standard grid columns use 11 cells per channel after the row number.
@@ -48,7 +59,14 @@ namespace MUIInterface
 		int pitch, fine, level, hold, decay;
 		enum Kind { Sample, Synth, Hybrid } kind;
 	};
+	struct EditView {
+		bool instrumentPad, map2, spaceDelete, audition, alpha;
+		int vertical, track, field, spacing, program, column;
+		int firstRow, lastRow, firstTrack, lastTrack;
+		char contents[10];
+	};
 	struct View {
+		EditView editing;
 		InstrumentView details;
 		char title[24], instrument[24], rows[ClassicGrid::Rows][16][10];
 		bool highlighted[ClassicGrid::Rows];

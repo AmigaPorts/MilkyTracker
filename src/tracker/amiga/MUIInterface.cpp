@@ -372,7 +372,8 @@ static bool enteringText()
 	if (!classic) return active==(ULONG)normal.find(LISTBOX_SONGTITLE);
 #endif
 #ifdef MILKY_MUI_OCTAMED
-	if (classic) return browser.editing(active) || instrumentPanel.editing(active) || blockPanel.editing(active);
+	if (classic) return browser.editing(active) || instrumentPanel.editing(active) ||
+		blockPanel.editing(active) || editPanel.editing(active);
 #endif
 	return false;
 }
@@ -387,6 +388,17 @@ static bool handleKey(const IntuiMessage *event)
 	if (synth.active()) return false;
 #endif
 	Action action=MEDKeys::lookup(event->Code,event->Qualifier,classic);
+	if (classic && activeView->medKeys && event->Code<128) {
+		const auto &e=activeView->editing;
+		if (event->Code==0x40 && !activeView->playing && e.spaceDelete &&
+		    !(event->Qualifier & (3|8|48|192))) action=EraseNote;
+		else if (!(event->Qualifier & (3|8|48|192))) {
+			int digit=MEDKeys::digit(event->Code);
+			if (e.alpha && digit>=10) action=Action(FieldDigit0+digit);
+			else if (e.column && digit>=0) action=Action(FieldDigit0+digit);
+			else if (action==None) action=MEDKeys::keypad(event->Code,e.instrumentPad,e.map2);
+		}
+	}
 	if (action==None) return false;
 	// Classic already offered Ctrl-F1..F6 and the Ctrl-keypad sequence keys.
 	if (!activeView->medKeys && !(classic && (event->Qualifier&IEQUALIFIER_CONTROL) &&
@@ -394,7 +406,8 @@ static bool handleKey(const IntuiMessage *event)
 	     (action>=InsertOrder && action<=DecBlock)))) return false;
 	// Never let key repeat retrigger transport or destructive clipboard operations.
 	if (!(event->Qualifier&IEQUALIFIER_REPEAT) || action==CursorUp || action==CursorDown ||
-	    action==CursorLeft || action==CursorRight || action==PrevOrder || action==NextOrder ||
+	    action==CursorLeft || action==CursorRight || action==FieldLeft || action==FieldRight ||
+	    action==PrevOrder || action==NextOrder ||
 	    action==PrevInstrument || action==NextInstrument)
 		DoMethod(application,MUIM_Application_ReturnID,MedCommand+action);
 	return true;
@@ -493,6 +506,8 @@ Action poll()
 #ifdef MILKY_MUI_OCTAMED
 		if (classic) {
 			if (key==Open || key==Save) return classicAction(FilePage,key);
+			if (!shortcut && key==EnterNote && med && (ui.last.editing.column || ui.last.editing.alpha))
+				return None;
 			if (!med && !shortcut && !ui.last.entry && ui.page!=EditPage-PlayPage) return None;
 			if (ui.page==FilePage-PlayPage && key==EnterNote) return None;
 			return classicAction(key);

@@ -1,4 +1,4 @@
-"""Check the fullscreen PLAY, INSTR or FILES panel in four native 640x256 Amiga bitplanes."""
+"""Check the fullscreen PLAY, INSTR, BLOCK, EDIT or FILES panel in four native 640x256 Amiga bitplanes."""
 
 import argparse
 from pathlib import Path
@@ -11,7 +11,24 @@ def rectangle(left, top, width, height):
             yield x, y
 
 
-def panel(files=False, instr=False, block=False):
+def edit_letters():
+    # Coordinates of the proportional EDIT captions. Do not depend on
+    # specific glyph bitmaps, but require every ink column and gap.
+    captions = (
+        (11, 21, [6, 6, 6, 0, 6, 7, 2]),
+        (16, 32, [6, 5, 6, 6, 6, 6, 2]),
+        (17, 43, [6, 5, 6, 6, 6, 5, 2]),
+        (17, 55, [6, 6, 6, 2]),
+        (211, 55, [6, 2, 5, 6, 2]),
+    )
+    for x, y, widths in captions:
+        for width in widths:
+            if width:
+                yield x, y, width
+            x += width + 2
+
+
+def panel(files=False, instr=False, block=False, edit=False):
     # Keep these independent of the MUI layout. Text, switch state and
     # dynamic values inside a control can change without moving its frame.
     expected = dict.fromkeys(rectangle(0, 13, 640, 64), 3)
@@ -45,7 +62,25 @@ def panel(files=False, instr=False, block=False):
     for y in range(15, 65, 10):
         row(462, y, 10, [58] * 3)
 
-    if block:
+    if edit:
+        for x, y, width in edit_letters():
+            omit(x, y, width, 5)
+        row(58, 18, 11, [22] * 16 + [24, 24])
+        row(68, 29, 11, [73, 65, 36])
+        row(68, 40, 12, [17] * 9)
+        row(45, 52, 11, [23] * 7)
+        row(242, 29, 23, [34])
+        bevel(276, 29, 13, 12, True)
+        omit(278, 30, 9, 10)
+        row(302, 29, 12, [76])
+        omit(289, 29, 13, 12)
+        row(276, 41, 11, [20, 20, 31, 31])
+        row(242, 52, 11, [46, 54, 36])
+        row(378, 29, 10, [80])
+        expected.update(dict.fromkeys(rectangle(378, 39, 80, 12), 0))
+        row(380, 40, 10, [76])
+        row(378, 51, 12, [44, 36])
+    elif block:
         for y in (18, 29):
             omit(10, y, 30, 11)
             row(40, y, 11, [48] * 4)
@@ -145,7 +180,7 @@ def panel(files=False, instr=False, block=False):
     return expected
 
 
-def check(path, files=False, instr=False, block=False):
+def check(path, files=False, instr=False, block=False, edit=False):
     data = path.read_bytes()
     size = 80 * 256
     if len(data) != 4 * size:
@@ -156,13 +191,18 @@ def check(path, files=False, instr=False, block=False):
         mask = 128 >> (x % 8)
         return sum(1 << p for p in range(4) if data[p * size + offset] & mask)
 
-    expected = panel(files, instr, block)
+    expected = panel(files, instr, block, edit)
     errors = [(x, y, value, pen(x, y)) for (x, y), value in expected.items()
               if value != pen(x, y)]
     if errors:
         raise ValueError(f"{path} has {len(errors)} mismatches (x, y, expected, actual) {errors[:5]}")
-    if files or block:
-        page = "FILES" if files else "BLOCK"
+    if edit:
+        for x, y, width in edit_letters():
+            for i in range(x, x + width):
+                if not any(pen(i, j) == 0 for j in range(y, y + 5)):
+                    raise ValueError(f"{path} missing EDIT caption ink at column {i}, row {y}")
+    if files or block or edit:
+        page = "FILES" if files else "BLOCK" if block else "EDIT"
         print(f"{path} passed {len(expected)} {page} frame and margin pixels")
         return
     tracks = [(286, 51, 134, 11)] if instr else [(106, 19, 186, 13), (332, 19, 88, 13)]
@@ -179,6 +219,7 @@ def check(path, files=False, instr=False, block=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     page = parser.add_mutually_exclusive_group()
+    page.add_argument("--edit", action="store_true", help="check the EDIT page instead of PLAY")
     page.add_argument("--block", action="store_true", help="check the BLOCK page instead of PLAY")
     page.add_argument("--instr", action="store_true", help="check the INSTR page instead of PLAY")
     page.add_argument("--files", action="store_true", help="check the FILES page instead of PLAY")
@@ -186,6 +227,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     for path in args.planes:
         try:
-            check(path, args.files, args.instr, args.block)
+            check(path, args.files, args.instr, args.block, args.edit)
         except ValueError as error:
             sys.exit(str(error))

@@ -40,7 +40,7 @@ static ULONG narrowLoc[96];
 #include "ClassicLogo.inc"
 struct Binding { Object *object; ULONG attr, trigger; Action action; };
 struct ClassicUI {
-	Object *body, *pages, *orders[5], *entry, *space, *chord, *octave, *bpm, *ticks, *row, *clock, *playSong, *playBlock, *hex, *dec;
+	Object *body, *pages, *orders[5], *entry, *space, *chord, *octave, *bpm, *ticks, *clock, *playSong, *playBlock, *hex, *dec;
 	Object *position, *positions, *block, *blocks, *speed, *length, *name, *number, *memory, *title, *scope;
 	Object *quality, *tempoMode, *filter, *stSlides, *effectKeys[4];
 	bool effects[4];
@@ -50,7 +50,7 @@ struct ClassicUI {
 	char backgrounds[8][16];
 	int selected;
 	bool includeInfo;
-	Binding bindings[256];
+	Binding bindings[320];
 	unsigned count;
 	View last;
 	int page;
@@ -297,6 +297,7 @@ static void textField(Object *obj,const char *s);
 #include "MUIFiles.inc"
 #include "MUIInstrument.inc"
 #include "MUIBlock.inc"
+#include "MUIEdit.inc"
 
 static Object *swatch(int i)
 {
@@ -311,10 +312,7 @@ static Object *toolPages()
 {
 	Object *files=browser.toolbar();
 	Object *blocks=blockPanel.make();
-	Object *edit=group(Vertical,{
-		group(Horizontal,{field("LINE",48,false),ui.row=slider(SetRow,0,63,0,"Cursor line"),key(PlayRow,"PLAY ROW",84)}),
-		group(Horizontal,{key(InsertLine,"INSERT LINE"),key(DeleteLine,"DELETE LINE"),key(Undo,"UNDO"),key(Redo,"REDO")}),
-		group(Horizontal,{key(Advanced,"ADVANCED EDIT"),key(Editor,"PATTERN EDITOR")})});
+	Object *edit=editPanel.make();
 	Object *instruments=instrumentPanel.make();
 	Object *misc=group(Horizontal,{
 		group(Vertical,{
@@ -610,6 +608,7 @@ static void updateColors(bool apply)
 
 static Action classicAction(Action action,Action fileAction=Open)
 {
+	if (action==SetSpacing) return editPanel.acknowledge();
 	if (action==SetBlockRows || action==SetFactor) return blockPanel.handle(action);
 	if (action>=InstrumentName && action<=LevelUp) return instrumentPanel.handle(action);
 	if (action==FileInfo) {
@@ -658,7 +657,6 @@ static Action classicAction(Action action,Action fileAction=Open)
 	if (action>=PlayPage && action<=MiscPage) {
 		ui.page=action-PlayPage;
 		SetAttrs(ui.pages,MUIA_Group_ActivePage,ui.page,TAG_DONE);
-		if (action==EditPage && !ui.last.medKeys && !ui.last.entry) return ToggleEntry;
 		return None;
 	}
 	if (action>=History && action<=FromRow) {
@@ -674,13 +672,13 @@ static Action classicAction(Action action,Action fileAction=Open)
 	case PlayBlock: return ui.effects[FromRow-History] ? ContinueBlock : PlayBlock;
 	case SetBPM: input=value(ui.bpm,MUIA_Numeric_Value); break;
 	case SetTicks: input=value(ui.ticks,MUIA_Numeric_Value); break;
-	case SetRow: input=value(ui.row,MUIA_Numeric_Value); break;
 	case GridSelect: {
 		struct Window *w=nativeWindow();
 		int x=w->MouseX-int(WORD(value(pattern,MUIA_LeftEdge)));
 		int y=w->MouseY-int(WORD(value(pattern,MUIA_TopEdge)));
 		input=ClassicGrid(ui.last.tracks).hit(x,y,ui.last.tracks-ui.last.firstTrack);
 		if (input<0) return None;
+		if (shiftClick) return SelectRange;
 		break;
 	}
 	default: break;
@@ -751,7 +749,7 @@ static void syncControls(const View &v,bool all)
 		}
 	}
 	if (all || v.octave!=old.octave) {
-		snprintf(buf,sizeof(buf),"%d%d",v.octave,v.octave+1);
+		snprintf(buf,sizeof(buf),"%d%c",v.octave,ClassicGrid::instrumentDigit(v.octave+1));
 		textField(ui.octave,buf);
 	}
 	if (all || v.entry!=old.entry) highlight(ui.entry,v.entry);
@@ -767,8 +765,7 @@ static void syncControls(const View &v,bool all)
 	}
 	blockPanel.update(v,old,all);
 	if (ui.page==InstrumentPage-PlayPage) instrumentPanel.update(v,old,all);
-	if (all || v.rowCount!=old.rowCount) quiet(ui.row,MUIA_Numeric_Max,v.rowCount>1 ? v.rowCount-1 : 1);
-	if (ui.page==EditPage-PlayPage && (all || v.row!=old.row)) quiet(ui.row,MUIA_Numeric_Value,v.row);
+	if (ui.page==EditPage-PlayPage) editPanel.update(v,old,all);
 	for (int i=0;i<16;++i) {
 		if (all || v.muted[i]!=old.muted[i] || v.tracks!=old.tracks || v.firstTrack!=old.firstTrack)
 			SetAttrs(ui.switches[i],MUIA_Background,
@@ -820,6 +817,18 @@ static void updatePattern(RastPort &rp,const View &v,const ClassicGrid &grid,int
 		SetBPen(&rp,pen(bg));
 		Move(&rp,0,i*8+rowFont->tf_Baseline);
 		Text(&rp,line,grid.Width/grid.cell);
+		const auto &range=v.editing;
+		const int row=v.row+i-grid.Center;
+		if (range.firstRow>=0 && row>=range.firstRow && row<=range.lastRow) {
+			int start=std::max(0,range.firstTrack-v.firstTrack);
+			int end=std::min(visible,range.lastTrack-v.firstTrack+1);
+			if (start<end) {
+				SetAPen(&rp,pen(bg));
+				SetBPen(&rp,pen(fg));
+				Move(&rp,grid.left(start),i*8+rowFont->tf_Baseline);
+				Text(&rp,line+4+9*start,9*(end-start));
+			}
+		}
 	}
 
 	SetDrMd(&rp,JAM1);
@@ -848,7 +857,9 @@ static void updatePattern(RastPort &rp,const View &v,const ClassicGrid &grid,int
 		RectFill(&rp,left,0,left+(grid.columns==4),grid.Height-1);
 	}
 	if (v.cursor>=v.firstTrack && v.cursor<v.firstTrack+visible) {
-		int left=grid.left(v.cursor-v.firstTrack),right=left+3*grid.cell;
+		int col=v.editing.column;
+		int left=grid.left(v.cursor-v.firstTrack)+(col?col+2:0)*grid.cell;
+		int right=left+(col?1:3)*grid.cell;
 		if (!windowed) SetWriteMask(&rp,4);
 		SetAPen(&rp,pen(Red));
 		RectFill(&rp,left,grid.CursorTop,right,grid.CursorTop);
@@ -866,8 +877,10 @@ static void paintGrid(RastPort &screen,const View &v,bool all)
 	if (value(pattern,MUIA_Width)<grid.Width || value(pattern,MUIA_Height)<grid.Height) return;
 	const int visible=std::min(grid.columns,v.tracks-v.firstTrack);
 	const bool rebuild=all || v.firstTrack!=old.firstTrack || v.tracks!=old.tracks ||
-		v.cursor!=old.cursor || memcmp(v.muted,old.muted,sizeof(v.muted));
+		v.cursor!=old.cursor || v.editing.column!=old.editing.column || memcmp(v.muted,old.muted,sizeof(v.muted));
 	const bool lines=rebuild || v.row!=old.row || v.block!=old.block ||
+	                 v.editing.firstRow!=old.editing.firstRow || v.editing.lastRow!=old.editing.lastRow ||
+	                 v.editing.firstTrack!=old.editing.firstTrack || v.editing.lastTrack!=old.editing.lastTrack ||
 	                 memcmp(v.highlighted,old.highlighted,sizeof(v.highlighted)) ||
 	                 memcmp(v.rows,old.rows,sizeof(v.rows));
 	RastPort rp;

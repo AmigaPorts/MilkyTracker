@@ -8,11 +8,70 @@ namespace MEDKeys {
 // Physical Amiga keys, independent of the Workbench language. Fold both
 // shift, alt and Amiga keys. Numeric keypad keys have their own raw codes.
 enum Modifier { Shift=1, Control=2, Alt=4, Amiga=8 };
+// Physical keypad order on the original Amiga keyboard (top to bottom).
+inline Action keypad(unsigned code,bool instruments,bool map2)
+{
+	static const unsigned pad[]={0x5a,0x5b,0x5c,0x5d,0x3d,0x3e,0x3f,0x4a,
+	                             0x2d,0x2e,0x2f,0x5e,0x1d,0x1e,0x1f,0x3c};
+	if (!map2) {
+		for (int i=0;i<16;++i)
+			if (code==pad[i]) return Action((instruments?PadInstrument0:Mute0)+i);
+		return None;
+	}
+	static const unsigned digits[]={0x0f,0x1d,0x1e,0x1f,0x2d,0x2e,0x2f,0x3d,0x3e,0x3f};
+	for (int i=0;i<10;++i)
+		if (code==digits[i]) return Action((instruments?PadInstrument0:Mute0)+i);
+	if (code==0x3c) return instruments?PadBank:TracksOff;
+	if (code==0x43) return instruments?PadAlpha:TracksOn;
+	if (!instruments) {
+		for (int i=0;i<4;++i) if (code==pad[i]) return Action(Mute0+10+i);
+		return None;
+	}
+	switch (code) {
+	case 0x5e: return NextInstrument;
+	case 0x4a: return PrevInstrument;
+	case 0x5a: return LevelDown;
+	case 0x5b: return LevelUp;
+	case 0x5c: return LastUsedInstrument;
+	case 0x5d: return NearestInstrument;
+	}
+	return None;
+}
+
+inline int digit(unsigned code)
+{
+	if (code>=1 && code<=10) return code%10;
+	static const unsigned letters[]={0x20,0x35,0x33,0x22,0x12,0x23,0x24,0x25,0x17,0x26,0x27,
+	                                 0x28,0x37,0x36,0x18,0x19,0x10,0x13,0x21,0x14,0x16,0x34};
+	for (int i=0;i<22;++i) if (letters[i]==code) return 10+i;
+	return -1;
+}
+
+inline int noteOffset(unsigned code)
+{
+	static const unsigned keys[]={0x31,0x21,0x32,0x22,0x33,0x34,0x24,0x35,0x25,0x36,0x26,0x37,
+	                              0x10,2,0x11,3,0x12,0x13,5,0x14,6,0x15,7,0x16};
+	for (int i=0;i<24;++i) if (keys[i]==code) return i;
+	return -1;
+}
+
 inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 {
 	const unsigned mod=((qualifier&3)?Shift:0) | ((qualifier&8)?Control:0) |
 		((qualifier&48)?Alt:0) | ((qualifier&192)?Amiga:0);
 	if (code>=0x80) return None;
+	if (classic) {
+		if (code>=1 && code<=10) {
+			if (mod==(Control|Shift)) return Action(PickKey0+code%10);
+			if (mod==Shift) return Action(WriteKey0+code%10);
+		}
+		if (!mod && code==0x4f) return FieldLeft;
+		if (!mod && code==0x4e) return FieldRight;
+		if (mod==Control && code==0x20) return ToggleAdvance;
+		if (mod==Alt && noteOffset(code)>=0)
+			return Action(((qualifier&16)?LeftAltNote:RightAltNote)+noteOffset(code));
+		if (!mod && (code==0x44 || code==0x20)) return HoldNote;
+	}
 	if (code==0x40) {
 		switch (mod) {
 		case 0: return Stop;

@@ -81,7 +81,7 @@ note range and optional instrument filter. Select track, pattern or whole
 song in either dialog. Track and pattern changes support Ctrl-Z. Whole-song
 operations clear pattern undo. Optimize counts and removes unused patterns
 and renumbers the order list. It leaves samples and instruments alone.
-In classic MUI use EDIT → ADVANCED EDIT, TRANS and MISC → OPTIMIZE.
+In classic MUI use RANGE, TRANS and MISC → OPTIMIZE.
 
 Opening these editing tools stops playback to keep the target fixed.
 The native file requester, file transfers, duration estimate and destructive
@@ -134,7 +134,14 @@ refreshes the file and volume lists. Hold a scrollbar arrow to repeat.
 | BLOCK → APPEND, INSERT | Add an empty block at the end or before this block. DF uses 64 rows and 4 or 8 tracks. Neither adds a sequence entry |
 | BLOCK → REMOVE LAST, DELETE BLK | Remove the last block or the current one. At least one block must remain |
 | BLOCK → SPLIT, JOIN | Split before the cursor row, or append the following block and remove it. Sequence references follow the original block on split |
-| EDIT | Fixed-length row operations, undo and redo. Changes to block numbering clear pattern undo history |
+| EDIT → TRK ON | Toggle individual tracks or use SET and CLR for the visible bank. The channel switches in the status strip follow these changes |
+| EDIT → KEYPAD | In MEDKEYS mode select track toggling or instrument selection. MAP2 switches to numeric keypad order |
+| EDIT → OCTAVE | Choose the lower octave of a two-octave keyboard. High MED pitches fold down by octaves to fit the replayer |
+| EDIT → ADV. | The speaker auditions the row before moving up or down. Vertical arrows control row advance, double arrows change tracks and single arrows move between fields |
+| EDIT → EDIT ON, SPC | Toggle note entry and automatic spacing. Enter a spacing of 1–16 and press Return. With SPC off, vertical advance moves one row |
+| EDIT → SPACE=DEL | In MEDKEYS mode use Space to erase a note when stopped. During playback Space still stops |
+| EDIT → PICK | NOTE captures the current cell. Shift-click a second cell to select a rectangle, then use RANGE to capture it. BUF takes a copy of the BLOCK clipboard |
+| EDIT → CLR | Clear the selected programmed key. The arrows cycle through keys 0–9. L.ALT and R.ALT select effect modifiers |
 | INSTR | Select the first, previous, next, last or last populated instrument. Edit the name and press Return to apply |
 | INSTR → TRANSPOSE, FINETUNE | Step in semitones or sixteenths of a semitone. Shift-click transpose for an octave |
 | INSTR → LEN, REP, RPL | Read sample length, set loop start and set repeat length in sample frames. Zero repeat length disables looping |
@@ -194,13 +201,24 @@ or `-octamed`. PPUI keeps its own key bindings.
 
 Classic panel and sequence shortcuts above remain available. Ctrl-F7 opens
 the sample volume controls, Ctrl-F9 transpose and Ctrl-F10 advanced editing.
-The map covers the principal editing and playback keys. MIDI commands,
-programmed notes, slide generators and the separate PTKEY map are absent.
+In the classic layout Left and Right move between fields. Ctrl-A toggles
+downward advance. A or Return enters a hold. Ctrl-Shift-0 through 9 picks
+the cell under the cursor. Shift-0 through 9 writes the programmed cell or
+range at the cursor. Hold left or right Alt while entering a note to apply
+the corresponding effects. These programs last for the current session.
+Ctrl-Z and Ctrl-Y undo and redo pattern edits. Changes to block numbering
+clear pattern undo history.
+
+The normal keypad map uses the 16 keys from the upper left to the lower
+right of the main four-by-four pad. MAP2 uses the digit keys. In track mode
+decimal mutes the bank and Enter enables it. In instrument mode decimal
+switches banks and Enter selects an instrument by letter A through V.
+MIDI commands, slide generators and the separate PTKEY map are absent.
 
 ### Default shortcuts
 
 For step entry in standard mode, press Space or click Record. In classic
-mode, select EDIT or turn on E in the status strip. With playback stopped, move with the cursor keys and
+mode, use EDIT ON or E in the status strip. With playback stopped, move with the cursor keys and
 play the two keyboard rows starting on Z and Q to enter notes with the
 selected instrument. Delete clears the note. Ctrl-Z and Ctrl-Y undo and
 redo pattern edits. These shortcuts do not provide live recording.
@@ -491,8 +509,9 @@ path fields, lists and scrollbar frames. Use `python3 tests/ClassicPanel.py
 --instr INSTR.planes` to check the instrument fields, frames and volume
 slider. Use `python3 tests/ClassicPanel.py --block BLOCK.planes` to check the
 BLOCK controls, margins, number fields and single and double length arrows.
-All four checks assume the default MUI theme and are independent of
-lettering, song position and host window scaling.
+Use `python3 tests/ClassicPanel.py --edit EDIT.planes` to check the EDIT
+frames, margins and proportional label spacing. The checks assume the
+default MUI theme and are independent of song position and host scaling.
 
 The test executable also accepts a source module and an unused output path for a
 manual round trip. Supply your own copy of the OctaMED example.

@@ -36,6 +36,44 @@ public:
 	void clear() { std::vector<mp_ubyte>().swap(data); }
 	bool empty() const { return data.empty(); }
 
+	// Programmed keys can capture part of a pattern, independently of
+	// the shared CUT/COPY buffer. Paste is clipped at both block edges.
+	bool capture(const TXMPattern &p,unsigned channel,unsigned row,unsigned width,unsigned height)
+	{
+		if (!p.patternData || !width || !height || channel>=p.channum || row>=p.rows ||
+		    width>p.channum-channel || height>p.rows-row) return false;
+		bytes=slotSize(p);
+		rows=height;
+		channels=width;
+		data.resize(rows*channels*bytes);
+		for (unsigned r=0;r<rows;++r)
+			memcpy(data.data()+r*channels*bytes,p.patternData+(row+r)*stride(p)+channel*bytes,channels*bytes);
+		return true;
+	}
+
+	bool place(TXMPattern &p,unsigned channel,unsigned row,unsigned width,bool effectsOnly=false) const
+	{
+		if (empty() || !p.patternData || slotSize(p)!=bytes || channel>=width || width>p.channum ||
+		    row>=p.rows) return false;
+		unsigned span=std::min(width-channel,channels);
+		for (unsigned r=0;r<rows && r+row<p.rows;++r) {
+			auto dest=p.patternData+(row+r)*stride(p)+channel*bytes;
+			auto src=data.data()+r*channels*bytes;
+			if (effectsOnly) {
+				for (unsigned c=0;c<span;++c)
+					memcpy(dest+c*bytes+2,src+c*bytes+2,bytes-2);
+			} else memcpy(dest,src,bytes*span);
+		}
+		return true;
+	}
+
+	const mp_ubyte *singleCell(unsigned &effects) const
+	{
+		if (empty() || rows!=1 || channels!=1) return NULL;
+		effects=bytes/2-1;
+		return data.data();
+	}
+
 	bool transfer(TXMPattern &p,unsigned first,unsigned width,Mode mode)
 	{
 		const unsigned size=slotSize(p), line=stride(p);

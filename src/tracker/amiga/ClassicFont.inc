@@ -35,6 +35,54 @@ static TextFont arrowFont;
 static UWORD arrowRows[6][7];
 static ULONG arrowLoc[7];
 
+// Short panel captions use proportional spacing. Keep the two-pixel
+// strokes at PAL resolution instead of dropping a column from each stem.
+static TextFont panelFont,panelKeyFont;
+static void preparePanelFont()
+{
+	static UWORD face[5][96];
+	static ULONG locations[96];
+	static WORD advances[96], keyAdvances[96], kern[96];
+	panelFont=small;
+	panelFont.tf_Flags|=FPF_PROPORTIONAL;
+	panelFont.tf_CharData=face;
+	panelFont.tf_CharLoc=locations;
+	panelFont.tf_CharSpace=advances;
+	panelFont.tf_CharKern=kern;
+	for (int c=0;c<96;++c) {
+		const int ch=c+32;
+		int width=6;
+		if (ch=='N' || ch=='M') width=7;
+		if (ch=='C' || ch=='E' || ch=='L' || ch=='F') width=5;
+		if (ch=='=') width=4;
+		if (ch=='I' || ch==':' || ch=='.' || ch==' ') width=2;
+		locations[c]=(ULONG(c*16)<<16)|width;
+		advances[c]=ch==' '?2:width+2;
+		keyAdvances[c]=ch==' '?2:width+1;
+		for (int y=0;y<5;++y) {
+			unsigned src=narrow[y][c]>>9;
+			unsigned ink=width==7?src:width==5?((src>>2)&24)|(src&7):((src>>1)&56)|(src&7);
+			switch (ch) {
+			case 'N': ink=0x63 | (0x20>>y); break;
+			case '/': ink=3u<<y; break;
+			case '=': ink=y&1?15:0; break;
+			case 'T': ink=y?12:63; break;
+			case 'V': ink=y<3?51:y==3?30:12; break;
+			case 'R': ink=y==0 || y==2?62:51; break;
+			case 'D': ink=y==0 || y==4?62:51; break;
+			case 'K': ink=y==2?60:y==1 || y==3?54:51; break;
+			case 'Y': ink=y<2?51:y==2?30:12; break;
+			case 'I': ink=3; break;
+			case ':': ink=y&1?3:0; break;
+			case '.': ink=y==4?3:0; break;
+			}
+			face[y][c]=ink<<(16-width);
+		}
+	}
+	panelKeyFont=panelFont;
+	panelKeyFont.tf_CharSpace=keyAdvances;
+}
+
 static void prepareLabels()
 {
 	small=*font;
@@ -58,6 +106,7 @@ static void prepareLabels()
 			narrow[y][c]=bits<<9;
 		}
 	}
+	preparePanelFont();
 	// Six-pixel face for the eight-character channel mode caption.
 	static UWORD compact[5][96];
 	static ULONG offsets[96];
@@ -72,6 +121,7 @@ static void prepareLabels()
 			compact[y][c]=(bits&0xc000)|((bits&0x1000)<<1)|((bits&0x600)<<2);
 		}
 	}
+	compact[1]['='-32]=compact[3]['='-32]=0x7800;
 	compact[1][':'-32]=compact[3][':'-32]=0x6000;
 	compact[4]['.'-32]=0x6000;
 	arrowFont=small;

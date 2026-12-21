@@ -6,6 +6,7 @@
 #include "TrackerUI.h"
 #include "ModuleEditor.h"
 #include "BlockEditor.h"
+#include "MEDKeyEditor.h"
 #include "TrackerSettingsDatabase.h"
 #include "PPSystem.h"
 #include "PlayerMaster.h"
@@ -111,6 +112,8 @@ class Session
 	unsigned lastPeak=0;
 	int estimate=-1, factor=2;
 	BlockEditor::Clipboard blockBuffer;
+	MEDKeyEditor program;
+	EditView editState={};
 	bool wasPlaying=false;
 	// Only the classic sequence view has a selectable blank row. The
 	// document and replayer must always hold an actual order index.
@@ -140,6 +143,8 @@ class Session
 			readColors(med.colors);
 			med.hasPalette=true;
 		}
+		editState.column=0;
+		editState.alpha=false;
 		afterLast=entry=false;
 		firstTrack=0;
 		elapsed=0;
@@ -151,6 +156,7 @@ class Session
 	void selectBlock(int index)
 	{
 		if (index<0 || index>=ModuleEditor::MAX_PATTERNS) return;
+		if (index!=editor->getCurrentPatternIndex()) editor->getPatternEditor()->resetSelection();
 		editor->setCurrentPatternIndex(index);
 		editor->reloadCurrentPattern();
 		PatternEditor &edit=*editor->getPatternEditor();
@@ -358,6 +364,161 @@ class Session
 		editor->setChanged();
 	}
 
+	void selectInstrument(int i)
+	{
+		if (i<0 || i>=editor->getNumInstruments() || i==editor->getCurrentInstrumentIndex()) return;
+		editor->setCurrentInstrumentIndex(i);
+		editor->setCurrentSampleIndex(0);
+		editor->reloadSample(i,0);
+		refreshLists(*editor);
+	}
+
+	void moveField(int direction)
+	{
+		auto &pos=editor->getPatternEditor()->getCursor();
+		if (view.tracks<1) return;
+		int i=pos.channel*7+editState.column+direction;
+		i=(i+view.tracks*7)%(view.tracks*7);
+		pos.channel=i/7;
+		editState.column=i%7;
+		firstTrack=pos.channel&~15;
+	}
+
+	void advanceEdit()
+	{
+		auto &edit=*editor->getPatternEditor();
+		auto &pos=edit.getCursor();
+		const auto &e=editState;
+		if (!isClassic()) { moveRow(edit,prefs.step); return; }
+		if (view.tracks<1) return;
+		if (e.column && e.field) {
+			moveField(e.field);
+		} else {
+			if (e.track) {
+				pos.channel=(pos.channel+e.track+view.tracks)%view.tracks;
+				editState.column=0;
+			}
+			pos.row=MEDKeyEditor::advanceRow(pos.row,edit.getNumRows(),e.vertical,prefs.step,prefs.wrap);
+		}
+		firstTrack=pos.channel&~15;
+	}
+
+	void editCommand(Action action)
+	{
+		auto &edit=*editor->getPatternEditor();
+		auto &e=editState;
+		auto &pos=edit.getCursor();
+		const int track=pos.channel, row=pos.row;
+		const int ins=editor->getCurrentInstrumentIndex();
+		auto &p=*edit.getPattern();
+		if (action>=EditOctave1 && action<=EditOctave9) {
+			prefs.octave=1+action-EditOctave1;
+			return;
+		}
+		if (action>=PadInstrument0 && action<=PadInstrument15) {
+			int i=action-PadInstrument0;
+			if (e.map2) {
+				if (!i) return;
+				i=(ins&32)+i-1;
+			}
+			selectInstrument(i);
+			return;
+		}
+		auto toggle=[](int &value,int dir) { value=value==dir?0:dir; };
+		switch (action) {
+		case TracksOn: case TracksOff:
+			for (int i=firstTrack&~15;i<view.tracks && i<(firstTrack&~15)+16;++i) {
+				muted[i]=action==TracksOff;
+				player->muteChannel(i,muted[i]);
+			}
+			return;
+		case PadTracks: case PadInstrument: e.instrumentPad=action==PadInstrument; e.alpha=false; return;
+		case PadMap2: e.map2=!e.map2; e.alpha=false; return;
+		case PadBank: selectInstrument(ins^32); return;
+		case PadAlpha: e.alpha=!e.alpha; return;
+		case NearestInstrument:
+			if (p.patternData && track<p.channum) {
+				for (int d=0;d<p.rows;++d) for (int r:{row-d,row+d}) {
+					if (r<0 || r>=p.rows) continue;
+					int n=p.patternData[(r*p.channum+track)*BlockEditor::slotSize(p)+1];
+					if (n) { selectInstrument(n-1); return; }
+				}
+			}
+			return;
+		case FieldLeft: case FieldRight: moveField(action==FieldRight?1:-1); return;
+		case SpaceDelete: e.spaceDelete=!e.spaceDelete; return;
+		case SetSpacing:
+			if (inputValue()>=1 && inputValue()<=16) {
+				savedStep=inputValue();
+				if (prefs.step) prefs.step=savedStep;
+			}
+			return;
+		case AuditionRow: e.audition=!e.audition; return;
+		case AdvanceUp: case AdvanceDown: case ToggleAdvance:
+			toggle(e.vertical,action==AdvanceUp?-1:1); return;
+		case AdvanceTrackLeft: case AdvanceTrackRight: toggle(e.track,action==AdvanceTrackLeft?-1:1); return;
+		case AdvanceFieldLeft: case AdvanceFieldRight: toggle(e.field,action==AdvanceFieldLeft?-1:1); return;
+		case PrevProgram: case NextProgram: program.cycle(action==NextProgram?1:-1); return;
+		case NumberProgram: program.cycle(0); return;
+		case LeftProgram: case RightProgram: program.select(action==LeftProgram?10:11); return;
+		case ClearProgram: program.clear(); return;
+		case PickBuffer: program.pickBuffer(blockBuffer); return;
+		case PickRange: {
+			auto &s=edit.getSelection();
+			if (s.isValid()) program.pick(p,s.start.channel,s.start.row,s.end.channel,s.end.row);
+			return;
+		}
+		case PickNote: program.pick(p,track,row,track,row); return;
+		default: break;
+		}
+		if (action>=PickKey0 && action<=PickKey9) {
+			program.select(action-PickKey0);
+			program.pick(p,track,row,track,row);
+			return;
+		}
+		if (action>=FieldDigit0 && action<=FieldDigit31 && e.alpha) {
+			e.alpha=false;
+			selectInstrument((ins&32)+action-FieldDigit0-1);
+			return;
+		}
+		if (!entry || player->isPlaying() || !p.patternData || track<0 || track>=view.tracks ||
+		    track>=p.channum || row<0 || row>=p.rows) return;
+		if (action>=FieldDigit0 && action<=FieldDigit31) {
+			int digit=action-FieldDigit0;
+			if (!e.column || (e.column!=2 && digit>15)) return;
+			if (edit.editPattern([&](TXMPattern &pat) {
+				auto *slot=pat.patternData+(row*pat.channum+track)*BlockEditor::slotSize(pat);
+				if (e.column<=2) {
+					int index=e.column==1 ? digit*32+(slot[1]&31) : (slot[1]&224)+digit;
+					if (index>editor->getNumInstruments()) return false;
+					slot[1]=index;
+				} else {
+					if (!pat.effnum) return false;
+					auto *fx=slot+2*pat.effnum;
+					int cmd=fx[0], arg=fx[1];
+					PatternTools::convertEffectsToFT2(cmd,arg);
+					int &byte=e.column<5?cmd:arg;
+					byte=(e.column&1)?(byte&15)+digit*16:(byte&240)+digit;
+					PatternTools::convertEffectsFromFT2(cmd,arg);
+					fx[0]=cmd; fx[1]=arg;
+				}
+				return true;
+			})) advanceEdit();
+		} else if (action==HoldNote) {
+			if (ins>=0 && edit.editPattern([&](TXMPattern &pat) {
+				auto *slot=pat.patternData+(row*pat.channum+track)*BlockEditor::slotSize(pat);
+				slot[0]=0;
+				slot[1]=ins+1;
+				return true;
+			})) advanceEdit();
+		} else if (action>=WriteKey0 && action<=WriteKey9) {
+			if (edit.editPattern([&](TXMPattern &pat) {
+				return program.apply(pat,action-WriteKey0,track,row,view.tracks);
+			})) advanceEdit();
+		}
+		estimate=-1;
+	}
+
 	void blockCommand(Action action)
 	{
 		using BlockEditor::Clipboard;
@@ -441,6 +602,17 @@ class Session
 		const int order=doc.getCurrentOrderIndex(), block=doc.getCurrentPatternIndex();
 		const int row=edit.getCursor().row, ins=doc.getCurrentInstrumentIndex();
 		if (action>=InstrumentName && action<=LevelUp) { editInstrument(action); return; }
+		if (action>=EditOctave1 && action<=HoldNote && action!=SelectRange &&
+		    !(action>=LeftAltNote && action<=LastAltNote)) {
+			editCommand(action);
+			return;
+		}
+		int alt=-1, noteKey=inputValue();
+		if (action>=LeftAltNote && action<=LastAltNote) {
+			alt=action>=RightAltNote ? 11 : 10;
+			noteKey=action-(alt==10?LeftAltNote:RightAltNote);
+			action=EnterNote;
+		}
 		if ((action>=SwapTrack && action<=JoinBlock) ||
 		    ((isClassic() || prefs.medKeys) && action>=CutTrack && action<=PasteBlock) ||
 		    (isClassic() && (action==Expand || action==Shrink))) {
@@ -546,7 +718,7 @@ class Session
 		case Octave12: case Octave23: case Octave34: case Octave45: case Octave56:
 			prefs.octave=1+(action-Octave12);
 			return;
-		case CycleOctave: prefs.octave=prefs.octave>=5 ? 1 : prefs.octave+1; return;
+		case CycleOctave: prefs.octave=prefs.octave>=9 ? 1 : prefs.octave+1; return;
 		case AutoSpace:
 			if (prefs.step) { savedStep=prefs.step; prefs.step=0; }
 			else prefs.step=savedStep;
@@ -562,10 +734,10 @@ class Session
 		case EraseCell:
 			if (entry && !player->isPlaying() && edit.getNumRows()) {
 				edit.deleteCursorSlotDataEntire();
-				moveRow(edit,prefs.step);
+				advanceEdit();
 			}
 			return;
-		case ToggleEntry: entry=!entry; return;
+		case ToggleEntry: entry=!entry; editState.alpha=false; return;
 		case ToggleInstrument: edit.enableInstrument(!edit.isInstrumentEnabled()); return;
 		case ToggleFollow: prefs.follow=!prefs.follow; return;
 		case ToggleWrap: prefs.wrap=!prefs.wrap; return;
@@ -578,6 +750,7 @@ class Session
 			auto &cursor=edit.getCursor();
 			const int width=isClassic()?ClassicGrid(view.tracks).columns:gridTracks();
 			int c=cursor.channel+(action==ScreenRight?width:action==ScreenLeft?-width:action==CursorRight?1:-1);
+			editState.column=0;
 			if (action==ScreenRight && c>=view.tracks) c=view.tracks-1;
 			if (action==ScreenLeft && c<0) c=0;
 			if (c<0 || c>=(isClassic()?view.tracks:int(doc.getNumChannels()))) return;
@@ -588,8 +761,17 @@ class Session
 			return;
 		}
 		case CursorUp: case CursorDown:
-			if (!player->isPlaying() && edit.getNumRows())
+			if (!player->isPlaying() && edit.getNumRows()) {
+				if (isClassic() && editState.audition) {
+					const auto &p=*edit.getPattern();
+					if (p.patternData) for (int c=0;c<view.tracks && c<p.channum;++c) {
+						const auto *slot=p.patternData+(row*p.channum+c)*BlockEditor::slotSize(p);
+						if (!muted[c] && slot[0] && slot[0]<PatternTools::getNoteOffNote())
+							player->playNote(c,slot[0],slot[1]?slot[1]:ins+1);
+					}
+				}
 				moveRow(edit,action==CursorDown?1:-1);
+			}
 			return;
 		case EnterHex: {
 			if (!entry || player->isPlaying()) return;
@@ -607,7 +789,10 @@ class Session
 			return;
 		case PreviewNote: case NoteOff: case EraseNote: case EnterNote: {
 			const int transpose=isClassic() && (doc.getModule()->header.flags&XModule::MODULE_MEDTIMING) ? 24 : 0;
-			const int pitch=prefs.octave*12+inputValue()+1+transpose;
+			int pitch=prefs.octave*12+noteKey+1+transpose;
+			// Align high MED notes with the loader's octave folding. XM
+			// entries outside the note range retain the normal editor guard.
+			if (transpose) while (pitch>=PatternTools::getNoteOffNote()) pitch-=12;
 			if (action==EnterNote && player->isPlaying()) return;
 			if (action==PreviewNote || action==NoteOff || (prefs.medKeys && action==EnterNote)) {
 				int key=action==NoteOff ? PatternTools::getNoteOffNote() : pitch;
@@ -623,21 +808,41 @@ class Session
 			else if (action==NoteOff) note=PatternTools::getNoteOffNote();
 			else if (note>=PatternTools::getNoteOffNote()) return;
 			edit.setCurrentInstrument(ins+1);
-			if (edit.writeNote(note,true)) {
+			bool written;
+			if (alt>=0) {
+				written=edit.editPattern([&](TXMPattern &p) {
+					const int ch=edit.getCursor().channel;
+					if (!p.patternData || ch>=p.channum || row>=p.rows) return false;
+					auto *slot=p.patternData+(row*p.channum+ch)*BlockEditor::slotSize(p);
+					slot[0]=note;
+					slot[1]=ins+1;
+					program.apply(p,alt,ch,row,view.tracks);
+					return true;
+				});
+			} else written=edit.writeNote(note,true);
+			if (written) {
 				if (chord && action==EnterNote && edit.getCursor().channel+1<view.tracks)
 					command(CursorRight);
-				else moveRow(edit,prefs.step);
+				else advanceEdit();
 			}
 			return;
 		}
-		case SetRow: case GridSelect: {
+		case SetRow: case GridSelect: case SelectRange: {
 			const int width=isClassic()?ClassicGrid(view.tracks).columns:gridTracks();
 			int r=inputValue();
-			if (action==GridSelect) {
+			if (action!=SetRow) {
 				int c=firstTrack+inputValue()%width;
-				if (c>=view.tracks) return;
-				edit.getCursor().channel=c;
 				r=row+inputValue()/width-(isClassic()?ClassicGrid::Center:gridRows()/2);
+				if (c>=view.tracks || r<0 || r>=edit.getNumRows()) return;
+				if (action==SelectRange) {
+					edit.setSelectionStart(edit.getCursor());
+					edit.getSelection().start.inner=0;
+					edit.getSelection().end={c,r,7};
+					return;
+				}
+				edit.resetSelection();
+				editState.column=0;
+				edit.getCursor().channel=c;
 			}
 			if (r>=0 && r<edit.getNumRows()) {
 				player->stop();
@@ -675,12 +880,7 @@ class Session
 			}
 			if (action==InstrumentUp) i=ins>16 ? ins-16 : 0;
 			if (action==InstrumentDown) i=ins+16<doc.getNumInstruments() ? ins+16 : doc.getNumInstruments()-1;
-			if (i!=ins && i>=0 && i<doc.getNumInstruments()) {
-				doc.setCurrentInstrumentIndex(i);
-				doc.setCurrentSampleIndex(0);
-				doc.reloadSample(i,0);
-				refreshLists(doc);
-			}
+			selectInstrument(i);
 			return;
 		}
 		case SetSample:
@@ -848,7 +1048,10 @@ class Session
 		case SynthEditor: case MEDSynth: case MEDHybrid:
 			if (ins>=0 && ins<doc.getNumInstruments()) editSynth(doc,action);
 			return;
-		case SectionApplied: case SynthApplied: refreshLists(doc); return;
+		case SectionApplied: case SynthApplied:
+			if (!prefs.medKeys) { editState.column=0; editState.alpha=false; }
+			refreshLists(doc);
+			return;
 		case SoloVisible: {
 			int active=firstTrack+inputValue();
 			if (active>=int(doc.getNumChannels())) return;
@@ -994,6 +1197,23 @@ class Session
 		view.cursor=edit.getCursor().channel;
 		view.rowCount=edit.getNumRows();
 		view.factor=factor;
+		if (classic) {
+			auto &e=view.editing;
+			e=editState;
+			e.program=program.current();
+			e.spacing=prefs.step?prefs.step:savedStep;
+			unsigned effects;
+			if (auto *slot=program.key().singleCell(effects)) {
+				cell(e.contents,slot,effects,true,(m.header.flags&XModule::MODULE_MEDTIMING)!=0,view.decimal);
+				if (e.program>=10) memset(e.contents,'-',5);
+			} else strcpy(e.contents,program.key().empty()?"--- 00000":"  Range  ");
+			if (e.alpha) strcpy(e.contents," A - V  ");
+			const auto &s=edit.getSelection();
+			e.firstRow=std::min(s.start.row,s.end.row);
+			e.lastRow=std::max(s.start.row,s.end.row);
+			e.firstTrack=std::min(s.start.channel,s.end.channel);
+			e.lastTrack=std::max(s.start.channel,s.end.channel);
+		}
 		if (classic) for (int i=0;i<ClassicGrid::Rows;++i) {
 			int r=view.row+i-ClassicGrid::Center;
 			view.highlighted[i]=r>=0 && r<p.rows && m.highlighted(view.block,r);
@@ -1064,6 +1284,7 @@ public:
 	Session() : master(1),player(master.createPlayerController(false)),view() {}
 	int loop(const char *file)
 	{
+		editState.vertical=1;
 		prefs.medKeys=initialMedKeys();
 		if (prefs.medKeys || isClassic()) prefs.octave=1;
 		bool classicLayout=false;
