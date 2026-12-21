@@ -61,7 +61,7 @@ horizontal scrollbar for channels. Each numbered scope is a clickable
 MUI Area that toggles mute. The pattern Area uses graphics.library ClipBlit
 on the text plane, keeping the cursor and dividers stationary.
 
-Config adjusts octave, row step, follow and wrapping for the session.
+Config adjusts shortcuts, octave, row step, follow and wrapping for the session.
 Help opens the built-in manual. Instr edits the instrument name, fadeout
 and autovibrato. Sample edits the name, volume, pan, finetune and loop type.
 Use Synth in either editor to open the synthesizer explicitly. These native
@@ -112,7 +112,8 @@ operation. SAVE INSTR writes XI. SAVE SMP writes WAV unless you enter an
 | Order arrows, +/−, INS, DEL, INSv | Move the sequence cursor, change its block, insert zero, delete or insert the edited block |
 | Tempo sliders | Adjust tempo and lines per beat in MED BPM mode, otherwise tempo and ticks per line |
 | CH.MODE, HQ | Select the classic 4–8 voice Paula mode or toggle higher split sample rate while stopped |
-| Channel switches | Mute individual tracks |
+| Octave pair, E, SP, CHRD | Cycle the octave pair, toggle editing, toggle the row step or advance across tracks while entering a chord |
+| Channel switches | Mute individual tracks. The first row controls tracks 0–7, the second 8–F |
 | BLOCK → TRKS | Set this block to 4, 8, 12 or 16 tracks. Reducing the width asks before deleting populated cells |
 | MISC | Pick one of eight colours and adjust the RGB sliders. RES restores defaults. UNDO restores the colours from when you entered MISC |
 | FILES → INFO | Include the palette, title and instrument names on MED export. Off omits them and preserves playback data |
@@ -158,7 +159,7 @@ programmed notes, slide generators and the separate PTKEY map are absent.
 ### Default shortcuts
 
 For step entry in standard mode, press Space or click Record. In classic
-mode, select EDIT. With playback stopped, move with the cursor keys and
+mode, select EDIT or turn on E in the status strip. With playback stopped, move with the cursor keys and
 play the two keyboard rows starting on Z and Q to enter notes with the
 selected instrument. Delete clears the note. Ctrl-Z and Ctrl-Y undo and
 redo pattern edits. These shortcuts do not provide live recording.

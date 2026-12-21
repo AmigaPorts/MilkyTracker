@@ -68,28 +68,36 @@ public:
 	{
 		directory[0]=0;
 		format=FormatMED;
-		Object *options=group(Vertical,{field("SAVE FORMAT",0,false),
-			group(Horizontal,{formats[0]=key(FormatMED,"MED"),ui.info=key(FileInfo,"INFO")}),formats[1]=key(FormatXM,"XM"),formats[2]=key(FormatMOD,"MOD")},94);
+		static ClassicPanel<17> panel;
 		commands[0]={Open,key(Open,"LOAD SONG")};
 		commands[1]={Save,key(Save,"SAVE SONG")};
 		commands[2]={LoadInstrument,key(LoadInstrument,"LOAD INSTR")};
 		commands[3]={SaveInstrument,key(SaveInstrument,"SAVE INSTR")};
 		commands[4]={LoadSample,key(LoadSample,"LOAD SMP")};
 		commands[5]={SaveSample,key(SaveSample,"SAVE SMP")};
-		Object *actions=group(Horizontal,{
-			group(Vertical,{key(Parent,"UP"),key(Rescan,"SCAN")},40),
-			group(Vertical,{commands[0].button,commands[1].button},94),
-			group(Vertical,{commands[2].button,commands[3].button},94),
-			group(Vertical,{commands[4].button,commands[5].button})});
-		return frame(group(Horizontal,{options,group(Vertical,{actions,
-			group(Horizontal,{field("DIR",40,false),drawer=stringField(Directory,sizeof(directory))}),
-			group(Horizontal,{field("FILE",40,false),file=stringField(AcceptFile,256)})})}),MUIV_Frame_Text,2);
+		// Native save formats occupy the left column. Retain the song and
+		// instrument positions and dedicate the right column to sample I/O.
+		return panel.make(10,18,448,44,{
+			{field("SAVE FORMAT:",0,false,false,&captionFont),12,18,86,8},
+			{formats[0]=key(FormatMED,"MED"),12,26,86,12},
+			{formats[1]=key(FormatXM,"XM"),12,38,86,12},
+			{formats[2]=key(FormatMOD,"MOD"),12,50,86,12},
+			{ui.info=key(FileInfo,"INFO"),100,18,34,11},{key(Parent,"UP"),100,29,34,11},
+			{commands[0].button,134,18,94,11},{commands[1].button,134,29,94,11},
+			{commands[2].button,228,18,94,11},{commands[3].button,228,29,94,11},
+			{commands[4].button,322,18,94,11},{commands[5].button,322,29,94,11},
+			{key(Rescan,"SCAN"),416,18,42,22},
+			{field("DIR:",0,false,false,&captionFont),100,40,34,11},
+			{drawer=stringField(Directory,sizeof(directory)),134,40,324,11},
+			{field("FILE:",0,false,false,&captionFont),100,51,34,11},
+			{file=stringField(AcceptFile,256),134,51,324,11}
+		},MUIV_Frame_Text);
 	}
 	Object *body()
 	{
 		Object *left=list(files,SelectEntry,452);
 		if (left) bindControl(left,EnterEntry,MUIA_Listview_DoubleClick,TRUE);
-		disk=field("",0,false);
+		disk=field("",0,false,true);
 		return group(Vertical,{group(Horizontal,{disk},640,10),
 			group(Horizontal,{left,list(roots,SelectVolume,188)})},640,120);
 	}
@@ -147,9 +155,9 @@ public:
 		struct InfoData info={};
 		char line[100]="Directory loaded";
 		if (Info(lock,&info) && info.id_NumBlocks>0)
-			snprintf(line,sizeof(line),"Disk %ld %% full   %ld blocks free",
+			snprintf(line,sizeof(line)," Disk %3ld %% full (%lld bytes free)",
 				long((long long)info.id_NumBlocksUsed*100/info.id_NumBlocks),
-				long(info.id_NumBlocks-info.id_NumBlocksUsed));
+				static_cast<long long>(info.id_NumBlocks-info.id_NumBlocksUsed)*info.id_BytesPerBlock);
 		UnLock(lock);
 		SetAttrs(disk,MUIA_Text_Contents,(ULONG)line,TAG_DONE);
 		std::sort(entries.begin(),entries.end(),[](const Entry &a,const Entry &b) {

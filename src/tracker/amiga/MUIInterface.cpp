@@ -460,8 +460,7 @@ Action poll()
 #ifdef MILKY_MUI_OCTAMED
 		if (classic) {
 			if (key==Open || key==Save) return classicAction(FilePage,key);
-			if (key>=PlayPage && key<=MiscPage) return classicAction(key);
-			if (!med && (ui.page!=EditPage-PlayPage || key==ToggleEntry)) return None;
+			if (!med && !shortcut && !ui.last.entry && ui.page!=EditPage-PlayPage) return None;
 			if (ui.page==FilePage-PlayPage && key==EnterNote) return None;
 			return classicAction(key);
 		}

@@ -383,7 +383,7 @@ class Session
 			else edit.deleteNote(edit.getCursor().channel,edit.getCursor().row);
 			return;
 		case PreviewNote: case NoteOff: case EraseNote: case EnterNote: {
-			const int transpose=isClassic() && prefs.medKeys && (doc.getModule()->header.flags&XModule::MODULE_MEDTIMING) ? 24 : 0;
+			const int transpose=isClassic() && (doc.getModule()->header.flags&XModule::MODULE_MEDTIMING) ? 24 : 0;
 			const int pitch=prefs.octave*12+inputValue()+1+transpose;
 			if (action==EnterNote && player->isPlaying()) return;
 			if (action==PreviewNote || action==NoteOff || (prefs.medKeys && action==EnterNote)) {
@@ -393,7 +393,7 @@ class Session
 				player->playNote(edit.getCursor().channel,key,ins+1);
 				if (!entry) return;
 			}
-			if (((prefs.medKeys || !isClassic()) && !entry) || player->isPlaying() || !edit.getNumRows()) return;
+			if (!entry || player->isPlaying() || !edit.getNumRows()) return;
 			if (edit.getCursor().channel>=int(doc.getNumChannels())) return;
 			int note=pitch;
 			if (action==EraseNote) note=0xff;
@@ -785,7 +785,7 @@ public:
 	int loop(const char *file)
 	{
 		prefs.medKeys=initialMedKeys();
-		if (prefs.medKeys) prefs.octave=1;
+		if (prefs.medKeys || isClassic()) prefs.octave=1;
 		bool classicLayout=false;
 #ifdef MILKY_MUI_STANDARD
 		if (!isClassic() && XMFile::exists(System::getConfigFileName())) {

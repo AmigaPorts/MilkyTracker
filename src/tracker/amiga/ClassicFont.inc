@@ -58,6 +58,22 @@ static void prepareLabels()
 			narrow[y][c]=bits<<9;
 		}
 	}
+	// Six-pixel face for the eight-character channel mode caption.
+	static UWORD compact[5][96];
+	static ULONG offsets[96];
+	captionFont=small;
+	captionFont.tf_XSize=6;
+	captionFont.tf_CharData=compact;
+	captionFont.tf_CharLoc=offsets;
+	for (int c=0;c<96;++c) {
+		offsets[c]=(ULONG(c*16)<<16)|6;
+		for (int y=0;y<5;++y) {
+			UWORD bits=narrow[y][c];
+			compact[y][c]=(bits&0xc000)|((bits&0x1000)<<1)|((bits&0x600)<<2);
+		}
+	}
+	compact[1][':'-32]=compact[3][':'-32]=0x6000;
+	compact[4]['.'-32]=0x6000;
 	arrowFont=small;
 	arrowFont.tf_LoChar='A';
 	arrowFont.tf_HiChar='F';
