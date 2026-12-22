@@ -79,10 +79,10 @@ LinkClock::Endpoint localEndpoint(int measurement,LinkClock::Endpoint peer)
 }
 }
 
-const char *LinkReceiver::setTempo(unsigned bpm,int64_t now)
+const char *LinkReceiver::setPeriod(unsigned us,int64_t now)
 {
-	if (bpm<20 || bpm>999) return "Link tempo must be 20 to 999 BPM.";
-	return publish(Change::Tempo,bpm,now);
+	if (!LinkClock::validPeriod(us)) return "Link tempo must be 20 to 999 BPM.";
+	return publish(Change::Tempo,us,now);
 }
 
 const char *LinkReceiver::setTransport(bool play,int64_t now)
@@ -90,14 +90,14 @@ const char *LinkReceiver::setTransport(bool play,int64_t now)
 	return publish(play ? Change::Start : Change::Stop,0,now);
 }
 
-const char *LinkReceiver::publish(Change change,unsigned bpm,int64_t now)
+const char *LinkReceiver::publish(Change change,unsigned us,int64_t now)
 {
 	if (!clock.bpm()) return "Wait for a Link clock before sending.";
 	const auto local=clock.participating() ? clock.localEndpoint() : localEndpoint(measurement,clock.target());
 	if (!local.address || !local.port) return "Cannot determine the local Link address.";
 	auto update=clock;
 	LinkClock::Reply reply;
-	const bool accepted=change==Change::Tempo ? update.setTempo(bpm,now,local)
+	const bool accepted=change==Change::Tempo ? update.setPeriod(us,now,local)
 	                                         : update.setTransport(change==Change::Start,now,local);
 	if (!accepted || !update.announcement(now,reply))
 		return "Link timing changed. Try again after lock.";
@@ -169,14 +169,14 @@ void LinkReceiver::leave()
 	probe=LinkClock();
 }
 
-const char *LinkReceiver::create(unsigned bpm,int64_t now)
+const char *LinkReceiver::create(unsigned us,int64_t now)
 {
 	if (!active()) return "Enable Link before creating a session.";
-	if (!bpm) {
+	if (!us) {
 		if (participating()) leave();
 		return nullptr;
 	}
-	if (participating()) return setTempo(bpm,now);
+	if (participating()) return setPeriod(us,now);
 	if (forwardingPort==65535 || forwardingPort+1==LinkClock::DiscoveryPort)
 		return "Choose another LINKPORT for session creation.";
 	if (!forwardingPort && network) {
@@ -191,7 +191,8 @@ const char *LinkReceiver::create(unsigned bpm,int64_t now)
 	auto local=localEndpoint(measurement,route);
 	if (!local.address || !local.port) return "Cannot determine the local Link address.";
 	LinkClock session;
-	if (!session.create(bpm,now,local)) return "Link tempo must be 20 to 999 BPM.";
+	if (!session.createPeriod(us,now,local)) return "Link tempo must be 20 to 999 BPM.";
+	session.setResolution(resolution);
 	LinkClock::Reply first;
 	if (!session.announcement(now,first) || !announce(first))
 		return "Could not announce Link session.";
@@ -211,7 +212,7 @@ void LinkReceiver::close()
 #endif
 }
 
-LinkClock::Step LinkReceiver::service(int64_t now,bool playing,bool followTransport)
+LinkClock::Step LinkReceiver::service(int64_t now,bool playing,bool followTransport,unsigned outputPeriod)
 {
 	if (!active()) return {};
 	// Bound work per frame. An extra byte detects truncated datagrams.
@@ -236,6 +237,12 @@ LinkClock::Step LinkReceiver::service(int64_t now,bool playing,bool followTransp
 		}
 	}
 	if (activeSession) probe.advance(now,false,false);
+	clock.setResolution(resolution);
+	// In Out mode the song is the tempo source, including tracker Fxx
+	// commands. Publish on a change only, preserving the session phase.
+	if (outputPeriod && clock.participating() && clock.sessionPeriod()!=outputPeriod &&
+	    LinkClock::validPeriod(outputPeriod))
+		setPeriod(outputPeriod,now);
 	auto step=clock.advance(now,playing,followTransport);
 	if (clock.announcement(now,reply)) announce(reply);
 	LinkClock::Endpoint peer;

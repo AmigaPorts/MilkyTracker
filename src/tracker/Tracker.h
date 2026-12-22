@@ -302,6 +302,7 @@ private:
 	void showScopes(bool visible, pp_uint32 style);
 	// - misc. -----------------------------------------------------------------
 	pp_int32 lastPos, lastRow;
+	bool showingLinkTempo=false;
 	pp_int32 lastSpeed, lastBPM, lastMainVol;
 	void resetStateMemories()
 	{

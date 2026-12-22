@@ -45,7 +45,7 @@ struct ClassicUI : MEDPlayOptions {
 	Object *synthKey, *notationKey, *patternKey, *slistKey, *body, *pages, *entry, *space, *chord, *octave, *clock;
 	Object *position, *positions, *block, *blocks, *name, *number, *memory, *title, *scope;
 	Object *switches[16], *pageKeys[RangePage-PlayPage+1];
-	Object *info, *warning, *colorValues[3], *widths[4], *swatches[8], *rgb[3];
+	Object *info, *warning, *headingText, *colorValues[3], *widths[4], *swatches[8], *rgb[3];
 	UWORD colors[8], original[8];
 	char backgrounds[8][16];
 	int selected;
@@ -404,7 +404,7 @@ static Object *classicRoot()
 		{banner("TIMER"),0,0,50,13},
 		{framed(framed(ui.clock,Raised),Raised),50,0,48,12},
 		{banner(""),50,12,48,1},
-		{banner(MILKYTRACKER_VERSION_STRING,0,false,true),98,0,444,13},
+		{ui.headingText=banner(MILKYTRACKER_VERSION_STRING,0,false,true),98,0,444,13},
 		{key(Settings,"CONFIG"),542,0,98,13}
 	});
 	ui.pages=toolPages();
@@ -807,6 +807,12 @@ static void syncControls(const View &v,bool all)
 		textField(ui.clock,buf);
 		snprintf(buf,sizeof(buf),"Mem %lu/%lu",(unsigned long)AvailMem(MEMF_CHIP),(unsigned long)AvailMem(MEMF_FAST));
 		textField(ui.memory,buf);
+	}
+	if (all || v.link!=old.link) {
+		char rates[36],headingText[80];
+		v.link.format(rates,sizeof(rates));
+		snprintf(headingText,sizeof(headingText),"%s%s%s",MILKYTRACKER_VERSION_STRING,*rates?"  ":"",rates);
+		textField(ui.headingText,headingText);
 	}
 	updateMEDPlayLayout(playControls,ui,v,all ? nullptr : &old);
 	if (all || strcmp(v.title,old.title)) textField(ui.title,v.title);

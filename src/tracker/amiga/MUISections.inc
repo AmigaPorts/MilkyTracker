@@ -6,10 +6,17 @@ class NativeSections : private TrackerUI
 	enum { Done=0x40000, Cancel, Synth, Load, Save, Routing };
 	Object *dialog=NULL,*name,*list,*loop,*fields[MidiPage::MaxFields];
 	std::unique_ptr<MidiPage> midiPage;
+	Object *midiStatus=nullptr;
 	TagItem midiItems[MidiPage::MaxFields+3];
 	void create(const Item &item) override
 	{
 		auto &r=*item.range;
+		if (item.kind==Choice) {
+			fields[item.id]=cycle(midiPage->choices(item.id),r.initial);
+			midiItems[item.id]={Child,(ULONG)MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
+				Child,(ULONG)caption(item.text),Child,(ULONG)fields[item.id],TAG_DONE)};
+			return;
+		}
 		midiItems[item.id]={Child,(ULONG)slider(item.id,item.text,r.min,r.max,r.initial)};
 	}
 	void endPanel() override {}
@@ -18,7 +25,8 @@ class NativeSections : private TrackerUI
 		midiPage->build(*this);
 		char status[80];
 		midiPage->describe(status,sizeof(status));
-		midiItems[midiPage->count()]={Child,(ULONG)caption(status)};
+		midiStatus=caption(status);
+		midiItems[midiPage->count()]={Child,(ULONG)midiStatus};
 		midiItems[midiPage->count()+1]={TAG_DONE,0};
 		return MUI_NewObjectA(MUIC_Group,midiItems);
 	}
@@ -241,6 +249,23 @@ class NativeSections : private TrackerUI
 	}
 public:
 	PatternEdit edit;
+	void updateMidi()
+	{
+		if (!midiPage || !dialog) return;
+		bool changed=midiPage->statusChanged();
+		for (int i=0;i<midiPage->count();++i) {
+			const int n=midiPage->choices(i) ? int(value(fields[i],MUIA_Cycle_Active)) : number(i);
+			if (n!=midiPage->field(i).value) {
+				midiPage->change(i,n);
+				changed=true;
+			}
+		}
+		if (changed) {
+			char status[80];
+			midiPage->describe(status,sizeof(status));
+			SetAttrs(midiStatus,MUIA_Text_Contents,(ULONG)status,TAG_DONE);
+		}
+	}
 	bool active() const { return dialog!=NULL; }
 	void open(TrackerSection request,ModuleEditor &module,Preferences &options,const char *driver)
 	{
@@ -317,7 +342,7 @@ public:
 		if (id<Done || id>Routing) return None;
 		if (midiPage) {
 			if (id==Done) {
-				for (int i=0;i<midiPage->count();++i) midiPage->change(i,number(i));
+				updateMidi();
 				if (const char *error=midiPage->apply()) {
 					MUI_RequestA(application,dialog,0,(STRPTR)"MIDI",(STRPTR)"_OK",(STRPTR)error,NULL);
 					return None;

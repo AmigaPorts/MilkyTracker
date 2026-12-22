@@ -6,13 +6,19 @@
 #include "PlayerController.h"
 
 // The two sliders represent different units in SPD, MED BPM and XM songs.
-inline void readMEDTempo(MEDPlayView &view,const XModule &m,int bpm,int ticks,bool classic)
+inline void readMEDTempo(MEDPlayView &view,const XModule &m,int bpm,int ticks,bool classic,unsigned externalBPM)
 {
 	view.bpm=bpm;
 	view.ticks=ticks;
 	view.soundMode=m.header.med.channels ? m.header.med.channels : m.header.channum<4 ? 4 : m.header.channum;
 	view.splitHQ=m.header.med.highQuality;
-	view.spd=m.header.medSPD();
+	// Incoming pulses already define the tick rate. MED speed codes and
+	// rows-per-beat conversions only apply to the song's internal clock.
+	view.spd=!externalBPM && m.header.medSPD();
+	if (externalBPM) {
+		view.bpm=externalBPM;
+		return;
+	}
 	if (classic && view.spd) {
 		view.bpm=m.header.med.rawSpeed;
 		if (!view.bpm || m.header.medTempo(view.bpm)!=unsigned(bpm)) view.bpm=m.header.medSpeedFor(bpm);
@@ -28,6 +34,18 @@ inline bool applyMEDPlayAction(ModuleEditor &doc,PlayerController *player,const 
 {
 	using namespace TrackerActions;
 	mp_sint32 bpm,ticks;
+	// Never write a displayed clock rate back into the song's speed code.
+	if (player->externalBPM()) {
+		switch (action) {
+		case ToggleTempoMode: case SetBPM: case Faster: case Slower: return true;
+		case SetTicks: case FewerTicks: case MoreTicks:
+			player->getSpeed(bpm,ticks);
+			player->setSpeed(bpm,action==SetTicks ? input : ticks+(action==MoreTicks)-(action==FewerTicks));
+			doc.setChanged();
+			return true;
+		default: break;
+		}
+	}
 	switch (action) {
 		case ToggleTempoMode: {
 			auto &h=doc.getModule()->header;

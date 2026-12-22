@@ -607,6 +607,43 @@ void PlayerController::stopInternal(bool bResetMainVolume,bool userCommand)
 	criticalSection->leave(false);
 }
 
+unsigned PlayerController::songPeriod(int rows)
+{
+	mp_sint32 bpm,ticks;
+	getSpeed(bpm,ticks);
+	if (!module) return 0;
+	if (!bpm || !ticks) { bpm=module->header.speed; ticks=module->header.tempo; }
+	if (rows<0) rows=midi ? midi->rowsPerBeat.load() : 0;
+	return module->header.syncPeriod(bpm,ticks,rows,player && player->isPlaying() ? player->syncCycles() : 0);
+}
+
+bool PlayerController::linkActive() const
+{
+	return midi && midi->linkIn;
+}
+
+unsigned PlayerController::linkPeriod() const
+{
+#ifdef MILKY_LINK
+	if (linkActive()) return TrackerLink::period();
+#endif
+	return 0;
+}
+
+TempoReadout PlayerController::linkTempo()
+{
+	if (!linkActive()) return {};
+	return {songPeriod(),linkPeriod(),true};
+}
+
+unsigned PlayerController::externalBPM() const
+{
+#ifdef MILKY_LINK
+	if (linkActive() && TrackerLink::mode()==TrackerLink::Mode::In) return TrackerLink::playbackBPM();
+#endif
+	return midi && midi->clockIn ? midi->inputBPM(PPGetTickCount()) : 0;
+}
+
 bool PlayerController::followsExternalClock() const
 {
 	return midi && midi->external();

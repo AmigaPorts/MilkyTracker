@@ -1095,6 +1095,7 @@ void Tracker::eventKeyDownBinding_InvokeHelp()
 
 // brujo sauce definitions
 void Tracker::eventKeyDownBinding_BpmPlus() {
+  if (playerController->externalBPM()) return;
   moduleEditor->setChanged();
   updateWindowTitle();
   mp_sint32 bpm, speed;
@@ -1104,6 +1105,7 @@ void Tracker::eventKeyDownBinding_BpmPlus() {
 }
 
 void Tracker::eventKeyDownBinding_BpmMinus() {
+  if (playerController->externalBPM()) return;
   moduleEditor->setChanged();
   updateWindowTitle();
   mp_sint32 bpm, speed;
@@ -1113,6 +1115,7 @@ void Tracker::eventKeyDownBinding_BpmMinus() {
 }
 
 void Tracker::eventKeyDownBinding_CoarseBpmPlus() {
+  if (playerController->externalBPM()) return;
   moduleEditor->setChanged();
   updateWindowTitle();
   mp_sint32 bpm, speed;
@@ -1122,6 +1125,7 @@ void Tracker::eventKeyDownBinding_CoarseBpmPlus() {
 }
 
 void Tracker::eventKeyDownBinding_CoarseBpmMinus() {
+  if (playerController->externalBPM()) return;
   moduleEditor->setChanged();
   updateWindowTitle();
   mp_sint32 bpm, speed;

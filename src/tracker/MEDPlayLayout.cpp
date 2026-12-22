@@ -125,6 +125,7 @@ void buildMEDEditorLayout(TrackerUI &ui,int width,const char *title)
 {
 	using U=TrackerUI;
 	ui.create({U::Panel,EditorPanel,0,0,width,118,"",U::RaisedFrame});
+	ui.create({U::Label,EditorTempo,6,4,236,9,"",0});
 	ui.create({U::Label,EditorTitle,245,4,190,9,title,0});
 	ui.create({U::Button,Settings,542,0,98,13,"CONFIG",U::Compact});
 	buildMEDPlayLayout(ui);

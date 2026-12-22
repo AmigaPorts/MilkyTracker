@@ -4,6 +4,7 @@
 #include "MessageBoxContainer.h"
 #include "Screen.h"
 #include "Slider.h"
+#include "Button.h"
 #include "StaticText.h"
 #include "Font.h"
 #include <cstdio>
@@ -14,6 +15,7 @@ class DialogMidi final : public PPDialogBase, private DialogResponder, private T
 {
 	MidiPage page;
 	PPStaticText *status;
+	PPButton *choice[MidiPage::MaxFields]={};
 	PPStaticText *number[MidiPage::MaxFields]={};
 	void create(const Item &item) override
 	{
@@ -23,6 +25,11 @@ class DialogMidi final : public PPDialogBase, private DialogResponder, private T
 		auto *label=new PPStaticText(0,parentScreen,this,PPPoint(x,y+3),item.text,true);
 		if (std::strlen(item.text)>16) label->setFont(PPFont::getFont(PPFont::FONT_TINY));
 		box->addControl(label);
+		if (item.kind==Choice) {
+			auto *key=new PPButton(MESSAGEBOX_CONTROL_USER1+item.id,parentScreen,this,PPPoint(x+134,y),PPSize(131,13));
+			box->addControl(choice[item.id]=key);
+			return;
+		}
 		auto *slider=new PPSlider(MESSAGEBOX_CONTROL_USER1+item.id,parentScreen,this,PPPoint(x+134,y),131,true,false);
 		slider->setMinValue(range.min);
 		slider->setMaxValue(range.max);
@@ -38,6 +45,10 @@ class DialogMidi final : public PPDialogBase, private DialogResponder, private T
 		char text[80];
 		for (int i=0;i<page.count();++i) {
 			const auto &f=page.field(i);
+			if (choice[i]) {
+				choice[i]->setText(page.choices(i)[f.value]);
+				continue;
+			}
 			if (f.range.max==1) std::snprintf(text,sizeof(text),"%s",f.value?"On":"Off");
 			else std::snprintf(text,sizeof(text),"%d",f.value);
 			number[i]->setText(text);
@@ -47,7 +58,16 @@ class DialogMidi final : public PPDialogBase, private DialogResponder, private T
 	}
 	pp_int32 handleEvent(PPObject *sender,PPEvent *event) override
 	{
-		if (event->getID()==eValueChanged) {
+		if (event->getID()==eTimer) {
+			if (!page.statusChanged()) return 0;
+		} else if (event->getID()==eCommand &&
+		           static_cast<PPControl *>(sender)->getID()>=MESSAGEBOX_CONTROL_USER1 &&
+		           static_cast<PPControl *>(sender)->getID()<MESSAGEBOX_CONTROL_USER1+page.count()) {
+			const int i=static_cast<PPControl *>(sender)->getID()-MESSAGEBOX_CONTROL_USER1;
+			if (i>=page.count() || !choice[i]) return 0;
+			const auto &f=page.field(i);
+			page.change(i,(f.value+1)%(f.range.max+1));
+		} else if (event->getID()==eValueChanged) {
 			auto *slider=static_cast<PPSlider *>(static_cast<PPControl *>(sender));
 			page.change(slider->getID()-MESSAGEBOX_CONTROL_USER1,slider->getCurrentValue());
 		} else if (event->getID()==eCommand &&

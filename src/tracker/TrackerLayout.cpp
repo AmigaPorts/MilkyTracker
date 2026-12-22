@@ -187,11 +187,11 @@ class EditorLayout
 		text(STATICTEXT_ABOUT_TIME,4,13,142);
 		key(BUTTON_ABOUT_ESTIMATESONGLENGTH,154,12,48,9,"Estimate",U::Tiny);
 		ui.create({U::Peak,PEAKLEVEL_CONTROL,116,170,202,12,"",0});
-		text(STATICTEXT_ABOUT_HEADING,2,3,34,"Title:",U::Caption|U::Tiny);
+		text(STATICTEXT_ABOUT_HEADING,2,3,46,"Title:",U::Caption|U::Tiny);
 		const unsigned tab=U::Flat|U::Tiny|U::Caption|U::Toggle;
-		key(BUTTON_ABOUT_SHOWTITLE,41,1,29,9,"Title",tab);
-		key(BUTTON_ABOUT_SHOWTIME,70,1,24,9,"Time",tab);
-		key(BUTTON_ABOUT_SHOWPEAK,94,1,24,9,"Peak",tab);
+		key(BUTTON_ABOUT_SHOWTITLE,48,1,27,9,"Title",tab);
+		key(BUTTON_ABOUT_SHOWTIME,75,1,22,9,"Time",tab);
+		key(BUTTON_ABOUT_SHOWPEAK,97,1,22,9,"Peak",tab);
 		key(MAINMENU_PLAY_SONG,120,1,23,9,"Play",U::Tiny);
 		key(MAINMENU_PLAY_PATTERN,143,1,23,9,"Pat",U::Tiny);
 		key(MAINMENU_STOP,166,1,23,9,"Stop",U::Tiny);

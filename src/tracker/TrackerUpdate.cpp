@@ -51,6 +51,7 @@
 #include "TabHeaderControl.h"
 #include "PPOpenPanel.h"
 #include "TitlePageManager.h"
+#include <cstring>
 
 #include "ControlIDs.h"
 
@@ -366,6 +367,27 @@ bool Tracker::updateSpeed(bool repaint)
 	mp_sint32 speed, bpm, mainvol;
 
 	playerController->getSpeed(bpm, speed);
+	if (unsigned rate=playerController->externalBPM()) bpm=rate;
+	bool headingChanged=false;
+	if (playerController->linkActive() || showingLinkTempo) {
+		auto *about=static_cast<PPContainer *>(screen->getControlByID(CONTAINER_ABOUT));
+		auto *heading=static_cast<PPStaticText *>(about->getControlByID(STATICTEXT_ABOUT_HEADING));
+		const auto readout=playerController->linkTempo();
+		if (readout.enabled) {
+			char label[32];
+			readout.format(label,sizeof(label),true);
+			if (std::strcmp(heading->getText(),label)) {
+				heading->setText(label);
+				headingChanged=true;
+			}
+		} else {
+			TitlePageManager pages(*screen);
+			pages.showTitlePage(pages.getCurrentTitlePage(),false);
+			headingChanged=true;
+		}
+		showingLinkTempo=readout.enabled;
+		if (headingChanged) screen->paintControl(about,repaint);
+	}
 	mainvol = playerController->getSongMainVolume();
 
 	if (bpm != lastBPM || 
@@ -383,7 +405,7 @@ bool Tracker::updateSpeed(bool repaint)
 		screen->paintControl(container, repaint);
 		return true;
 	}
-	return false;
+	return headingChanged;
 }
 
 ///////////////////////////////////////////
@@ -964,6 +986,11 @@ void Tracker::doFollowSong()
 		!playerController->isPlayingRowOnly()/* && getFollowSong()*/)
 	{	
 		importantRefresh |= updateSongPosition();
+	}
+	else if (!playerController->isPlayingRowOnly())
+	{
+		// A session can change tempo or disconnect while transport is stopped.
+		importantRefresh |= updateSpeed(false);
 	}
 	
 	bool updatePeak = updatePeakLevelControl();

@@ -1273,6 +1273,8 @@ class Session : private MEDPageState
 		if (!isClassic()) selectBlock(doc.getOrderPosition(index));
 	}
 
+	unsigned lastExternalBPM=0;
+
 	void update(unsigned now,bool edited)
 	{
 		const XModule &m=*editor->getModule();
@@ -1317,6 +1319,10 @@ class Session : private MEDPageState
 			}
 			if (!playing && changed) edited=true;
 		}
+		const unsigned externalBPM=player->externalBPM();
+		const auto readout=player->linkTempo();
+		if (externalBPM!=lastExternalBPM || readout!=view.link) edited=true;
+		lastExternalBPM=externalBPM;
 		if (!needsUpdate(now,playing,edited)) return;
 		// Reuse already formatted rows during playback. Only rows entering
 		// the viewport need conversion until an edit or pattern change.
@@ -1390,7 +1396,8 @@ class Session : private MEDPageState
 			MEDScore::read(view.bar,score,p,view.row,tracks,MEDScore::base(m.header));
 		}
 #endif
-		readMEDTempo(view,m,bpm,ticks,isClassic());
+		view.link=readout;
+		readMEDTempo(view,m,bpm,ticks,isClassic(),externalBPM);
 		view.playing=playing;
 		view.patternPlay=player->isPlayingPattern();
 		view.decimal=classic && m.header.med.decimalVolume;

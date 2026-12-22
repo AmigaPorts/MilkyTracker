@@ -3,12 +3,14 @@
 
 #include "TrackerActions.h"
 #include "TrackerUI.h"
+#include "TempoReadout.h"
 
 // Shared control rectangles for the v4 page selector and track switches.
 TrackerUI::Item medPageKey(int index);
 TrackerUI::Item medMuteKey(int channel);
 
 struct MEDPlayView {
+	TempoReadout link;
 	unsigned char orders[256];
 	int order,orderCount,soundMode,bpm,ticks;
 	bool filter,stSlides,splitHQ,spd,playing,patternPlay,decimal;

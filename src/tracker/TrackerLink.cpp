@@ -16,6 +16,10 @@ namespace {
 LinkReceiver receiver;
 TrackerLink::Transport directions={};
 unsigned forwardingPort=0;
+TrackerLink::Rate ratio=TrackerLink::Rate::Normal;
+bool output=false;
+
+
 PlayerController *current=nullptr;
 int64_t stopDeadline=0;
 
@@ -46,11 +50,11 @@ int64_t currentTime()
 uint32_t TrackerLink::audioTime() { return uint32_t(currentTime()); }
 #endif
 
-const char *TrackerLink::open(unsigned localPort,Transport transport,unsigned createBpm)
+static const char *openPeriod(unsigned localPort,TrackerLink::Transport transport,unsigned us)
 {
 	const bool wasOpen=receiver.active();
 	if (const char *error=receiver.open(localPort)) return error;
-	if (const char *error=receiver.create(createBpm,currentTime())) {
+	if (const char *error=receiver.create(us,currentTime())) {
 		if (!wasOpen) receiver.close();
 		return error;
 	}
@@ -59,9 +63,17 @@ const char *TrackerLink::open(unsigned localPort,Transport transport,unsigned cr
 	return nullptr;
 }
 
+const char *TrackerLink::open(unsigned localPort,Transport transport,unsigned createBpm)
+{
+	return openPeriod(localPort,transport,LinkClock::periodFor(createBpm));
+}
+
 void TrackerLink::close()
 {
 	current=nullptr;
+	output=false;
+	ratio=Rate::Normal;
+	receiver.setResolution(LinkClock::TicksPerBeat);
 	directions={};
 	stopDeadline=0;
 	receiver.close();
@@ -79,6 +91,10 @@ bool TrackerLink::enabled() { return receiver.active(); }
 bool TrackerLink::participating() { return receiver.participating(); }
 unsigned TrackerLink::peers() { return receiver.peers(); }
 TrackerLink::Transport TrackerLink::transport() { return directions; }
+TrackerLink::Mode TrackerLink::mode() { return !enabled() ? Mode::Off : output ? Mode::Out : Mode::In; }
+TrackerLink::Rate TrackerLink::rate() { return ratio; }
+unsigned TrackerLink::playbackBPM() { return receiver.playbackBPM(); }
+unsigned TrackerLink::period() { return receiver.period(); }
 unsigned TrackerLink::bpm() { return receiver.bpm(); }
 
 unsigned TrackerLink::sendTransport(PlayerController &player,bool play)
@@ -102,30 +118,42 @@ unsigned TrackerLink::sendTransport(PlayerController &player,bool play)
 	return due;
 }
 
-const char *TrackerLink::configure(PlayerController &player,bool enable,Transport transport,bool create,unsigned rate)
+const char *TrackerLink::configure(PlayerController &player,Mode selected,Transport transport,Rate speed,int rows)
 {
+	const bool enable=selected!=Mode::Off;
 	if (enable && player.midiStream() && player.midiStream()->clockIn)
 		return "Turn off MIDI clock input first.";
-	const bool changeSource=enable!=enabled() || (enable && create!=participating());
-	const bool restart=changeSource || (enable && directions.receive!=transport.receive);
+	const bool change=selected!=mode();
+	const bool restart=change || current!=&player;
 	if (enable) {
-		if (changeSource) {
-			if (!create && rate) return "Follow a Link clock before sending tempo.";
-			if (create && !rate) return "Choose an initial Link tempo.";
-			if (const char *error=open(forwardingPort,transport,rate)) return error;
-		} else {
-			if (rate) {
-				if (const char *error=receiver.setTempo(rate,currentTime())) return error;
+		const bool send=selected==Mode::Out;
+		const unsigned pulses=LinkClock::resolution(speed,send);
+		const unsigned period=send ? LinkClock::scaledPeriod(player.songPeriod(rows),speed) : 0;
+		if (send && !LinkClock::validPeriod(period))
+			return "Scaled Link tempo must be 20 to 999 BPM.";
+		receiver.setResolution(pulses);
+		if (change) {
+			if (const char *error=openPeriod(forwardingPort,transport,period)) {
+				receiver.setResolution(LinkClock::resolution(ratio,output));
+				return error;
 			}
-			directions=transport;
+		} else if (send && period!=receiver.period()) {
+			if (const char *error=receiver.setPeriod(period,currentTime())) {
+				receiver.setResolution(LinkClock::resolution(ratio,output));
+				return error;
+			}
 		}
+		output=send;
+		ratio=speed;
+		directions=transport;
 	} else close();
-	if (!restart) return nullptr;
-	stopDeadline=0;
-	player.stop();
-	player.followLink(enable);
-	if (enable) current=&player;
-	receiver.disarm();
+	if (restart) {
+		stopDeadline=0;
+		player.stop();
+		player.followLink(enable);
+		if (enable) current=&player;
+		receiver.disarm();
+	}
 	return nullptr;
 }
 
@@ -158,7 +186,7 @@ bool TrackerLink::service(PlayerController &player)
 		player.stop();
 		return true;
 	}
-	const auto step=receiver.service(micros,player.isPlaying() && !player.isPlayingRowOnly(),directions.receive);
+	const auto step=receiver.service(micros,player.isPlaying() && !player.isPlayingRowOnly(),directions.receive,output ? LinkClock::scaledPeriod(player.songPeriod(),ratio) : 0);
 	if (step.start) player.startExternalSong();
 #ifdef AMIGA_ARCH
 	// Single-CPU OS3. Publish one consistent window to the audio interrupt.

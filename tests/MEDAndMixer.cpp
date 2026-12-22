@@ -1406,6 +1406,65 @@ void testMidi()
 	}
 }
 
+void testBeatClock()
+{
+	TXMHeader h={};
+	CHECK(h.syncPeriod(125,6)==480000);
+	CHECK(h.syncPeriod(125,3)==240000);
+	CHECK(h.syncPeriod(125,3,8)==480000);
+	h.med.channels=4;
+	h.setMEDTempo(100,8);
+	CHECK(h.speed==200 && h.syncTicks(6)==48);
+	CHECK(h.syncPeriod(200,6)>599000 && h.syncPeriod(200,6)<601000);
+	h.setMEDTempo(200,0);
+	h.med.savedBeat=20;
+	TXMPattern pattern={};
+	mp_ubyte data[64*4]={};
+	pattern.patternData=data;
+	pattern.channum=pattern.effnum=1;
+	pattern.rows=64;
+	for (int i=0;i<64;i+=16) data[i*4]=36;
+	h.med.detectedRows=pattern.regularPulse();
+	CHECK(h.med.detectedRows==16 && h.syncTicks(4)==64);
+	CHECK(h.speed==624 && h.syncPeriod(h.speed,4)==212107);
+	CHECK(h.syncPeriod(h.speed,4,32)==424213);
+	data[7*4]=48;
+	CHECK(!pattern.regularPulse());
+
+	for (unsigned ticks : {6u,16u,24u,48u,64u,169u}) {
+		MidiStream stream(true,true,1);
+		stream.start();
+		const unsigned beats=64;
+		unsigned tracker=0,clocks=0,msg;
+		CHECK(stream.pop(msg) && msg==0xfa000000);
+		for (unsigned i=0;i<24*beats;++i) {
+			stream.measureClock(1000+i*20);
+			stream.pulse();
+			unsigned left=960;
+			while (left) {
+				unsigned frames=left;
+				if (stream.externalTick(ticks,48000,frames)) ++tracker;
+				CHECK(frames && frames<=left);
+				left-=frames;
+			}
+			CHECK(stream.pop(msg) && msg==0xf8000000 && !stream.pop(msg));
+			if ((i+1)%24==0) CHECK(tracker==(i+1)/24*ticks);
+		}
+		CHECK(stream.inputBPM(1000+24*beats*20)==125);
+		CHECK(stream.inputBPM(2000+24*beats*20)==0);
+		stream.stop();
+		CHECK(stream.pop(msg) && msg==0xfc000000);
+		stream.configure(false,1);
+		stream.start();
+		CHECK(stream.pop(msg) && msg==0xfa000000);
+		for (unsigned i=0;i<ticks*beats;++i) {
+			stream.trackerTick(ticks);
+			while (stream.pop(msg)) { CHECK(msg==0xf8000000); ++clocks; }
+		}
+		CHECK(clocks==beats*24);
+	}
+}
+
 void testMEDMidiEffects()
 {
 	// MMD1 at two ticks per row. Include commands whose operands are
@@ -1447,6 +1506,7 @@ void testMEDMidiEffects()
 		} output;
 		MixerProxyHardwareOut proxy(4,&output);
 		MidiStream stream(true,true,0);
+		stream.rowsPerBeat=12; // isolate effects at one clock per tick (two ticks per row)
 		PlayerSTD player(22050);
 		player.setMidiStream(&stream);
 		player.setBufferSize(512);
@@ -1949,6 +2009,7 @@ void testMEDMidiMessages()
 		} output;
 		MixerProxyHardwareOut proxy(4,&output);
 		MidiStream stream(true,true,0);
+		stream.rowsPerBeat=24; // one tick per row, one clock per tick
 		PlayerSTD player(22050);
 		player.setMidiStream(&stream);
 		player.setBufferSize(512);
@@ -2864,6 +2925,7 @@ int main(int argc, char **argv)
 	CHECK(input.accept(0,2,60,false));
 	testMidiBytes();
 	testMidi();
+	testBeatClock();
 	testMEDMidiEffects();
 	testMEDInputMap();
 	testMEDChordEntry();

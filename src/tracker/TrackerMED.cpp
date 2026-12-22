@@ -58,8 +58,9 @@ public:
 		const auto &h=module.header;
 		MEDPlayView next={};
 		mp_sint32 bpm,ticks;
+		next.link=player.linkTempo();
 		player.getSpeed(bpm,ticks);
-		readMEDTempo(next,module,bpm,ticks,true);
+		readMEDTempo(next,module,bpm,ticks,true,player.externalBPM());
 		next.order=tracker.getOrderListBoxIndex();
 		next.orderCount=h.ordnum;
 		std::memcpy(next.orders,h.ord,next.orderCount);
@@ -81,7 +82,7 @@ public:
 		const int currentOctave=doc.getPatternEditor()->getCurrentOctave();
 		char song[64]={};
 		doc.getTitle(song,ModuleEditor::MAX_TITLETEXT);
-		if (!force && block==pattern && ins==instrument && !std::strcmp(name,instrumentName) &&
+		if (!force && !(view.link!=next.link) && block==pattern && ins==instrument && !std::strcmp(name,instrumentName) &&
 		    octave==currentOctave && chord==tracker.mapChord && !std::strcmp(title,song) &&
 		    recording==entry && advance==spacing && mask==muted && next.order==view.order &&
 		    next.orderCount==view.orderCount && next.bpm==view.bpm && next.ticks==view.ticks &&
@@ -90,6 +91,10 @@ public:
 		    next.stSlides==view.stSlides && next.decimal==view.decimal &&
 		    !std::memcmp(next.orders,view.orders,sizeof(view.orders))) return;
 		updateMEDPlayLayout(ui,options,next,force ? nullptr : &view);
+		if (force || view.link!=next.link) {
+			next.link.format(text,sizeof(text));
+			ui.setLabel(EditorTempo,text);
+		}
 		view=next;
 		entry=recording;
 		spacing=advance;

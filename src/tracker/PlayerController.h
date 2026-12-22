@@ -33,6 +33,7 @@
 
 #include "MilkyPlayCommon.h"
 #include "TrackerConfig.h"
+#include "TempoReadout.h"
 
 class XModule;
 class NoteEvents;
@@ -171,6 +172,12 @@ public:
 
 	MidiStream *midiStream() { return midi; }
 	bool followsExternalClock() const;
+	// UI thread. Zero until the external clock has a tempo.
+	unsigned externalBPM() const;
+	unsigned songPeriod(int rows=-1);
+	unsigned linkPeriod() const;
+	TempoReadout linkTempo();
+	bool linkActive() const;
 #ifdef MILKY_LINK
 	void followLink(bool enable);
 #endif

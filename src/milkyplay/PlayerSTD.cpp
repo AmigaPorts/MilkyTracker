@@ -403,6 +403,12 @@ mp_uint32 PlayerSTD::mixTick(mp_uint32 index, mp_uint32 frames)
 	// both the latch precision and entire ticks. Keep fractional sample
 	// time across callbacks and split the mix at each timer expiry.
 	const TXMHeader &h=module->header;
+	if (midi && midi->activeClock() && !idle && adder) {
+		medClock=0;
+		const bool tick=midi->externalTick(h.syncTicks(tickSpeed,midi->rowsPerBeat),getMixFrequency(),frames);
+		processTimer(index,tick ? TickSource::ExternalDue : TickSource::ExternalWaiting);
+		return frames;
+	}
 	if (!medCycles || !adder || idle || h.med.channels!=4 ||
 	    (midi && midi->external()) || medClockBPM!=bpm)
 	{
@@ -427,6 +433,20 @@ mp_uint32 PlayerSTD::mixTick(mp_uint32 index, mp_uint32 frames)
 
 void PlayerSTD::processTimer(mp_sint32 currentBeatPacket, TickSource source)
 {
+	// Hardware callbacks have no slice buffer. Advance every tracker
+	// tick that falls in the packet before updating the output registers.
+	if ((source==TickSource::Timer || source==TickSource::Due) &&
+	    midi && !idle && adder && !paused && midi->activeClock()) {
+		unsigned remaining=getBeatPacketSize();
+		do {
+			unsigned frames=remaining;
+			const bool due=midi->externalTick(module->header.syncTicks(tickSpeed,midi->rowsPerBeat),
+			                                  getMixFrequency(),frames);
+			processTimer(currentBeatPacket,due ? TickSource::ExternalDue : TickSource::ExternalWaiting);
+			remaining-=frames;
+		} while (remaining && midi->activeClock());
+		return;
+	}
 	PlayerBase::timerHandler(currentBeatPacket);
 
 	if (paused)
@@ -439,10 +459,12 @@ void PlayerSTD::processTimer(mp_sint32 currentBeatPacket, TickSource source)
 	const bool timer=source==TickSource::Timer;
 	if (timer) BPMCounter+=adder;
 	const bool internal=timer ? BPMCounter<adder : source==TickSource::Due && adder;
-	const bool due=midi && !idle && adder ? midi->due(internal) : internal;
+	const bool external=source==TickSource::ExternalDue || source==TickSource::ExternalWaiting;
+	const bool due=external ? source==TickSource::ExternalDue : internal;
 	if (due)
 	{
-		if (midi && !idle) midi->tick();
+		if (midi && !idle && !external && midi->divisor)
+			midi->trackerTick(module->header.syncTicks(tickSpeed,midi->rowsPerBeat));
 #ifdef MILKYTRACKER
 		setActiveChannels(initialNumChannels);
 #else

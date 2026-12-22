@@ -624,6 +624,7 @@ Action poll()
 	ULONG id=DoMethod(application,MUIM_Application_NewInput,&signals);
 	if (id==Quit || id==MUIV_Application_ReturnID_Quit || (SetSignal(0,SIGBREAKF_CTRL_C)&SIGBREAKF_CTRL_C))
 		return Quit;
+	if (sections.active()) sections.updateMidi();
 	if (!id) return None;
 	if (sections.active()) {
 		Action action=sections.handle(id);

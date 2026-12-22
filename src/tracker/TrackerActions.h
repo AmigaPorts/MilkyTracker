@@ -91,7 +91,7 @@ namespace TrackerActions
 		ForgetName, ForgetDir, ArmDelete, ListAddName, ListAddDir,
 		ListSaveInstrument, ListSaveAll, ListDeleteFile, SavePathsHere, SavePathsSystem,
 		EraseCell, AutoSpace, CycleOctave, ToggleChord, MidiSettings, InstrumentMidi, Quit, Run,
-		PlayPanel, SequencePanel, TempoPanel, TempoValue, LengthValue, EditorPanel, EditorTitle, InstrumentValue,
+		PlayPanel, SequencePanel, TempoPanel, TempoValue, LengthValue, EditorPanel, EditorTitle, EditorTempo, InstrumentValue,
 		OrderValue, BlockValue, EditorHelp, SongTitleValue,
 		TrackBank, MasterArrow, SelectedTrack, VolumeDivider, VolumeLogo,
 		RangeEndpoint0, RangeEndpoint1, RangeEndpoint2, RangeEndpoint3, ProgramContents,

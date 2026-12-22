@@ -8,12 +8,12 @@ class LinkReceiver
 {
 	LinkClock clock,probe;
 	int discovery=-1,measurement=-1;
-	unsigned forwardingPort=0;
+	unsigned forwardingPort=0,resolution=LinkClock::TicksPerBeat;
 	uint32_t network=0;
 	bool announce(const LinkClock::Reply &reply);
 	void leave();
 	enum class Change { Tempo, Start, Stop };
-	const char *publish(Change change,unsigned bpm,int64_t now);
+	const char *publish(Change change,unsigned us,int64_t now);
 public:
 	LinkReceiver()=default;
 	LinkReceiver(const LinkReceiver &)=delete;
@@ -22,15 +22,18 @@ public:
 	const char *open(unsigned localPort=0,uint32_t interfaceAddress=0);
 	void close();
 	bool active() const { return discovery>=0; }
-	const char *create(unsigned bpm,int64_t now);
+	const char *create(unsigned us,int64_t now);
+	unsigned playbackBPM() const { return clock.playbackBPM(); }
+	void setResolution(unsigned pulses) { resolution=pulses; clock.setResolution(pulses); }
 	bool participating() const { return clock.participating(); }
 	unsigned peers() const { return clock.peers(); }
 	unsigned bpm() const { return clock.bpm(); }
-	const char *setTempo(unsigned bpm,int64_t now);
+	unsigned period() const { return clock.sessionPeriod(); }
+	const char *setPeriod(unsigned us,int64_t now);
 	const char *setTransport(bool play,int64_t now);
 	unsigned pulsesBeforeStop(int64_t now) const { return clock.pulsesBeforeStop(now); }
 	void disarm() { clock.disarm(); }
-	LinkClock::Step service(int64_t now,bool playing,bool followTransport);
+	LinkClock::Step service(int64_t now,bool playing,bool followTransport,unsigned outputPeriod=0);
 };
 
 #endif

@@ -26,6 +26,10 @@ class MidiStream
 	std::atomic<unsigned> writePos{0},readPos{0},pulses{0},lost{0};
 	void (*const wakeOutput)();
 	unsigned phase=0;
+	unsigned outPhase=0;
+	unsigned offset=0,interval=0,elapsedFrames=0,beatTicks=0;
+	std::atomic<unsigned> inputPeriod{0};
+	unsigned firstClock=0,lastClock=0,clockCount=0;
 	bool deferredOff=false;
 	unsigned pendingTransport=0;
 	std::atomic<unsigned> running{0};
@@ -51,6 +55,7 @@ class MidiStream
 		pulses.store(0);
 		window={};
 		projected=0;
+		offset=interval=elapsedFrames=beatTicks=0;
 	}
 
 	// Reconcile ticks already played by audio with the latest network
@@ -96,6 +101,29 @@ public:
 	enum { DumpRequest=1, EndDumps=2 };
 	std::atomic<unsigned> clockIn;
 	std::atomic<unsigned> linkIn{0};
+	std::atomic<unsigned> rowsPerBeat{0};
+	// UI thread. Average entire groups of clocks to reduce packet jitter.
+	void measureClock(unsigned ms)
+	{
+		if (ms-lastClock>500) {
+			clockCount=0;
+			inputPeriod=0;
+		}
+		lastClock=ms;
+		if (!clockCount) firstClock=ms;
+		if (++clockCount==25) {
+			const unsigned elapsed=ms-firstClock;
+			if (elapsed>=60 && elapsed<=3000) inputPeriod=elapsed*1000;
+			firstClock=ms;
+			clockCount=1;
+		}
+	}
+	unsigned inputBPM(unsigned ms) const
+	{
+		const unsigned period=inputPeriod;
+		return period && ms-lastClock<=500 ? (60000000+period/2)/period : 0;
+	}
+	bool activeClock() const { return external() && running; }
 	bool external() const { return clockIn || linkIn; }
 	std::atomic<unsigned> output;
 	unsigned divisor; // zero disables clock output
@@ -159,10 +187,53 @@ public:
 		if (!linkIn || !window.period || window.deadline>window.end) return false;
 		const uint32_t elapsed=readMicros()-window.origin;
 		if (elapsed>LinkPulseWindow::HorizonUs ||
-		    elapsed*LinkPulseWindow::TicksPerBeat<window.deadline) return false;
+		    elapsed*window.resolution<window.deadline) return false;
 		window.deadline+=window.period;
 		++projected;
 		return true;
+	}
+	// Map one 24 PPQN pulse to the half-open interval of tracker ticks
+	// it owns. The remainder carries across pulses, even for odd groups
+	// such as 13 rows of 13 ticks. Never advance past the last pulse.
+	bool externalTick(unsigned ticks,unsigned frequency,unsigned &frames)
+	{
+		if (!beatTicks || offset>=beatTicks) {
+			if (!due(false)) return false;
+			tick();
+			if (beatTicks) offset-=beatTicks;
+			beatTicks=ticks;
+			elapsedFrames=0;
+			if (ticks!=24 || offset) {
+				const unsigned period=linkIn ? window.period : inputPeriod.load();
+				const unsigned divisor=linkIn ? window.resolution : 24;
+				interval=unsigned(uint64_t(period ? period : 500000)*frequency/(1000000u*divisor));
+			}
+		}
+		if (offset>=beatTicks) {
+			if (pulses.load()) frames=1;
+			return false;
+		}
+		const bool play=offset==0 || pulses.load() || elapsedFrames>=interval*offset/beatTicks;
+		if (play) offset+=24;
+		if (offset<beatTicks) {
+			const unsigned next=interval*offset/beatTicks;
+			if (next<=elapsedFrames) frames=1;
+			else if (next-elapsedFrames<frames) frames=next-elapsedFrames;
+		}
+		// If another pulse arrived before the estimate, finish the previous
+		// interval now. Otherwise the error accumulates on every early pulse.
+		if (pulses.load()) frames=1;
+		elapsedFrames+=frames;
+		return play;
+	}
+	void trackerTick(unsigned ticks)
+	{
+		if (!running || !divisor || !ticks) return;
+		while (outPhase<24) {
+			tick();
+			outPhase+=ticks;
+		}
+		outPhase-=24;
 	}
 	void tick()
 	{
@@ -181,21 +252,22 @@ public:
 		if (!linkIn || !running || !divisor || pendingTransport) return;
 		receiveLink();
 		const unsigned remaining=pulses.exchange(0)+reconcile(additional);
-		if (remaining>24) return; // discard stale backlog from suspended audio
+		if (remaining>window.resolution) return; // discard stale backlog from suspended audio
 		for (unsigned i=0;i<remaining;++i) tick();
 	}
 	void configure(bool input,unsigned divide)
 	{
 		clockIn=input;
+		inputPeriod=clockCount=0;
 		divisor=output ? divide : 0;
-		phase=0;
+		phase=outPhase=0;
 		resetClock();
 	}
 	void start(bool resume=false)
 	{
 		if (running) stop();
 		resetClock();
-		if (!resume) phase=0;
+		if (!resume) phase=outPhase=0;
 		running=true;
 		if (divisor) {
 			// A local Play can arm Link well before its first beat.

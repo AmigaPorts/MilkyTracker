@@ -161,6 +161,14 @@ public:
 		DoMethod(toolbar,MUIM_Group_ExitChange);
 		redraw=true;
 	}
+	void showTempo(const TempoReadout &readout)
+	{
+		char rates[32];
+		readout.format(rates,sizeof(rates),true);
+		const char *heading=readout.enabled ? rates :
+			titleTab==BUTTON_ABOUT_SHOWPEAK ? "Peak:" : titleTab==BUTTON_ABOUT_SHOWTIME ? "Time:" : "Title:";
+		SetAttrs(find(STATICTEXT_ABOUT_HEADING),MUIA_Text_Contents,(ULONG)heading,TAG_DONE);
+	}
 	bool peaksShown() const { return titleTab==BUTTON_ABOUT_SHOWPEAK && (!smallLayout || page==Song); }
 	void peak(int channel,int level) { SetAttrs(gauges[channel],MUIA_Gauge_Current,level,TAG_DONE); }
 	void switchPage(int n) {
@@ -569,6 +577,7 @@ static void paintNormal(const View &v,bool all)
 	View &last=lastNormal;
 	struct Window *w=nativeWindow();
 	if (!w) return;
+	if (all || v.link!=last.link) normal.showTempo(v.link);
 	if (all || v.bpm!=last.bpm) number(STATICTEXT_SPEED_BPM,v.bpm);
 	if (all || v.ticks!=last.ticks) number(STATICTEXT_SPEED_SPEED,v.ticks);
 	if (all || v.orderCount!=last.orderCount) number(STATICTEXT_ORDERLIST_SONGLENGTH,v.orderCount);

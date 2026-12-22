@@ -1034,6 +1034,7 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 
 			case BUTTON_BPM_PLUS:
 			{
+				if (playerController->externalBPM()) break;
 				setChanged();
 				mp_sint32 bpm,speed;
 				playerController->getSpeed(bpm, speed);
@@ -1044,6 +1045,7 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 
 			case BUTTON_BPM_MINUS:
 			{
+				if (playerController->externalBPM()) break;
 				setChanged();
 				mp_sint32 bpm,speed;
 				playerController->getSpeed(bpm, speed);

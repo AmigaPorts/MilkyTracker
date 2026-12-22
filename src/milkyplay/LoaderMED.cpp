@@ -711,6 +711,8 @@ struct MED
 			mp_sint32 result = pattern(i,offset,packed ? packedEnd(offset,blocks,samples) : size);
 			if (result != MP_OK) return result;
 		}
+		if (h.med.spd && h.ordnum && h.ord[0]<h.patnum)
+			h.med.detectedRows=mod.phead[h.ord[0]].regularPulse();
 		const bool freePan = version==3 || (version==2 && mixed && (dword(song+528)&2));
 		const Byte *pans = freePan ? at(dword(song+524),h.channum) : NULL;
 		const Byte *volumes = version>=2 ? at(dword(song+516),h.channum) : song+770;

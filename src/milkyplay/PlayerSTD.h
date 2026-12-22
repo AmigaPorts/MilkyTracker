@@ -477,7 +477,7 @@ private:
 	void			setNewPosition(mp_sint32 poscnt);
 
 	void			tickhandler();
-	enum class TickSource { Timer, Due, Waiting };
+	enum class TickSource { Timer, Due, Waiting, ExternalDue, ExternalWaiting };
 	void processTimer(mp_sint32 currentBeatPacket, TickSource source);
 	mp_uint32 mixTick(mp_uint32 index, mp_uint32 frames) override;
 	void setMEDClock(unsigned raw);
@@ -518,6 +518,7 @@ public:
 	virtual mp_sint32 setBufferSize(mp_uint32 bufferSize);
 
 	// virtual from mixer class, perform playing here
+	unsigned syncCycles() const { return medClockBPM==bpm ? medCycles : 0; }
 	virtual void	timerHandler(mp_sint32 currentBeatPacket);
 
 	virtual void	restart(mp_uint32 startPosition = 0, mp_uint32 startRow = 0,

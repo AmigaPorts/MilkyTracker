@@ -71,6 +71,7 @@ struct MEDSettings
 		return note<1 ? 1 : note;
 	}
 	mp_ubyte savedBeat; // BPM beat grouping retained in SPD mode
+	mp_ubyte detectedRows; // regular pulse in the opening SPD block, never serialized
 	bool spd;
 	mp_uword beforeSplit;
 	bool highQuality, hasPalette;
@@ -156,6 +157,34 @@ struct TXMHeader
 	unsigned trackVolume(unsigned channel) const
 	{
 		return channel<64 && trackGain[channel] ? trackGain[channel]-1 : 64;
+	}
+
+	// A MED beat spans rows, not a fixed 24 tracker ticks. In SPD mode
+	// the stored grouping is a starting point and may need a user override.
+	unsigned syncRows() const
+	{
+		if (medRowsPerBeat) return medRowsPerBeat;
+		if (med.spd && med.detectedRows) return med.detectedRows;
+		return med.spd && med.savedBeat ? med.savedBeat : 4;
+	}
+
+	unsigned syncTicks(unsigned ticks,unsigned rows=0) const
+	{
+		if (!rows) rows=syncRows();
+		return ticks ? rows*ticks : 24;
+	}
+
+	unsigned syncPeriod(unsigned bpm,unsigned ticks,unsigned rows=0,unsigned cycles=0) const
+	{
+		const unsigned length=syncTicks(ticks,rows);
+		if (!cycles && med.channels==4 && med.rawSpeed && medTempo(med.rawSpeed)==bpm) {
+			if (med.spd) cycles=MEDSettings::ciaPeriod(med.rawSpeed)+1;
+			else if (medRowsPerBeat) cycles=4*(1773447u/(med.rawSpeed*medRowsPerBeat)+1);
+		}
+		if (cycles) {
+			return unsigned((mp_int64(cycles)*length*1000000+709379/2)/709379);
+		}
+		return bpm ? unsigned((mp_int64(2500000)*length+bpm/2)/bpm) : 0;
 	}
 
 	bool medSPD() const { return med.spd || (med.channels>4 && !medRowsPerBeat); }
@@ -415,6 +444,26 @@ struct TXMPattern
 	mp_ubyte	medTracks; // logical MED block width before expansion in the editor
 	mp_uword	patdata;
 	mp_ubyte*   patternData;
+
+	// Only infer a beat when the whole block repeats the same onset
+	// interval at least four times, including across its end.
+	unsigned regularPulse() const
+	{
+		if (!patternData) return 0;
+		const unsigned stride=2+2*effnum;
+		unsigned count=0,interval=0;
+		for (unsigned r=0;r<rows;++r) {
+			for (unsigned c=0;c<channum;++c) {
+				const unsigned note=patternData[(r*channum+c)*stride];
+				if (!note || note>120) continue;
+				if (count==1) interval=r;
+				if (r!=count*interval) return 0;
+				++count;
+				break;
+			}
+		}
+		return count>=4 && count*interval==rows && interval<=32 ? interval : 0;
+	}
 
 	mp_sint32 compress(mp_ubyte* dest) const;
 	mp_sint32 decompress(mp_ubyte* src, mp_sint32 len);

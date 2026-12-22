@@ -205,7 +205,9 @@ SynthEditorModel::Field SynthEditorModel::toolField(int row) const
 		if (row>=midiPage->count()) return {};
 		const auto &source=midiPage->field(row);
 		Field f={};
-		std::snprintf(f.name,sizeof(f.name),"%s",source.label);
+		if (auto labels=midiPage->choices(row))
+			std::snprintf(f.name,sizeof(f.name),"%s %s",source.label,labels[source.value]);
+		else std::snprintf(f.name,sizeof(f.name),"%s",source.label);
 		f.max=source.range.max;
 		f.value=source.value;
 		return f;

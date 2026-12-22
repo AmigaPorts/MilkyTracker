@@ -115,6 +115,38 @@ void transport()
 	CHECK(!clock.bpm());
 }
 
+void scaledTempo()
+{
+	using Rate=LinkClock::Rate;
+	for (auto scale : {Rate::Half,Rate::Normal,Rate::Double}) {
+		LinkClock clock;
+		CHECK(receive(clock,alive(),0));
+		lock(clock);
+		const unsigned pulses=LinkClock::resolution(scale,false);
+		clock.setResolution(pulses);
+		CHECK(clock.bpm()==125);
+		CHECK(clock.playbackBPM()==(pulses*125+12)/24);
+		auto step=clock.advance(host+1440000,false,true);
+		CHECK(step.start && step.pulses==1 && step.window.resolution==pulses);
+		CHECK(step.window.deadline==480000);
+		CHECK(receive(clock,alive(480000,0,0,false,4000000,1700000),1700000));
+		step=clock.advance(host+1920000,true,true);
+		CHECK(step.stop && step.pulses==pulses-1);
+
+		// In Out mode the session changes rate and local playback stays
+		// at the song's original fractional BPM.
+		const LinkClock::Endpoint local={0x7f000001,42001};
+		const unsigned period=LinkClock::scaledPeriod(212107,scale);
+		CHECK(clock.createPeriod(period,host,local));
+		clock.setResolution(LinkClock::resolution(scale,true));
+		CHECK(clock.playbackBPM()==283);
+		CHECK(clock.bpm()==(scale==Rate::Half ? 141u : scale==Rate::Double ? 566u : 283u));
+		CHECK(clock.setTransport(true,host+10,local));
+		CHECK(clock.advance(host+period,true,false).pulses==1);
+		CHECK(clock.advance(host+2*period,true,false).pulses==LinkClock::resolution(scale,true));
+	}
+}
+
 void delayedFrames()
 {
 	LinkClock clock;
@@ -508,6 +540,7 @@ int main()
 {
 	invalidPackets();
 	transport();
+	scaledTempo();
 	delayedFrames();
 	audioDeadlines();
 	desktopClock();

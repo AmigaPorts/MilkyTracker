@@ -11,7 +11,7 @@ class MidiPage
 {
 public:
 	enum Kind { Sync, Instrument, ClockOnly, LinkOnly };
-	enum Parameter { Follow, Divide, Ports, Dumps, Link, Receive, Tempo, Send, Create,
+	enum Parameter { Follow, Divide, BeatRows, Ports, Dumps, Link, Scale, Transport,
 	                 OutChannel, Preset, Suppress, Volume, InChannel, MaxFields };
 	struct Field {
 		Parameter parameter;
@@ -24,6 +24,7 @@ public:
 	int count() const { return rows; }
 	const Field &field(int i) const { return fields[i]; }
 	void build(TrackerUI &ui) const;
+	const char *const *choices(int row) const;
 	void change(int i,int value);
 	void describe(char *text,unsigned size);
 	bool statusChanged() const;
@@ -34,10 +35,10 @@ private:
 	const int instrument;
 	int rows=0;
 	Field fields[MaxFields]={};
-	unsigned displayedBpm=0,displayedPeers=0;
+	unsigned displayedLink=0,displayedSong=0;
+	unsigned songPeriod() const;
 	void add(Parameter p,const char *label,int max,int value);
 	int get(Parameter p) const;
 	bool changed(Parameter p) const;
-	unsigned linkRate() const;
 };
 #endif

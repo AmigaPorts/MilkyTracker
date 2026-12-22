@@ -673,12 +673,45 @@ wire order intact. Continue resumes at row precision.
 
 ### Ableton Link on AmigaOS 3.x
 
-Open **Ableton Link** in the same synth dialog as **MIDI sync**. Set
-**Link enabled** to 1 to follow tempo and beat phase. **Start / stop in**
-receives transport commands. **Start / stop out** sends them. The two
-directions are independent and both default to off. Changing the clock
-source or transport input stops playback. Changing transport output
-alone keeps playback running. These settings apply to the session.
+Open **MIDI** in either layout on AmigaOS 3.x, Linux or macOS.
+Choose **Off**, **In** or **Out** for Ableton Link, then **Apply**.
+
+| Mode | Tempo source | 1/2 at 120 BPM | 2x at 120 BPM |
+| --- | --- | --- | --- |
+| In | The Link session drives the tracker | Play at 60 | Play at 240 |
+| Out | The current song drives Link | Send 60 | Send 240 |
+
+**Link start/stop** follows the selected direction. Changing direction stops
+playback. The ratio can change during playback. While following, the main
+BPM display shows the effective rate. The upper panel also shows the song
+and session tempos, abbreviated **S** and **L** in the standard layout.
+The MIDI page shows both with two decimal places. Changing the Link rate
+does not overwrite the module tempo.
+
+#### Beat grouping
+
+A MIDI quarter note has 24 clocks. A tracker beat has **rows per beat ×
+ticks per row** ticks. For XM and MOD the musical BPM equals the timer BPM
+multiplied by 24 and divided by that tick count. For example, 125 with
+six ticks per row at four rows per beat means 125 BPM. Three ticks per
+row at that grouping means 250 BPM.
+
+**Rows/beat** sets the grouping for both MIDI clock and Link. Zero uses
+four rows for XM and MOD and the stored beat length for MED in BPM mode.
+Four-channel classic MED also uses the PAL CIA timer period, including
+speeds beyond the editor's 624 limit. In SPD mode the saved BPM grouping
+can be inactive. When the first block has at least four equally spaced
+onsets covering the entire block, automatic grouping uses that interval.
+Otherwise it uses the saved grouping or four rows. A repeating subdivision
+can be faster than the intended beat. Set the grouping explicitly in that
+case. It is a playback setting for the current player.
+
+For example, four notes on rows 0, 16, 32 and 48 of a 64-row block
+give 16 rows per beat. With four ticks per row that means 64 tracker ticks
+for every 24 MIDI clocks. At PAL SPD 200 this is about 282.88 BPM. Use
+32 rows per beat for about 141.44 BPM if each beat contains two notes.
+
+#### Amiga command line
 
 ```text
 MilkyTracker PLANAR LINK Work:Modules/Song.med
@@ -690,21 +723,13 @@ MilkyTracker MUI LINKCREATE=135 LINKSTART LINKSEND Work:Modules/Song.med
 
 With `LINK`, press Play to start on a beat once the clock has locked.
 `LINKSTART` enables Link and follows remote start and stop. A remote
-start plays the song from the beginning. MilkyTracker schedules 24 ticks
-per beat. Song speed still determines ticks per row. You can forward
-these ticks through CAMD, including at half rate with `CLOCKDIV=2`.
-Turn off `SYNCIN` before selecting Link. MIDI note input can stay on.
-
-To start a session without an existing peer, set **Link enabled** and
-**Create session** to 1, then choose **Apply**. The initial tempo comes
-from **Send BPM** or, when that field is zero, the song's BPM (125 if
-outside 20 through 999). The command-line equivalent is `LINKCREATE=135`
-for a 135 BPM session. The page shows the current tempo and peer count.
-You can play immediately and other Link applications can join later.
+start plays the song from the beginning. CAMD can forward the clock,
+including at half rate with `CLOCKDIV=2`. Turn off `SYNCIN` before selecting
+Link. MIDI note input can stay on. `LINKCREATE=135` starts a session at
+135 BPM. Other Link applications can join later.
 If two sessions meet, the older clock wins. Within half a second, the
 lower session ID wins. When the last peer leaves, MilkyTracker keeps
-playing at the current tempo and beat position. Turn off **Create session**
-to return to following an external clock.
+playing at the current tempo and beat position. Select **In** to follow an external clock.
 
 `LINKSEND` enables Link and publishes local transport commands to the
 connected peer. Enable Start Stop Sync there too. After the clock locks,
@@ -715,12 +740,10 @@ song position. Row previews, file operations and tab switches stay local.
 Incoming commands do not trigger another outgoing command. Commands
 issued before lock are never sent to a later peer.
 
-To change the session tempo, wait for the **Ableton Link** page to show
-the current BPM. Set **Send BPM (0 keep)** to an integer from
-20 through 999 and choose **Apply**. A tempo edit preserves beat phase
-and keeps playback running. Zero leaves the tempo alone. The field resets
-after a successful send. Opening a song, editing its stored BPM and
-switching tabs never publish a tempo change.
+In **Out** mode, changing the song tempo or switching documents can
+publish a tempo change. Keep the scaled session tempo in the range of
+20 to 999 BPM. **In** mode follows the network clock without publishing
+song tempo changes.
 
 The foreground song uses IPv4
 [Link v1 discovery and clock measurement](https://github.com/Ableton/link/tree/5ba907ae027a8c2ec8824463e37296dcefc5e9be/include/ableton)

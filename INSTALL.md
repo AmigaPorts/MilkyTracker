@@ -156,7 +156,7 @@ to avoid duplicate notes.
 - Set an instrument channel in **MIDI routing** to send notes. Use
   **MIDI messages** for message banks and SysEx capture. **Send MED dumps**
   is a separate opt-in because a dump can change hardware settings.
-- Enable **Follow clock** for MIDI clock, Start, Continue and Stop.
+- Enable **MIDI clock in** for MIDI clock, Start, Continue and Stop.
   Set **Out div** to 1 for normal speed, 2 for half speed or 0 to turn
   clock output off. Values up to 24 are accepted.
 - MIDI clock input and Link cannot drive the same player simultaneously.
@@ -167,12 +167,12 @@ with `-DDESKTOP_MIDI=OFF` to omit the extra ports.
 
 ### Ableton Link
 
-Linux and macOS builds include the **Ableton Link** page in the synth
-editor. Link stays offline until you enable it and apply the change.
-Use **Create session** to start a session, or leave it off to follow an
-existing peer. **Start / stop in** and **Start / stop out** are independent.
-A value of zero for **Send BPM** keeps the current tempo. Set
-`-DDESKTOP_LINK=OFF` at configure time to omit Link support.
+Open **MIDI** in either layout. Select **Off**, **In** to follow a session
+or **Out** to publish the foreground song's tempo. **Link start/stop**
+controls transport in that direction. **Link tempo** scales the incoming
+or outgoing BPM by 1/2, 1 or 2. Choose **Apply**. The song's stored
+tempo stays intact. See [beat grouping and examples](docs/Amiga.md#beat-grouping).
+Use `-DDESKTOP_LINK=OFF` at configure time to omit Link support.
 
 ## Rebuilding internal documentation + default addons file 
 

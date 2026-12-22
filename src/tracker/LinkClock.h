@@ -27,7 +27,33 @@ public:
 	};
 	static const uint32_t Group=0xe04c4e4b; // 224.76.78.75
 
-	bool create(unsigned bpm,int64_t now,Endpoint local);
+	// Number of tracker pulses per session beat. The wire timeline always
+	// remains in Link beats, including start/stop positions and tempo edits.
+	enum class Rate { Half, Normal, Double };
+	static unsigned resolution(Rate rate,bool output) {
+		if (rate==Rate::Normal) return TicksPerBeat;
+		return (rate==Rate::Double)!=output ? 2*TicksPerBeat : TicksPerBeat/2;
+	}
+	static bool validPeriod(unsigned us) { return us>=60000 && us<=3000000; }
+	static unsigned scaledPeriod(unsigned us,Rate scale) {
+		return scale==Rate::Half ? us*2 : scale==Rate::Double ? (us+1)/2 : us;
+	}
+	static unsigned periodFor(unsigned bpm) { return bpm>=20 && bpm<=999 ? (60000000+bpm/2)/bpm : 0; }
+	unsigned sessionPeriod() const { return locked ? period : 0; }
+	void setResolution(unsigned pulses) {
+		if (pulses!=resolutionPerBeat && (pulses==12 || pulses==24 || pulses==48)) {
+			if (armed) {
+				// Round the first unplayed pulse up on the new grid.
+				const int64_t n=nextTick*pulses;
+				nextTick=n/resolutionPerBeat+(n%resolutionPerBeat>0);
+				resetProjection=true;
+			}
+			resolutionPerBeat=pulses;
+		}
+	}
+	unsigned playbackBPM() const { return locked ? (2500000*resolutionPerBeat+period/2)/period : 0; }
+	bool create(unsigned bpm,int64_t now,Endpoint local) { return createPeriod(periodFor(bpm),now,local); }
+	bool createPeriod(unsigned us,int64_t now,Endpoint local);
 	bool participating() const { return active; }
 	unsigned peers() const;
 	bool receive(const uint8_t *bytes,size_t size,Endpoint from,int64_t now,LinkClock *probe=nullptr);
@@ -36,7 +62,8 @@ public:
 	// Remain passive until a local edit on a locked session.
 	Endpoint target() const { return peer; }
 	Endpoint localEndpoint() const { return measurement; }
-	bool setTempo(unsigned bpm,int64_t now,Endpoint local);
+	bool setTempo(unsigned bpm,int64_t now,Endpoint local) { return setPeriod(periodFor(bpm),now,local); }
+	bool setPeriod(unsigned us,int64_t now,Endpoint local);
 	bool setTransport(bool play,int64_t now,Endpoint local);
 	unsigned pulsesBeforeStop(int64_t now) const;
 	bool announcement(int64_t now,Reply &reply,bool leaving=false);
@@ -72,9 +99,10 @@ private:
 	int64_t expires=0,request=0,nextRequest=0,lastReply=0;
 	int64_t offsets[5]={},offset=0;
 	unsigned samples=0,index=0;
+	bool resetProjection=false;
 	bool locked=false,lost=false,armed=false;
 	int64_t beatOrigin=0,timeOrigin=0,nextTick=0;
-	unsigned period=0;
+	unsigned period=0,resolutionPerBeat=TicksPerBeat;
 	int64_t stateTime=0,stateBeat=0;
 	bool statePlaying=false,pending=false;
 };

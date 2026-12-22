@@ -136,6 +136,12 @@ remains outstanding.
   MUI auditions one incoming note at a time. Continue resumes at row precision.
 - [Ableton Link](Amiga.md#ableton-link-on-amigaos-3x) can join or create
   IPv4 sessions, follow beat phase, change tempo and send or receive transport.
+  The shared MIDI page offers Off, In and Out with half, normal or double
+  tempo. [Beat grouping](Amiga.md#beat-grouping) maps musical beats to
+  the tracker clock for XM, MOD and MED. The Linux tracker followed an
+  SDK peer from 125 to 150 to 100 BPM with an SPD 200 song. Its 16-row
+  pulse remained visible as 282.88 BPM. Real Ableton Live and hardware
+  MIDI still need an end-to-end timing check.
   Link and MIDI clock input are mutually exclusive. MIDI clock output can
   follow Link, including at half rate. The Linux receiver followed a local
   SDK peer at 125 BPM for 144 pulses and produced 72 MIDI clock events
