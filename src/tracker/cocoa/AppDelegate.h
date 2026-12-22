@@ -47,4 +47,5 @@ pp_uint32 PPGetTickCount();
 + (CLIParser*)sharedCLIParser;
 
 - (void)showProgress:(BOOL)yes;
+- (BOOL)startupComplete;
 @end

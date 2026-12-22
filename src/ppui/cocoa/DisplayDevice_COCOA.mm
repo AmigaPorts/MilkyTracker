@@ -119,8 +119,11 @@ bool PPDisplayDevice::goFullScreen(bool b)
 {
 	if (b != bFullScreen)
 	{
-		[theWindow toggleFullScreen:nil];
 		bFullScreen = b;
+		// AppKit can initiate the transition via the green window button.
+		// A confirmation from the window delegate must not toggle it back.
+		if (b != ((theWindow.styleMask & NSWindowStyleMaskFullScreen) != 0))
+			[theWindow toggleFullScreen:nil];
 		return true;
 	}
 	return false;

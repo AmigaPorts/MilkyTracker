@@ -207,7 +207,8 @@ checkouts, including the prototype that created MUI objects inside PPUI.
 | MED round trips | Fairlight, Fugue, Hybrid, TTUNE and a generated four-column song produced byte-identical MilkyPlay WAVs at 22,050 Hz before and after an editor load and save |
 | FS-UAE | All three interfaces preserved four command columns and an unused 37-row block with a line mark. A two-song collection saved unchanged byte-for-byte |
 | Classic layout | [PLAY checks](../tests/ClassicPanel.py) passed for 14,929 frame and margin pixels and two sliders on native bitplanes. Other panels have separate checks |
-| Remote CI | [Jenkins #52](https://jenkins.amigadev.com/job/MilkyTracker/job/PR-57/52/display/redirect) passed on `81f77ec`. The cause of the earlier intermittent failures remains unknown |
+| macOS | The Apple Silicon app compiled and linked on Linux against macOS SDK 26.1. A reported launch that exits with status zero still needs native verification. |
+| Remote CI | [Jenkins #65](https://jenkins.amigadev.com/job/MilkyTracker/job/PR-57/65/display/redirect) passed on `33f40fd9`. The cause of the earlier intermittent failures remains unknown |
 
 The [compatibility investigation](Amiga.md#sources-and-verification) used the
 format documentation, OpenMPT, disassembled OctaMED Professional 4 shareware

@@ -33,6 +33,8 @@
 #import <WAVExporter.h>
 #import <CLIParser.h>
 #import "AppDelegate.h"
+#include <cstdio>
+#include <cstdlib>
 
 // ----------------------------------------------------------
 //  Returns number of milliseconds elapsed since last reboot
@@ -93,32 +95,34 @@ int main(int argc, const char * argv[])
 	}
 
 	if (parser.hasOption("-headless")) {
+		if (!outputWAVFile)
+			std::fprintf(stderr, "MilkyTracker received -headless without an export. No window will open.\n");
 		return 0;
 	}
 
-	// Convert input file path to absolute if specified, to ensure the
-	// file is found when the GUI is started
-	NSString* absolutePath = nil;
-	if (inputFile) {
-		NSString* path = [NSString stringWithUTF8String:inputFile];
-		if (![path isAbsolutePath]) {
-			NSString* cwd = [[NSFileManager defaultManager] currentDirectoryPath];
-			absolutePath = [[cwd stringByAppendingPathComponent:path] stringByStandardizingPath];
-			// Update the parser with the absolute path
-			parser.setPositionalArgValue(0, [absolutePath UTF8String]);
-		}
-	}
-
-	// Store parser for AppDelegate to access
-	[AppDelegate setSharedCLIParser:&parser];
-
 	@autoreleasepool {
+		// Resolve a relative path before Cocoa changes the working directory.
+		if (inputFile) {
+			NSString *path = [NSString stringWithUTF8String:inputFile];
+			if (![path isAbsolutePath]) {
+				NSString *cwd = [[NSFileManager defaultManager] currentDirectoryPath];
+				NSString *absolutePath = [[cwd stringByAppendingPathComponent:path] stringByStandardizingPath];
+				parser.setPositionalArgValue(0, [absolutePath UTF8String]);
+			}
+		}
+
+		[AppDelegate setSharedCLIParser:&parser];
+		std::fprintf(stderr, "MilkyTracker starting Cocoa application\n");
 		NSApplication *application = [NSApplication sharedApplication];
 		[application setActivationPolicy:NSApplicationActivationPolicyRegular];
 		// NSApplication does not retain its delegate.
 		__attribute__((objc_precise_lifetime)) AppDelegate *delegate = [[AppDelegate alloc] init];
 		[application setDelegate:delegate];
 		[application run];
+		if (![delegate startupComplete]) {
+			std::fprintf(stderr, "MilkyTracker left the Cocoa event loop before startup completed.\n");
+			return EXIT_FAILURE;
+		}
 	}
 	return 0;
 }

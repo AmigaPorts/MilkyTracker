@@ -31,6 +31,7 @@
 #import "Screen.h"
 #import "Tracker.h"
 #import "CLIParser.h"
+#include <cstdlib>
 
 static NSMenu *addMenu(NSMenu *parent, NSString *title)
 {
@@ -101,11 +102,11 @@ static MidiReceiver*		myMidiReceiver;
 
 static PPMutex*				globalMutex;
 
-static BOOL					startupAfterFullScreen;
 static BOOL					startupComplete;
 static NSMutableArray*		filesToLoad;
 
 static CVDisplayLinkRef		displayLink;
+static NSTimer*				displayTimer;
 
 // TODO: Crash handler
 
@@ -186,7 +187,6 @@ static CVReturn DisplayLinkCallback(CVDisplayLinkRef displayLink, const CVTimeSt
 	// Retrieve and apply display settings
 	PPSize windowSize = myTracker->getWindowSizeFromDatabase();
 	pp_int32 scaleFactor = myTracker->getScreenScaleFactorFromDatabase();
-	bool fullScreen = myTracker->getFullScreenFlagFromDatabase();
 	
 	// Bring up display device
 	myDisplayDevice = new PPDisplayDevice(myWindow,
@@ -196,19 +196,9 @@ static CVReturn DisplayLinkCallback(CVDisplayLinkRef displayLink, const CVTimeSt
 										  scaleFactor,
 										  32);
 	
-	// Enable fullscreen mode if necessary
-	myDisplayDevice->goFullScreen(fullScreen);
-	
-	// Should we wait for fullscreen transition before completing startup?
-	startupAfterFullScreen = fullScreen;
-	
 	// Attach display to tracker
 	myTrackerScreen = new PPScreen(myDisplayDevice, myTracker);
 	myTracker->setScreen(myTrackerScreen);
-
-	// Init MIDI
-	myMidiReceiver = new MidiReceiver(*myTracker, *globalMutex);
-	myMidiReceiver->init();
 }
 
 - (void)trackerStartUp
@@ -221,14 +211,28 @@ static CVReturn DisplayLinkCallback(CVDisplayLinkRef displayLink, const CVTimeSt
 	
 	// Allow Cocoa to handle refresh again (keeps event processing smooth and responsive)
 	myDisplayDevice->setImmediateUpdates(false);
+
+	// CoreMIDI can deliver a note immediately after connecting a source.
+	// Do not expose the tracker to those callbacks before its editor exists.
+	myMidiReceiver = new MidiReceiver(*myTracker, *globalMutex);
+	myMidiReceiver->init();
 	
 	// CVDisplayLink gives us a callback synchronised with vertical blanking
-	CVDisplayLinkCreateWithActiveCGDisplays(&displayLink);
-	CVDisplayLinkSetOutputCallback(displayLink, &DisplayLinkCallback, NULL);
-	CVDisplayLinkStart(displayLink);
+	if (CVDisplayLinkCreateWithActiveCGDisplays(&displayLink) != kCVReturnSuccess ||
+		!displayLink ||
+		CVDisplayLinkSetOutputCallback(displayLink, &DisplayLinkCallback, NULL) != kCVReturnSuccess ||
+		CVDisplayLinkStart(displayLink) != kCVReturnSuccess)
+	{
+		NSLog(@"MilkyTracker could not start the display link. Using a timer.");
+		if (displayLink) CVDisplayLinkRelease(displayLink);
+		displayLink = nullptr;
+		displayTimer = [NSTimer scheduledTimerWithTimeInterval:1.0/60 target:self
+			selector:@selector(timerCallback:) userInfo:nil repeats:YES];
+	}
 
 	// Signal startup complete
 	startupComplete = YES;
+	NSLog(@"MilkyTracker editor ready");
 	
 	// First try to load file from CLI if specified
 	if (CLIParser* parser = [AppDelegate sharedCLIParser]) {
@@ -255,22 +259,30 @@ static CVReturn DisplayLinkCallback(CVDisplayLinkRef displayLink, const CVTimeSt
 	RaiseEventSynchronized(&e);
 }
 
+- (BOOL)startupComplete
+{
+	return startupComplete;
+}
+
 - (void)applicationDidFinishLaunching:(NSNotification *)aNotification
 {
-	if (!myTrackerView) {
+	if (!myWindow || !myTrackerView) {
 		NSAlert *alert = [[NSAlert alloc] init];
-		[alert setMessageText:@"MilkyTracker could not create an OpenGL 3.2 view."];
+		NSString *reason = myWindow ? @"MilkyTracker could not create an OpenGL 3.2 view."
+		                            : @"MilkyTracker could not create its main window.";
+		NSLog(@"%@", reason);
+		[alert setMessageText:reason];
 		[alert runModal];
-		[NSApp terminate:self];
-		return;
+		std::exit(EXIT_FAILURE);
 	}
 
 	// Initialisation
 	globalMutex = new PPMutex();
 	[self initTracker];
-	
-	if (!startupAfterFullScreen)
-		[self trackerStartUp];
+
+	// startUp applies the saved fullscreen setting after creating the
+	// editor. A window animation must never gate tracker initialization.
+	[self trackerStartUp];
 }
 
 #pragma mark Progress window
@@ -292,11 +304,16 @@ static CVReturn DisplayLinkCallback(CVDisplayLinkRef displayLink, const CVTimeSt
 #pragma mark Application events
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender
 {
-	return (!myTracker || myTracker->shutDown()) ? NSTerminateNow : NSTerminateCancel;
+	if (!startupComplete) {
+		NSLog(@"MilkyTracker received a quit request before startup completed");
+		return NSTerminateNow;
+	}
+	return myTracker->shutDown() ? NSTerminateNow : NSTerminateCancel;
 }
 
 - (void)applicationWillTerminate:(NSNotification *)aNotification
 {
+	[displayTimer invalidate];
 	if (myMidiReceiver) myMidiReceiver->close();
 	delete myMidiReceiver;
 
@@ -364,24 +381,35 @@ static CVReturn DisplayLinkCallback(CVDisplayLinkRef displayLink, const CVTimeSt
 	clearKeyModifier(KeyModifierSHIFT);
 }
 
-- (void)windowWillEnterFullScreen:(NSNotification *)notification
+- (void)syncFullScreenState
 {
+	if (!startupComplete || !myDisplayDevice) return;
+	bool actual = (myWindow.styleMask & NSWindowStyleMaskFullScreen) != 0;
+	if (myDisplayDevice->isFullScreen() == actual) return;
 	PPEvent event(eFullScreen);
 	RaiseEventSynchronized(&event);
 }
 
-- (void)windowWillExitFullScreen:(NSNotification *)notification
+- (void)windowDidExitFullScreen:(NSNotification *)notification
 {
-	PPEvent event(eFullScreen);
-	RaiseEventSynchronized(&event);
+	[self syncFullScreenState];
 }
 
 - (void)windowDidEnterFullScreen:(NSNotification *)notification
 {
-	if (startupAfterFullScreen)
-	{
-		[self trackerStartUp];
-		startupAfterFullScreen = NO;
-	}
+	[self syncFullScreenState];
+}
+
+- (void)windowDidFailToEnterFullScreen:(NSWindow *)window
+{
+	NSLog(@"MilkyTracker could not enter fullscreen. Continuing in a window.");
+	[window makeKeyAndOrderFront:nil];
+	// A synchronous refusal can occur while startUp is applying settings.
+	dispatch_async(dispatch_get_main_queue(), ^{ [self syncFullScreenState]; });
+}
+
+- (void)windowDidFailToExitFullScreen:(NSWindow *)window
+{
+	[self syncFullScreenState];
 }
 @end
