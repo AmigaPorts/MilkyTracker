@@ -25,6 +25,90 @@ void buildMEDWelcomeLayout(TrackerUI &ui)
 
 using namespace TrackerActions;
 
+// v4 hunk 28+$21a. Only the eight arrow commands repeat.
+namespace {
+struct VolumeStep {
+	Action track,master;
+	int delta;
+	const char *label;
+};
+const VolumeStep volumeSteps[]={
+	{TrackDown10,MasterDown10,-10,"-10"}, {TrackDown1,MasterDown1,-1,"-1"},
+	{TrackUp1,MasterUp1,1,"+1"}, {TrackUp10,MasterUp10,10,"+10"}
+};
+}
+
+int MEDVolumeView::arrow(int id)
+{
+	for (int i=0;i<4;++i)
+		if (id==volumeSteps[i].track || id==volumeSteps[i].master) return i;
+	return -1;
+}
+
+int MEDVolumeView::step(int id)
+{
+	const int i=arrow(id);
+	return i<0 ? 0 : volumeSteps[i].delta;
+}
+
+void MEDVolumeView::update(TrackerUIUpdates &ui,const MEDVolumeView *old) const
+{
+	char text[16];
+	const bool available=hasLevels();
+	const bool changed=!old || bank!=old->bank || selected!=old->selected;
+	if (!old || available!=old->hasLevels()) {
+		for (int i=VolumeTrack0;i<=TrackUp10;++i) ui.setEnabled(i,available);
+	}
+	if (!old || bank!=old->bank) {
+		std::snprintf(text,sizeof(text),"%d-%d:",bank,bank+15);
+		ui.setLabel(TrackBank,bank ? text : "0 - 15:");
+	}
+	if (changed) {
+		std::snprintf(text,sizeof(text),"%02d",bank+selected);
+		ui.setLabel(SelectedTrack,available ? text : "--");
+	}
+	for (int i=0;i<16;++i) {
+		if (!old || bank!=old->bank || levels[i]!=old->levels[i]) {
+			std::snprintf(text,sizeof(text),"%02d",levels[i]);
+			ui.setButtonText(VolumeTrack0+i,available ? text : "--");
+		}
+		if (changed) ui.select(VolumeTrack0+i,available && i==selected);
+	}
+	if (changed || levels[selected]!=old->levels[selected])
+		ui.setValue(SetTrackVolume,available ? levels[selected] : 0,64);
+	if (!old || master!=old->master) ui.setValue(SetMasterVolume,master,64);
+}
+
+namespace {
+// v4 hunk 34+$1464 has four step arrows and a downward pointer. Keep
+// their eight scanlines in a single strike for both toolkits.
+struct VolumeArtwork {
+	unsigned char rows[5][16]={};
+	TrackerUI::Bitmap arrows[5];
+	unsigned char emblem[45*22]={};
+	TrackerUI::Bitmap logo={176,45,emblem};
+	VolumeArtwork()
+	{
+		for (int i=0;i<5;++i) arrows[i]={12,8,rows[i]};
+		for (int y=0;y<8;++y) {
+			const int d=y<4?4-y:y-4;
+			const unsigned left=d<=2 ? 63>>(2*d) : 0;
+			const unsigned right=d<=2 ? (63<<(2*d))&63 : 0;
+			const unsigned down=y<2 ? 0x1f80 : (0xfff>>(2*(y-2)))<<(y+2);
+			const unsigned bits[]={left*65<<4,left<<7,right<<7,right*65<<4,down};
+			for (int i=0;i<5;++i) {
+				rows[i][2*y]=bits[i]>>8;
+				rows[i][2*y+1]=bits[i]&255;
+			}
+		}
+		// The right side has no commands. Reuse the in-app MilkyTracker art.
+		for (int y=0;y<45;++y) for (int x=0;x<108;++x)
+			if (MEDWelcome::pixel(x*MEDWelcome::Width/108,y*MEDWelcome::Height/45)&2)
+				emblem[y*22+(x+34)/8]|=128>>((x+34)%8);
+	}
+};
+}
+
 void MEDRangeView::update(TrackerUIUpdates &ui,const MEDRangeView *old) const
 {
 	char text[16];
@@ -234,35 +318,40 @@ void buildMEDPageLayout(TrackerUI &ui,Action page)
 		key(JoinBlock,414,52,44,11,"JOIN",button);
 		break;
 	}
-	case VolumePage:
-		text(None,14,21,29,5,"THE");
-		text(None,43,21,63,5,"RELATIVE");
-		text(None,106,21,61,5,"VOLUMES");
-		text(None,167,21,21,5,"OF");
-		text(None,188,21,53,5,"TRACKS");
-		text(TrackBank,241,21,37,5,"0 - 15:");
-		for (int i=0;i<16;++i) key(VolumeTrack0+i,20+20*(i%8),28+11*(i/8),20,11,"64");
-		text(None,183,30,25,5,"MAS");
-		text(None,208,30,25,5,"TER");
-		text(None,183,36,50,5,"VOLUME");
-		text(MasterArrow,184,42,12,8,">");
-		text(SelectedTrack,20,51,20,11,"");
-		text(None,43,51,8,11,":");
-		entry(SetTrackVolume,52,51,28,11);
-		key(TrackDown10,80,51,20,11,"-10");
-		key(TrackDown1,100,51,20,11,"-1");
-		key(TrackUp1,120,51,20,11,"+1");
-		key(TrackUp10,140,51,20,11,"+10");
-		entry(SetMasterVolume,169,51,28,11);
-		key(MasterDown10,197,51,20,11,"-10");
-		key(MasterDown1,217,51,20,11,"-1");
-		key(MasterUp1,237,51,20,11,"+1");
-		key(MasterUp10,257,51,20,11,"+10");
-		ui.create({U::Panel,VolumeDivider,279,18,2,45,"",0});
-		ui.endPanel();
-		ui.create({U::Panel,VolumeLogo,282,18,176,45,"",0});
-		ui.endPanel();
+	case VolumePage: {
+		static const VolumeArtwork art;
+		const unsigned label=U::ClassicCaption|U::Proportional;
+		const unsigned inset=U::ClassicBevel|U::InsetFrame;
+		text(None,14,21,29,5,"THE",label);
+		text(None,43,21,63,5,"RELATIVE",label);
+		text(None,106,21,61,5,"VOLUMES",label);
+		text(None,167,21,21,5,"OF",label);
+		text(None,188,21,53,5,"TRACKS",label);
+		text(TrackBank,241,21,37,5,"0 - 15:",label);
+		for (int i=0;i<16;++i)
+			key(VolumeTrack0+i,20+20*(i%8),28+11*(i/8),20,11,"64",inset|U::Highlight|U::ClassicDigits);
+		text(None,183,30,25,5,"MAS",label);
+		text(None,208,30,25,5,"TER",label);
+		text(None,183,36,50,5,"VOLUME",label);
+		ui.create({U::Label,MasterArrow,184,42,12,8,"",0,nullptr,&art.arrows[4]});
+		text(SelectedTrack,20,51,20,11,"00",U::CenterText|U::InsetFrame);
+		text(None,43,51,8,11,":",label);
+		// Hunk 9+$a74..+$ae8 gives the inner edges of the buttons
+		// and the two 24x8 integer gadgets at (54,53) and (171,53).
+		for (int i=0;i<2;++i) {
+			const int x=i ? 169 : 52;
+			const int field=i ? SetMasterVolume : SetTrackVolume;
+			ui.create({U::Entry,field,x,51,28,11,"",inset});
+			for (int k=0;k<4;++k) {
+				const auto &step=volumeSteps[k];
+				ui.create({U::Button,i ? step.master : step.track,x+28+20*k,51,20,11,
+				           step.label,U::ClassicBevel,nullptr,&art.arrows[k]});
+			}
+		}
+		ui.create({U::Divider,VolumeDivider,279,18,2,45,"",U::ClassicBevel});
+		ui.create({U::Label,VolumeLogo,282,18,176,45,"",0,nullptr,&art.logo});
 		break;
+	}
 	case ChordPanel:
 		key(ChordMode,370,30,61,9,"CHORD",U::ClassicBevel|U::Flat|U::Toggle);
 		key(ChordReset,431,30,25,9,"RST",U::ClassicBevel|U::Compact|U::Proportional);

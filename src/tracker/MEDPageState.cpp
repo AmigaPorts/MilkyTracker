@@ -16,6 +16,16 @@
 
 using namespace TrackerActions;
 
+MEDVolumeView MEDPageState::volumeView(const TXMHeader &h,int firstVisible) const
+{
+	MEDVolumeView v={};
+	v.bank=firstVisible&~15;
+	v.selected=volumeTrack;
+	v.master=XModule::vol255to64(h.mainvol);
+	for (int i=0;i<16;++i) v.levels[i]=h.trackVolume(v.bank+i);
+	return v;
+}
+
 MEDRangeView MEDPageState::rangeView(PatternEditor &edit,int firstVisible,bool chordEnabled) const
 {
 	auto &s=edit.getSelection();
@@ -478,19 +488,18 @@ struct Command
 
 	void changeVolume(Action action)
 	{
+		auto &h=editor->getModule()->header;
+		const bool master=action>=MasterDown10;
+		const int bank=state.firstTrack&~15;
+		if (!master && bank>=64) return;
 		if (action<=VolumeTrack15) {
 			state.volumeTrack=action-VolumeTrack0;
 			return;
 		}
-		auto &h=editor->getModule()->header;
-		const bool master=action>=MasterDown10;
-		const unsigned track=(state.firstTrack&~15)+state.volumeTrack;
-		if (!master && track>=64) return;
+		const int track=bank+state.volumeTrack;
 		const int current=master ? XModule::vol255to64(h.mainvol) : h.trackVolume(track);
-		const int offset=action-(master ? SetMasterVolume : SetTrackVolume);
-		const int delta[]={-10,-1,0,1,10};
-		const int requested=offset ? current+delta[2+offset] : input;
-		const int level=std::max(1,std::min(64,requested));
+		const int delta=MEDVolumeView::step(action);
+		const int level=MEDVolumeView::clamp(delta ? current+delta : input);
 		if (level==current) return;
 		if (master) {
 			h.mainvol=XModule::vol64to255(level);

@@ -164,6 +164,9 @@ inline void caption(PPGraphicsAbstract &g,const PPString &text,PPPoint p,PPSize 
 	int width=0;
 	for (int k=0;label[k];++k)
 		width+=proportional ? spacing(capital(label[k])) : advance;
+	// Wider bank numbers need the tighter strike. Proportional labels
+	// are left aligned, and their final two pixels are trailing space.
+	if (proportional && !button && width>size.width+2) style|=U::Compact;
 	if (vertical) width=advance;
 	// Narrow modifier labels advance five pixels with a six-pixel strike.
 	if (style&U::Tiny) ++width;
@@ -185,21 +188,36 @@ inline void caption(PPGraphicsAbstract &g,const PPString &text,PPPoint p,PPSize 
 	}
 }
 
+inline void paintBitmap(PPGraphicsAbstract &g,const U::Bitmap &bitmap,PPPoint p,PPSize size)
+{
+	const int left=p.x+(size.width-bitmap.width)/2,top=p.y+(size.height-bitmap.height)/2;
+	for (int y=0;y<bitmap.height;++y) {
+		for (int x=0;x<bitmap.width;) {
+			if (!bitmap.pixel(x,y)) { ++x; continue; }
+			const int start=x;
+			while (++x<bitmap.width && bitmap.pixel(x,y)) {}
+			g.drawHLine(left+start,left+x,top+y);
+		}
+	}
+}
+
 // Captions and counters use the bounds supplied by the layout.
 class Label final : public PPStaticText
 {
 	unsigned style;
 	PPSize bounds;
+	const U::Bitmap *bitmap;
 public:
 	Label(int id,PPScreen *screen,const U::Item &item)
-		:PPStaticText(id,screen,nullptr,PPPoint(item.x,item.y),item.text),style(item.style),bounds(item.width,item.height) {}
+		:PPStaticText(id,screen,nullptr,PPPoint(item.x,item.y),item.text),style(item.style),bounds(item.width,item.height),bitmap(item.bitmap) {}
 	void paint(PPGraphicsAbstract *g) override
 	{
 		if (!isVisible()) return;
 		g->setRect(location.x,location.y,location.x+bounds.width,location.y+bounds.height);
 		if (style&(U::RaisedFrame|U::InsetFrame)) bevel(*g,location,bounds,style&U::InsetFrame);
 		g->setColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
-		if (style&U::CenterText) {
+		if (bitmap) paintBitmap(*g,*bitmap,location,bounds);
+		else if (style&U::CenterText) {
 			auto *face=PPFont::getFixedFace8x8("IDC-Topaz2.0");
 			if (!face || int(face->getStrWidth(getText()))>bounds.width) face=PPFont::getFont(PPFont::FONT_TINY);
 			g->setFont(face);
@@ -257,10 +275,11 @@ class Button final : public PPButton
 {
 	unsigned style;
 	int symbol;
+	const U::Bitmap *bitmap;
 public:
 	Button(int id,PPScreen *screen,EventListenerInterface *events,const U::Item &item)
 		:PPButton(id,screen,events,PPPoint(item.x,item.y),PPSize(item.width,item.height),false),style(item.style),
-		 symbol(item.id-(style&U::LengthIcon ? TrackerActions::FewerLines : TrackerActions::AuditionRow)) {}
+		 symbol(item.id-(style&U::LengthIcon ? TrackerActions::FewerLines : TrackerActions::AuditionRow)),bitmap(item.bitmap) {}
 
 	void paint(PPGraphicsAbstract *g) override
 	{
@@ -278,14 +297,17 @@ public:
 			g->fill();
 			g->setRect(x+2,y+1,x+w-2,y+h-1);
 		}
-		if (stippled) g->setColor(face);
+		const bool highlight=style&U::Highlight;
+		if (stippled || highlight) g->setColor(face);
 		else if (!isEnabled() || (row && active)) g->setColor(shadow);
 		else g->setColor(active ? TrackerConfig::colorPatternEditorBackground : face);
 		g->fill();
 		if (style&U::Padded) bevel(*g,PPPoint(x+2,y+1),PPSize(w-4,h-2),false);
 		else if (!(style&U::Flat)) bevel(*g,location,size,style&U::InsetFrame);
-		g->setColor(row || active ? TrackerConfig::colorPatternEditorNote : *getTextColor());
-		if (style&(U::AdvanceIcon|U::LengthIcon)) {
+		const bool lightText=row || (highlight ? !active : active);
+		g->setColor(lightText ? TrackerConfig::colorPatternEditorNote : *getTextColor());
+		if (bitmap) paintBitmap(*g,*bitmap,location,size);
+		else if (style&(U::AdvanceIcon|U::LengthIcon)) {
 			const bool length=style&U::LengthIcon;
 			const int width=length ? 8 : 18;
 			for (int j=0;j<7;++j) {

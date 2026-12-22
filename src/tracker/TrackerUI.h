@@ -23,16 +23,24 @@ public:
 		WideDigit=134217728, NarrowFigures=268435456, SpacedCaption=536870912
 	};
 	struct Range { int min,max,initial; };
+	// Optional monochrome artwork for labels and buttons. Rows are packed
+	// most significant bit first, padded to a byte. The layout owns the bits.
+	struct Bitmap {
+		int width,height;
+		const unsigned char *bits;
+		bool pixel(int x,int y) const { return bits[y*((width+7)/8)+x/8]&(128>>(x%8)); }
+	};
 	struct Item {
 		Kind kind;
 		int id, x, y, width, height;
 		const char *text;
 		unsigned style;
 		const Range *range;
+		const Bitmap *bitmap;
 		Item()=default;
 		constexpr Item(Kind k,int id,int x,int y,int w,int h,const char *label,unsigned flags,
-		               const Range *values=nullptr)
-			:kind(k),id(id),x(x),y(y),width(w),height(h),text(label),style(flags),range(values) {}
+		               const Range *values=nullptr,const Bitmap *art=nullptr)
+			:kind(k),id(id),x(x),y(y),width(w),height(h),text(label),style(flags),range(values),bitmap(art) {}
 	};
 	virtual ~TrackerUI() {}
 	// Each panel is followed by its children, in drawing order. Coordinates
@@ -49,6 +57,7 @@ public:
 	virtual void setLabel(int id,const char *text)=0;
 	virtual void setButtonText(int id,const char *text) { setLabel(id,text); }
 	virtual void select(int id,bool on)=0;
+	virtual void setEnabled(int,bool) {}
 	virtual void setValue(int id,int value,int maximum)=0;
 };
 

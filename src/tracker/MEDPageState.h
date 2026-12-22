@@ -12,6 +12,7 @@ class ModuleEditor;
 class PlayerController;
 class PatternEditor;
 struct MEDRangeView;
+struct MEDVolumeView;
 
 // Page edits target the current document. Confirmations are returned before
 // any destructive operation so either toolkit can display its own requester.
@@ -27,6 +28,7 @@ struct MEDPageState
 	enum class SequenceResult { Unhandled, Ignored, Moved, Edited };
 	SequenceResult sequenceCommand(ModuleEditor &doc,TrackerActions::Action action,int value,bool playing,bool classic=true);
 	MEDTrackMask selectedTracks;
+	MEDVolumeView volumeView(const TXMHeader &header,int firstVisible) const;
 	MEDRangeView rangeView(PatternEditor &edit,int firstVisible,bool chordEnabled) const;
 	// Hunk 6+$820 walks the selection up to the starting track. At
 	// +$59c only the first participating release completes this row.

@@ -42,8 +42,7 @@ namespace MUIInterface
 		int playTranspose;
 		char annotation[71], transposeNotes[2][4];
 		ClassicOptions options;
-		int volumeTrack, masterVolume;
-		unsigned char trackVolumes[16];
+		MEDVolumeView volume;
 		EditView editing;
 		InstrumentView details;
 		char title[24], rows[ClassicGrid::Rows][16][10];

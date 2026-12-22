@@ -457,18 +457,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 			p.number(SetFactor,state.factor);
 			break;
 		case VolumePage:
-			std::snprintf(buf,sizeof(buf),"%d-%d:",bank,bank+15);
-			p.setLabel(TrackBank,buf);
-			for (int i=0;i<16;++i) {
-				std::snprintf(buf,sizeof(buf),"%02u",h.trackVolume(bank+i));
-				p.setButtonText(VolumeTrack0+i,buf);
-				p.select(VolumeTrack0+i,i==state.volumeTrack);
-				p.find(VolumeTrack0+i)->enable(bank+i<64);
-			}
-			std::snprintf(buf,sizeof(buf),"%02X",bank+state.volumeTrack);
-			p.setLabel(SelectedTrack,buf);
-			p.number(SetTrackVolume,h.trackVolume(bank+state.volumeTrack));
-			p.number(SetMasterVolume,XModule::vol255to64(h.mainvol));
+			state.volumeView(h,bank).update(p);
 			break;
 		case RangePage:
 			state.rangeView(edit,bank,tracker.mapChord).update(p);
@@ -572,6 +561,14 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 				result.question ? result.question : result.notice,
 				result.question ? PPDialogBase::MessageBox_OKCANCEL : PPDialogBase::MessageBox_OK);
 			tracker.dialog->show();
+			return;
+		}
+		// Held volume arrows can generate many commands between row
+		// changes. Neither the pattern nor the other pages have changed.
+		if (active==VolumePage && action>=VolumeTrack0 && action<=MasterUp10) {
+			tracker.updateWindowTitle();
+			refresh();
+			tracker.screen->paintControl(page()->container);
 			return;
 		}
 		if (action==InstrumentName) tracker.updateInstrumentsListBox(false);
@@ -775,6 +772,7 @@ public:
 		state.afterLast=false;
 		tracker.mapEntry.cancel();
 		state.selectedTracks.set();
+		state.volumeTrack=0;
 		meterOwner=nullptr;
 		scoreOwner=nullptr;
 		synthOwner=nullptr;
@@ -1140,9 +1138,12 @@ public:
 				return 0;
 			}
 		}
-		if (event->getID()!=eCommand && event->getID()!=eValueChanged) return 0;
+		const bool repeat=event->getID()==eCommandRepeat;
+		if (!repeat && event->getID()!=eCommand && event->getID()!=eValueChanged) return 0;
 		auto *control=static_cast<PPControl *>(sender);
 		int id=control->getID();
+		if (repeat && (active!=VolumePage || MEDVolumeView::arrow(id-pageBase-stride*(VolumePage-PlayPage))<0))
+			return 0;
 		if (id==welcomeBase+PlayPage) {
 			open(PlayPage);
 			return 0;
@@ -1173,6 +1174,10 @@ public:
 				text=field->getItem(0).getStrBuffer();
 				refreshFields=true;
 				if (action!=InstrumentName && action!=SetAnnotation && action!=Directory && action!=AcceptFile) {
+					// Empty native integer gadgets acknowledge zero. The page
+					// command applies the same lower limit for both backends.
+					if (text.empty() && (action==SetTrackVolume || action==SetMasterVolume ||
+					                     action==EchoDistance || action==EchoMinimum)) text="0";
 					char *end=nullptr;
 					const long n=std::strtol(text.c_str(),&end,10);
 					if (end==text.c_str() || *end || n< -99999999 || n>99999999) return 0;

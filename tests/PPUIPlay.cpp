@@ -306,6 +306,57 @@ int main()
 			send(VK_ESCAPE);
 			CHECK(!field->isEditing() && !std::strcmp(field->getItem(0),"256"));
 		}
+		if (i==VolumePage) {
+			MEDVolumeView volume={0,15,42,{}};
+			for (int k=0;k<16;++k) volume.levels[k]=k+1;
+			volume.update(page);
+			screen.paint();
+			auto field=[&](int id) { return static_cast<PPListBox *>(page.find(id))->getItem(0); };
+			CHECK(!std::strcmp(label(commands.base+TrackBank)->getText(),"0 - 15:"));
+			CHECK(!std::strcmp(label(commands.base+SelectedTrack)->getText(),"15"));
+			CHECK(!std::strcmp(field(SetTrackVolume),"16") && !std::strcmp(field(SetMasterVolume),"42"));
+			for (int k=0;k<16;++k) {
+				const int x=20+(k%8)*20,y=28+(k/8)*11;
+				CHECK(display.pixel(x,y)==light && display.pixel(x+1,y)==shadow);
+				CHECK(key(commands.base+VolumeTrack0+k)->isPressed()==(k==15));
+				click(x+10,y+5);
+				CHECK(commands.action==VolumeTrack0+k);
+			}
+			// Hunk 9+$a74 has eight independent arrow commands. The
+			// double glyphs repeat a six-pixel triangle at both ends.
+			const int steps[]={-10,-1,1,10};
+			const int actions[]={TrackDown10,TrackDown1,TrackUp1,TrackUp10,
+			                    MasterDown10,MasterDown1,MasterUp1,MasterUp10};
+			for (int k=0;k<8;++k) {
+				const int left=(k<4 ? 80 : 197)+20*(k%4);
+				const auto &background=*key(commands.base+actions[k])->getColor();
+				for (int y=52;y<61;++y) for (int x=2;x<18;++x) {
+					const int width=6-2*std::abs(56-y);
+					const bool two=std::abs(steps[k%4])==10;
+					const int dx=x-(two ? (x<10 ? 4 : 10) : 7);
+					const bool ink=dx>=0 && dx<6 && (k%4<2 ? 5-dx : dx)<width;
+					CHECK(display.pixel(left+x,y)==(ink ? arrowInk : background));
+				}
+				click(left+10,56);
+				CHECK(commands.action==actions[k] && MEDVolumeView::step(commands.action)==steps[k%4]);
+			}
+			CHECK(!MEDVolumeView::step(SetTrackVolume) && !MEDVolumeView::step(SetMasterVolume));
+			CHECK(MEDVolumeView::clamp(0)==1 && MEDVolumeView::clamp(99)==64);
+			MEDVolumeView next=volume;
+			next.bank=16;
+			next.levels[15]=53;
+			next.update(page,&volume);
+			CHECK(!std::strcmp(label(commands.base+SelectedTrack)->getText(),"31"));
+			CHECK(!std::strcmp(label(commands.base+TrackBank)->getText(),"16-31:"));
+			CHECK(!std::strcmp(field(SetTrackVolume),"53"));
+			MEDVolumeView unavailable=next;
+			unavailable.bank=64;
+			unavailable.update(page,&next);
+			CHECK(!key(commands.base+VolumeTrack0)->isEnabled() && !page.find(SetTrackVolume)->isEnabled());
+			CHECK(!key(commands.base+TrackDown10)->isEnabled() && key(commands.base+MasterDown10)->isEnabled());
+			volume.update(page,&unavailable);
+			CHECK(key(commands.base+TrackDown10)->isEnabled() && page.find(SetTrackVolume)->isEnabled());
+		}
 		if (i==RangePage) {
 			MEDRangeView range={0,-1,-1,-1,-1,0xffff,false,true,4,1};
 			range.update(page);

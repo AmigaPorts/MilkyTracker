@@ -339,8 +339,12 @@ Paula outputs only, including the split mixer and the hardware tracks in
 hybrid mode. A separate AHI card bypasses it.
 
 Use Ctrl-F1 through Ctrl-F7 for FILES, PLAY, INSTR, BLOCK, EDIT, MISC and VOL.
-The VOL page follows the visible bank of 16 tracks. Levels run from 1 to 64.
-Adjustments take effect on the next player tick. MED saves include these
+The VOL page follows the visible bank of 16 tracks. Track numbers are
+decimal. The left field shows the selected track’s level and the right
+field shows the master level. Enter a value from 1 to 64 or hold an
+arrow to repeat a change of one or ten. Adjustments take effect on the
+next player tick. The mixer has per-track levels for tracks 0–63.
+For higher banks, the master controls remain available. MED saves include these
 levels even when INFO is off. Classic MMD0 and MMD1 songs retain all 16
 levels, including unused tracks. SoundStudio saves one per song track.
 For the volume of a single sample use INSTR instead.

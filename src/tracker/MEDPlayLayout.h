@@ -41,6 +41,17 @@ struct MEDStatusView : MEDPlayView {
 void buildMEDStatusLayout(TrackerUI &ui);
 void updateMEDStatusLayout(TrackerUIUpdates &ui,const MEDStatusView &view,const MEDStatusView *previous);
 
+struct MEDVolumeView {
+	int bank,selected,master;
+	unsigned char levels[16];
+	// The MED mixer stores 64 track gains, including unused tracks.
+	bool hasLevels() const { return bank<64; }
+	static int arrow(int id);
+	static int step(int id);
+	static int clamp(int n) { return n<1 ? 1 : n>64 ? 64 : n; }
+	void update(TrackerUIUpdates &ui,const MEDVolumeView *previous=nullptr) const;
+};
+
 struct MEDRangeView {
 	int bank,firstTrack,lastTrack,firstRow,lastRow;
 	unsigned selected;

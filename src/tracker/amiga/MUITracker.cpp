@@ -1117,9 +1117,7 @@ class Session : private MEDPageState
 					else strcpy(view.transposeNotes[i],"---");
 				}
 			}
-			view.volumeTrack=volumeTrack;
-			view.masterVolume=XModule::vol255to64(m.header.mainvol);
-			for (int i=0;i<16;++i) view.trackVolumes[i]=m.header.trackVolume((firstTrack&~15)+i);
+			view.volume=volumeView(m.header,firstTrack);
 		}
 		view.follow=prefs.follow;
 		view.wrap=prefs.wrap;

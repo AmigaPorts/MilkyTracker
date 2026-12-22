@@ -30,6 +30,7 @@ public:
 	void setLabel(int id,const char *label) override;
 	void setButtonText(int id,const char *text) override;
 	void select(int id,bool on) override;
+	void setEnabled(int id,bool enabled) override;
 	void setValue(int id,int value,int maximum) override;
 };
 

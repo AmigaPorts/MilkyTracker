@@ -52,7 +52,11 @@ endpoints, copying, cancelling and returning from BLOCK. The shared
 [RANGE controls](../src/tracker/MEDPageLayout.cpp) now include the
 nested RST switch. Linux PPUI tests also exercised keyboard and MIDI
 notes in the same chord, with and without an input map, and checked
-the echo limits and reversed selections. Both backends use the [same octave rules](../src/tracker/MEDShortcuts.h) for samples
+the echo limits and reversed selections. VOL matched in 30 comparisons
+covering both rows of track selectors, the eight volume arrows, typed
+limits and returning from PLAY. A Linux PPUI save and reload confirmed
+that MED retains separate levels for track 1, unused track 15 and the
+master with INFO switched off. Both backends use the [same octave rules](../src/tracker/MEDShortcuts.h) for samples
 and MIDI instruments. The tests compared native bitplanes with the
 PPUI framebuffer. They cover the toolbar
 below the title, excluding the desktop shortcut rows. The [desktop preview](Amiga.md#octamed-controls-in-desktop-ppui)

@@ -48,7 +48,7 @@ void PPUIControlPanel::create(const Item &item)
 		break;
 	}
 	case Label: {
-		if (item.style&(ClassicCaption|CenterText)) {
+		if (item.bitmap || (item.style&(ClassicCaption|CenterText))) {
 			control=new PPUIClassic::Label(id,screen,item);
 			break;
 		}
@@ -133,6 +133,11 @@ void PPUIControlPanel::setButtonText(int id,const char *text)
 void PPUIControlPanel::select(int id,bool on)
 {
 	static_cast<PPButton *>(root->getControlByID(idBase+id))->setPressed(on);
+}
+
+void PPUIControlPanel::setEnabled(int id,bool enabled)
+{
+	find(id)->enable(enabled);
 }
 
 void PPUIControlPanel::setValue(int id,int n,int maximum)
