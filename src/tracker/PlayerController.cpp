@@ -447,7 +447,7 @@ void PlayerController::stopFromUI()
 	stopInternal(true,true);
 }
 
-void PlayerController::playSong(mp_sint32 startIndex, mp_sint32 rowPosition, bool* muteChannels)
+void PlayerController::playSong(mp_sint32 startIndex, mp_sint32 rowPosition, bool* muteChannels, mp_uint32 loopRows)
 {
 	if (!player)
 		return;
@@ -478,6 +478,7 @@ void PlayerController::playSong(mp_sint32 startIndex, mp_sint32 rowPosition, boo
 		this->muteChannels[i] = muteChannels[i];
 	}
 	player->restart(startIndex, rowPosition, false, panning);
+	if (loopRows) player->setRowLoop(startIndex,rowPosition,loopRows);
 	if (midi) midi->start(startIndex || rowPosition);
 	player->setIdle(false);
 	//resetPlayTimeCounter();
@@ -650,6 +651,39 @@ bool PlayerController::followsExternalClock() const
 }
 
 #ifdef MILKY_LINK
+bool PlayerController::linkRegion(const LinkLaunch &launch,unsigned rows,unsigned resolution,
+                                  unsigned &order,unsigned &row,unsigned &length) const
+{
+	if (!module) return false;
+	const auto &h=module->header;
+	if (!rows) rows=h.syncRows();
+	// The range is expressed in the peer's beats, independently of
+	// launch quantization. Require exact rows to avoid drift per wrap.
+	const unsigned units=rows*resolution;
+	const unsigned start=launch.firstBeat*units,span=launch.loopBeats*units;
+	if (start%24 || span%24) return false;
+	length=span/24;
+	row=start/24;
+	for (order=0;order<h.ordnum;++order) {
+		const unsigned count=module->phead[h.ord[order]].rows;
+		if (row<count) {
+			unsigned available=count-row;
+			for (unsigned i=order+1;i<h.ordnum && available<length;++i)
+				available+=module->phead[h.ord[i]].rows;
+			return available>=length;
+		}
+		row-=count;
+	}
+	return false;
+}
+
+void PlayerController::startLinkSong(unsigned resolution)
+{
+	unsigned order,row,length;
+	if (linkRegion(linkLaunch,midi->rowsPerBeat.load(),resolution,order,row,length))
+		playSong(order,row,muteChannels,length);
+}
+
 void PlayerController::followLink(bool enable)
 {
 	if (!midi && enable) {

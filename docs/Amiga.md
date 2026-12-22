@@ -702,6 +702,29 @@ and session tempos, abbreviated **S** and **L** in the standard layout.
 The MIDI page shows both with two decimal places. Changing the Link rate
 does not overwrite the module tempo.
 
+#### Link launch and loop
+
+With **In** and **Link start/stop** on, set **Launch grid** to match
+[Live 12's global launch quantization](https://www.ableton.com/en/live-manual/12/synchronizing-with-link-tempo-follower-and-midi/).
+The default of **4 beats** matches one bar in 4/4. Both apps can wait up
+to one bar for the same boundary. Stop cancels a pending start.
+
+Live 12's Link transport does not send its Arrangement loop points.
+Set the same range locally in MilkyTracker, counting session beats from
+zero. Choose **Apply**, then stop and start from Live. The range takes
+effect on that start. It leaves ordinary Play Song and the file unchanged.
+
+| Live range in 4/4 | From beat | Loop beats |
+| --- | ---: | ---: |
+| Full song | 0 | 0 |
+| 1.1.1 to 4.1.1 | 0 | 12 |
+| 1.1.1 to 5.1.1 | 0 | 16 |
+
+The tempo multiplier changes how many tracker rows fit each session beat.
+The range must fall on whole rows and fit in the song. It counts rows
+in play order. Pattern jumps and delays can change which notes fall inside
+the range. Loading a new song clears the range.
+
 #### Beat grouping
 
 A MIDI quarter note has 24 clocks. A tracker beat has **rows per beat ×

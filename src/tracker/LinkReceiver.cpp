@@ -234,7 +234,7 @@ void LinkReceiver::close()
 #endif
 }
 
-LinkClock::Step LinkReceiver::service(int64_t now,bool playing,bool followTransport,unsigned outputPeriod)
+LinkClock::Step LinkReceiver::service(int64_t now,bool playing,bool followTransport,unsigned outputPeriod,unsigned quantum)
 {
 	if (!active()) return {};
 	// Bound work per frame. An extra byte detects truncated datagrams.
@@ -265,7 +265,7 @@ LinkClock::Step LinkReceiver::service(int64_t now,bool playing,bool followTransp
 	if (outputPeriod && clock.participating() && clock.sessionPeriod()!=outputPeriod &&
 	    LinkClock::validPeriod(outputPeriod))
 		setPeriod(outputPeriod,now);
-	auto step=clock.advance(now,playing,followTransport);
+	auto step=clock.advance(now,playing,followTransport,quantum);
 #ifndef AMIGA_ARCH
 	// Let the SDK count and measure this follower. Reply on the route
 	// to the actual peer, preserving the incoming timeline and transport.

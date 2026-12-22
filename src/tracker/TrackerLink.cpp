@@ -186,8 +186,9 @@ bool TrackerLink::service(PlayerController &player)
 		player.stop();
 		return true;
 	}
-	const auto step=receiver.service(micros,player.isPlaying() && !player.isPlayingRowOnly(),directions.receive,output ? LinkClock::scaledPeriod(player.songPeriod(),ratio) : 0);
-	if (step.start) player.startExternalSong();
+	const auto step=receiver.service(micros,player.isPlaying() && !player.isPlayingRowOnly(),
+		directions.receive,output ? LinkClock::scaledPeriod(player.songPeriod(),ratio) : 0,player.linkLaunch.quantum);
+	if (step.start) player.startLinkSong(LinkClock::resolution(ratio,false));
 #ifdef AMIGA_ARCH
 	// Single-CPU OS3. Publish one consistent window to the audio interrupt.
 	Disable();

@@ -182,6 +182,11 @@ on loopback as well as the default IPv4 interface. **Apply to join Link**
 means the change is pending. **Link waiting** means the receiver is active
 and has yet to measure a peer.
 
+With **In** and **Link start/stop** on, match **Launch grid** to Live's
+global quantization. Use **4 beats** for one bar in 4/4. **From beat** and
+**Loop beats** set a [local playback range](docs/Amiga.md#link-launch-and-loop)
+for the next remote start. Leave both at zero for the full song.
+
 Use `-DDESKTOP_LINK=OFF` at configure time to omit Link support.
 
 ## Rebuilding internal documentation + default addons file 

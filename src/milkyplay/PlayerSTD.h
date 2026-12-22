@@ -268,6 +268,11 @@ private:
 	StatusEventListener* statusEventListener;
 	NoteEvents *noteEvents = nullptr;
 	MidiStream *midi = nullptr;
+	// An external transport loop spans rows, even across orders. All
+	// counters are owned by the mixer and reset on every restart.
+	struct RowLoop {
+		mp_uint32 order,row,length,remaining;
+	} rowLoop={};
 
 	TModuleChannel*	chninfo;				// our channel information
 	mp_sint32		lastNumAllocatedChannels;
@@ -508,6 +513,10 @@ public:
 			chninfo[channel].masterVol=XModule::vol64to255(module->header.trackVolume(channel));
 	}
 
+	void setRowLoop(mp_uint32 order,mp_uint32 row,mp_uint32 length)
+	{
+		rowLoop={order,row,length,length};
+	}
 	void setMidiStream(MidiStream *stream) { midi=stream; }
 	void setNoteEvents(NoteEvents *events) { noteEvents=events; }
 	static mp_uint32 referenceFrequency(const TXMSample &sample,const MEDVoice &voice,bool linear);

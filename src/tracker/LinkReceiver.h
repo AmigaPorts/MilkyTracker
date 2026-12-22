@@ -33,7 +33,7 @@ public:
 	const char *setTransport(bool play,int64_t now);
 	unsigned pulsesBeforeStop(int64_t now) const { return clock.pulsesBeforeStop(now); }
 	void disarm() { clock.disarm(); }
-	LinkClock::Step service(int64_t now,bool playing,bool followTransport,unsigned outputPeriod=0);
+	LinkClock::Step service(int64_t now,bool playing,bool followTransport,unsigned outputPeriod=0,unsigned quantum=1);
 };
 
 #endif

@@ -16,6 +16,13 @@
 #include <cstdio>
 #include <algorithm>
 
+#ifdef MILKY_LINK
+namespace {
+const unsigned grids[]={1,2,3,4,6,8,16};
+constexpr int lastGrid=sizeof(grids)/sizeof(*grids)-1;
+}
+#endif
+
 void MidiPage::add(Parameter p,const char *label,int max,int value)
 {
 	fields[rows++]={p,label,{0,max,value},value};
@@ -67,6 +74,14 @@ MidiPage::MidiPage(ModuleEditor &editor,Kind page)
 		add(Scale,"Link tempo",2,int(TrackerLink::rate()));
 		const auto t=TrackerLink::transport();
 		add(Transport,"Link start/stop",1,!TrackerLink::enabled() || t.receive || t.send);
+		if (kind==Sync && doc.getPlayerController()) {
+			const auto &start=doc.getPlayerController()->linkLaunch;
+			int grid=0;
+			while (grid<lastGrid && grids[grid]!=start.quantum) ++grid;
+			add(Launch,"Launch grid",lastGrid,grid);
+			add(FirstBeat,"From beat (0 start)",256,start.firstBeat);
+			add(LoopBeats,"Loop beats (0 off)",128,start.loopBeats);
+		}
 	}
 #endif
 }
@@ -83,6 +98,9 @@ const char *MidiPage::title() const
 
 bool MidiPage::visible(int row) const
 {
+	if (kind!=Sync) return true;
+	if (fields[row].parameter>=Launch && fields[row].parameter<=LoopBeats)
+		return linkSelected() && get(Link)==1 && get(Transport);
 	if (!hasSelector()) return true;
 	switch (fields[row].parameter) {
 	case Source: case BeatRows: return true;
@@ -97,8 +115,9 @@ int MidiPage::heightInRows() const
 	// Both alternatives follow the selector and rows/beat. Allocate
 	// enough space for the larger group without resizing a modal window.
 	if (!hasSelector()) return rows;
-	const int linkControls=3;
-	return std::max(rows-linkControls,2+linkControls);
+	for (int i=0;i<rows;++i)
+		if (fields[i].parameter==Link) return std::max(i,2+rows-i);
+	return rows;
 }
 
 void MidiPage::build(TrackerUI &ui) const
@@ -133,10 +152,12 @@ const char *const *MidiPage::choices(int row) const
 {
 	static const char *const sources[]={"MIDI clock","Ableton Link",nullptr};
 	static const char *const switches[]={"Off","On",nullptr};
+	static const char *const launches[]={"1 beat","2 beats","3 beats","4 beats","6 beats","8 beats","16 beats",nullptr};
 	static const char *const modes[]={"Off","In","Out",nullptr};
 	static const char *const rates[]={"1/2","1x","2x",nullptr};
 	switch (field(row).parameter) {
 	case Source: return sources;
+	case Launch: return launches;
 	case Ports: case Follow: case Transport: case Dumps: return switches;
 	case Link: return modes;
 	case Scale: return rates;
@@ -219,6 +240,19 @@ const char *MidiPage::apply()
 	}
 	auto *player=doc.getPlayerController();
 	if (!player) return "No player attached.";
+#ifdef MILKY_LINK
+	auto launch=player->linkLaunch;
+	const bool following=kind==Sync && linkSelected() && get(Link)==int(TrackerLink::Mode::In) && get(Transport);
+	if (following) {
+		launch.quantum=grids[get(Launch)];
+		launch.firstBeat=get(FirstBeat);
+		launch.loopBeats=get(LoopBeats);
+		unsigned order,row,length;
+		if (!player->linkRegion(launch,get(BeatRows),LinkClock::resolution(TrackerLink::Rate(get(Scale)),false),
+		                        order,row,length))
+			return "Choose whole rows within the song for the Link range.";
+	}
+#endif
 	// Only the selected clock can drive playback. Keep virtual ports open
 	// for instrument notes when switching from MIDI clock to Link.
 #ifdef MILKY_MIDI
@@ -259,6 +293,7 @@ const char *MidiPage::apply()
 			{sync && mode==TrackerLink::Mode::In,sync && mode==TrackerLink::Mode::Out},
 			TrackerLink::Rate(get(Scale)),get(BeatRows))) return error;
 	}
+	if (following) player->linkLaunch=launch;
 #endif
 	if (player->midiStream()) player->midiStream()->rowsPerBeat=get(BeatRows);
 	return nullptr;

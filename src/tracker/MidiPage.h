@@ -11,7 +11,7 @@ class MidiPage
 {
 public:
 	enum Kind { Sync, Instrument, ClockOnly, LinkOnly };
-	enum Parameter { Source, Follow, Divide, BeatRows, Ports, Dumps, Link, Scale, Transport,
+	enum Parameter { Source, Follow, Divide, BeatRows, Ports, Dumps, Link, Scale, Transport, Launch, FirstBeat, LoopBeats,
 	                 OutChannel, Preset, Suppress, Volume, InChannel, MaxFields };
 	struct Field {
 		Parameter parameter;

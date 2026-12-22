@@ -146,7 +146,11 @@ remains outstanding.
   to 143 to 128 BPM, start and stop with Link In selected. [Beat grouping](Amiga.md#beat-grouping) maps musical beats to
   the tracker clock for XM, MOD and MED. The Linux tracker followed an
   SDK peer from 125 to 150 to 100 BPM with an SPD 200 song. Its 16-row
-  pulse remained visible as 282.88 BPM. Real Ableton Live and hardware
+  pulse remained visible as 282.88 BPM. [Link In launch and loop](Amiga.md#link-launch-and-loop)
+  support a selectable grid and a local beat range. Four Linux tests
+  reported playback 17–27 ms after the SDK peer's bar boundary.
+  These measured transport state only. Live 12 does not send loop points.
+  Real Ableton Live and hardware
   MIDI still need an end-to-end timing check.
   Link and MIDI clock input are mutually exclusive. MIDI clock output can
   follow Link, including at half rate. The Linux receiver followed a local

@@ -1406,6 +1406,47 @@ void testMidi()
 	}
 }
 
+void testExternalRowLoop()
+{
+	Fixture b(1);
+	b.word(962,3);
+	b[64+769]=2;
+	for (unsigned i=0;i<4;++i) {
+		b[968+i*16]=i+1;
+		b[969+i*16]=1;
+		b[970+i*16]=b[971+i*16]=0;
+	}
+	XModule m;
+	CHECK(b.load(m)==MP_OK);
+	struct Output : Paula {
+		BlockTiming beginBlock(const TXMHeader *,unsigned,mp_uint32 &) override { return {1,true}; }
+	} output;
+	MixerProxyHardwareOut proxy(4,&output);
+	MidiStream stream(true,false,0);
+	stream.rowsPerBeat=12;
+	PlayerSTD player(22050);
+	player.setMidiStream(&stream);
+	player.setBufferSize(512);
+	CHECK(player.startPlaying(&m)==MP_OK);
+	player.setRepeat(false);
+	player.restart(0,1);
+	player.setRowLoop(0,1,2);
+	stream.start();
+	auto tick=[&]() {
+		stream.pulse();
+		CHECK(proxy.lock(512,8));
+		player.mix(&proxy);
+		proxy.unlock(NULL);
+		return player.getRow();
+	};
+	for (int i=0;i<32;++i) CHECK(tick()==1+(i/2)%2);
+	// Ordinary playback must leave the external range behind.
+	player.restart(0,1);
+	stream.start();
+	for (int i=0;i<6;++i) CHECK(tick()==1+i/2);
+	player.stopPlaying();
+}
+
 void testBeatClock()
 {
 	TXMHeader h={};
@@ -2926,6 +2967,7 @@ int main(int argc, char **argv)
 	testMidiBytes();
 	testMidi();
 	testBeatClock();
+	testExternalRowLoop();
 	testMEDMidiEffects();
 	testMEDInputMap();
 	testMEDChordEntry();

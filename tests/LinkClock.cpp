@@ -115,6 +115,32 @@ void transport()
 	CHECK(!clock.bpm());
 }
 
+void launchGrid()
+{
+	for (unsigned resolution : {12u,24u,48u}) {
+		for (int64_t request : {1200000,4000000}) {
+			LinkClock clock;
+			CHECK(receive(clock,alive(480000,0,0,true,request),0));
+			lock(clock);
+			clock.setResolution(resolution);
+			CHECK(!clock.advance(host+960000,false,true,4).start);
+			CHECK(!clock.advance(host+1919999,false,true,4).start);
+			const auto step=clock.advance(host+1920000,false,true,4);
+			CHECK(step.start && step.pulses==1);
+			CHECK(receive(clock,alive(480000,0,0,false,4250000,1950000),1950000));
+			CHECK(!clock.advance(host+2039999,true,true,4).stop);
+			CHECK(clock.advance(host+2040000,true,true,4).stop);
+		}
+	}
+	// Stop during the count-in cancels the pending launch.
+	LinkClock clock;
+	CHECK(receive(clock,alive(480000,0,0,true,1200000),0));
+	lock(clock);
+	CHECK(!clock.advance(host+960000,false,true,4).start);
+	CHECK(receive(clock,alive(480000,0,0,false,2500000,1100000),1100000));
+	CHECK(!clock.advance(host+1920000,false,true,4).start);
+}
+
 void scaledTempo()
 {
 	using Rate=LinkClock::Rate;
@@ -565,6 +591,7 @@ int main()
 {
 	invalidPackets();
 	transport();
+	launchGrid();
 	scaledTempo();
 	delayedFrames();
 	audioDeadlines();

@@ -126,7 +126,7 @@ public:
 	void playPatternFromUI(mp_sint32 pattern,mp_sint32 order,mp_sint32 row,bool *muted);
 	void stopFromUI();
 	
-	void playSong(mp_sint32 startIndex, mp_sint32 rowPosition, bool* muteChannels);
+	void playSong(mp_sint32 startIndex, mp_sint32 rowPosition, bool* muteChannels, mp_uint32 loopRows=0);
 	void playPattern(mp_sint32 index, mp_sint32 songPosition, mp_sint32 rowPosition, bool* muteChannels, bool playRowOnly = false);
 	void setCurrentPatternIndex(mp_sint32 index);
 	void stop(bool bResetMainVolume = true);
@@ -180,6 +180,13 @@ public:
 	bool linkActive() const;
 #ifdef MILKY_LINK
 	void followLink(bool enable);
+	struct LinkLaunch {
+		unsigned quantum=4,firstBeat=0,loopBeats=0;
+	};
+	LinkLaunch linkLaunch;
+	bool linkRegion(const LinkLaunch &launch,unsigned rows,unsigned resolution,
+	                unsigned &order,unsigned &row,unsigned &length) const;
+	void startLinkSong(unsigned resolution);
 #endif
 	void startExternalSong() { playSong(0,0,muteChannels); }
 	void setNoteEvents(NoteEvents *events);

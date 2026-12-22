@@ -432,7 +432,7 @@ int64_t LinkClock::tickAt(int64_t now) const
 	return whole*resolutionPerBeat+floorDiv(frac*resolutionPerBeat,int64_t(period)*1000000);
 }
 
-LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport)
+LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport,unsigned quantum)
 {
 	Step step={};
 	if (active) expireMembers(now);
@@ -451,7 +451,14 @@ LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport
 	step.window.reset=resetProjection;
 	resetProjection=false;
 	const int64_t tick=tickAt(now);
-	const int64_t eventTick=pending ? -floorDiv(-stateBeat*resolutionPerBeat,1000000) : 0;
+	// Start Stop Sync reports the transport request, not the time at
+	// which Live's launch progress bar finishes. Like the SDK's
+	// requestBeatAtStartPlayingTime(0, quantum), align to session beat
+	// zero. Apply the rate only after finding that boundary. Stops never
+	// wait for the next bar.
+	const int64_t grid=int64_t(quantum && quantum<=16 ? quantum : 1)*1000000;
+	const int64_t launch=pending && statePlaying ? -floorDiv(-stateBeat,grid)*grid : stateBeat;
+	const int64_t eventTick=pending ? -floorDiv(-launch*resolutionPerBeat,1000000) : 0;
 	if (pending && tick>=eventTick) {
 		pending=false;
 		if (followTransport && !statePlaying) {
@@ -466,7 +473,7 @@ LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport
 			step.start=true;
 			playing=true;
 			// Don't skip a scheduled downbeat if we polled a few ticks late.
-			if (stateBeat%1000000==0 && tick-eventTick<=3) {
+			if (tick-eventTick<=3) {
 				step.window.reset=true;
 				nextTick=eventTick;
 				armed=true;

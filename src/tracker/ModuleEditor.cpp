@@ -908,6 +908,13 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 	{
 		changed = false;
 
+#ifdef MILKY_LINK
+		// The launch grid belongs to the session, the range to this song.
+		if (playerController) {
+			playerController->linkLaunch.firstBeat=0;
+			playerController->linkLaunch.loopBeats=0;
+		}
+#endif
 		buildInstrumentTable();
 
 		// MED blocks were expanded together with their effect columns.

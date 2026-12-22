@@ -527,6 +527,7 @@ void PlayerSTD::restart(mp_uint32 startPosition/* = 0*/, mp_uint32 startRow/* = 
 	if (chninfo == NULL)
 		return;
 
+	rowLoop={};
 	if (midi) midi->stop();
 	amigaFilter=module->header.med.filterOn;
 	bpm	= module->header.speed;
@@ -3200,7 +3201,7 @@ void PlayerSTD::tickhandler()
 
 			// Keep track of visited rows
 			mp_sint32 absolutePos = poscnt*256+rowcnt;
-			if (isRowVisited(absolutePos) && !repeat)
+			if (isRowVisited(absolutePos) && !repeat && !rowLoop.remaining)
 			{
 				// pattern loop active?
 				bool b = false;
@@ -3306,6 +3307,20 @@ void PlayerSTD::tickhandler()
 			{
 				BPMCounter = adder = 0;
 				return;
+			}
+
+			// Wrap at the last tick of the row. Restarting the player
+			// from a UI timer here would drop pending external clocks.
+			if (rowLoop.remaining && !--rowLoop.remaining && patternIndexToPlay==-1 &&
+			    rowLoop.order<module->header.ordnum &&
+			    rowLoop.row<module->phead[module->header.ord[rowLoop.order]].rows) {
+				rowLoop.remaining=rowLoop.length;
+				startNextRow=-1;
+				setNewPosition(rowLoop.order);
+				patternIndex=module->header.ord[poscnt];
+				rowcnt=rowLoop.row;
+				RESET_ALL_LOOPING
+				goto nextrow;
 			}
 
 			if (patternIndexToPlay == -1)
