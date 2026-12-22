@@ -68,10 +68,6 @@ static const SongFormat &songFormatFor(const char *name)
 	return formats[0];
 }
 
-#ifdef MILKY_MUI_OCTAMED
-#include "MUILiveSynthController.inc"
-#endif
-
 class Session : private MEDPageState
 {
 	std::unique_ptr<ModuleEditor> editor;
@@ -635,7 +631,10 @@ class Session : private MEDPageState
 		const int row=edit.getCursor().row, ins=doc.getCurrentInstrumentIndex();
 #ifdef MILKY_MUI_OCTAMED
 		if (action>=SynthRow && action<=WaveDrawRight) {
-			liveSynth.command(doc,view.live,entry,action,inputValue());
+			auto result=liveSynth.command(doc,view.live,entry,action,inputValue());
+			if (result.question && confirm(result.question))
+				result=liveSynth.command(doc,view.live,entry,action,inputValue(),true);
+			if (result.notice) message(result.notice);
 			return;
 		}
 		if (action==SynthApplied) liveSynth.leave();

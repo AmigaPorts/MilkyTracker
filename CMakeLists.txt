@@ -430,7 +430,7 @@ if(MILKYPLAY_TESTS)
     target_include_directories(tracker_layout_tests PRIVATE src/tracker)
     add_test(NAME tracker_layout COMMAND tracker_layout_tests)
     add_executable(ppui_play_tests tests/PPUIPlay.cpp src/tracker/MEDPlayLayout.cpp src/tracker/MEDPageLayout.cpp
-        src/tracker/PPUIControlPanel.cpp)
+        src/tracker/PPUIControlPanel.cpp src/tracker/MEDSynthView.cpp)
     target_include_directories(ppui_play_tests PRIVATE src/tracker src/ppui/osinterface/posix)
     target_link_libraries(ppui_play_tests PRIVATE ppui milkyplay)
     add_test(NAME ppui_play COMMAND ppui_play_tests)

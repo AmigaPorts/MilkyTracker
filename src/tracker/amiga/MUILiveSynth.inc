@@ -1,13 +1,14 @@
 // The two signal areas are the only graphics on this page. The command
 // columns, including the selectable rows, are native MUI text objects.
-class LiveSynthPanel
+class LiveSynthPanel : private TrackerUIUpdates
 {
+	ClassicPanel<4> emptyPanel;
 	ClassicPanel<16> upper;
 	ClassicPanel<80> lower;
 	ClassicPanel<6> columns[4];
 	ClassicPanel<1> entries[4];
-	Object *cells[4][6],*speed[2],*index,*hex,*last,*length,*stretch,*volume,*start,*end;
-	Object *edit[2],*pixel,*line,*blend,*left;
+	Object *cells[4][6],*controls[WaveDrawRight-SynthRow+1],*values[4],*left;
+	Object *&control(int id) { return controls[id-SynthRow]; }
 	unsigned firstBinding,lastBinding;
 	bool unavailable;
 	// The panel bevel ends at the sides of the bottom bank. A single
@@ -23,10 +24,6 @@ class LiveSynthPanel
 		return obj;
 	}
 	Object *label(const char *s) { return field(s,0,false,false,&panelKeyFont); }
-	ClassicSlot button(Action a,const char *name,WORD x,WORD y,WORD w,WORD h=11)
-	{
-		return {key(a,name,0,0,&panelKeyFont),x,y,w,h};
-	}
 	Object *numeric(Action a,bool sign=false)
 	{
 		return bindControl(MUI_NewObject(MUIC_String,NoFrame,InnerSpacing(0,0),MUIA_Font,(ULONG)font,
@@ -56,11 +53,43 @@ class LiveSynthPanel
 			MUIA_FixHeight,64,MUIA_FillArea,FALSE,TAG_DONE),side?WaveDrawRight:WaveDraw);
 		return graph[side];
 	}
-	static void number(Object *obj,int n,const char *format="%d")
+	void setLabel(int id,const char *label) override
 	{
-		char s[12]={};
-		if (n>=0) snprintf(s,sizeof s,format,n);
-		textField(obj,s);
+		if (id>=SynthCell) textField(cells[(id-SynthCell)/6][(id-SynthCell)%6],label);
+		else if (id>=WaveHex) textField(values[id-WaveHex],label);
+		else if (id==WaveIndex || id==WaveLength)
+			quiet(control(id),MUIA_String_Contents,(ULONG)label);
+		else textField(control(id),label);
+	}
+	void select(int id,bool on) override
+	{
+		highlight(id>=SynthCell ? cells[(id-SynthCell)/6][(id-SynthCell)%6] : control(id),on);
+	}
+	void setValue(int,int,int) override {}
+	Object *gadget(const TrackerUI::Item &r)
+	{
+		using U=TrackerUI;
+		const Action a=Action(r.id);
+		switch (r.kind) {
+		case U::Waveform: return framed(a==WaveDraw ? left : area(1),Recessed);
+		case U::List: return column((a-SynthCell)/6,r.x,r.width).object;
+		case U::Label:
+			if (a==None) return label(r.text);
+			return framed(values[a-WaveHex]=field("",0,false),Recessed);
+		case U::Entry: {
+			const bool sign=a==WaveStretch || a==WaveVolume;
+			const int i=a==WaveIndex ? 0 : a==WaveLength ? 1 : a==WaveStretch ? 2 : 3;
+			Object *field=control(a)=numeric(a,sign);
+			return entries[i].make(r.x+2,r.y+1,r.width-4,r.height-2,
+				{{field,WORD(r.x+(sign?3:6)),WORD(r.y+(sign?1:2)),WORD(sign?32:24),8}},
+				sign ? Raised : Recessed);
+		}
+		case U::Button:
+			if (r.style&U::ArrowMask)
+				return arrow(a,(r.style&U::ArrowMask)==U::Up ? MUII_ArrowUp : MUII_ArrowDown,r.width);
+			return control(a)=r.style&U::Compact ? key(a,r.text,0,0,&panelKeyFont) : key(a,r.text);
+		default: return nullptr;
+		}
 	}
 public:
 	Object *graph[2];
@@ -72,94 +101,47 @@ public:
 	Object *body()
 	{
 		edgeCount=0;
-		auto *empty=group(Vertical,{label("NO LIVE MED PROGRAM"),key(SynthEditor,"MILKYSYNTH / MED"),
-			group(Horizontal,{key(MEDSynth,"SYNTH"),key(MEDHybrid,"HYBRID")})});
+		struct Empty : TrackerUI {
+			std::vector<ClassicSlot> children;
+			void create(const Item &item) override
+			{
+				auto *control=item.kind==Label ? field(item.text,0,false,false,&panelKeyFont) : key(Action(item.id),item.text);
+				children.push_back({control,WORD(item.x),WORD(item.y),WORD(item.width),WORD(item.height)});
+			}
+			void endPanel() override {}
+		} choice;
+		buildMEDSynthEmpty(choice);
+		auto *empty=emptyPanel.makeGroup(14,79,256,64,choice.children,Flat);
 		// Only the live controls need a program. Keep the shared editor
 		// and conversion buttons usable for sample instruments.
 		firstBinding=ui.count;
 		unavailable=false;
 		left=group(Pages,{area(0),empty,label("HYBRID PCM"),label("NEEDS 2-128 BYTE LOOP")},256,64);
-		index=numeric(WaveIndex);
-		length=numeric(WaveLength);
-		stretch=numeric(WaveStretch,true);
-		volume=numeric(WaveVolume,true);
-		// In the Workbench scroll group MUI 3.8 clips the combined page.
-		// Keep the waveform bank and controls in separate layout hooks.
-		Object *waves=upper.make(0,77,640,67,{
-			{edge(White),1,77,639,1},{edge(Shadow),0,77,1,1},
-			{edge(Shadow),0,78,2,66},{edge(White),638,78,2,66},
-			{framed(left,Recessed),12,78,260,66},{framed(area(1),Recessed),370,78,260,66},
-			button(WaveCopyLeft,"<COPY",272,78,49),button(WaveCopyRight,"COPY>",321,78,49),
-			button(WaveExchange,"<EXCHANGE>",272,89,98),
-			button(WaveMix,"<MIX",272,100,48),button(WaveAdd,"<ADD",320,100,50),
-			{edit[0]=key(WaveEditLeft,"<EDIT",0,0,&panelKeyFont),272,111,48,11},
-			{edit[1]=key(WaveEditRight,"EDIT>",0,0,&panelKeyFont),320,111,50,11},
-			button(WaveUndo,"UNDO",272,122,98),button(WaveAll,"RANGE ALL",272,133,98),
-		});
-		Object *controls=lower.make(0,144,640,53,{
-			{edge(Shadow),0,144,2,52},{edge(White),638,144,2,52},
-			{edge(Shadow),0,196,69,1},{edge(Shadow),310,196,329,1},
-			{edge(White),639,196,1,1},
-			{label("WF:"),10,147,21,5},{entries[0].make(33,145,28,9,{{index,37,146,24,8}},Recessed),31,144,32,11},
-			{framed(hex=field("",0,false),Recessed),63,144,24,11},
-			button(WavePrev,"-",87,144,20),button(WaveNext,"+",107,144,20),
-			{label("/"),127,146,12,7},{framed(last=field("",0,false),Recessed),139,144,28,11},
-			{label("LEN:"),167,147,31,5},{entries[1].make(200,145,28,9,{{length,204,146,24,8}},Recessed),198,144,32,11},
-			button(WaveShorter,"-",230,144,20),button(WaveLonger,"+",250,144,20),
-			{pixel=key(WavePixel,"PIXEL",0,0,&panelKeyFont),272,144,44,11},
-			{line=key(WaveLine,"LINE",0,0,&panelKeyFont),316,144,38,11},
-			{blend=key(WaveBlend,"MIX",0,0,&panelKeyFont),354,144,34,11},
-			{label("ADD:"),8,158,30,5},{label("DEL:"),8,169,30,5},
-			button(WaveInsert,"HERE",38,155,42),button(WaveAppend,"LAST",80,155,42),
-			button(WaveDelete,"HERE",38,166,42),button(WaveDropLast,"LAST",80,166,42),
-			{label("RNG:"),123,158,29,5},button(WaveCut,"CUT",152,155,32),
-			button(WaveCopy,"COPY",184,155,40),button(WavePaste,"PASTE",224,155,46),
-			button(WaveClear,"CLR",270,155,30),button(WaveDouble,"DBL",300,155,30),
-			button(WaveReverse,"REV",330,155,30),button(WaveRotateLeft,"<",360,155,14),
-			button(WaveRotateRight,">",374,155,14),{label("TRANSFORM:"),123,169,71,5},
-			button(WaveMark,"START",194,166,50),button(WaveTransform,"DO!!",244,166,56),
-			{label("STRETCH:"),9,180,60,5},{label("VOL.CHG.:"),7,190,62,5},
-			{entries[2].make(71,178,35,8,{{stretch,72,178,32,8}},Raised),69,177,39,10},
-			{entries[3].make(71,188,35,8,{{volume,72,188,32,8}},Raised),69,187,39,10},
-			button(WaveFirst,"<",108,177,14,20),button(WaveMiddle,"+",122,177,14,20),button(WaveLast,">",136,177,14,20),
-			button(WaveSine,"SIN",150,177,40,10),button(WaveDown,"RMP-",190,177,40,10),
-			button(WaveTriangle,"TRI",150,187,40,10),button(WaveUp,"RMP+",190,187,40,10),
-			button(WaveSquare,"SQR",230,177,40,10),button(WaveNoise,"NOIS",270,177,40,10),
-			button(WaveZero,"CLR",230,187,40,10),button(WaveReset,"ALL",270,187,40,10),
-			{label("SPEED:"),330,168,45,5},{label("VOL"),316,177,30,5},{label("WF"),316,188,30,5},
-			{speed[0]=key(SynthVolSpeed,""),346,174,20,11},{speed[1]=key(SynthWaveSpeed,""),346,185,20,11},
-			{arrow(SynthFaster,MUII_ArrowUp,20),366,174,20,11},{arrow(SynthSlower,MUII_ArrowDown,20),366,185,20,11},
-			column(0,394,28),column(1,423,20),column(2,444,36),column(3,481,36),
-			{arrow(SynthUp,MUII_ArrowUp,12),517,146,12,25},{arrow(SynthDown,MUII_ArrowDown,12),517,171,12,25},
-			button(SynthInsert,"INS",530,146,32),button(SynthDelete,"DEL",562,146,32),
-			button(SynthTransition,"G.TRN",594,146,36),{label("RANGE START"),536,161,90,5},
-			{label("RANGE END"),536,179,76,5},
-			{framed(start=field("",0,false),Recessed),539,167,32,11},
-			{framed(end=field("",0,false),Recessed),539,185,32,11},
-			button(WaveStartDown,"-",571,167,20),button(WaveStartUp,"+",591,167,20),
-			button(WaveEndDown,"-",571,185,20),button(WaveEndUp,"+",591,185,20)
-		});
+		struct Banks : TrackerUI {
+			LiveSynthPanel &page;
+			std::vector<ClassicSlot> top,bottom;
+			explicit Banks(LiveSynthPanel &page):page(page) {}
+			void create(const Item &r) override
+			{
+				auto &slots=r.y<144 ? top : bottom;
+				slots.push_back({page.gadget(r),WORD(r.x),WORD(r.y),WORD(r.width),WORD(r.height)});
+			}
+			void endPanel() override {}
+		} banks(*this);
+		banks.top={{edge(White),1,77,639,1},{edge(Shadow),0,77,1,1},
+		           {edge(Shadow),0,78,2,66},{edge(White),638,78,2,66}};
+		banks.bottom={{edge(Shadow),0,144,2,52},{edge(White),638,144,2,52},
+		              {edge(Shadow),0,196,69,1},{edge(Shadow),310,196,329,1},{edge(White),639,196,1,1}};
+		buildMEDSynthLayout(banks);
+		auto *waves=upper.makeGroup(0,77,640,67,banks.top,Flat);
+		auto *buttons=lower.makeGroup(0,144,640,53,banks.bottom,Flat);
 		lastBinding=ui.count;
-		return group(Vertical,{waves,controls},640,120);
+		return group(Vertical,{waves,buttons},640,120);
 	}
-	bool editing(ULONG active) const
+	bool editing(ULONG active)
 	{
-		return active && (active==(ULONG)index || active==(ULONG)length ||
-			active==(ULONG)stretch || active==(ULONG)volume);
-	}
-	Action shortcut(unsigned code,bool entry)
-	{
-		switch (code) {
-		case 0x4c: return SynthUp;
-		case 0x4d: return SynthDown;
-		case 0x4e: return SynthRight;
-		case 0x4f: return SynthLeft;
-		}
-		if (!entry) return None;
-		if (code==0x44) return SynthInsert;
-		if (code==0x46) return SynthDelete;
-		int n=MEDKeys::digit(code);
-		return n>=0 && n<16 ? Action(SynthDigit+n) : None;
+		return active && (active==(ULONG)control(WaveIndex) || active==(ULONG)control(WaveLength) ||
+			active==(ULONG)control(WaveStretch) || active==(ULONG)control(WaveVolume));
 	}
 	Action handle(Action a)
 	{
@@ -170,21 +152,19 @@ public:
 				int x=w->MouseX-WORD(value(obj,MUIA_LeftEdge));
 				int y=w->MouseY-WORD(value(obj,MUIA_TopEdge));
 				if (x<0 || x>=int(value(obj,MUIA_Width)) || y<0 || y>=48) continue;
-				input=c<2 ? y/8-2 : (c-2)*6+y/8;
-				return c<2 ? SynthRow : SynthColumn;
+				return SynthView::cell(c*6+y/8,input);
 			}
 			return None;
 		}
 		if (a==WaveIndex || a==WaveLength || a==WaveStretch || a==WaveVolume) {
-			auto *field=a==WaveIndex ? index : a==WaveLength ? length : a==WaveStretch ? stretch : volume;
+			auto *field=control(a);
 			const char *str=(const char *)value(field,MUIA_String_Contents);
-			const bool valid=str && *str && (*str!='-' || str[1]) && !strchr(str+1,'-');
-			input=valid ? atoi(str) : 0;
+			const bool valid=SynthView::numeric(str,input);
 			if (a==WaveIndex) {
-				if (ui.last.live.index) quiet(index,MUIA_String_Integer,ui.last.live.index);
-				else quiet(index,MUIA_String_Contents,(ULONG)"0");
+				if (ui.last.live.index) quiet(field,MUIA_String_Integer,ui.last.live.index);
+				else quiet(field,MUIA_String_Contents,(ULONG)"0");
 			}
-			else if (a==WaveLength) quiet(length,MUIA_String_Integer,ui.last.live.waves[0].size);
+			else if (a==WaveLength) quiet(field,MUIA_String_Integer,ui.last.live.waves[0].size);
 			SetAttrs(window,MUIA_Window_ActiveObject,MUIV_Window_ActiveObject_None,TAG_DONE);
 			if (!valid) return None;
 		}
@@ -209,44 +189,12 @@ public:
 		}
 		const int page=!s.count ? 1 : s.waves[0].size ? 0 : s.hybrid && !s.index ? 2 : 3;
 		SetAttrs(left,MUIA_Group_ActivePage,page,TAG_DONE);
-		// MUI 3.8 treats a newly created empty string as integer zero.
-		// Set the actual text so wave zero is visible on first entry.
-		if (s.index) quiet(index,MUIA_String_Integer,s.index);
-		else quiet(index,MUIA_String_Contents,(ULONG)(s.count?"0":""));
-		number(hex,s.count?s.index:-1,"%02X");
-		number(last,s.count-1,"%02d");
-		if (s.waves[0].size) quiet(length,MUIA_String_Integer,s.waves[0].size);
-		else quiet(length,MUIA_String_Contents,(ULONG)"");
-		number(start,s.count?s.start:-1);
-		number(end,s.count?s.end:-1);
+		s.update(*this);
 		for (int c=0;c<2;++c) {
-			auto &t=s.tables[c];
-			number(speed[c],s.count?t.speed:-1,"%X");
-			highlight(speed[c],s.count && s.speedTable==c);
-			highlight(edit[c],s.count && int(s.right)==c);
 			if ((c || s.waves[0].size) && (v.ins!=old.ins || s.count!=old.live.count || s.right!=old.live.right ||
 			    s.start!=old.live.start || s.end!=old.live.end ||
 			    memcmp(&s.waves[c],&old.live.waves[c],sizeof(MEDWave))))
 				MUI_Redraw(graph[c],MADF_DRAWOBJECT);
-		}
-		highlight(pixel,!s.line);
-		highlight(line,s.line);
-		highlight(blend,s.blend);
-		for (int i=0;i<6;++i) {
-			int row=s.row+i-2;
-			bool valid=s.count && row>=0 && row<128;
-			number(cells[0][i],valid?row:-1,"%03d");
-			number(cells[1][i],valid?row:-1,"%02X");
-			for (int c=0;c<2;++c) {
-				auto &t=s.tables[c];
-				auto *obj=cells[2+c][i];
-				if (valid && row<t.length) {
-					auto *name=MEDTableEditor::mnemonic(c,t.bytes[row]);
-					if (name) textField(obj,name);
-					else number(obj,t.bytes[row],"%02X");
-				} else textField(obj,"");
-				if (i==2) highlight(obj,s.count && c==s.column);
-			}
 		}
 	}
 	void paint(RastPort &screen,const SynthView &s,int side)
@@ -265,19 +213,7 @@ public:
 		UBYTE *mask=traceMasks;
 		memset(mask,0,64*32);
 		auto point=[&](int i,int j) { mask[32*j+i/4]|=0xc0>>((i&3)*2); };
-		for (int j=1;j<64;j+=2) {
-			int tick=(j&3)==3 || j==29 ? 3 : 2;
-			for (int i=0;i<tick;++i) { point(i,j); point(127-i,j); }
-		}
-		for (int j=side?3:11;j<64;j+=8) for (int i=7;i<127;i+=8) point(i,j);
-		for (int i=7;i<=63;i=2*i+1) {
-			point(i,62);
-			point(i,63);
-		}
-		memset(mask+31*32,255,32);
-		for (int i=1;i<128;i+=2) { point(i,29); point(i,30); }
-		for (int i=3;i<128;i+=4) { point(i,32); point(i,33); }
-		for (int i=3;i<128;i+=8) if (i<20 || i>106) point(i,34);
+		SynthView::grid(side,point);
 		SetAPen(&rp,pen(Ink));
 		SetBPen(&rp,pen(Paper));
 		SetDrMd(&rp,JAM2);

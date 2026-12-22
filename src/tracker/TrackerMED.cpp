@@ -20,6 +20,7 @@
 #include "MEDMappedCell.h"
 #include "PPUIMEDPage.h"
 #include "PPUIMEDScore.h"
+#include "PPUIMEDSynth.h"
 #include "PPUIMEDLibrary.h"
 #include "MessageBoxContainer.h"
 #include "StaticText.h"
@@ -68,6 +69,12 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 	std::unique_ptr<PPUIMEDLibrary> library;
 	std::unique_ptr<PPUIMEDScore> score;
 	ModuleEditor *scoreOwner=nullptr;
+	static constexpr int synthBase=0x50000;
+	std::unique_ptr<PPUIMEDSynth> synth;
+	LiveSynthController liveSynth;
+	SynthView live={};
+	ModuleEditor *synthOwner=nullptr;
+	bool refreshSynth=false;
 	MEDPageState state;
 	MEDAdvance advance;
 	void beforeRowMove() override
@@ -496,10 +503,57 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 		update(true);
 		library->repaint();
 	}
+	void synthCommand(Action a,int input=0,bool approved=false)
+	{
+		auto &doc=*tracker.moduleEditor;
+		auto result=liveSynth.command(doc,live,tracker.recorderLogic->getRecordMode(),a,input,approved);
+		if (result.question || result.notice) {
+			if (tracker.screen->getModalControl()) return;
+			pending=result.question ? a : None;
+			pendingDoc=&doc;
+			pendingValue=doc.getCurrentInstrumentIndex();
+			delete tracker.dialog;
+			tracker.dialog=new PPDialogBase(tracker.screen,this,PP_DEFAULT_ID,
+				result.question ? result.question : result.notice,
+				result.question ? PPDialogBase::MessageBox_OKCANCEL : PPDialogBase::MessageBox_OK);
+			tracker.dialog->show();
+			return;
+		}
+		synth->update(live);
+		tracker.updateWindowTitle();
+	}
+	void synthEvent(Action a,PPControl *control,PPEvent *event)
+	{
+		int input=0;
+		if (a==MEDSynth || a==MEDHybrid || a==SynthEditor) {
+			liveSynth.leave();
+			refreshSynth=true;
+			tracker.medAction(a);
+			return;
+		}
+		if (!live.count) return;
+		if (a>=SynthCell && a<=SynthCellLast) {
+			a=SynthView::cell(a-SynthCell,input);
+		} else if (a==WaveDraw || a==WaveDrawRight) {
+			if (event->getDataSize()!=sizeof(input)) return;
+			std::memcpy(&input,event->getDataPtr(),sizeof(input));
+		} else if (a==WaveIndex || a==WaveLength || a==WaveStretch || a==WaveVolume) {
+			if (event->getID()!=eValueChanged) return;
+			auto *field=static_cast<PPListBox *>(control);
+			// PPListBox sends eValueChanged before it exits editing. Refresh
+			// canonical lengths and indices once the field releases focus.
+			refreshSynth=true;
+			if (!SynthView::numeric(field->getItem(0).getStrBuffer(),input)) return;
+		}
+		synthCommand(a,input);
+	}
 	pp_int32 ActionOkay(PPObject *) override
 	{
 		if (pending!=None && pendingDoc==tracker.moduleEditor) {
-			if (pending>=ListAddName && pending<=SavePathsSystem) {
+			if (pending==WaveReset) {
+				if (synth && lower==LiveSynthPage && pendingValue==pendingDoc->getCurrentInstrumentIndex())
+					synthCommand(pending,0,true);
+			} else if (pending>=ListAddName && pending<=SavePathsSystem) {
 				if (library && lower==SampleList && pendingValue==pendingDoc->getCurrentInstrumentIndex())
 					libraryCommand(pending,true);
 			} else if (pendingBlock==pendingDoc->getCurrentPatternIndex())
@@ -542,6 +596,7 @@ public:
 	void resetDocument()
 	{
 		scoreOwner=nullptr;
+		synthOwner=nullptr;
 		paletteOwner=nullptr;
 		pending=None;
 		armed=None;
@@ -551,16 +606,37 @@ public:
 	{
 		if (!root->isVisible()) return false;
 		if (active!=FilePage && lower==NotationPage && score && score->editing()) return true;
+		if (active!=FilePage && lower==LiveSynthPage && synth && synth->editing()) return true;
 		if (!page()) return false;
 		if (active==FilePage && browser.list->gotFocus()) return true;
 		for (auto *field:page()->fields) if (field->isEditing()) return true;
 		return false;
 	}
-	bool pick(PPEvent *event)
+	bool handleKey(PPEvent *event)
 	{
-		if (!root->isVisible() || active!=TransposePage || !state.trans.picking ||
-		    event->getID()!=eKeyDown || event->getDataSize()<4) return false;
+		if (!root->isVisible() || event->getID()!=eKeyDown || event->getDataSize()<4) return false;
 		const auto *keys=static_cast<const pp_uint16 *>(event->getDataPtr());
+		if (active!=FilePage && lower==LiveSynthPage && synth && live.count && !tracker.forwardingMidi && !getKeyModifier()) {
+			const int key=keys[0];
+			int raw=-1,digit=-1;
+			switch (key) {
+			case VK_UP: raw=0x4c; break;
+			case VK_DOWN: raw=0x4d; break;
+			case VK_LEFT: raw=0x4f; break;
+			case VK_RIGHT: raw=0x4e; break;
+			case VK_RETURN: raw=0x44; break;
+			case VK_DELETE: raw=0x46; break;
+			default:
+				if (key>='0' && key<='9') digit=key-'0';
+				if (key>='A' && key<='F') digit=10+key-'A';
+			}
+			auto a=SynthView::shortcut(raw,digit,tracker.recorderLogic->getRecordMode());
+			if (a!=None) {
+				synthCommand(a);
+				return true;
+			}
+		}
+		if (active!=TransposePage || !state.trans.picking) return false;
 		int pitch=tracker.getPatternEditorControl()->ScanCodeToNote(keys[1]);
 		if (keys[0]!=VK_ESCAPE) {
 			if (pitch<1 || pitch>120) return false;
@@ -573,6 +649,7 @@ public:
 	void showBody(bool on)
 	{
 		auto *grid=tracker.getPatternEditorControl();
+		if (synth) synth->show(grid,on && active!=FilePage && lower==LiveSynthPage);
 		if (score) score->show(grid,on && active!=FilePage && lower==NotationPage);
 		if (library) library->show(grid,on && active!=FilePage && lower==SampleList);
 		if (active==FilePage) browser.show(grid,on);
@@ -607,6 +684,12 @@ public:
 	}
 	void switchBody(Action next)
 	{
+		if (next!=lower) liveSynth.leave();
+		if (next==LiveSynthPage && !synth)
+			synth.reset(new PPUIMEDSynth(tracker.screen,this,synthBase,tracker.getPatternEditorControl(),
+				{TrackerConfig::colorThemeMain,TrackerConfig::colorPatternEditorBackground,
+				 TrackerConfig::colorPatternEditorNote,TrackerConfig::colorPatternEditorCursorLine,
+				 TrackerConfig::colorPatternEditorInstrument}));
 		if (next==NotationPage && !score)
 			score.reset(new PPUIMEDScore(tracker.screen,this,scoreBase,tracker.getPatternEditorControl(),
 				{TrackerConfig::colorThemeMain,TrackerConfig::colorPatternEditorNote,
@@ -722,6 +805,18 @@ public:
 		char song[64]={};
 		doc.getTitle(song,ModuleEditor::MAX_TITLETEXT);
 		if (refreshFields) { force=true; refreshFields=false; }
+		if (active!=FilePage && lower==LiveSynthPage && synth && !tracker.screen->getModalControl() &&
+		    (force || ins!=instrument || synthOwner!=&doc || refreshSynth)) {
+			if (synthOwner!=&doc) {
+				liveSynth.leave();
+				live={};
+				live.waves[1].size=128;
+				synthOwner=&doc;
+			}
+			liveSynth.refresh(doc,live,true);
+			refreshSynth=false;
+			synth->update(live);
+		}
 		if (active!=FilePage && lower==NotationPage && score) {
 			auto &edit=*doc.getPatternEditor();
 			if (scoreOwner!=&doc) {
@@ -767,6 +862,7 @@ public:
 		ui.select(ToggleChord,chord);
 		for (int i=PlayPage;i<=RangePage;++i) ui.select(i,active==i);
 		ui.select(SampleList,active!=FilePage && lower==SampleList);
+		ui.select(LiveSynthPage,active!=FilePage && lower==LiveSynthPage);
 		ui.select(NotationPage,active!=FilePage && lower==NotationPage);
 		ui.select(PatternPage,active!=FilePage && lower==PatternPage);
 		ui.select(ToggleEntry,entry);
@@ -803,6 +899,11 @@ public:
 		if (event->getID()!=eCommand && event->getID()!=eValueChanged) return 0;
 		auto *control=static_cast<PPControl *>(sender);
 		int id=control->getID();
+		if (id>=synthBase && id<synthBase+ActionCount) {
+			if (active!=FilePage && lower==LiveSynthPage && synth)
+				synthEvent(Action(id-synthBase),control,event);
+			return 0;
+		}
 		if (id>=scoreBase+StaffClick && id<=scoreBase+ScoreLast) {
 			scoreEvent(Action(id-scoreBase),control,event);
 			return 0;
@@ -872,7 +973,7 @@ Action Tracker::medPad(unsigned raw) const
 
 void Tracker::resetMEDDocument() { if (medPanel) medPanel->resetDocument(); }
 bool Tracker::editingMEDField() const { return medPanel && medPanel->editing(); }
-bool Tracker::pickMEDNote(PPEvent *event) { return medPanel && medPanel->pick(event); }
+bool Tracker::handleMEDPanelKey(PPEvent *event) { return medPanel && medPanel->handleKey(event); }
 
 void Tracker::showMEDPanel(bool show)
 {
@@ -1031,10 +1132,17 @@ bool Tracker::medAction(Action action,int value)
 	case Instruments: eventKeyDownBinding_InvokeSectionInstruments(); break;
 	case Samples: eventKeyDownBinding_InvokeSectionSamples(); break;
 #ifdef SYNTH
-	case MEDSynth: case MEDHybrid: case LiveSynthPage: case MessageEditor:
+	case LiveSynthPage:
+		if (medPanel && medLayout && !(getKeyModifier()&KeyModifierSHIFT)) {
+			medPanel->switchBody(action);
+			break;
+		}
+		action=SynthEditor;
+		// Fall through to the combined editor on Shift-SYNTH.
+	case SynthEditor: case MEDSynth: case MEDHybrid: case MessageEditor:
 		if (screen->getModalControl()) return false;
 		delete dialog;
-		dialog=new DialogInstrumentSynth(screen,nullptr,doc,*playerMaster,action==LiveSynthPage ? MEDSynth : action);
+		dialog=new DialogInstrumentSynth(screen,nullptr,doc,*playerMaster,action);
 		dialog->show();
 		break;
 #endif

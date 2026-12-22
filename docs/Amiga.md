@@ -61,9 +61,17 @@ Select another upper tool to restore the score or **====** for the pattern.
 in FILES, then select SLIST and click ADD under DIR. **>CD** saves the
 index in the current directory. **>CFG** saves it beside the tracker settings.
 
-The desktop editor retains its PPUI pattern, scopes and tabs. SYNTH opens
-the shared synth editor. The in-place waveform editor,
-E1–E3 displays, classic grid and welcome screen still need desktop
+**SYNTH** replaces the pattern with the live MED waveform and command
+tables in both PPUI and native MUI. Select a synth instrument, choose
+a waveform on the left and use the right side as a work buffer. Enable
+**E**, select a VOL or WF table cell and type two hexadecimal digits.
+The arrows move between cells. Return inserts a step and Delete removes it.
+**Shift+SYNTH** opens the combined MilkySynth and MED editor. For an
+instrument without a live program, the left panel offers that editor and
+the SYNTH and HYBRID conversion options. **====** returns to the grid.
+
+The desktop editor retains its PPUI pattern, scopes and tabs.
+E1–E3 displays, the classic grid and the welcome screen still need desktop
 support. PTKEY, NO16, MOUSE2, DEP2, Workbench controls and SAVE PREFS
 remain disabled in desktop MISC.
 

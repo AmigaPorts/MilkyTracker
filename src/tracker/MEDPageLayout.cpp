@@ -428,3 +428,116 @@ void buildMEDPageLayout(TrackerUI &ui,Action page)
 	default: break;
 	}
 }
+
+void buildMEDSynthEmpty(TrackerUI &ui)
+{
+	using U=TrackerUI;
+	ui.create({U::Label,None,70,83,140,10,"NO LIVE MED PROGRAM",U::Compact});
+	ui.create({U::Button,SynthEditor,22,96,240,20,"MILKYSYNTH / MED",0});
+	ui.create({U::Button,MEDSynth,22,117,120,21,"SYNTH",0});
+	ui.create({U::Button,MEDHybrid,142,117,120,21,"HYBRID",0});
+}
+
+// Page 13, hunk 9+$10fc. Keep the two 67+53 line banks separate so MUI
+// can lay them out inside a scrolling Workbench window.
+void buildMEDSynthLayout(TrackerUI &ui)
+{
+	using U=TrackerUI;
+	auto key=[&](Action id,const char *label,int x,int y,int w,int h=11,unsigned style=U::Compact) {
+		ui.create({U::Button,id,x,y,w,h,label,style});
+	};
+	auto text=[&](const char *label,int x,int y,int w,int h=5) {
+		ui.create({U::Label,None,x,y,w,h,label,U::Compact});
+	};
+	auto value=[&](Action id,int x,int y,int w) {
+		ui.create({U::Label,id,x,y,w,11,"",U::InsetFrame});
+	};
+	ui.create({U::Waveform,WaveDraw,12,78,260,66,"",U::InsetFrame});
+	ui.create({U::Waveform,WaveDrawRight,370,78,260,66,"",U::InsetFrame});
+	key(WaveCopyLeft,"<COPY",272,78,49);
+	key(WaveCopyRight,"COPY>",321,78,49);
+	key(WaveExchange,"<EXCHANGE>",272,89,98);
+	key(WaveMix,"<MIX",272,100,48);
+	key(WaveAdd,"<ADD",320,100,50);
+	key(WaveEditLeft,"<EDIT",272,111,48);
+	key(WaveEditRight,"EDIT>",320,111,50);
+	key(WaveUndo,"UNDO",272,122,98);
+	key(WaveAll,"RANGE ALL",272,133,98);
+
+	text("WF:",10,147,21);
+	ui.create({U::Entry,WaveIndex,31,144,32,11,"",U::InsetFrame});
+	value(WaveHex,63,144,24);
+	key(WavePrev,"-",87,144,20);
+	key(WaveNext,"+",107,144,20);
+	text("/",127,146,12,7);
+	value(WaveCount,139,144,28);
+	text("LEN:",167,147,31);
+	ui.create({U::Entry,WaveLength,198,144,32,11,"",U::InsetFrame});
+	key(WaveShorter,"-",230,144,20);
+	key(WaveLonger,"+",250,144,20);
+	key(WavePixel,"PIXEL",272,144,44);
+	key(WaveLine,"LINE",316,144,38);
+	key(WaveBlend,"MIX",354,144,34);
+	text("ADD:",8,158,30);
+	text("DEL:",8,169,30);
+	key(WaveInsert,"HERE",38,155,42);
+	key(WaveAppend,"LAST",80,155,42);
+	key(WaveDelete,"HERE",38,166,42);
+	key(WaveDropLast,"LAST",80,166,42);
+	text("RNG:",123,158,29);
+	key(WaveCut,"CUT",152,155,32);
+	key(WaveCopy,"COPY",184,155,40);
+	key(WavePaste,"PASTE",224,155,46);
+	key(WaveClear,"CLR",270,155,30);
+	key(WaveDouble,"DBL",300,155,30);
+	key(WaveReverse,"REV",330,155,30);
+	key(WaveRotateLeft,"<",360,155,14);
+	key(WaveRotateRight,">",374,155,14);
+	text("TRANSFORM:",123,169,71);
+	key(WaveMark,"START",194,166,50);
+	key(WaveTransform,"DO!!",244,166,56);
+	text("STRETCH:",9,180,60);
+	text("VOL.CHG.:",7,190,62);
+	ui.create({U::Entry,WaveStretch,69,177,39,10,"",U::RaisedFrame});
+	ui.create({U::Entry,WaveVolume,69,187,39,10,"",U::RaisedFrame});
+	key(WaveFirst,"<",108,177,14,20);
+	key(WaveMiddle,"+",122,177,14,20);
+	key(WaveLast,">",136,177,14,20);
+	key(WaveSine,"SIN",150,177,40,10);
+	key(WaveDown,"RMP-",190,177,40,10);
+	key(WaveTriangle,"TRI",150,187,40,10);
+	key(WaveUp,"RMP+",190,187,40,10);
+	key(WaveSquare,"SQR",230,177,40,10);
+	key(WaveNoise,"NOIS",270,177,40,10);
+	key(WaveZero,"CLR",230,187,40,10);
+	key(WaveReset,"ALL",270,187,40,10);
+	text("SPEED:",330,168,45);
+	text("VOL",316,177,30);
+	text("WF",316,188,30);
+	key(SynthVolSpeed,"",346,174,20,11,0);
+	key(SynthWaveSpeed,"",346,185,20,11,0);
+	key(SynthFaster,"",366,174,20,11,U::Up);
+	key(SynthSlower,"",366,185,20,11,U::Down);
+	// The columns show the same six addresses in decimal, hexadecimal,
+	// volume and waveform order. The current row is the third.
+	auto column=[&](int c,int x,int w) {
+		ui.create({U::List,SynthCell+c*6,x,146,w,50,"",U::InsetFrame});
+	};
+	column(0,394,28);
+	column(1,423,20);
+	column(2,444,36);
+	column(3,481,36);
+	key(SynthUp,"",517,146,12,25,U::Up);
+	key(SynthDown,"",517,171,12,25,U::Down);
+	key(SynthInsert,"INS",530,146,32);
+	key(SynthDelete,"DEL",562,146,32);
+	key(SynthTransition,"G.TRN",594,146,36);
+	text("RANGE START",536,161,90);
+	text("RANGE END",536,179,76);
+	value(WaveStart,539,167,32);
+	value(WaveEnd,539,185,32);
+	key(WaveStartDown,"-",571,167,20);
+	key(WaveStartUp,"+",591,167,20);
+	key(WaveEndDown,"-",571,185,20);
+	key(WaveEndUp,"+",591,185,20);
+}

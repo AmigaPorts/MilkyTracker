@@ -184,7 +184,7 @@ bool Tracker::mappedKey(int source,int key,int pitch,int volume,bool pressed)
 void Tracker::processShortcuts(PPEvent* event)
 {
 	if (editingMEDField()) return;
-	if (!screen->getModalControl() && pickMEDNote(event)) {
+	if (!screen->getModalControl() && handleMEDPanelKey(event)) {
 		event->cancel();
 		return;
 	}

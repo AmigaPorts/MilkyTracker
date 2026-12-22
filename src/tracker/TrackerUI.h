@@ -11,7 +11,7 @@ TrackerSection trackerSectionFor(int control);
 class TrackerUI
 {
 public:
-	enum Kind { Panel, Button, Label, List, Peak, Scopes, Tabs, Pattern, Piano, InputPanel, Slider, Divider, Entry, Choice, Staff };
+	enum Kind { Panel, Button, Label, List, Peak, Scopes, Tabs, Pattern, Piano, InputPanel, Slider, Divider, Entry, Choice, Staff, Waveform };
 	enum Style {
 		Tiny=1, Flat=2, Toggle=4, Selected=8, Hidden=16, Caption=32,
 		Accent=64, Vertical=128, Compact=256, Highlight=512,

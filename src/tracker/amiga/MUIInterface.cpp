@@ -506,7 +506,7 @@ static bool handleKey(const IntuiMessage *event)
 	#ifdef MILKY_MUI_OCTAMED
 	if (classic && ui.visible==ClassicUI::LiveSynth && activeView->live.count &&
 	    event->Code<128 && !(event->Qualifier & (3|8|48|192))) {
-		Action edit=livePanel.shortcut(event->Code,activeView->entry);
+		Action edit=SynthView::shortcut(event->Code,MEDKeys::digit(event->Code),activeView->entry);
 		if (edit!=None) {
 			DoMethod(application,MUIM_Application_ReturnID,MedCommand+edit);
 			return true;

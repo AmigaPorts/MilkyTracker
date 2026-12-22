@@ -8,8 +8,7 @@
 #ifdef MILKY_MUI_OCTAMED
 #include "MEDLibrary.h"
 #include "MEDStaff.h"
-#include "MEDTableEditor.h"
-#include "MEDWaveEditor.h"
+#include "MEDLiveSynth.h"
 #endif
 
 class ModuleEditor;
@@ -33,14 +32,6 @@ namespace MUIInterface
 	};
 	using TrackerActions::ClassicOptions;
 	using TrackerActions::TransposeView;
-#ifdef MILKY_MUI_OCTAMED
-	struct SynthView {
-		MEDProgram::Table tables[2];
-		int row, column, speedTable, index, count, start, end;
-		MEDWave waves[2];
-		bool right, line, blend, hybrid;
-	};
-#endif
 	struct View : MEDPlayView {
 #ifdef MILKY_MUI_OCTAMED
 		SynthView live;

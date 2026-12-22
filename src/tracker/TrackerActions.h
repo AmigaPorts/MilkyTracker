@@ -102,7 +102,8 @@ namespace TrackerActions
 		TransposeValue, InstrumentNumber, PitchGroup, FineGroup, InstrumentLength, LevelValue,
 		Component0, Component1, Component2, SaveFormatGroup, FileToolGroup, PagePanel, BrowserPanel, DiskName,
 		ScoreNote, ScoreLength, ScoreSigns, ScoreNotes, ScoreRests, ScoreBank0, ScoreBank1, ScoreBank2,
-		ScoreControls, LibraryStatus, ActionCount
+		ScoreControls, LibraryStatus, SynthEditorPanel, WaveHex, WaveCount, WaveStart, WaveEnd,
+		SynthCell, SynthCellLast=SynthCell+23, ActionCount
 	};
 
 	struct ClassicOptions {

@@ -2,6 +2,7 @@
 #include "MEDPlayLayout.h"
 #include "PPUIMEDPage.h"
 #include "PPUIMEDScore.h"
+#include "PPUIMEDSynth.h"
 #include "Graphics.h"
 #include "Screen.h"
 #include "Button.h"
@@ -181,6 +182,47 @@ int main()
 	CHECK(commands.action==ThreeFour);
 	score.show(&grid,false);
 	CHECK(!key(commands.base+FourFour)->isVisible());
+
+	// Page 13 replaces only the grid. Test the conversion actions first,
+	// then the two signal areas, table columns and bank controls.
+	commands.base=0x50000;
+	PPUIMEDSynth synth(&screen,&commands,commands.base,&grid,{theme,paper,ink,theme,ink});
+	SynthView live={};
+	synth.update(live);
+	CHECK(synth.find(SynthEditor)->isVisible() && !synth.find(WaveNext)->isEnabled());
+	click(50,43+123);
+	CHECK(commands.action==MEDSynth);
+	click(180,43+123);
+	CHECK(commands.action==MEDHybrid);
+	live.count=3;
+	live.waves[0].size=live.waves[1].size=128;
+	live.end=127;
+	live.tables[0].speed=2;
+	live.tables[1].speed=5;
+	live.column=1;
+	synth.update(live);
+	screen.paint();
+	CHECK(!synth.find(SynthEditor)->isVisible() && synth.find(WaveNext)->isEnabled());
+	CHECK(key(commands.base+WavePixel)->isPressed());
+	CHECK(key(commands.base+SynthCell+20)->isPressed());
+	CHECK(key(commands.base+SynthVolSpeed)->isPressed());
+	const struct { int x,y; Action action; } synthHits[]={
+		{14,79,WaveDraw},{627,142,WaveDrawRight},{273,80,WaveCopyLeft},{361,81,WaveCopyRight},
+		{281,120,WaveEditLeft},{348,118,WaveEditRight},{108,148,WaveNext},{50,158,WaveInsert},
+		{82,168,WaveDropLast},{234,178,WaveSquare},{277,188,WaveReset},{354,190,SynthWaveSpeed},
+		{374,178,SynthFaster},{524,191,SynthDown},{571,151,SynthDelete},{605,151,SynthTransition}
+	};
+	for (const auto &hit:synthHits) {
+		click(hit.x,43+hit.y);
+		CHECK(commands.action==hit.action);
+	}
+	const int columns[]={407,431,455,491};
+	for (int c=0;c<4;++c) for (int i=0;i<6;++i) {
+		click(columns[c],43+150+8*i);
+		CHECK(commands.action==SynthCell+c*6+i);
+	}
+	synth.show(&grid,false);
+	CHECK(!synth.find(WaveDraw)->isVisible());
 
 	Action armed=None;
 	CHECK(miscCommand(armed,ConfirmMisc)==None);
