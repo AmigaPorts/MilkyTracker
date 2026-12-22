@@ -3,6 +3,7 @@
 
 #include "MEDStaff.h"
 #include "PPUIMEDBody.h"
+#include "PPUIClassicControls.h"
 #include "MEDPlayLayout.h"
 #include "Button.h"
 #include "Container.h"
@@ -19,7 +20,7 @@ public:
 	};
 private:
 	struct Symbols {
-		unsigned short bits[14][11]={};
+		MEDScore::SymbolBits bits={};
 		Symbols() { MEDScore::makeSymbols(bits); }
 		void draw(PPGraphicsAbstract &g,int x,int y,int index) const
 		{
@@ -29,20 +30,6 @@ private:
 		}
 	};
 	static const Symbols &symbols() { static const Symbols s; return s; }
-	class Duration : public PPButton {
-		int index;
-	public:
-		Duration(int id,PPScreen *screen,EventListenerInterface *owner,PPPoint pos,PPSize size,int index)
-			:PPButton(id,screen,owner,pos,size,false),index(index) {}
-		void paint(PPGraphicsAbstract *g) override
-		{
-			if (!isVisible()) return;
-			PPButton::paint(g);
-			g->setRect(location.x,location.y,location.x+size.width,location.y+size.height);
-			g->setColor(*getTextColor());
-			symbols().draw(*g,location.x+1,location.y+1,index);
-		}
-	};
 	class StaffView : public PPControl {
 	public:
 		Palette palette;
@@ -111,18 +98,23 @@ public:
 		if (item.kind==Staff) {
 			staff=new StaffView(base+item.id,screen,owner,pos,size,palette);
 			panel->addControl(staff);
-		} else if (item.id>=ScoreValue && item.id<=ScoreValueLast) {
-			panel->addControl(new Duration(base+item.id,screen,owner,pos,size,item.id-ScoreValue));
 		} else if (item.kind==Button && item.id==None) {
-			auto *button=new PPButton(PP_DEFAULT_ID,screen,nullptr,pos,size);
-			button->setFont(PPFont::getFont(PPFont::FONT_TINY));
+			auto *button=new PPUIClassic::Button(PP_DEFAULT_ID,screen,nullptr,moved);
 			button->setText(item.text);
 			button->enable(false);
 			panel->addControl(button);
 		} else {
-			if (item.kind==Label) moved.style|=Compact;
+			// Both duration banks share one ink frame around all five buttons.
+			const bool bank=item.id==ScoreNotes || item.id==ScoreRests;
+			if (bank) moved.style=ClassicBevel;
 			PPUIControlPanel::create(moved);
+			if (item.id>=ScoreValue && item.id<=ScoreValueLast) {
+				auto *button=static_cast<PPButton *>(find(item.id));
+				button->setColor(palette.paper);
+				button->setTextColor(palette.ink);
+			}
 			if (item.kind==Panel) {
+				if (bank) panel->setColor(palette.ink);
 				buildMEDPageLayout(*this,Action(item.id));
 				endPanel();
 			}
@@ -136,11 +128,11 @@ public:
 	}
 	bool editing() const { return transpose && transpose->isEditing(); }
 	const MEDScore::Bar &bar() const { return staff->bar; }
-	void update(const MEDScore::Settings &settings,const TXMPattern &pattern,int tracks,int offset,
+	void update(const MEDScore::Settings &settings,const TXMPattern &pattern,int tracks,const XModule &module,
 	            int instrument,int row,bool force)
 	{
 		MEDScore::Bar next;
-		MEDScore::read(next,settings,pattern,row,tracks,offset);
+		MEDScore::read(next,settings,pattern,row,tracks,module);
 		if (!force && staff->row==row && !std::memcmp(&next,&staff->bar,sizeof(next))) return;
 		staff->bar=next;
 		staff->settings=settings;

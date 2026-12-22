@@ -4,7 +4,7 @@
 #include "TrackerUI.h"
 #include "MEDPlayLayout.h"
 #include "ClassicGlyphs.h"
-#include "MEDStaff.h"
+#include "MEDScoreSymbols.h"
 #include "Container.h"
 #include "Font.h"
 #include "GraphicsAbstract.h"
@@ -289,7 +289,8 @@ public:
 	Entry(int id,PPScreen *screen,EventListenerInterface *events,const U::Item &item)
 		:PPListBox(id,screen,events,PPPoint(item.x,item.y),PPSize(item.width,item.height),true,true,false),
 		 field(item),inset(item.style&U::InsetFrame),numeric(false),
-		 signedNumber(item.id==TrackerActions::SamplePitch || item.id==TrackerActions::SampleFine),
+		 signedNumber(item.id==TrackerActions::SamplePitch || item.id==TrackerActions::SampleFine ||
+		              item.id==TrackerActions::ScoreTranspose),
 		 fileName(item.id==TrackerActions::AcceptFile)
 	{
 		switch (item.id) {

@@ -10,9 +10,10 @@ class NotationPanel : private TrackerUIUpdates
 	WORD labelWidths[96],letterWidths[96];
 	Object *objects[ScoreLast-ScoreInsert+1], *amount,*signs,*length,*note;
 	TextFont symbols, music;
-	ULONG locations[11], musicLoc[5];
-	WORD advances[11], kern[11];
-	UWORD bits[14][11], musicBits[7][5];
+	ULONG locations[MEDScore::GlyphCount+1], musicLoc[5];
+	WORD advances[MEDScore::GlyphCount+1], kern[MEDScore::GlyphCount+1];
+	MEDScore::SymbolBits bits;
+	UWORD musicBits[7][5];
 
 	void prepareSymbols()
 	{
@@ -46,7 +47,7 @@ class NotationPanel : private TrackerUIUpdates
 		}
 		symbols=music;
 		symbols.tf_Flags|=FPF_PROPORTIONAL;
-		symbols.tf_HiChar='J';
+		symbols.tf_HiChar='A'+MEDScore::GlyphCount-1;
 		symbols.tf_YSize=14;
 		symbols.tf_Baseline=13;
 		symbols.tf_CharData=bits;
@@ -54,10 +55,10 @@ class NotationPanel : private TrackerUIUpdates
 		symbols.tf_CharLoc=locations;
 		symbols.tf_CharSpace=advances;
 		symbols.tf_CharKern=kern;
-		static const int widths[]={10,10,10,15,15,12,12,6,8,9};
-		for (int c=0;c<10;++c) {
-			locations[c]=(ULONG(c*16)<<16)|widths[c];
-			advances[c]=widths[c];
+		for (int c=0;c<MEDScore::GlyphCount;++c) {
+			const int width=MEDScore::symbolWidth(c);
+			locations[c]=(ULONG(c*16)<<16)|width;
+			advances[c]=width;
 		}
 		MEDScore::makeSymbols(bits);
 	}

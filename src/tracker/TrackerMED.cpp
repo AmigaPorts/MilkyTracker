@@ -1016,7 +1016,7 @@ public:
 				force=true;
 			}
 			if (edit.getPattern())
-				score->update(state.score,*edit.getPattern(),tracks(),MEDScore::base(h),
+				score->update(state.score,*edit.getPattern(),tracks(),module,
 				              instrument+1,edit.getCursor().row,force || view.ins!=next.ins || view.block!=next.block);
 		}
 		if (next.playing!=view.playing || next.entry!=view.entry || next.block!=view.block)

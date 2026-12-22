@@ -14,7 +14,8 @@ struct Settings {
 	Tool tool;
 };
 struct Event {
-	unsigned char note, instrument, length;
+	enum { TieIn=1, TieOut=2 };
+	unsigned char note, instrument, length, ties;
 };
 struct Bar {
 	Event notes[MEDNotation::Tracks][16];
@@ -79,24 +80,70 @@ inline int duration(const TXMPattern &p,int channel,int row)
 	while (row+length<p.rows && !slot[length*stride]) ++length;
 	return length;
 }
-inline void read(Bar &bar,const Settings &settings,const TXMPattern &p,int row,int tracks,int offset)
+// A Hold instrument requires an instrument number on each additional
+// row. Both a live synth and a sample with a MED envelope can use Hold.
+inline bool hasHold(const XModule &m,unsigned instrument)
+{
+	if (!instrument || instrument>63 || instrument>m.header.insnum) return false;
+	const int i=m.instr[instrument-1].snum[0];
+	if (i<0 || i>=m.header.smpnum) return false;
+	const auto &sample=m.smp[i];
+	if (m.medBank)
+		if (const auto *program=m.medBank->find(instrument,sample)) return program->hold!=0;
+	const auto &gate=m.header.med.sampleGate[instrument-1];
+	return gate.hold && sample.venvnum && sample.venvnum<=m.numVEnvs &&
+	       gate.matches(m.venvs[sample.venvnum-1]);
+}
+
+inline void read(Bar &bar,const Settings &settings,const TXMPattern &p,int row,int tracks,const XModule &m)
 {
 	const auto &n=settings.notation;
 	bar={};
+	if (!p.patternData || row<0 || row>=p.rows) return;
 	bar.first=row/n.rows()*n.rows();
 	bar.count=std::min(n.rows(),p.rows-bar.first);
-	if (!p.patternData) return;
+	const int stride=BlockEditor::stride(p);
+	const int end=bar.first+bar.count;
 	for (int ch=0;ch<MEDNotation::Tracks && ch<tracks && ch<p.channum;++ch) {
 		if (n.visibility(settings.preset,ch)==MEDNotation::Hidden) continue;
-		for (int j=0;j<bar.count;++j) {
-			auto *slot=p.patternData+(bar.first+j)*BlockEditor::stride(p)+ch*BlockEditor::slotSize(p);
-			if (!slot[0] || n.hidden(slot[1])) continue;
-			int key=slot[0]>120 ? XModule::NOTE_CUT : slot[0]-offset+n.transpose(slot[1]);
-			if (key<1 || (key>63 && key!=XModule::NOTE_CUT)) continue;
-			auto &event=bar.notes[ch][j];
-			event.note=key;
+		auto cell=[&](int r) { return p.patternData+r*stride+ch*BlockEditor::slotSize(p); };
+		for (int r=bar.first;r<end;) {
+			const auto *slot=cell(r);
+			const auto *source=slot;
+			// Hunk 36+$676 looks back within this block only. A cut,
+			// hidden note or released Hold must not resurrect an older note.
+			if (r==bar.first && !slot[0] && !n.hidden(slot[1])) {
+				for (int prev=r-1;prev>=0;--prev) {
+					const auto *candidate=cell(prev);
+					if (!candidate[0]) continue;
+					if (candidate[0]<XModule::NOTE_OFF &&
+					    (slot[1] || !hasHold(m,candidate[1]))) source=candidate;
+					break;
+				}
+			}
+			auto &event=bar.notes[ch][r-bar.first];
 			event.instrument=slot[1];
-			event.length=std::min(bar.count-j,duration(p,ch,bar.first+j));
+			if (source[0] && source[0]<XModule::NOTE_OFF && !n.hidden(source[1])) {
+				int key=source[0]-base(m.header)+n.transpose(source[1]);
+				// Display outlying pitches in the nearest visible octave.
+				while (key>52) key-=12;
+				while (key<1) key+=12;
+				event.note=key;
+				if (source!=slot) event.ties=Event::TieIn;
+			} else if (slot[0]>=XModule::NOTE_OFF) event.note=XModule::NOTE_CUT;
+
+			// +$5f4 counts to the next attack or FFF. One row of
+			// lookahead suffices to tell if this fragment needs a tie.
+			const bool hold=hasHold(m,slot[1]);
+			int next=r+1;
+			while (next<=end && next<p.rows) {
+				const auto *following=cell(next);
+				if (following[0] || (hold && !following[1])) break;
+				++next;
+			}
+			if (next>end && event.note && event.note<XModule::NOTE_OFF) event.ties|=Event::TieOut;
+			event.length=std::min(next,end)-r;
+			r=next;
 		}
 	}
 }

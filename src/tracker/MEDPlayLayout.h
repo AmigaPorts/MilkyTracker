@@ -64,6 +64,7 @@ struct MEDNumberField {
 		digits=item.id>=TrackerActions::PCMLength && item.id<=TrackerActions::PCMPhase ? width/8 :
 		       item.id>=TrackerActions::LoopStart && item.id<=TrackerActions::SampleDecay ? int(MEDInstrumentView::NumericLength) :
 		       item.id==TrackerActions::SetBlockRows ? 4 :
+		       item.id==TrackerActions::ScoreTranspose ? 3 :
 		       item.id==TrackerActions::EchoDistance || item.id==TrackerActions::EchoMinimum ? 3 : 2;
 	}
 };

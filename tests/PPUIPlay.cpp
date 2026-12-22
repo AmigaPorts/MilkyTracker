@@ -624,9 +624,16 @@ int main()
 	pattern.patternData=data;
 	pattern.channum=pattern.effnum=1;
 	pattern.rows=16;
-	score.update(settings,pattern,1,36,1,0,true);
+	XModule scoreModule;
+	score.update(settings,pattern,1,scoreModule,1,0,true);
 	screen.paint();
 	CHECK(score.bar().notes[0][0].note==1);
+	// The native track bank starts at y=153. Its bevel must not
+	// overwrite the bottom of the staff, even when a track is selected.
+	for (int x=376;x<632;++x) CHECK(display.pixel(x,43+152)==paper);
+	CHECK(display.pixel(376,43+153)==shadow && display.pixel(377,43+153)==light);
+	CHECK(display.pixel(115,43+154)==ink && display.pixel(190,43+171)==ink);
+	CHECK(display.pixel(192,43+186)==light && display.pixel(193,43+186)==shadow);
 	CHECK(key(commands.base+ScoreShow)->isPressed());
 	CHECK(key(commands.base+FourFour)->isPressed());
 	CHECK(key(commands.base+ScoreValue+3)->isPressed());

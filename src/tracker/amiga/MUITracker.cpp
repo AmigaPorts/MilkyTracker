@@ -1131,7 +1131,7 @@ class Session : private MEDPageState
 #ifdef MILKY_MUI_OCTAMED
 		if (notation && (!sameBar || view.bar.first!=view.row/score.notation.rows()*score.notation.rows())) {
 			view.score=score;
-			MEDScore::read(view.bar,score,p,view.row,tracks,MEDScore::base(m.header));
+			MEDScore::read(view.bar,score,p,view.row,tracks,m);
 		}
 #endif
 		view.link=readout;

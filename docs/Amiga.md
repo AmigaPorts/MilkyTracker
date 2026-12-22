@@ -322,6 +322,12 @@ the same undo history.
   of sharps or flats. T changes the current instrument's written pitch
   by up to 24 semitones. HIDE hides it from the score. NUM shows changes
   of instrument on the selected track. These settings leave playback alone.
+* Horizontal ties join parts of a sustained note within a bar and across
+  bar lines in the same block. A 15-row note, for example, appears as
+  a dotted half tied to a dotted eighth. The tie adds no pattern events.
+  A new note or a cut ends the previous note. For an instrument with
+  Hold, continue the sound with an instrument number on each additional
+  row. The staff folds outlying pitches into a visible octave.
 * Stop playback, select a track and enable E to write notes on the staff.
   Without E, a click moves the row cursor. Choose a note or rest length
   from whole to sixteenth. Shift-click combines lengths. A note replaces
@@ -332,8 +338,7 @@ the same undo history.
   notation settings in a MED. Keep INFO enabled on FILES. Loading a MED with notation data enables
   SAVE automatically. Other file formats omit these settings.
 
-The score display is still in development. It does not show ties over bar
-lines. The printer and print-range controls at the left are disabled.
+The printer and print-range controls at the left are disabled.
 
 SLIST opens the sample library below the current tools. Switch upper panels
 without leaving the list. Click ==== to return to the pattern. With MEDKEYS,

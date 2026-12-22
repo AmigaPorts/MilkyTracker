@@ -9,7 +9,7 @@
 #include "../src/tracker/MEDSampleTools.h"
 #include "../src/tracker/MEDRecorder.h"
 #include "../src/tracker/MEDLibrary.h"
-#include "../src/tracker/MEDScore.h"
+#include "../src/tracker/MEDStaff.h"
 #include "../src/tracker/MEDTableEditor.h"
 #include "../src/tracker/MEDMessageEditor.h"
 #include "../src/tracker/MEDMapEditor.h"
@@ -1027,6 +1027,94 @@ void testSynthEditor()
 	CHECK(a.points[0]==-100 && a.points[4]==-100 && a.points[2]==100 && a.points[6]==100);
 }
 
+void testScoreTies()
+{
+	using namespace MEDScore;
+	Fixture song(1);
+	XModule module;
+	CHECK(song.load(module)==MP_OK);
+	Settings settings={};
+	auto &n=settings.notation;
+	n.reset();
+	TXMPattern pattern={};
+	mp_ubyte data[48][4]={};
+	pattern.patternData=data[0];
+	pattern.channum=pattern.effnum=1;
+	pattern.rows=48;
+	data[12][0]=61;
+	data[12][1]=1;
+	data[22][0]=XModule::NOTE_CUT;
+	Bar bar;
+	auto readAt=[&](int row) { read(bar,settings,pattern,row,1,module); };
+	auto &start=bar.notes[0][0];
+	auto &attack=bar.notes[0][12];
+	// Reference coordinates from v4 hunk 36+$73e for a ten-row C-3.
+	auto checkTie=[&](int from,int to) {
+		int ties=0;
+		drawBar(settings,bar,[&](int x,int y,int x2,int y2) {
+			if (y==118 && y2==118) {
+				CHECK(x==from && x2==to);
+				++ties;
+			}
+		},[](Face,int,int,const char *){},[](int,int,int,int){},[](bool){});
+		CHECK(ties==1);
+	};
+	readAt(15);
+	CHECK(!start.note && start.length==12);
+	CHECK(attack.note==25 && attack.length==4 && attack.ties==Event::TieOut);
+	checkTie(518,624);
+	readAt(16);
+	CHECK(start.note==25 && start.length==6 && start.ties==Event::TieIn);
+	checkTie(112,132);
+	readAt(32);
+	CHECK(!start.note && !start.ties);
+	data[22][0]=0;
+	readAt(16);
+	CHECK(start.length==16 && start.ties==(Event::TieIn|Event::TieOut));
+	n.setInstrument(1,-12,false);
+	readAt(32);
+	CHECK(start.note==13 && start.ties==Event::TieIn && start.length==16);
+	n.setInstrument(1,0,true);
+	readAt(16);
+	CHECK(!start.note && !start.ties);
+	n.setInstrument(1,0,false);
+	n.setFlag(MEDNotation::ThreeFour,true);
+	readAt(0);
+	CHECK(start.length==12 && !start.ties);
+	readAt(12);
+	CHECK(start.note==25 && start.ties==Event::TieOut);
+	checkTie(166,624);
+	readAt(24);
+	CHECK(start.ties==(Event::TieIn|Event::TieOut));
+	data[24][0]=XModule::NOTE_CUT;
+	readAt(12);
+	CHECK(!start.ties);
+	readAt(24);
+	CHECK(start.note==XModule::NOTE_CUT && !start.ties);
+
+	// Sustain a Hold instrument with instrument-only cells, then release.
+	auto &gate=module.header.med.sampleGate[0];
+	gate={3,2};
+	TEnvelope env={};
+	gate.apply(env);
+	CHECK(module.addVolumeEnvelope(env));
+	module.smp[module.instr[0].snum[0]].venvnum=module.numVEnvs;
+	n.setFlag(MEDNotation::ThreeFour,false);
+	readAt(12);
+	CHECK(attack.length==1 && !attack.ties);
+	readAt(16);
+	CHECK(!start.note);
+	for (int r=13;r<=17;++r) data[r][1]=1;
+	readAt(12);
+	CHECK(attack.length==4 && attack.ties==Event::TieOut);
+	readAt(16);
+	CHECK(start.note==25 && start.length==2 && start.ties==Event::TieIn);
+	CHECK(!bar.notes[0][2].note && bar.notes[0][2].length==6);
+	CHECK(!data[16][0] && data[16][1]==1);
+	CHECK(figure(7).dots==2 && figure(7).glyph==2);
+	CHECK(figure(15).rows==12 && figure(3).dots==1 && figure(3).glyph==3);
+}
+
 void testScore()
 {
 	using namespace MEDScore;
@@ -1078,10 +1166,10 @@ void testScore()
 	CHECK(flats.apply(11)==Accidentals::Flat && flats.apply(11)==Accidentals::None);
 	n.setInstrument(1,-12,false);
 	Bar bar;
-	read(bar,settings,p,2,4,36);
+	read(bar,settings,p,2,4,m);
 	CHECK(bar.count==12 && bar.notes[1][2].note==13 && bar.notes[1][2].length==4);
 	n.setInstrument(1,-12,true);
-	read(bar,settings,p,2,4,36);
+	read(bar,settings,p,2,4,m);
 	CHECK(!bar.notes[1][2].note && cell(2,1)[0]==61 && cell(0,0)[0]==baseNote);
 	const char *out="milkyplay-score.med";
 	reserveOutput(out);
@@ -3285,6 +3373,7 @@ int main(int argc, char **argv)
 	testSplitClock(true);
 	testSynthEditor();
 	testScore();
+	testScoreTies();
 	testNotation();
 	testClassicSettings();
 	testCommands();

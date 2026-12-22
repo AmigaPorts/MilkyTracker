@@ -2,38 +2,13 @@
 #define TRACKER_MED_STAFF_H
 
 #include "MEDScore.h"
+#include "MEDScoreSymbols.h"
 #include "TrackerActions.h"
 #include "TrackerUI.h"
 #include <cstdio>
 
 namespace MEDScore {
 enum Face { TextFace, Music, Symbol };
-static const unsigned short icon[4][7]={
-	{6,5,4,4,28,60,24},{60,102,230,102,14,24,48},
-	{36,126,36,36,126,36,36},{32,32,32,60,38,44,48}
-};
-
-inline void makeSymbols(unsigned short (&bits)[14][11])
-{
-	for (int i=0;i<5;++i) {
-		for (int y=9;y<14;++y) {
-			unsigned head=(y==9 || y==13)?0x3f00:(y==10 || y==12)?0x7f80:0xffc0;
-			if (i<2 && y>9 && y<13) head&=~0x1e00;
-			bits[y][i]=head;
-		}
-		if (i) for (int y=0;y<12;++y) bits[y][i]|=0x00c0;
-		for (int flag=3;flag<=i;++flag)
-			for (int y=0;y<6;++y) bits[y+4*(flag-3)][i]|=0xc0>>(y<4?y+1:4);
-	}
-	bits[6][5]=bits[8][6]=0xfff0;
-	bits[7][5]=bits[8][5]=bits[6][6]=bits[7][6]=0x1f80;
-	for (int y=2;y<12;++y) {
-		bits[y][7]=0xe000>>((y-1)%4);
-		bits[y][8]=bits[y][9]=0x0300<<((y-2)/2);
-	}
-	bits[3][8]|=0x7800;
-	bits[3][9]|=bits[7][9]|=0x7800;
-}
 
 inline void update(TrackerUIUpdates &ui,const Settings &s,const Bar &bar,int instrument,
                    int row,bool controls,bool cursor)
@@ -75,6 +50,18 @@ inline void update(TrackerUIUpdates &ui,const Settings &s,const Bar &bar,int ins
 	}
 }
 
+// Hunk 36+$f8 takes the longest figure that fits, then repeats
+// with the remainder. The nine lengths are at A4+15440.
+struct Figure { int rows, glyph, dots; };
+inline Figure figure(int remaining)
+{
+	static const Figure figures[]={
+		{16,0,0},{12,1,1},{8,1,0},{7,2,2},{6,2,1},{4,2,0},{3,3,1},{2,3,0},{1,4,0}
+	};
+	for (const auto &f:figures) if (f.rows<=remaining) return f;
+	return {};
+}
+
 // Both drawing surfaces receive the same bar in 640x256 editor coordinates.
 // The backend supplies line, glyph and rectangle primitives and the cursor.
 template<class Line,class Type,class Fill,class Ghost>
@@ -113,47 +100,57 @@ void drawBar(const Settings &s,const Bar &bar,Line line,Type type,Fill fill,Ghos
 			for (int ch=0;ch<16;++ch) {
 				if (n.visibility(s.preset,ch)!=state) continue;
 				const auto &event=bar.notes[ch][j];
-				if (!event.note) continue;
-				const int x=origin+32*j+8;
+				if (!event.length) continue;
+				const int column=origin+32*j;
 				if (s.numbers && ch==n.selected(s.preset) && event.instrument!=lastInstrument) {
 					snprintf(label,sizeof(label),"%02d",event.instrument);
-					type(TextFace,x,85,label);
+					type(TextFace,column+8,85,label);
 					lastInstrument=event.instrument;
 				}
-				const int a=event.length;
-				const int glyph=a>=16?0:a>=8?1:a>=4?2:a>=2?3:4;
-				if (event.note==XModule::NOTE_CUT) {
-					label[0]='F'+glyph;
-					label[1]=0;
-					type(Symbol,x,110,label);
-					continue;
+				const bool rest=!event.note || event.note==XModule::NOTE_CUT;
+				const int y=rest ? 0 : ordinate(event.note,flats);
+				if (!rest && (y<83 || y>143)) continue;
+				const bool down=(event.note>=15 && event.note<=24) || event.note>=36;
+				// +$508..$5cc draws horizontal ties, including the fixed
+				// staff endpoints shared by 3/4 and 4/4.
+				if (event.ties&Event::TieIn) line(112,y+3,column+20,y+3);
+				int left=column;
+				for (int remaining=event.length;remaining>0;) {
+					const Figure f=figure(remaining);
+					const int x=left+16;
+					int center=y;
+					if (rest) {
+						static const int restY[]={100,102,106,105,105};
+						center=restY[f.glyph];
+						label[0]='F'+f.glyph;
+						label[1]=0;
+						type(Symbol,x,center+6,label);
+					} else {
+						for (int l=91;l>=y;l-=4) line(x-3,l,x+12,l);
+						for (int l=139;l<=y;l+=4) line(x-3,l,x+12,l);
+						if (y==115) line(x-3,y,x+12,y);
+						switch (accidentals.apply(event.note)) {
+						case Accidentals::Natural:
+							line(x-9,y-4,x-9,y+2);
+							line(x-4,y-2,x-4,y+4);
+							line(x-9,y-1,x-4,y-2);
+							line(x-9,y+2,x-4,y+1);
+							break;
+						case Accidentals::Flat: type(Music,x-12,y+3,"D"); break;
+						case Accidentals::Sharp: type(Music,x-12,y+3,"C"); break;
+						default: break;
+						}
+						const bool stemDown=down && f.glyph;
+						label[0]='A'+f.glyph+(stemDown?9:0);
+						label[1]=0;
+						type(Symbol,x,y+(stemDown?11:2),label);
+						if (remaining>f.rows) line(left+22,y+3,left+32*f.rows+20,y+3);
+						else if (event.ties&Event::TieOut) line(left+22,y+3,624,y+3);
+					}
+					for (int d=0;d<f.dots;++d) fill(x+11+3*d,center,x+12+3*d,center+1);
+					remaining-=f.rows;
+					left+=32*f.rows;
 				}
-				const int y=MEDScore::ordinate(event.note,flats);
-				if (y<85 || y>143) continue;
-				for (int l=91;l>=y;l-=4) line(x-3,l,x+12,l);
-				for (int l=139;l<=y;l+=4) line(x-3,l,x+12,l);
-				if (y==115) line(x-3,y,x+12,y);
-				switch (accidentals.apply(event.note)) {
-				case MEDScore::Accidentals::Natural:
-					line(x-9,y-4,x-9,y+2);
-					line(x-4,y-2,x-4,y+4);
-					line(x-9,y-1,x-4,y-2);
-					line(x-9,y+2,x-4,y+1);
-					break;
-				case MEDScore::Accidentals::Flat: type(Music,x-12,y+3,"D"); break;
-				case MEDScore::Accidentals::Sharp: type(Music,x-12,y+3,"C"); break;
-				default: break;
-				}
-				label[0]='A'+glyph;
-				label[1]=0;
-				// Low pitches use ascending stems. Near the upper edge
-				// use descending stems so no glyph crosses the bitmap.
-				if (y>=89) type(Symbol,x,y+2,label);
-				else {
-					fill(x,y-1,x+8,y+1);
-					if (glyph) line(x,y,x,y+11);
-				}
-				if (a==3 || a==6 || a==12) fill(x+13,y-1,x+14,y);
 			}
 		}
 	}

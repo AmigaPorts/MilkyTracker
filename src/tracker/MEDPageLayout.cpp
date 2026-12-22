@@ -1,4 +1,6 @@
 #include "MEDPlayLayout.h"
+#include "MEDScoreSymbols.h"
+#include "ClassicGlyphs.h"
 #include "TrackerUI.h"
 #include "MEDWelcome.h"
 #include "MEDPalette.h"
@@ -258,6 +260,39 @@ void MEDVolumeView::update(TrackerUIUpdates &ui,const MEDVolumeView *old) const
 }
 
 namespace {
+// The score panel uses the same strikes as the native TextFonts. The
+// packed rows let a backend with icon buttons use those strikes directly.
+struct ScoreArtwork {
+	unsigned char lengths[10][28]={}, selectors[16][5]={}, signs[2][7]={};
+	TrackerUI::Bitmap duration[10], track[16], accidental[2];
+	ScoreArtwork()
+	{
+		MEDScore::SymbolBits bits={};
+		MEDScore::makeSymbols(bits);
+		for (int i=0;i<10;++i) {
+			const int w=MEDScore::symbolWidth(i);
+			const int bytes=(w+7)/8;
+			duration[i]={w,14,lengths[i]};
+			for (int y=0;y<14;++y) {
+				lengths[i][bytes*y]=bits[y][i]>>8;
+				if (bytes==2) lengths[i][bytes*y+1]=bits[y][i]&255;
+			}
+		}
+		for (int i=0;i<16;++i) {
+			// The track numbers start at x+6, hex letters at x+5.
+			track[i]={8,5,selectors[i]};
+			for (int y=0;y<5;++y)
+				selectors[i][y]=i<10 ? ClassicGlyphs::figureRow(i,y)>>10 :
+				                       ClassicGlyphs::panelRow('A'+i-10,y)>>9;
+		}
+		for (int i=0;i<2;++i) {
+			accidental[i]={8,7,signs[i]};
+			for (int y=0;y<7;++y) signs[i][y]=MEDScore::icon[i+2][y];
+		}
+	}
+};
+const ScoreArtwork &scoreArtwork() { static const ScoreArtwork art; return art; }
+
 // v4 hunk 34+$1464 has four step arrows and a downward pointer. Keep
 // their eight scanlines in a single strike for both toolkits.
 struct VolumeArtwork {
@@ -383,72 +418,76 @@ void buildMEDPageLayout(TrackerUI &ui,Action page)
 	auto text=[&](int id,int x,int y,int w,int h,const char *label,unsigned style=U::Caption) {
 		ui.create({U::Label,id,x,y,w,h,label,style});
 	};
-	auto entry=[&](int id,int x,int y,int w,int h) {
-		ui.create({U::Entry,id,x,y,w,h,"",0});
-	};
 	switch (page) {
 	case NotationPage:
 		ui.create({U::Staff,StaffClick,0,77,640,76,"",0});
 		ui.create({U::Panel,ScoreControls,0,153,640,44,"",0});
 		break;
 	case ScoreControls: {
+		const unsigned button=U::ClassicBevel|U::Compact|U::Proportional;
+		const unsigned label=U::ClassicCaption|U::Proportional;
+		const unsigned field=U::InsetFrame|U::CenterText;
 		static const char *const print[]={"PRINT","HEADER","NOTES","TEXT",">FILE","FFEED"};
-		for (int i=0;i<6;++i) key(None,11+50*(i%2),153+11*(i/2),50,11,print[i]);
-		text(None,9,189,29,5,"BLKS:",U::Compact);
-		text(None,38,186,20,11,"",U::InsetFrame);
-		text(None,58,189,5,5,">");
-		text(None,63,186,20,11,"",U::InsetFrame);
-		key(None,83,186,28,11,"ALL");
+		for (int i=0;i<6;++i) key(None,11+50*(i%2),153+11*(i/2),50,11,print[i],button|U::ClassicDigits);
+		text(None,9,189,29,5,"BLKS:",label|U::Compact);
+		text(None,38,186,20,11,"",field);
+		text(None,58,189,5,5,">",label);
+		text(None,63,186,20,11,"",field);
+		key(None,83,186,28,11,"ALL",button|U::ClassicDigits);
 		ui.create({U::Panel,ScoreNotes,115,154,76,18,"",U::InsetFrame});
 		ui.create({U::Panel,ScoreRests,194,154,63,18,"",U::InsetFrame});
-		key(ScoreInsert,115,172,28,11,"INS");
-		key(ScoreDelete,143,172,29,11,"DEL");
-		text(None,174,175,16,5,"NT",U::Bold);
-		text(None,190,175,4,5,":");
-		text(ScoreNote,194,172,30,11,"---",U::InsetFrame);
-		text(None,225,175,10,5,"L:");
-		text(ScoreLength,235,172,22,11,"",U::InsetFrame);
-		text(None,115,189,26,5,"INS:",U::Bold);
-		key(ScoreHide,141,186,37,11,"HIDE");
-		text(None,180,189,12,5,"T:");
-		entry(ScoreTranspose,192,186,36,11);
-		key(ScoreNumbers,231,186,34,11,"NUM");
-		text(None,285,156,39,5,"SHOW",U::Bold);
-		text(None,324,156,48,5,"TRACKS",U::Bold);
-		text(None,372,156,4,5,":");
-		text(None,279,167,24,5,"GHO",U::Bold);
-		text(None,303,167,21,5,"ST");
-		text(None,324,167,48,5,"TRACKS",U::Bold);
-		text(None,372,167,4,5,":");
-		text(None,304,178,28,5,"SEL.",U::Bold);
-		text(None,332,178,40,5,"TRACK",U::Bold);
-		text(None,372,178,4,5,":");
+		key(ScoreInsert,115,172,28,11,"INS",button);
+		key(ScoreDelete,143,172,29,11,"DEL",button);
+		text(None,174,175,16,5,"NT",label|U::Bold);
+		text(None,190,175,4,5,":",label);
+		text(ScoreNote,194,172,30,11,"---",field);
+		text(None,225,175,10,5,"L:",label);
+		text(ScoreLength,235,172,22,11,"",field);
+		text(None,115,189,26,5,"INS:",label|U::Bold);
+		key(ScoreHide,141,186,37,11,"HIDE",button);
+		text(None,180,189,12,5,"T:",label);
+		ui.create({U::Entry,ScoreTranspose,192,186,36,11,"",U::ClassicBevel|U::InsetFrame});
+		key(ScoreNumbers,231,186,34,11,"NUM",button);
+		text(None,285,156,39,5,"SHOW",label|U::Bold);
+		text(None,324,156,48,5,"TRACKS",label|U::Bold);
+		text(None,372,156,4,5,":",label);
+		text(None,279,167,24,5,"GHO",label|U::Bold);
+		text(None,303,167,21,5,"ST",label);
+		text(None,324,167,48,5,"TRACKS",label|U::Bold);
+		text(None,372,167,4,5,":",label);
+		text(None,304,178,28,5,"SEL.",label|U::Bold);
+		text(None,332,178,40,5,"TRACK",label|U::Bold);
+		text(None,372,178,4,5,":",label);
 		for (int i=0;i<3;++i) ui.create({U::Panel,ScoreBank0+i,376,153+11*i,256,11,"",0});
-		text(None,269,189,33,5,"PSET:");
-		for (int i=0;i<5;++i) key(ScorePreset+i,302+16*i,186,16,11,hex[i+1]);
-		key(ScoreClear,382,186,26,11,"CLR");
-		key(ScoreSave,408,186,32,11,"SAVE");
-		text(None,450,189,22,5,"SIG:");
-		text(ScoreSigns,472,186,16,11,"",U::InsetFrame);
-		key(FewerSigns,488,186,16,11,"-");
-		key(MoreSigns,504,186,16,11,"+");
-		key(Sharps,520,186,16,11,"#");
-		key(Flats,536,186,16,11,"b");
-		text(None,557,189,15,5,"TS",U::Compact);
-		text(None,572,189,4,5,":");
-		key(ThreeFour,576,186,28,11,"3/4");
-		key(FourFour,604,186,28,11,"4/4");
+		text(None,269,189,33,5,"PSET:",label);
+		for (int i=0;i<5;++i)
+			ui.create({U::Button,ScorePreset+i,302+16*i,186,16,11,hex[i+1],button,nullptr,&scoreArtwork().track[i+1]});
+		key(ScoreClear,382,186,26,11,"CLR",button);
+		key(ScoreSave,408,186,32,11,"SAVE",button);
+		text(None,450,189,22,5,"SIG:",label);
+		text(ScoreSigns,472,186,16,11,"",field);
+		key(FewerSigns,488,186,16,11,"-",U::ClassicBevel);
+		key(MoreSigns,504,186,16,11,"+",U::ClassicBevel);
+		ui.create({U::Button,Sharps,520,186,16,11,"#",button,nullptr,&scoreArtwork().accidental[0]});
+		ui.create({U::Button,Flats,536,186,16,11,"b",button,nullptr,&scoreArtwork().accidental[1]});
+		text(None,557,189,15,5,"TS",label|U::Compact);
+		text(None,572,189,4,5,":",label);
+		key(ThreeFour,576,186,28,11,"3/4",U::ClassicBevel);
+		key(FourFour,604,186,28,11,"4/4",U::ClassicBevel);
 		break;
 	}
 	case ScoreBank0: case ScoreBank1: case ScoreBank2:
 		for (int i=0;i<16;++i)
-			key(ScoreShow+16*(page-ScoreBank0)+i,376+16*i,153+11*(page-ScoreBank0),16,11,hex[i]);
+			ui.create({U::Button,ScoreShow+16*(page-ScoreBank0)+i,376+16*i,153+11*(page-ScoreBank0),
+			           16,11,hex[i],U::ClassicBevel,nullptr,&scoreArtwork().track[i]});
 		break;
 	case ScoreNotes: case ScoreRests: {
 		static const int edges[][6]={{117,130,142,154,171,189},{196,211,225,233,243,255}};
 		const int rest=page==ScoreRests;
 		const int *x=edges[rest];
-		for (int i=0;i<5;++i) key(ScoreValue+5*rest+i,x[i],155,x[i+1]-x[i],16,"",U::Flat);
+		for (int i=0;i<5;++i)
+			ui.create({U::Button,ScoreValue+5*rest+i,x[i],155,x[i+1]-x[i],16,"",
+			           U::ClassicBevel|U::Flat|U::Toggle,nullptr,&scoreArtwork().duration[5*rest+i]});
 		break;
 	}
 	case BlockPage: {
