@@ -699,7 +699,9 @@ int main()
 		{207,180,PCMFilter},{249,180,PCMBoost},{305,191,PCMEcho},{479,158,PCMReverse},
 		{332,146,PCMUndo},{335,157,PCMRedo},{391,146,PCMLoad},{482,146,PCMSave},
 		{510,157,PCMMix},{437,157,PCMDiscard},{335,170,PCMFreehand},{392,170,PCMVolume},
-		{474,181,PCMPrevZero},{501,181,PCMNextZero},{625,191,PCMDots},{541,170,PCMMore}
+		{474,181,PCMPrevZero},{501,181,PCMNextZero},{625,191,PCMDots},{395,157,PCMMore},
+		{610,147,PCMPickPitch},{610,157,PCMPickDestination},{541,170,PCMChangeRate},
+		{532,181,PCMOctaveUp},{610,181,PCMOctaveDown},{533,191,PCMLoopRange},{568,191,PCMFromLoop}
 	};
 	for (const auto &hit:sampleHits) {
 		click(hit.x,43+hit.y);

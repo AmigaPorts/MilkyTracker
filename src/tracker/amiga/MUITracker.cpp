@@ -634,7 +634,11 @@ class Session : private MEDPageState
 		}
 #ifdef MILKY_MUI_OCTAMED
 		if (action>=PCMGraph && action<PCMLength) {
-			pcm.command(doc,*player,action,inputValue());
+			if (const char *error=pcm.command(doc,*player,action,inputValue())) message(error);
+			return;
+		}
+		if (action==EnterNote && sampleActive() && pcm.pickingNote()) {
+			pcm.pickNote(MEDKeys::notePitch(prefs.octave,inputValue(),false));
 			return;
 		}
 		if (action>=SynthRow && action<=WaveDrawRight) {
@@ -1205,6 +1209,7 @@ class Session : private MEDPageState
 #ifdef MILKY_MUI_OCTAMED
 		if (sampleActive() && (!sampleVisible || edited)) pcm.refresh(*editor,view.pcm);
 		sampleVisible=sampleActive();
+		if (!sampleVisible) pcm.cancelPick();
 		if (liveSynthActive()) liveSynth.refresh(*editor,view.live,edited);
 		else liveSynth.leave();
 #endif

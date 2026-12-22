@@ -669,7 +669,8 @@ Action poll()
 #ifdef MILKY_MUI_OCTAMED
 		if (classic) {
 			if (key==Open || key==Save) return classicAction(FilePage,key);
-			if (key==EnterNote && ui.last.trans.picking) return EnterNote;
+			if (key==EnterNote && (ui.last.trans.picking || (ui.shows(SamplePage) && ui.last.pcm.picking)))
+				return EnterNote;
 			if (!shortcut && key==EnterNote && med && (ui.last.editing.column || ui.last.editing.alpha))
 				return None;
 			if (!med && !shortcut && !ui.last.entry && !ui.shows(EditPage)) return None;

@@ -20,6 +20,7 @@ class SamplePanel : private TrackerUIUpdates
 		else if (value(window,MUIA_Window_ActiveObject)!=(ULONG)control(id))
 			quiet(control(id),MUIA_String_Contents,(ULONG)label);
 	}
+	void setButtonText(int id,const char *label) override { textField(control(id),label); }
 	void setEnabled(int id,bool enabled) override
 	{
 		if (bool(value(control(id),MUIA_Disabled))==enabled)

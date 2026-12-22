@@ -115,10 +115,20 @@ positions, preserving a hybrid program through undo and returning from
 FILES. In 68040 FS-UAE, volume, echo and CLEAR changed the trace. Undo
 restored the original four bitplanes across all 640 × 64 waveform pixels
 after each operation. Audio fidelity still needs a listening test.
-The page uses several v4 recorder and conversion slots for undo, redo,
-loading, saving and access to the existing sample tools. Recording, noise,
-rate conversion, direct sample-to-synth transfer and continuous freehand
-drawing still need work.
+
+The [sample rate converter](../src/tracker/MEDSampleTools.h) follows
+hunk 32 at 0x1416 and hunk 30 at 0x249c. A local QEMU comparison against
+the original 68k routine matched all 1,414,453 output bytes across 135
+conversions with zero padding. Tests also cover MilkyTracker’s 16-bit
+extension. PPUI and native MUI support period entry, note picking,
+both octave buttons and undo. On the 68040 guest, selecting C-1 as
+the destination from C-2 produced the same waveform and length as
+lowering by one octave.
+
+The page uses several v4 recorder and buffer slots for undo, redo,
+loading, saving and access to the existing sample tools. Recording,
+noise, direct sample-to-synth transfer and continuous freehand drawing
+still need work.
 
 Both backends use the [same octave rules](../src/tracker/MEDShortcuts.h) for samples
 and MIDI instruments. The tests compared native bitplanes with the

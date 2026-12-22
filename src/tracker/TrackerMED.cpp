@@ -702,6 +702,14 @@ public:
 			open(PlayPage);
 			if (keys[0]==VK_RETURN || keys[0]==VK_ESCAPE) return true;
 		}
+		if (shows(SamplePage) && pcm.pickingNote() && !getKeyModifier()) {
+			int note=tracker.getPatternEditorControl()->ScanCodeToNote(keys[1]);
+			if (note<=0 && keys[0]!=VK_ESCAPE) return false;
+			if (tracker.moduleEditor->getModule()->header.flags&XModule::MODULE_MEDTIMING) note-=24;
+			pcm.pickNote(note);
+			update(true);
+			return true;
+		}
 		if (shows(LiveSynthPage) && synth && live.count && !tracker.forwardingMidi && !getKeyModifier()) {
 			const int key=keys[0];
 			int raw=-1,digit=-1;
@@ -780,6 +788,7 @@ public:
 		auto *previousPanel=page();
 		const bool changed=navigate(next);
 		if (!changed && command==None) return;
+		if (!shows(SamplePage)) pcm.cancelPick();
 		if (oldBody!=lower) {
 			liveSynth.leave();
 			prepareBody(lower);
@@ -1068,7 +1077,8 @@ public:
 					if (!MEDSampleEditor::number(str,input)) return 0;
 				} else if (a==PCMGraph) input=*static_cast<const int *>(event->getDataPtr());
 				if (pcm.changesAudio(a)) tracker.ensureSongStopped(true,false);
-				pcm.command(*tracker.moduleEditor,*tracker.playerController,a,input);
+				if (const char *error=pcm.command(*tracker.moduleEditor,*tracker.playerController,a,input))
+					tracker.showMessageBox(MESSAGEBOX_UNIVERSAL,error,Tracker::MessageBox_OK);
 				update(true);
 				tracker.updateWindowTitle();
 			}

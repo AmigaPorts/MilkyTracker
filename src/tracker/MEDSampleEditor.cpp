@@ -2,7 +2,10 @@
 #include "MEDSampleTools.h"
 #include "ModuleEditor.h"
 #include "SampleEditor.h"
-#include "SamplePlayer.h"
+#include "PlayerController.h"
+#include "PlayerSTD.h"
+#include "PatternTools.h"
+#include <memory>
 #include <cstdio>
 
 using namespace TrackerActions;
@@ -15,6 +18,13 @@ MEDProgram *liveProgram(ModuleEditor &doc,TXMSample *base)
 	const int i=doc.getCurrentInstrumentIndex();
 	auto *bank=doc.getModule()->medBank.get();
 	return bank && base && i>=0 && bank->find(i+1,*base) ? bank->programs[i].get() : nullptr;
+}
+
+MEDSampleTools::Rate conversion(Action a,int pitch,int destination)
+{
+	if (a==PCMOctaveUp) return {2,1};
+	if (a==PCMOctaveDown) return {1,2};
+	return {unsigned(pitch),unsigned(destination)};
 }
 
 void selectRange(SampleEditor &editor,int first,int last)
@@ -40,6 +50,20 @@ void MEDSampleView::update(TrackerUIUpdates &ui) const
 	field(PCMDelay,delay);
 	field(PCMDecay,decay);
 	field(PCMEchoCount,echoCount);
+	auto period=[&](Action entry,Action key,int value) {
+		field(entry,value);
+		char label[4]="---";
+		for (int note=13;note<=48;++note) {
+			if (PlayerSTD::getMEDPeriod(note+24,0)==value*4) {
+				PatternTools::getNoteName(label,note);
+				break;
+			}
+		}
+		ui.setButtonText(key,label);
+		ui.select(key,picking==key);
+	};
+	period(PCMPitch,PCMPickPitch,pitch);
+	period(PCMDestination,PCMPickDestination,destination);
 	field(PCMDepth,depth);
 	field(PCMPhase,phase);
 	ui.select(PCMDots,dots);
@@ -54,6 +78,11 @@ void MEDSampleView::update(TrackerUIUpdates &ui) const
 		case PCMUndo: enabled=undo; break;
 		case PCMRedo: enabled=redo; break;
 		case PCMDiscard: enabled=clipboard; break;
+		case PCMChangeRate: case PCMOctaveUp: case PCMOctaveDown: {
+			const auto n=conversion(Action(a),pitch,destination).length(length);
+			enabled=n && n!=unsigned(length);
+			break;
+		}
 		case PCMPaste: case PCMMix: enabled=length && clipboard; break;
 		case PCMEcho: enabled=end-start>delay; break;
 		case PCMLoop: enabled=length>=4; break;
@@ -104,6 +133,9 @@ void MEDSampleEditor::refresh(ModuleEditor &doc,MEDSampleView &v)
 	v.delay=delay;
 	v.decay=decay;
 	v.echoCount=echoCount;
+	v.pitch=pitch;
+	v.destination=destination;
+	v.picking=picking;
 	v.depth=depth;
 	v.phase=phase;
 	v.undo=!v.synth && e.canUndo();
@@ -133,27 +165,59 @@ bool MEDSampleEditor::number(const char *text,int &value)
 	return true;
 }
 
+// Hunk 6+$1312 passes the selected keyboard note to hunk 32+$2d8.
+void MEDSampleEditor::pickNote(int note)
+{
+	if (picking && note>=13 && note<=48) {
+		const int value=PlayerSTD::getMEDPeriod(note+24,0)/4;
+		(picking==PCMPickPitch ? pitch : destination)=value;
+	}
+	cancelPick();
+}
+
 bool MEDSampleEditor::changesAudio(Action a) const
 {
 	return (a==PCMGraph && freehand) || a==PCMUndo || a==PCMRedo ||
-	       (a>=PCMClear && a<=PCMLoopRange && a!=PCMCopy && a!=PCMLoopStart && a!=PCMLoopEnd);
+	       (a>=PCMChangeRate && a<=PCMLoopRange && a!=PCMCopy && a!=PCMLoopStart && a!=PCMLoopEnd);
 }
 
-void MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,Action a,int value)
+const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,Action a,int value)
 {
 	auto &e=*doc.getSampleEditor();
-	if (a==PCMDiscard) { SampleEditor::ClipBoard::getInstance()->clear(); return; }
+	if (a==PCMDiscard) { SampleEditor::ClipBoard::getInstance()->clear(); return nullptr; }
 	auto *base=e.getSample();
-	if (!base || base!=source || e.getSampleLen()!=length) return;
+	if (!base || base!=source || e.getSampleLen()!=length) return nullptr;
 	auto *program=liveProgram(doc,base);
-	if (program && !program->hybrid) return;
+	if (program && !program->hybrid) return nullptr;
 	if (a==PCMUndo || a==PCMRedo) {
 		if (a==PCMUndo && e.canUndo()) e.undo();
 		if (a==PCMRedo && e.canRedo()) e.redo();
 		if (program) program->identity=base->sample;
-		return;
+		return nullptr;
 	}
-	if (!length || !e.isEditableSample()) return;
+	if (!length || !e.isEditableSample()) return nullptr;
+	if (a==PCMPickPitch || a==PCMPickDestination) {
+		picking=picking==a ? 0 : int(a);
+		return nullptr;
+	}
+	cancelPick();
+	if (a==PCMPitch || a==PCMDestination) {
+		if (value>=113 && value<=999) (a==PCMPitch ? pitch : destination)=value;
+		return nullptr;
+	}
+	if (a==PCMChangeRate || a==PCMOctaveUp || a==PCMOctaveDown) {
+		const auto rate=conversion(a,pitch,destination);
+		const unsigned count=rate.length(length);
+		if (!count || count==unsigned(length)) return nullptr;
+		std::unique_ptr<SampleEditor::WorkSample> output(e.createWorkSample(count,base->type&16 ? 16 : 8,0));
+		if (!output) return "Not enough memory to convert this sample.";
+		unsigned start,size;
+		rate.loop(*base,count,start,size);
+		MEDSampleTools::convertRate(*base,static_cast<mp_ubyte *>(output->getBuffer()),count);
+		e.replacePCM(*output,start,size);
+		if (program) program->identity=base->sample;
+		return nullptr;
+	}
 	int first=e.hasValidSelection() ? clamp(e.getLogicalSelectionStart(),0,length-1) : 0;
 	int last=e.hasValidSelection() ? clamp(e.getLogicalSelectionEnd()-1,first,length-1) : first;
 	selectRange(e,first,last);
@@ -181,8 +245,8 @@ void MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,Action 
 		});
 		break;
 	}
-	case PCMPlayRange: SamplePlayer(doc,player).playSample(*source,49,first,last+1); break;
-	case PCMPlayDisplay: SamplePlayer(doc,player).playSample(*source,49,offset,offset+span); break;
+	case PCMPlayRange: player.playSample(*source,0,first,last+1,pitch); break;
+	case PCMPlayDisplay: player.playSample(*source,0,offset,offset+span,pitch); break;
 	case PCMRangeAll: selectRange(e,offset,offset+span-1); break;
 	case PCMShowRange:
 		offset=first;
@@ -282,4 +346,5 @@ void MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,Action 
 		break;
 	default: break;
 	}
+	return nullptr;
 }

@@ -115,7 +115,7 @@ public:
 					if (smp)
 					{
 						playSampleInternal(player, command->channel, smp, command->currentSamplePlayNote,
-										   command->rangeStart,  command->rangeEnd);
+										   command->rangeStart, command->rangeEnd, command->paulaPeriod);
 						command->smp = NULL;
 					}
 
@@ -157,13 +157,14 @@ public:
 		rbWriteIndex++;
 	}
 
-	void playSample(mp_ubyte chn, const TXMSample& smp, mp_sint32 currentSamplePlayNote, mp_sint32 rangeStart, mp_sint32 rangeEnd)
+	void playSample(mp_ubyte chn, const TXMSample& smp, mp_sint32 currentSamplePlayNote, mp_sint32 rangeStart, mp_sint32 rangeEnd, mp_uint32 paulaPeriod)
 	{
 		// fill ring buffer with sample playback entries
 		mp_sint32 idx = rbWriteIndex & (UPDATEBUFFSIZE-1);
 		UpdateCommandSample* command = reinterpret_cast<UpdateCommandSample*>(&updateCommandBuff[idx]);
 		command->channel = chn;
 		command->currentSamplePlayNote = currentSamplePlayNote;
+		command->paulaPeriod = paulaPeriod;
 		command->rangeStart = rangeStart;
 		command->rangeEnd = rangeEnd;
 		command->smp = &smp;
@@ -204,12 +205,16 @@ private:
 	}
 
 	void playSampleInternal(PlayerSTD& player, mp_ubyte chn, const TXMSample* smp, mp_sint32 currentSamplePlayNote,
-							mp_sint32 rangeStart, mp_sint32 rangeEnd)
+							mp_sint32 rangeStart, mp_sint32 rangeEnd, mp_uint32 paulaPeriod)
 	{
-		pp_int32 period = player.getlogperiod(currentSamplePlayNote+1, smp->relnote, smp->finetune) << 8;
-		pp_int32 freq = player.getlogfreq(period);
-
-		player.setFreq(chn, freq, period);
+		// A period audition uses the same fixed-point PAL clock as MED
+		// playback, independently of the song mode and sample tuning.
+		if (paulaPeriod)
+			player.setPALPeriod(chn, paulaPeriod << 10);
+		else {
+			const pp_int32 period = player.getlogperiod(currentSamplePlayNote+1, smp->relnote, smp->finetune) << 8;
+			player.setFreq(chn, player.getlogfreq(period), period);
+		}
 		player.setVol(chn, (smp->vol*512)/255);
 		player.setPan(chn, 128);
 
@@ -284,7 +289,8 @@ private:
 		mp_uint32 rangeStart;
 		mp_uint32 rangeEnd;
 		mp_sint32 channel;
-		mp_uint32 data[4];
+		mp_uint32 paulaPeriod;
+		mp_uint32 data[3];
 		const TXMSample* smp;
 		void* pdata[7];
 	};
@@ -982,7 +988,7 @@ void PlayerController::readjustSpeed(bool adjustModuleHeader/* = true*/)
 	setSpeed(bpm, speed, adjustModuleHeader);
 }
 
-void PlayerController::playSample(const TXMSample& smp, mp_sint32 currentSamplePlayNote, mp_sint32 rangeStart/* = -1*/, mp_sint32 rangeEnd/* = -1*/)
+void PlayerController::playSample(const TXMSample& smp, mp_sint32 currentSamplePlayNote, mp_sint32 rangeStart/* = -1*/, mp_sint32 rangeEnd/* = -1*/, mp_uint32 paulaPeriod)
 {
 	if (!player)
 		return;
@@ -993,7 +999,7 @@ void PlayerController::playSample(const TXMSample& smp, mp_sint32 currentSampleP
 	{
 		pp_int32 i = numPlayerChannels + numVirtualChannels + 1;
 
-		playerStatusTracker->playSample(i, smp, currentSamplePlayNote, rangeStart, rangeEnd);
+		playerStatusTracker->playSample(i, smp, currentSamplePlayNote, rangeStart, rangeEnd, paulaPeriod);
 	}
 
 }

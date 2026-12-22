@@ -168,7 +168,7 @@ public:
 	void readjustSpeed(bool adjustModuleHeader = true);
 	
 	void playSample(const TXMSample& sample, mp_sint32 currentSamplePlayNote, 
-					mp_sint32 rangeStart = -1, mp_sint32 rangeEnd = -1);
+					mp_sint32 rangeStart = -1, mp_sint32 rangeEnd = -1, mp_uint32 paulaPeriod = 0);
 	void stopSample();
 	
 	void stopInstrument(mp_sint32 insIndex);

@@ -976,13 +976,22 @@ void buildMEDSampleLayout(TrackerUI &ui)
 	key(PCMLoopInc,456,176,10,">");
 	key(PCMPrevZero,470,176,22,"<0");
 	key(PCMNextZero,496,176,22,"0>");
-	key(PCMLoopRange,524,176,54,"SET LOOP");
-	key(PCMFromLoop,582,176,54,"GET LOOP");
+	text(522,143,32,"PITCH");
+	text(522,154,32,"DEST");
+	number(PCMPitch,556,144,40);
+	number(PCMDestination,556,155,40);
+	key(PCMPickPitch,600,143,28,"---");
+	key(PCMPickDestination,600,154,28,"---");
+	key(PCMChangeRate,524,165,112,"CHANGE RATE");
+	key(PCMOctaveUp,524,176,54,"+ OCT");
+	key(PCMOctaveDown,582,176,54,"- OCT");
+	key(PCMLoopRange,524,187,25,"SET");
+	key(PCMFromLoop,553,187,25,"GET");
 	key(PCMDots,582,187,54,"D.PIXELS");
 	// Tracker file commands and undo occupy the recorder and conversion slots.
 	key(PCMUndo,320,143,58,"UNDO");
 	key(PCMRedo,320,154,58,"REDO");
 	key(PCMLoad,382,143,66,"LOAD");
 	key(PCMSave,452,143,66,"SAVE");
-	key(PCMMore,524,165,112,"SAMPLE EDITOR");
+	key(PCMMore,382,154,33,"MORE");
 }

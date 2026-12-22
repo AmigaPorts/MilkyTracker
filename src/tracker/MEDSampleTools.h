@@ -8,6 +8,60 @@
 namespace MEDSampleTools {
 inline int clamp(int x,int low,int high) { return x<low ? low : x>high ? high : x; }
 
+// SMPED stores PITCH and DEST as Paula periods. Hunk 32+$1416
+// scales the whole buffer, even when only a range is selected.
+struct Rate {
+	unsigned from,to;
+	unsigned scale(unsigned n) const
+	{
+		return unsigned(static_cast<unsigned long long>(n)*to/from);
+	}
+	unsigned length(unsigned n) const
+	{
+		if (!from || !to) return 0;
+		const auto size=static_cast<unsigned long long>(n)*to/from;
+		return size>=2 && size<=131070 ? unsigned(size) : 0;
+	}
+	void loop(const TXMSample &s,unsigned count,unsigned &start,unsigned &size) const
+	{
+		// v4 scales start and repeat in Paula words, independently.
+		start=scale(s.loopstart/2)*2;
+		size=scale(s.looplen/2)*2;
+		if (start>=count || size<4) { start=size=0; return; }
+		if (size>count-start) size=(count-start)&~1u;
+		if (size<4) start=size=0;
+	}
+};
+
+// Hunk 30+$249c starts at sample zero. On each whole source step,
+// average all newly crossed samples and restart the interpolation
+// fraction. At the end use a silent guard instead of reading past PCM.
+inline void convertRate(TXMSample &s,mp_ubyte *output,unsigned count)
+{
+	if (!s.samplen || !count) return;
+	const unsigned step=unsigned((static_cast<unsigned long long>(s.samplen)<<8)/count);
+	unsigned index=0,phase=0,fraction=0;
+	int base=s.getSampleValue(0);
+	for (unsigned i=0;i<count;++i) {
+		int value=base;
+		if (fraction) {
+			const int next=index+1<s.samplen ? s.getSampleValue(index+1) : 0;
+			value+=(next-base)*int(fraction)/256;
+		}
+		s.setSampleValue(output,i,value);
+		if (i+1==count) break;
+		phase+=step;
+		const unsigned advance=phase>>8;
+		phase&=255;
+		if (advance) {
+			int sum=0;
+			for (unsigned j=0;j<advance;++j) sum+=s.getSampleValue(++index);
+			base=sum/int(advance);
+			fraction=0;
+		} else fraction+=step;
+	}
+}
+
 // Hunk 32+$1082 and +$112e read the updated left neighbour on each pass.
 // Keep both taps inside the selection even for a phase above one.
 inline void filter(TXMSample &sample,int first,int limit,int depth,int phase,bool boost)

@@ -341,6 +341,9 @@ public:
 	
 	WorkSample* createWorkSample(pp_uint32 size, pp_uint8 numBits, pp_uint32 sampleRate);
 	void pasteOther(WorkSample& src);
+	// Replace PCM at the same tuning and commit scaled loop points
+	// with the new buffer in a single undo entry.
+	void replacePCM(WorkSample &src,pp_uint32 loopStart,pp_uint32 loopLength);
 	
 private:
 	// -- sample tool stuff

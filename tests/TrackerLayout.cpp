@@ -192,7 +192,8 @@ static bool checkMEDSamplePage()
 			} else if (item.y<141) valid=false;
 			else if (item.id>=PCMStart && item.id<=PCMPhase) {
 				const int digits=item.id==PCMStart || item.id==PCMEnd ? 7 :
-				                 item.id==PCMDelay ? 5 : item.id==PCMEchoCount ? 3 : 4;
+				                 item.id==PCMDelay || item.id==PCMPitch || item.id==PCMDestination ? 5 :
+				                 item.id==PCMEchoCount ? 3 : 4;
 				if (item.kind!=Entry || MEDNumberField(item).digits!=digits) valid=false;
 			} else if (item.kind!=(item.id==PCMLength ? Label : Button)) valid=false;
 		}

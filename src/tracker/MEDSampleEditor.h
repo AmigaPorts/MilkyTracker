@@ -14,6 +14,7 @@ struct MEDSampleView {
 	enum { Width=640, Height=64 };
 	int length,offset,span,start,end,loopStart,loopEnd;
 	int gain,gainEnd,delay,decay,echoCount,depth,phase;
+	int pitch,destination,picking;
 	bool loop,editEnd,dots,freehand,undo,redo,clipboard,synth;
 	unsigned char y[Width];
 
@@ -54,12 +55,16 @@ class MEDSampleEditor {
 	const TXMSample *source=nullptr;
 	int length=0,offset=0,span=0;
 	int gain=200,gainEnd=200,delay=400,decay=0,echoCount=2,depth=16,phase=1;
+	int pitch=428,destination=428,picking=0;
 	bool editEnd=false,dots=false,freehand=false;
 public:
-	void reset() { source=nullptr; length=span=offset=0; }
+	void reset() { source=nullptr; length=span=offset=picking=0; }
+	void cancelPick() { picking=0; }
+	bool pickingNote() const { return picking!=0; }
+	void pickNote(int note);
 	bool changesAudio(Action a) const;
 	static bool number(const char *text,int &value);
 	void refresh(ModuleEditor &doc,MEDSampleView &v);
-	void command(ModuleEditor &doc,PlayerController &player,Action a,int value);
+	const char *command(ModuleEditor &doc,PlayerController &player,Action a,int value);
 };
 #endif

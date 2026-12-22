@@ -99,12 +99,20 @@ view to 640 samples and draws a straight segment on release.
   equal for constant gain. **FILT** and **BOOST** use depth and phase.
   **ECHO** uses a delay in samples, a gain decrement in 256ths and a
   repeat count. A decrement of zero spaces the gain steps evenly.
-* **SET LOOP** uses the selection. **GET LOOP** selects the loop.
+* **PITCH** sets the Paula period for **PLAY DISPLAY** and **PLAY RANGE**.
+  **DEST** sets the target period. Both start at 428. Enter a period
+  from 113 to 999, or click the note beside the field and press a note
+  key from C-1 to B-3. Smaller periods play faster.
+* **CHANGE RATE** resamples the whole sample using DEST divided by PITCH.
+  **+ OCT** halves its length and **- OCT** doubles it. These operations
+  scale loop points in Paula words, preserve the instrument tuning and
+  support undo. As in v4, the output must contain 2 to 131,070 samples.
+* **SET** uses the selection as the loop. **GET** selects the loop.
   Select **S** or **E** to adjust one endpoint. The single arrows move
   two sample positions. **<0** and **0>** search in that direction
   for a zero-valued sample in two-position steps.
 * **LOAD** and **SAVE** open FILES for samples. **Shift+SMPED** and
-  **SAMPLE EDITOR** open the platform’s existing sample tools.
+  **MORE** open the platform’s existing sample tools.
   **====** returns to the pattern.
 
 **SYNTH** replaces the pattern with the live MED waveform and command

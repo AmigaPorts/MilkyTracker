@@ -1091,6 +1091,27 @@ SampleEditor::WorkSample* SampleEditor::createWorkSample(pp_uint32 size, pp_uint
 	return workSample;
 }
 
+void SampleEditor::replacePCM(WorkSample &src,pp_uint32 loopStart,pp_uint32 loopLength)
+{
+	if (!isEditableSample() || !src.buffer || !src.size || &src.module!=module ||
+	    src.numBits!=((sample->type&16) ? 16u : 8u)) return;
+	preFilter(NULL,NULL);
+	prepareUndo();
+	module->freeSampleMem(reinterpret_cast<mp_ubyte *>(sample->sample));
+	sample->sample=reinterpret_cast<mp_sbyte *>(src.buffer);
+	src.buffer=NULL;
+	sample->samplen=src.size;
+	sample->loopstart=loopStart;
+	sample->looplen=loopLength;
+	if (!loopLength) sample->type&=~(3+32);
+	sample->postProcessSamples();
+	setSelectionStart(0);
+	setSelectionEnd(1);
+	lastOperation=OperationCut;
+	finishUndo();
+	postFilter();
+}
+
 void SampleEditor::pasteOther(WorkSample& src)
 {
 	enterCriticalSection();

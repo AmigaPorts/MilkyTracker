@@ -3060,6 +3060,47 @@ static void checkMEDPaths()
 	CHECK(!library.current() && library.choose(SelectName,0)==None);
 }
 
+static void testMEDSampleRate()
+{
+	using namespace MEDSampleTools;
+	const Rate octaveUp={2,1},octaveDown={1,2},fifth={428,285};
+	CHECK(octaveUp.length(3)==0 && octaveUp.length(9)==4);
+	CHECK(octaveDown.length(65535)==131070 && octaveDown.length(65536)==0);
+	CHECK(fifth.length(2048)==1363);
+	TXMSample s={};
+	mp_sbyte input[]={56,102,-10,1,99,-128,127,7};
+	s.sample=input;
+	s.samplen=8;
+	// Hunk 30+$249c on the original 68k routine, with a silent guard.
+	const mp_sbyte half[]={56,46,50,0};
+	const mp_sbyte eleven[]={56,89,102,-10,-3,1,99,-128,57,127,7};
+	const mp_sbyte twice[]={56,79,102,46,-10,-5,1,50,99,-14,-128,-1,127,67,7,4};
+	mp_ubyte out[16];
+	convertRate(s,out,4);
+	CHECK(!std::memcmp(out,half,sizeof(half)));
+	convertRate(s,out,11);
+	CHECK(!std::memcmp(out,eleven,sizeof(eleven)));
+	convertRate(s,out,16);
+	CHECK(!std::memcmp(out,twice,sizeof(twice)));
+	mp_sword wide[]={-32768,32767,16384,-16384},converted[8]={};
+	s.type=16;
+	s.samplen=4;
+	s.sample=reinterpret_cast<mp_sbyte *>(wide);
+	convertRate(s,reinterpret_cast<mp_ubyte *>(converted),8);
+	CHECK(converted[0]==-32768 && converted[1]==-1 && converted[2]==32767);
+	CHECK(converted[5]==0 && converted[6]==-16384 && converted[7]==-8192);
+	s.loopstart=10;
+	s.looplen=14;
+	unsigned start,size;
+	octaveUp.loop(s,16,start,size);
+	CHECK(start==4 && size==6);
+	octaveDown.loop(s,48,start,size);
+	CHECK(start==20 && size==28);
+	s.looplen=4;
+	octaveUp.loop(s,16,start,size);
+	CHECK(!start && !size);
+}
+
 static void testMEDSampleTools()
 {
 	using namespace MEDSampleTools;
@@ -3114,6 +3155,7 @@ int main(int argc, char **argv)
 	testMMDC();
 	testMEDNativeEditor();
 	testMEDSampleTools();
+	testMEDSampleRate();
 	testMEDVolumes();
 	testMEDTranspose();
 	testMEDRange();
