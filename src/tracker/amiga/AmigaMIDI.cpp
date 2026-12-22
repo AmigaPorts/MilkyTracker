@@ -6,6 +6,9 @@
 #include "MEDMidiCapture.h"
 #include <new>
 #include <cstring>
+#include <algorithm>
+#include <vector>
+#include <clib/alib_protos.h>
 #include <proto/exec.h>
 #include <midi/camd.h>
 #include <midi/mididefs.h>
@@ -60,11 +63,11 @@ void sysex(const unsigned char *data,unsigned)
 	PutSysEx(sender,const_cast<UBYTE *>(data));
 }
 
-void drain(MidiStream &stream,PlayerController *player=nullptr)
+void drain(MidiStream &stream,PlayerController *player,bool allowDump)
 {
 	if (!sender) return;
 	unsigned msg;
-	while (stream.pop(msg)) {
+	while (stream.pop(msg,allowDump)) {
 		if ((msg>>24)==MidiStream::DumpRequest) {
 			// Closing or replacing a document drains pending output without
 			// dereferencing an old bank or sending a different song's data.
@@ -77,10 +80,75 @@ void drain(MidiStream &stream,PlayerController *player=nullptr)
 		else if (msg) transmit(msg);
 		else silence(false);
 	}
-	if (stream.overflowed()) {
+	if (!stream.pendingOutput() && stream.overflowed()) {
 		if (stream.divisor) transmit(unsigned(MS_Stop)<<24);
 		silence();
 	}
+}
+
+// The Paula interrupt can enqueue events while the UI is painting. Wake
+// a task above the UI's priority without doing any CAMD I/O in the ISR.
+// The semaphore serializes consumers and protects stream lifetimes. The
+// producer never acquires it. No task or signal is needed for input alone.
+SignalSemaphore outputLock;
+std::vector<MidiStream *> streams;
+Task *outputTask=nullptr,*owner=nullptr;
+LONG replyBit=-1;
+ULONG outputMask=0;
+std::atomic<bool> closing{false};
+
+void wakeOutput()
+{
+	Signal(outputTask,outputMask);
+}
+
+void runOutput()
+{
+	const LONG bit=AllocSignal(-1);
+	if (bit>=0) {
+		outputMask=1UL<<bit;
+		Signal(owner,1UL<<replyBit);
+		for (;;) {
+			Wait(outputMask);
+			if (closing.load()) break;
+			ObtainSemaphore(&outputLock);
+			for (auto *stream:streams)
+				if (stream->pendingOutput()) drain(*stream,nullptr,false);
+			ReleaseSemaphore(&outputLock);
+		}
+		FreeSignal(bit);
+	}
+	// The parent can unload our code as soon as it receives this signal.
+	// Keep it asleep until Exec has removed this task.
+	Forbid();
+	Signal(owner,1UL<<replyBit);
+	RemTask(nullptr);
+}
+
+bool startOutput()
+{
+	InitSemaphore(&outputLock);
+	owner=FindTask(nullptr);
+	replyBit=AllocSignal(-1);
+	if (replyBit<0) return false;
+	closing.store(false);
+	outputMask=0;
+	outputTask=CreateTask("MilkyTracker MIDI",5,(APTR)runOutput,8192);
+	if (outputTask) Wait(1UL<<replyBit);
+	if (outputMask) return true;
+	outputTask=nullptr;
+	FreeSignal(replyBit);
+	return false;
+}
+
+void stopOutput()
+{
+	if (!outputTask) return;
+	closing.store(true);
+	wakeOutput();
+	Wait(1UL<<replyBit);
+	outputTask=nullptr;
+	FreeSignal(replyBit);
 }
 }
 
@@ -97,12 +165,13 @@ const char *AmigaMIDI::open(const char *input,const char *output,bool syncIn,uns
 	if (!node) return "Could not create the MilkyTracker CAMD node.";
 	if (input && !(receiver=linkTo(input,MLTYPE_Receiver))) return "Could not connect MIDIIN.";
 	if (output && !(sender=linkTo(output,MLTYPE_Sender))) return "Could not connect MIDIOUT.";
+	if (sender && !startOutput()) return "Could not start the CAMD output task.";
 	external=syncIn;
 	clockDivisor=divisor;
 	return NULL;
 }
 
-// Only the application task services CAMD and changes the modal editor.
+// Only the application task receives input and changes the modal editor.
 // Keep the extra SysEx queue allocated only while recording.
 const char *AmigaMIDI::beginCapture(MEDMidiCapture &buffer)
 {
@@ -127,6 +196,7 @@ void AmigaMIDI::endCapture(MEDMidiCapture &buffer)
 AmigaMIDI::~AmigaMIDI()
 {
 	capture=nullptr;
+	stopOutput();
 	if (sender) { silence(); RemoveMidiLink(sender); sender=NULL; }
 	if (receiver) { RemoveMidiLink(receiver); receiver=NULL; }
 	if (node) { DeleteMidi(node); node=NULL; }
@@ -135,14 +205,26 @@ AmigaMIDI::~AmigaMIDI()
 
 MidiStream *AmigaMIDI::createStream()
 {
-	return node ? new MidiStream(external,sender!=NULL,clockDivisor) : NULL;
+	if (!node) return nullptr;
+	auto *stream=new MidiStream(external,sender!=nullptr,clockDivisor,wakeOutput);
+	if (sender) {
+		ObtainSemaphore(&outputLock);
+		streams.push_back(stream);
+		ReleaseSemaphore(&outputLock);
+	}
+	return stream;
 }
 
 void AmigaMIDI::closeStream(MidiStream *stream)
 {
 	if (!stream) return;
 	stream->stop();
-	drain(*stream);
+	if (stream->output) {
+		ObtainSemaphore(&outputLock);
+		streams.erase(std::remove(streams.begin(),streams.end(),stream),streams.end());
+		drain(*stream,nullptr,true);
+		ReleaseSemaphore(&outputLock);
+	}
 	delete stream;
 }
 
@@ -151,7 +233,11 @@ bool AmigaMIDI::configure(PlayerController &player,bool input,unsigned divisor)
 	auto *stream=player.midiStream();
 	if (!stream || (input && (!receiver || stream->linkIn)) || (divisor && !sender) || divisor>24) return false;
 	player.stop();
-	drain(*stream);
+	if (sender) {
+		ObtainSemaphore(&outputLock);
+		drain(*stream,nullptr,true);
+		ReleaseSemaphore(&outputLock);
+	}
 	stream->configure(input,divisor);
 	external=input;
 	clockDivisor=divisor;
@@ -162,7 +248,12 @@ bool AmigaMIDI::service(PlayerController &player,void *context,NoteHandler handl
 {
 	auto *stream=player.midiStream();
 	if (!stream) return false;
-	drain(*stream,&player);
+	// A bank request holds the queue until its owning document is serviced.
+	if (stream->output && stream->pendingOutput()) {
+		ObtainSemaphore(&outputLock);
+		drain(*stream,&player,true);
+		ReleaseSemaphore(&outputLock);
+	}
 	if (!receiver) return false;
 	bool changed=false;
 	MidiMsg msg;

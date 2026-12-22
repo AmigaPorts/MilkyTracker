@@ -5,8 +5,9 @@
 #include <cstring>
 
 #include "MidiRoute.h"
+#include "LinkPulseWindow.h"
 
-// One replayer producer, one application consumer. CAMD calls must never
+// One replayer producer, one serialized consumer. CAMD calls must never
 // run in the mixer. Status occupies the high byte, as in CAMD MidiMsg.
 class MidiStream
 {
@@ -22,10 +23,31 @@ class MidiStream
 	unsigned pedals=0;
 	unsigned messages[Capacity];
 	std::atomic<unsigned> writePos{0},readPos{0},pulses{0},lost{0};
+	void (*const wakeOutput)();
 	unsigned phase=0;
 	bool deferredOff=false;
 	unsigned pendingTransport=0;
 	std::atomic<unsigned> running{0};
+
+	LinkPulseWindow window={};
+	uint32_t (*readMicros)()=nullptr;
+	unsigned projected=0;
+
+	void resetClock()
+	{
+		pulses.store(0);
+		window={};
+		projected=0;
+	}
+
+	// Reconcile ticks already played by audio with the latest network
+	// poll. Its timestamp may predate a concurrent audio interrupt.
+	unsigned reconcile(unsigned count)
+	{
+		const unsigned played=count<projected ? count : projected;
+		projected-=played;
+		return count-played;
+	}
 
 	void enqueue(unsigned status,unsigned a=0,unsigned b=0)
 	{
@@ -36,6 +58,9 @@ class MidiStream
 		}
 		messages[w%Capacity]=(status<<24)|(a<<16)|(b<<8);
 		writePos.store(w+1,std::memory_order_release);
+		// Publish before testing for an empty-to-nonempty transition.
+		// The consumer may have drained the previous batch meanwhile.
+		if (wakeOutput && readPos.load(std::memory_order_acquire)==w) wakeOutput();
 	}
 	void control(unsigned ch,unsigned number,unsigned value)
 	{
@@ -61,14 +86,21 @@ public:
 	bool external() const { return clockIn || linkIn; }
 	const bool output;
 	unsigned divisor; // zero disables clock output
-	MidiStream(bool external,bool out,unsigned divide) :
-		clockIn(external),output(out),divisor(out?divide:0) {}
+	MidiStream(bool external,bool out,unsigned divide,void (*wake)()=nullptr) :
+		wakeOutput(out ? wake : nullptr),clockIn(external),output(out),divisor(out?divide:0) {}
 
-	bool pop(unsigned &msg)
+	bool pendingOutput() const
+	{
+		return readPos.load(std::memory_order_relaxed)!=writePos.load(std::memory_order_acquire);
+	}
+	bool pop(unsigned &msg,bool allowDump=true)
 	{
 		unsigned r=readPos.load(std::memory_order_relaxed);
 		if (r==writePos.load(std::memory_order_acquire)) return false;
 		msg=messages[r%Capacity];
+		// Only the application can dereference a song's message bank.
+		// Leave the request at the head so later events cannot pass it.
+		if (!allowDump && (msg>>24)==DumpRequest) return false;
 		readPos.store(r+1,std::memory_order_release);
 		return true;
 	}
@@ -80,12 +112,32 @@ public:
 	{
 		if (external() && running && pulses.load()<96) pulses.fetch_add(1);
 	}
+	// Publish under the platform's audio exclusion mechanism. All socket
+	// handling and timeline arithmetic happen before entering this method.
+	void scheduleLink(unsigned count,const LinkPulseWindow &next,uint32_t (*micros)())
+	{
+		if (!linkIn || !running) return;
+		if (next.reset) projected=0;
+		const unsigned queued=pulses.load()+reconcile(count);
+		pulses.store(queued<96 ? queued : 96);
+		window=next;
+		window.deadline+=projected*window.period;
+		readMicros=micros;
+	}
 	bool pendingPulses() const { return pulses.load()!=0; }
 	bool due(bool internal)
 	{
 		if (!external() || !running) return internal;
-		if (!pulses.load()) return false;
-		pulses.fetch_sub(1);
+		if (pulses.load()) {
+			pulses.fetch_sub(1);
+			return true;
+		}
+		if (!linkIn || !window.period || window.deadline>window.end) return false;
+		const uint32_t elapsed=readMicros()-window.origin;
+		if (elapsed>LinkPulseWindow::HorizonUs ||
+		    elapsed*LinkPulseWindow::TicksPerBeat<window.deadline) return false;
+		window.deadline+=window.period;
+		++projected;
 		return true;
 	}
 	void tick()
@@ -103,7 +155,7 @@ public:
 	void finishLinkClock(unsigned additional)
 	{
 		if (!linkIn || !running || !divisor || pendingTransport) return;
-		const unsigned remaining=pulses.exchange(0)+additional;
+		const unsigned remaining=pulses.exchange(0)+reconcile(additional);
 		if (remaining>24) return; // discard stale backlog from suspended audio
 		for (unsigned i=0;i<remaining;++i) tick();
 	}
@@ -112,12 +164,12 @@ public:
 		clockIn=input;
 		divisor=output ? divide : 0;
 		phase=0;
-		pulses.store(0);
+		resetClock();
 	}
 	void start(bool resume=false)
 	{
 		if (running) stop();
-		pulses.store(0);
+		resetClock();
 		if (!resume) phase=0;
 		running=true;
 		if (divisor) {
@@ -141,7 +193,7 @@ public:
 		if (running && divisor && !pendingTransport) enqueue(0xfc);
 		pendingTransport=0;
 		running=false;
-		pulses.store(0);
+		resetClock();
 		if (output) {
 			for (unsigned i=0;i<Tracks;++i) release(i,true);
 			// A zero word is an internal request to release older sustained notes.
@@ -162,7 +214,7 @@ public:
 	void requestDump(unsigned index)
 	{
 		if (!output || index>255) return;
-		// Only the index crosses the audio queue. CAMD runs on the app task.
+		// Only the index crosses the audio queue.
 		enqueue(DumpRequest,index);
 		sentDump=true;
 	}

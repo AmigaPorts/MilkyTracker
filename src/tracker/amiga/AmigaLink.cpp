@@ -6,6 +6,7 @@
 #include "Log.h"
 #include <cstdio>
 #include <proto/timer.h>
+#include <proto/exec.h>
 
 namespace {
 LinkReceiver receiver;
@@ -13,6 +14,13 @@ AmigaLink::Transport directions={};
 unsigned forwardingPort=0;
 PlayerController *current=nullptr;
 int64_t stopDeadline=0;
+
+uint32_t audioTime()
+{
+	timeval now;
+	GetSysTime(&now);
+	return uint32_t(now.tv_secs)*1000000u+now.tv_micro;
+}
 
 int64_t currentTime()
 {
@@ -117,7 +125,10 @@ bool AmigaLink::service(PlayerController &player)
 	}
 	const auto step=receiver.service(micros,player.isPlaying() && !player.isPlayingRowOnly(),directions.receive);
 	if (step.start) player.startExternalSong();
-	for (unsigned i=0;i<step.pulses;++i) stream->pulse();
+	// Single-CPU OS3. Publish one consistent window to the audio interrupt.
+	Disable();
+	stream->scheduleLink(step.pulses,step.window,audioTime);
+	Enable();
 	if (step.stop) {
 		// Stop clears queued clocks. Let audio consume the final ticks
 		// first, with a timeout in case the audio device is suspended.

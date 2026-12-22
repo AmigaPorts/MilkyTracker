@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <cstddef>
+#include "LinkPulseWindow.h"
 
 // IPv4 Link clock. All times are in microseconds, all socket
 // addresses and ports passed to this class are in host byte order.
@@ -16,8 +17,9 @@ public:
 	struct Step {
 		bool start,stop;
 		unsigned pulses;
+		LinkPulseWindow window;
 	};
-	enum { MaxPacket=512, PingSize=25, TicksPerBeat=24, DiscoveryPort=20808 };
+	enum { MaxPacket=512, PingSize=25, TicksPerBeat=LinkPulseWindow::TicksPerBeat, DiscoveryPort=20808 };
 	struct Reply {
 		Endpoint to;
 		uint8_t bytes[128];

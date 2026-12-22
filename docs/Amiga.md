@@ -618,9 +618,11 @@ Applying these settings stops playback.
   `CLOCKDIV=2` sends every second pulse. Values 1 through 24 enable output
   at the chosen divisor. In the dialog, 0 disables clock output.
 
-CAMD runs on the application task. The audio callback queues events for
-delivery, so slow frames can add jitter. Continue does not preserve the
-position within a row.
+With MIDI output enabled, a priority 5 Exec task sends queued notes,
+controllers, transport and clocks independently of screen updates. The
+audio interrupt only queues and signals. Input and song-owned MIDI dumps
+stay on the application task. Later events wait for a pending dump to keep
+wire order intact. Continue resumes at row precision.
 
 ### Ableton Link on AmigaOS 3.x
 
@@ -680,8 +682,11 @@ interface. Session creation announces the clock on the network and tracks
 up to eight peers. The default follower mode selects one peer and locks
 after three clock measurements. In follower mode, playback stops if the
 peer leaves, its announcement expires or measurements stop for two seconds.
-The application polls the network outside the
-audio callback, so slow frames can bunch ticks together.
+The application polls the network and supplies the replayer with up to
+125 ms of upcoming tick deadlines. Audio checks the clock between polls,
+respects scheduled stops and accounts for ticks already played when the
+next measurement arrives. Long stalls and audio buffer boundaries can
+still bunch ticks together.
 
 For FS-UAE builds that cannot join multicast, set
 `bsdsocket_library = 1` in the emulator configuration. Run

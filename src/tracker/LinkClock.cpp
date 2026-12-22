@@ -465,6 +465,7 @@ LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport
 			playing=true;
 			// Don't skip a scheduled downbeat if we polled a few ticks late.
 			if (stateBeat%1000000==0 && tick-eventTick<=3) {
+				step.window.reset=true;
 				nextTick=eventTick;
 				armed=true;
 			}
@@ -474,12 +475,36 @@ LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport
 	// Quantize a fresh local or remote start to the next beat. A tempo
 	// update keeps the existing beat number, avoiding a second trigger.
 	if (!armed || tick-nextTick>TicksPerBeat || nextTick-tick>TicksPerBeat) {
+		step.window.reset=true;
 		nextTick=-floorDiv(-tick,TicksPerBeat)*TicksPerBeat;
 		armed=true;
 	}
 	if (tick>=nextTick) {
 		step.pulses=unsigned(tick-nextTick+1);
 		nextTick=tick+1;
+	}
+
+	// Invert tickAt for the first unreported pulse. Round its deadline
+	// up, so the audio clock can never run ahead of the session phase.
+	const int64_t elapsed=now+offset-timeOrigin;
+	const int64_t delay=(nextTick-(beatOrigin/1000000)*TicksPerBeat)*period
+		-floorDiv((beatOrigin%1000000)*period*TicksPerBeat,1000000)-elapsed*TicksPerBeat;
+	int64_t horizon=LinkPulseWindow::HorizonUs;
+	if (peer.port) {
+		if (expires-now<horizon) horizon=expires-now;
+		if (lastReply+2000000-now<horizon) horizon=lastReply+2000000-now;
+	}
+	if (delay>0 && delay<=horizon*TicksPerBeat) {
+		auto &window=step.window;
+		window.origin=uint32_t(now);
+		window.deadline=uint32_t(delay);
+		window.period=period;
+		window.end=uint32_t(horizon*TicksPerBeat);
+		if (pending && followTransport && !statePlaying) {
+			// A scheduled stop excludes its own tick.
+			const int64_t stop=delay+(eventTick-nextTick)*period;
+			if (stop<=window.end) window.end=stop>0 ? uint32_t(stop-1) : 0;
+		}
 	}
 	return step;
 }

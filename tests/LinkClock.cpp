@@ -148,6 +148,72 @@ void delayedFrames()
 	CHECK(stream.pop(msg) && msg==0xfc000000 && !stream.pop(msg));
 }
 
+uint32_t audioNow;
+uint32_t readTime() { return audioNow; }
+
+void audioDeadlines()
+{
+	LinkClock clock;
+	const int64_t origin=(1LL<<32)-30000;
+	CHECK(clock.create(137,origin,{0x7f000001,42001}));
+	MidiStream stream(false,true,1);
+	stream.linkIn=true;
+	stream.start();
+	auto poll=[&](int t) {
+		auto step=clock.advance(origin+t,true,true);
+		stream.scheduleLink(step.pulses,step.window,readTime);
+	};
+	auto play=[&](int t) {
+		audioNow=uint32_t(origin+t);
+		if (!stream.due(false)) return false;
+		stream.tick();
+		CHECK(!stream.due(false));
+		return true;
+	};
+	const int period=(60000000+137/2)/137;
+	poll(0);
+	CHECK(play(0));
+	for (int i=1;i<=6;++i) {
+		const int deadline=(period*i+23)/24;
+		CHECK(!play(deadline-1));
+		CHECK(play(deadline));
+		// Interrupt ran while a poll using an older timestamp was in flight.
+		if (i==2) poll(deadline-1);
+	}
+	CHECK(!play(170000)); // suspended UI exceeds projection horizon
+	poll(170000);
+	for (int i=7;i<=9;++i) {
+		CHECK(stream.due(false));
+		stream.tick();
+	}
+	CHECK(!stream.due(false));
+	CHECK(play((period*10+23)/24));
+	stream.finishLinkClock(1);
+	stream.stop();
+	unsigned msg;
+	CHECK(stream.pop(msg) && msg==0xfa000000);
+	for (int i=0;i<11;++i) CHECK(stream.pop(msg) && msg==0xf8000000);
+	CHECK(stream.pop(msg) && msg==0xfc000000 && !stream.pop(msg));
+	stream.start();
+	CHECK(!stream.due(false));
+}
+
+void scheduledStop()
+{
+	LinkClock clock;
+	CHECK(receive(clock,alive(),0));
+	lock(clock);
+	MidiStream stream(false,false,0);
+	stream.linkIn=true;
+	stream.start();
+	CHECK(receive(clock,alive(480000,0,0,false,3000000,1300000),1340000));
+	auto step=clock.advance(host+1340000,true,true);
+	stream.scheduleLink(step.pulses,step.window,readTime);
+	audioNow=uint32_t(host+1440000);
+	CHECK(!stream.due(false)); // local play quantizes to the stop beat
+	CHECK(clock.advance(host+1440000,true,true).stop);
+}
+
 void sendTransport()
 {
 	LinkClock clock;
@@ -404,6 +470,8 @@ int main()
 	invalidPackets();
 	transport();
 	delayedFrames();
+	audioDeadlines();
+	scheduledStop();
 	sendTransport();
 	tempoEdit();
 	election(host,host+1000000);

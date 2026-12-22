@@ -1246,6 +1246,31 @@ void testMidi()
 	unsigned msg;
 	MidiRoute route[63]={};
 	route[0]={16,128,0,0};
+	// One signal per batch. A background consumer may deliver clocks and
+	// notes up to a dump, but must never bypass the document-owned request.
+	static unsigned signals;
+	signals=0;
+	MidiStream queued(false,true,1,[] { ++signals; });
+	queued.start();
+	queued.tick();
+	queued.requestDump(4);
+	queued.tick();
+	CHECK(signals==1 && queued.pendingOutput());
+	CHECK(queued.pop(msg,false) && msg==0xfa000000);
+	CHECK(queued.pop(msg,false) && msg==0xf8000000);
+	CHECK(!queued.pop(msg,false) && queued.pendingOutput());
+	CHECK(queued.pop(msg) && msg==(MidiStream::DumpRequest<<24|4<<16));
+	CHECK(queued.pop(msg) && msg==0xf8000000 && !queued.pendingOutput());
+	for (unsigned i=0;i<512;++i) {
+		queued.tick();
+		CHECK(queued.pop(msg,false) && msg==0xf8000000);
+	}
+	CHECK(signals==513);
+	queued.stop();
+	CHECK(signals==514 && queued.pop(msg,false) && msg==0xfc000000);
+	CHECK(queued.pop(msg,false) && msg==MidiStream::EndDumps<<24);
+	CHECK(!queued.pendingOutput());
+
 	MidiStream stream(true,true,2);
 	auto expect=[&](unsigned word) { CHECK(stream.pop(msg) && msg==word); };
 	stream.start();

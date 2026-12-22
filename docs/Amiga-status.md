@@ -1,6 +1,6 @@
 # Amiga integration status
 
-**22 December 2026** · [Feature branch](https://github.com/AmigaPorts/MilkyTracker/tree/feature/amiga-integration) · [PR #57](https://github.com/AmigaPorts/MilkyTracker/pull/57) · [Tested revision 7315306](https://github.com/AmigaPorts/MilkyTracker/commit/73153069a3d9881717e63524fa0927078b4fdc11)
+**22 December 2026** · [Feature branch](https://github.com/AmigaPorts/MilkyTracker/tree/feature/amiga-integration) · [PR #57](https://github.com/AmigaPorts/MilkyTracker/pull/57) · [Baseline 7315306](https://github.com/AmigaPorts/MilkyTracker/commit/73153069a3d9881717e63524fa0927078b4fdc11)
 
 **AmigaOS 3.x is ready for wider testing. The branch still needs work before merge.**
 The 68k builds run in FS-UAE. All three interfaces open MED files directly,
@@ -107,8 +107,28 @@ and both MUI layouts. PPC support remains outstanding.
   Link and MIDI clock input are mutually exclusive. MIDI clock output can
   follow Link, including at half rate.
 - Tests used a guest CAMD peer and the official Link SDK with a local
-  multicast forwarder for FS-UAE. Physical MIDI, DAWs on a real LAN and
-  clock jitter under load still need testing.
+  multicast forwarder for FS-UAE. Physical MIDI and DAWs on a real LAN
+  still need testing.
+
+### Clock timing on 68k
+
+A guest CAMD receiver timed 384 clock pulses per run on an emulated
+68040 with FPU, JIT off, Paula audio and the classic editor playing.
+The table shows the 95th percentile of the 383 intervals. The first
+two rows compare the baseline with the new output task. The Link run
+compares that task alone with the addition of audio-side tick deadlines.
+
+| Song and clock source | Before | After | Target interval |
+| --- | ---: | ---: | ---: |
+| Fairlight, internal | 54.41 ms | 20.41 ms | 20.00 ms |
+| Butterfly, internal | 51.58 ms | 20.99 ms | 17.86 ms |
+| Butterfly, local Link session at 125 BPM | 60.29 ms | 20.93 ms | 20.00 ms |
+
+Some pulses still bunch together. The longest Link interval was 40.83 ms.
+In a separate standard MUI test, 72 incoming pulses produced 36 at half
+rate and the receiver observed Start, Stop, Continue and Stop in order.
+These measurements cover local guest delivery, excluding physical MIDI
+interfaces and network latency.
 
 ## Verification
 
@@ -125,7 +145,7 @@ checkouts, including the prototype that created MUI objects inside PPUI.
 | MED round trips | Fairlight, Fugue, Hybrid, TTUNE and a generated four-column song produced byte-identical MilkyPlay WAVs at 22,050 Hz before and after an editor load and save |
 | FS-UAE | All three interfaces preserved four command columns and an unused 37-row block with a line mark. A two-song collection saved unchanged byte-for-byte |
 | Classic layout | [PLAY checks](../tests/ClassicPanel.py) passed for 14,929 frame and margin pixels and two sliders on native bitplanes. Other panels have separate checks |
-| Remote CI | [Jenkins #48](https://jenkins.amigadev.com/job/MilkyTracker/job/PR-57/48/display/redirect) failed. The public console returned HTTP 403. The failing stage is unknown |
+| Remote CI | [Jenkins #49](https://jenkins.amigadev.com/job/MilkyTracker/job/PR-57/49/display/redirect) failed. The public console returned HTTP 403. The failing stage is unknown |
 
 The [compatibility investigation](Amiga.md#sources-and-verification) used the
 format documentation, OpenMPT, disassembled OctaMED Professional 4 shareware
@@ -141,8 +161,10 @@ OS3, OS4 and MorphOS use CMakeAmigaCommon. CAMD bindings use SFD.
 ## Remaining work
 
 1. Identify the first failing Jenkins stage from the authenticated log and restore a green pipeline.
-2. Move remaining dialogs and actions behind the shared UI interface and close feature gaps between layouts.
-3. Preserve more SoundStudio data and complete command-page editing, effects and synth playback.
-4. Finish classic control and font details against the original routines and native screen data.
-5. Measure 68k latency, hybrid balance and clock stability on physical hardware.
-6. Run OS4 and MorphOS on target systems, validate SDL3 and obtain a WarpOS toolchain.
+2. Finish CAMD MIDI input and output, MIDI sync in both directions and Ableton Link. Address remaining clock jitter, polyphonic MUI audition and Continue within a row. Check clock division with physical gear and Link with a DAW on a LAN.
+3. Put layout and actions in tracker code. Route every control through the shared UI interface to the selected backend. Close the gaps between layouts.
+4. Offer the OctaMED-style layout through PPUI on Linux and macOS using the same definitions as native MUI.
+5. Preserve more SoundStudio data and complete command-page editing, effects and synth playback.
+6. Finish classic control and font details against the original routines and native screen data.
+7. Measure 68k latency and hybrid balance on physical hardware.
+8. Run OS4 and MorphOS on target systems, validate SDL3 and obtain a WarpOS toolchain.
