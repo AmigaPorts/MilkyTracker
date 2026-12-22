@@ -2046,6 +2046,7 @@ void Tracker::ensureSongPlaying(bool continuePlaying)
 
 void Tracker::initPlayback()
 {
+	mapEntry.cancel();
 	resetStateMemories();
 
 	playerController->resetPlayTimeCounter();

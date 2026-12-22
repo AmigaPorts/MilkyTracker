@@ -55,15 +55,15 @@ void PlayerLogic::setLiveSwitch(bool liveSwitch)
 		tracker.playerMaster->resetQueuedPositions();
 }
 
-void PlayerLogic::playSong(pp_int32 row/* = 0*/)
+void PlayerLogic::playSong(pp_int32 row, pp_int32 order)
 {
 	tracker.initPlayback();
 
 	if (stopBackgroundOnPlay)
 		stopAll();
 
-	pp_int32 index = tracker.moduleEditor->getCurrentOrderIndex();
-	tracker.playerController->playSongFromUI(index, row, tracker.muteChannels);
+	if (order < 0) order = tracker.moduleEditor->getCurrentOrderIndex();
+	tracker.playerController->playSongFromUI(order, row, tracker.muteChannels);
   tracker.updatePlayButtons(MAINMENU_PLAY_SONG, true, true);
 }
 

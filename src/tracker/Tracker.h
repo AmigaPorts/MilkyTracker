@@ -26,6 +26,7 @@
 #include "BasicTypes.h"
 #include "Event.h"
 #include "EditModes.h"
+#include "MEDChordEntry.h"
 #include "FileTypes.h"
 #include "XModule.h"
 #include "ASCIISTEP16.h"
@@ -322,7 +323,8 @@ private:
 	bool mapChord=false;
 	int mapSpacing=1;
 	// Physical scan codes and MIDI notes have separate release identities.
-	pp_uint8 mapHeld[256+128]={};
+	pp_uint8 mapHeld[MEDChordEntry::Sources]={};
+	MEDChordEntry mapEntry;
 
 	void ensureSongStopped(bool bResetMainVolume, bool suspend);
 	void ensureSongPlaying(bool continuePlaying);

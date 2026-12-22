@@ -53,7 +53,7 @@ static struct MUI_CustomClass *areaClass;
 static struct MUI_CustomClass *frameGroupClass,*frameTextClass,*frameSwitchClass,*frameSliderClass;
 namespace { static void drawClassicBorder(Object *obj); }
 #endif
-enum { KeyCommand=0x30000, MedCommand=0x30800, NoteKey=0x31000 };
+enum { KeyCommand=0x30000, MedCommand=0x30800, NoteKey=0x31000, NoteRelease=0x31100 };
 static const View *activeView;
 static MUI_EventHandlerNode keyboard;
 static bool shiftClick;
@@ -434,7 +434,6 @@ bool acceptsNotes()
 static bool handleKey(const IntuiMessage *event)
 {
 	static MEDKeys::PTKeyboard pt;
-	static unsigned chordKeys=0;
 	if (event && event->Class==IDCMP_MOUSEBUTTONS && event->Code==SELECTDOWN) {
 		pt.reset();
 		shiftClick=(event->Qualifier & (IEQUALIFIER_LSHIFT|IEQUALIFIER_RSHIFT))!=0;
@@ -452,19 +451,11 @@ static bool handleKey(const IntuiMessage *event)
 	if (classic && ui.visible==ClassicUI::Library && activeView->medKeys && (event->Qualifier & 48) &&
 	    !(event->Qualifier & (3|8|192)) && sampleList.shortcut(event->Code)) return true;
 #endif
-	if (!classic || !activeView->chord || !activeView->entry) chordKeys=0;
-	else {
-		const int note=MEDKeys::noteOffset(event->Code&127);
-		if (note>=0 && (event->Code&128) && (chordKeys&(1u<<note))) {
-			chordKeys&=~(1u<<note);
-			if (!chordKeys) DoMethod(application,MUIM_Application_ReturnID,MedCommand+ChordReleased);
+	if (activeView->chord && activeView->entry && (event->Code&128)) {
+		int note=MEDKeys::noteOffset(event->Code&127);
+		if (note>=0) {
+			DoMethod(application,MUIM_Application_ReturnID,NoteRelease+note);
 			return true;
-		}
-		if (note>=0 && event->Code<128 && !(event->Qualifier&(3|8|48|192)) &&
-		    !activeView->editing.column && !activeView->editing.alpha && !activeView->trans.picking) {
-			// The existing MUI input notification submits the note. Only
-			// observe the held keys here to detect the end of the chord.
-			chordKeys|=1u<<note;
 		}
 	}
 	Action action=None;
@@ -585,6 +576,10 @@ Action poll()
 	if (classic) redraw=true;
 	if (id>=KeyCommand) {
 		if (enteringText()) return None;
+		if (id>=NoteRelease && id<NoteRelease+24) {
+			input=id-NoteRelease;
+			return ChordReleased;
+		}
 		const bool med=activeView && activeView->medKeys;
 		const bool shortcut=id>=MedCommand && id<NoteKey;
 		const Action key=id>=NoteKey ? EnterNote : Action(id-(shortcut?MedCommand:KeyCommand));

@@ -10,6 +10,7 @@
 #include "../src/tracker/MEDMessageEditor.h"
 #include "../src/tracker/MEDMapEditor.h"
 #include "../src/tracker/MEDMappedCell.h"
+#include "../src/tracker/MEDChordEntry.h"
 #include "../src/tracker/MEDWaveEditor.h"
 #include "../src/tracker/MEDWaveBank.h"
 #include "../src/tracker/MEDKeyEditor.h"
@@ -1134,6 +1135,25 @@ void testMEDMidiEffects()
 	CHECK(!stream.pop(msg));
 }
 
+void testMEDChordEntry()
+{
+	MEDChordEntry chord;
+	const int midi=MEDChordEntry::MidiBase;
+	CHECK(chord.release(0)==-1);
+	CHECK(chord.press(60,3)==3);
+	CHECK(chord.press(midi+60,4)==3);
+	CHECK(chord.release(61)==-1);
+	CHECK(chord.release(midi+60)==3);
+	CHECK(chord.press(midi+127,5)==5);
+	CHECK(chord.release(60)==-1);
+	CHECK(chord.release(midi+127)==5);
+	CHECK(chord.release(midi+127)==-1);
+	CHECK(chord.press(midi,0)==0);
+	chord.cancel();
+	CHECK(chord.release(midi)==-1);
+	CHECK(chord.press(255,1)==1 && chord.release(255)==1);
+}
+
 void testMEDInputMap()
 {
 	using Map=MEDInputMap;
@@ -1218,6 +1238,14 @@ void testMEDInputMap()
 	slot[1]=35;
 	CHECK(MEDMappedCell::write(h,p,0,0,editor.entry(),0,1));
 	CHECK(slot[0]==61 && slot[1]==32 && slot[4]==MEDEffect::Dump && slot[5]==0xa5);
+	CHECK(!MEDMappedCell::clearNote(p,1,0,0));
+	CHECK(!MEDMappedCell::clearNote(p,0,1,0));
+	CHECK(!MEDMappedCell::clearNote(p,0,0,256));
+	CHECK(MEDMappedCell::clearNote(p,0,0,77));
+	CHECK(slot[0]==0 && slot[1]==77);
+	CHECK(MEDMappedCell::clearNote(p,0,0,0));
+	CHECK(slot[0]==0 && slot[1]==0 && slot[2]==0xc && slot[3]==127);
+	CHECK(slot[4]==MEDEffect::Dump && slot[5]==0xa5 && slot[6]==0x1c && slot[7]==5);
 	editor.action(Editor::Delete);
 	CHECK(!editor.exists() && !editor.save(path) && original.lookup(48));
 }
@@ -2302,6 +2330,7 @@ int main(int argc, char **argv)
 	testMidi();
 	testMEDMidiEffects();
 	testMEDInputMap();
+	testMEDChordEntry();
 	testMEDMessageFile();
 	testMEDMidiCapture();
 	testMEDMessageEditor();

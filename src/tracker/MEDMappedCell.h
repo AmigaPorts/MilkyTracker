@@ -26,6 +26,18 @@ inline int pitch(const TXMHeader &h,const Entry &e,int key,int original)
 	return note;
 }
 
+// Erase and Hold both replace the first two bytes only. Instruments
+// selected in the editor can exceed the six-bit map field.
+inline bool clearNote(TXMPattern &p,int channel,int row,int instrument)
+{
+	if (!p.patternData || channel<0 || channel>=p.channum || row<0 || row>=p.rows ||
+	    instrument<0 || instrument>255) return false;
+	auto *slot=p.patternData+(row*p.channum+channel)*(2+2*p.effnum);
+	slot[0]=0;
+	slot[1]=instrument;
+	return true;
+}
+
 inline bool write(const TXMHeader &h,TXMPattern &p,int channel,int row,
                   const Entry &e,int note,int instrument)
 {

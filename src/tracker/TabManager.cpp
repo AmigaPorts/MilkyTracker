@@ -272,6 +272,8 @@ void TabManager::selectModuleEditor(Document* document)
 			tracker.moduleEditor->setCurrentCursorPosition(tracker.getPatternEditor()->getCursor());
 
 			// switch
+			tracker.mapEntry.cancel();
+			tracker.mapChord=false;
 			tracker.moduleEditor = document->moduleEditor;
 			tracker.playerController = document->playerController;
 

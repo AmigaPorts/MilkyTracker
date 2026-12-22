@@ -518,6 +518,18 @@ default masks are `00 3F FF FF` for normal note entry with the selected
 instrument and untouched effects. A map affects only the main effect
 column. Extra command pages and the volume column are left alone.
 
+With editing enabled and playback stopped, **Chord** (20) places successive
+notes on separate tracks of the same row. The first release of a note in
+that chord advances by the current spacing. Later releases only stop their
+own notes. Classic MUI's **RST** switch controls whether the cursor returns
+to the starting track. Standard MUI and PPUI return to the starting track.
+**Erase** (16) clears the note and instrument. **Hold** (17) clears the
+note and sets the selected instrument. Both keep volume and effects.
+
+**Play song** (1) starts at order zero, row zero. **Play block** (2)
+starts the current pattern at row zero. **Continue song** (3) and
+**Continue block** (4) start at the cursor row, even when stopped.
+
 #### Embedded MIDI messages
 
 Select **MIDI messages** in the Synth dialog. Open it from **Sample → Synth**

@@ -44,7 +44,7 @@ private:
 	
 	struct TKeyInfo
 	{
-		pp_int32 note, ins;
+		pp_int32 note, ins, source;
 		pp_int32 channel, pos, row;
 		class PlayerController* playerController;
 	};
@@ -79,8 +79,9 @@ public:
 	void reset();
 	
 	void sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, PatternEditorControl* patternEditorControl,
-	                                 const MEDInputMap::Entry *binding=nullptr);
-	void sendNoteUpToPatternEditor(PPEvent* event, pp_int32 note, PatternEditorControl* patternEditorControl);
+	                                 const MEDInputMap::Entry *binding=nullptr, int source=-1);
+	void sendNoteUpToPatternEditor(PPEvent* event, pp_int32 note, PatternEditorControl* patternEditorControl,
+	                               int source=-1);
 	
 	void init();
 	void initToggleEdit();

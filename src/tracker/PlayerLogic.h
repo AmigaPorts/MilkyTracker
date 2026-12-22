@@ -55,7 +55,7 @@ public:
 	void setStopBackgroundOnPlay(bool stopBackgroundOnPlay) { this->stopBackgroundOnPlay = stopBackgroundOnPlay; }
 	bool getStopBackgroundOnPlay() const { return stopBackgroundOnPlay; }
 
-	void playSong(pp_int32 row = 0);
+	void playSong(pp_int32 row = 0, pp_int32 order = -1);
 	void playPattern();
 	void playPosition(bool rowOnly = false);
 	void stopSong(bool userCommand = true);

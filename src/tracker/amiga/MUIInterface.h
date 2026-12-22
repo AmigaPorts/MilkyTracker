@@ -57,7 +57,7 @@ namespace MUIInterface
 		PadInstrument0, PadInstrument15=PadInstrument0+15,
 		PickKey0, PickKey9=PickKey0+9, WriteKey0, WriteKey9=WriteKey0+9,
 		LeftAltNote, RightAltNote=LeftAltNote+32, LastAltNote=RightAltNote+31,
-		FieldDigit0, FieldDigit31=FieldDigit0+31, FieldLeft, FieldRight, ToggleAdvance, HoldNote,
+		FieldDigit0, FieldDigit31=FieldDigit0+31, FieldLeft, FieldRight, ToggleAdvance, EraseNoteInstrument, HoldNote,
 		ArmAll, ArmSong, ArmQuit, ConfirmMisc, ClearAllConfirmed, ClearSequence,
 		AddPaths, RemovePaths, NoteB, PTKeys, EightColumns, MouseCursor, DepthTwo,
 		SaveClassicPrefs, WorkbenchOpen, WorkbenchClose, RecordBlock,

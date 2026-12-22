@@ -65,7 +65,7 @@ RecorderLogic::~RecorderLogic()
 }
 
 void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, PatternEditorControl* patternEditorControl,
-                                               const MEDInputMap::Entry *binding)
+                                               const MEDInputMap::Entry *binding,int source)
 {
 	PlayerController* playerController = tracker.playerController;
 	PatternEditor* patternEditor = patternEditorControl->getPatternEditor();
@@ -112,7 +112,7 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 			bool isPressed = false;
 			for (i = 0; i < TrackerConfig::MAXNOTES; i++)
 			{
-				if (keys[i].note == note)
+				if (keys[i].note == note && keys[i].source == source)
 				{
 					isPressed = true;
 					break;
@@ -184,28 +184,22 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 				ins=binding->merge(1,ins)&63;
 				if (!ins || ins>tracker.getModuleEditor()->getNumInstruments()) return;
 			}
+			// Different input keys may map to the same pitch. Replace the
+			// owner of this voice before considering a free slot, otherwise
+			// a delayed release can stop a newer note on the same channel.
+			TKeyInfo *voice = nullptr;
 			for (i = 0; i < TrackerConfig::MAXNOTES; i++)
 			{
-				// key not pressed or note already playing on this channel
-				if (!keys[i].note || (keys[i].channel == chn))
+				if (keys[i].channel == chn && keys[i].playerController == playerController)
 				{
-					keys[i].note = note;
-					keys[i].ins = ins;
-					keys[i].channel = chn;
-					keys[i].pos = pos;
-					keys[i].row = row;
-					keys[i].playerController = playerController;
+					voice = &keys[i];
 					break;
 				}
-				// if there is already a note playing on this channel
-				// we "cut" the note
-				//else if (keys[i].channel == chn)
-				//{
-				//	keys[i].note = keys[i].channel = 0;
-				//}
+				if (!voice && !keys[i].note) voice = &keys[i];
 			}
+			if (!voice) return;
+			*voice = {note, ins, source, chn, pos, row, playerController};
 
-			
 			// play it
 			tracker.playerLogic->playNote(*playerController, (mp_ubyte)chn, note, 
 										  ins, keyVolume);
@@ -257,7 +251,8 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 	}
 }
 
-void RecorderLogic::sendNoteUpToPatternEditor(PPEvent* event, pp_int32 note, PatternEditorControl* patternEditorControl)
+void RecorderLogic::sendNoteUpToPatternEditor(PPEvent* event, pp_int32 note, PatternEditorControl* patternEditorControl,
+                                             int source)
 {
 	// if this is a valid note look if we're playing something and release note by sending key-off
 	if (note >= 1 && note < PatternTools::getNoteOffNote())
@@ -271,7 +266,7 @@ void RecorderLogic::sendNoteUpToPatternEditor(PPEvent* event, pp_int32 note, Pat
 		for (mp_sint32 i = 0; i < TrackerConfig::MAXNOTES; i++)
 		{
 			// found a playing channel
-			if (keys[i].note == note)
+			if (keys[i].note == note && keys[i].source == source)
 			{
 				PlayerController* playerController = tracker.playerController;
 				if (keys[i].playerController)
