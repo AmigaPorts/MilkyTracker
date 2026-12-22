@@ -30,17 +30,14 @@ namespace MUIInterface
 		char contents[10];
 	};
 	using TrackerActions::ClassicOptions;
-	using TrackerActions::TransposeView;
 	struct View : MEDStatusView {
 #ifdef MILKY_MUI_OCTAMED
 		SynthView live;
 		MEDScore::Settings score;
 		MEDScore::Bar bar;
 #endif
-		TransposeView trans;
+		MEDTransposeView trans;
 		MEDRangeView range;
-		int playTranspose;
-		char annotation[71], transposeNotes[2][4];
 		ClassicOptions options;
 		MEDVolumeView volume;
 		EditView editing;

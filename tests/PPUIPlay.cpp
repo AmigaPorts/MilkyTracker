@@ -266,6 +266,14 @@ int main()
 		{BlockPage,SplitBlock,390,56},{BlockPage,JoinBlock,431,56},{EditPage,PickNote,264,57},
 		{InstrumentPage,InstrumentMidi,330,23},{InstrumentPage,FineUp,301,41},
 		{MiscPage,ResetColors,180,28},{VolumePage,TrackDown1,107,56},
+		{TransposePage,AffectTracks,248,22},{TransposePage,AffectCurrent,440,22},
+		{TransposePage,SourceNote,187,34},{TransposePage,TargetNote,256,34},
+		{TransposePage,ReplaceNote,216,34},{TransposePage,SwapNotes,235,34},
+		{TransposePage,TransposeUp,295,34},{TransposePage,TransposeDown,339,34},
+		{TransposePage,OctaveUp,380,34},{TransposePage,OctaveDown,432,34},
+		{TransposePage,SourceInstrument,54,45},{TransposePage,TargetInstrument,114,45},
+		{TransposePage,ReplaceInstrument,74,45},{TransposePage,SwapInstruments,96,45},
+		{TransposePage,DeleteInstrumentNotes,28,45},{TransposePage,PlayTransposeDown,394,45},
 		{TransposePage,PlayTransposeUp,418,45},{RangePage,RangeCancel,201,45},
 		{RangePage,ChordMode,370,34},{RangePage,ChordMode,430,34},
 		{RangePage,ChordReset,431,34},{RangePage,ChordReset,455,34},
@@ -356,6 +364,54 @@ int main()
 			CHECK(!key(commands.base+TrackDown10)->isEnabled() && key(commands.base+MasterDown10)->isEnabled());
 			volume.update(page,&unavailable);
 			CHECK(key(commands.base+TrackDown10)->isEnabled() && page.find(SetTrackVolume)->isEnabled());
+		}
+		if (i==TransposePage) {
+			MEDTransposeView trans={};
+			trans.scope=AffectTracks-AffectSong;
+			trans.current=true;
+			trans.picking=2;
+			trans.instrument[0]=1;
+			trans.instrument[1]=12;
+			std::strcpy(trans.notes[0],"C-1");
+			std::strcpy(trans.notes[1],"D-1");
+			std::strcpy(trans.annotation,"demo");
+			trans.update(page);
+			CHECK(key(commands.base+AffectTracks)->isPressed() && key(commands.base+AffectCurrent)->isPressed());
+			CHECK(key(commands.base+TargetNote)->isPressed() && !key(commands.base+SourceNote)->isPressed());
+			CHECK(!std::strcmp(key(commands.base+SourceNote)->getText(),"c-1"));
+			CHECK(!std::strcmp(key(commands.base+TargetInstrument)->getText(),"12"));
+			auto *field=static_cast<PPListBox *>(page.find(SetAnnotation));
+			CHECK(!std::strcmp(field->getItem(0),"demo"));
+			auto *slider=static_cast<PPSlider *>(page.find(SetPlayTranspose));
+			for (int step=-12;step<=12;++step) {
+				auto next=trans;
+				next.amount=step;
+				next.update(page,&trans);
+				trans=next;
+				char text[5];
+				std::snprintf(text,sizeof(text),"%c%02d",step<0 ? '-' : ' ',std::abs(step));
+				CHECK(!std::strcmp(label(commands.base+TransposeValue)->getText(),text));
+				CHECK(slider->getCurrentValue()==step);
+			}
+			// The TRANSPOSE caption ends immediately before the left rail.
+			click(254,45);
+			CHECK(commands.action==SetPlayTranspose && commands.value==11);
+			click(378,45);
+			CHECK(commands.action==SetPlayTranspose && commands.value==12);
+			click(60,55);
+			CHECK(field->isEditing());
+			field->placeCursorAtEnd();
+			pp_uint16 code='s';
+			PPEvent type(eKeyChar,&code,sizeof(code));
+			for (int j=0;j<71;++j) field->dispatchEvent(&type);
+			CHECK(field->getItem(0).length()==70 && field->getEditColumn()==70);
+			screen.paint();
+			int x=52+(field->getEditColumn()-field->getFirstVisibleColumn())*8;
+			CHECK(x>=52 && x+8<=456 && display.pixel(x,53)==TrackerConfig::colorPatternEditorCursor);
+			code=VK_ESCAPE;
+			PPEvent cancel(eKeyDown,&code,sizeof(code));
+			field->dispatchEvent(&cancel);
+			CHECK(!field->isEditing() && !std::strcmp(field->getItem(0),"demo"));
 		}
 		if (i==RangePage) {
 			MEDRangeView range={0,-1,-1,-1,-1,0xffff,false,true,4,1};

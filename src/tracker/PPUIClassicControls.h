@@ -104,7 +104,9 @@ public:
 				g->setPixel(i,j,((i^j)&1) ? ink : shadow);
 
 		const int left=x+Inset+offset();
-		const int height=h-2<10 ? h-2 : 10;
+		// The native thumb is clipped to the rail on short sliders.
+		g->setRect(x+Inset,y+1,x+w-Inset,y+h-1);
+		const int height=10;
 		g->setColor(TrackerConfig::colorThemeMain);
 		g->fill(PPRect(left,y+1,left+Thumb,y+height+1));
 		// Native slider thumbs are lit along the left and top edges.
@@ -148,8 +150,35 @@ public:
 
 inline char capital(char c) { return c>='a' && c<='z' ? c-'a'+'A' : c; }
 
+inline void transposeCaption(PPGraphicsAbstract &g,const PPString &text,PPPoint p,PPSize size,unsigned style)
+{
+	using namespace ClassicGlyphs::Transpose;
+	const Face face=style&U::Caption ? Letters : style&U::Compact ? Compact : Symbols;
+	const int height=face==Symbols ? 7 : 5;
+	const char *label=text;
+	// PPButton stores lowercase strings. Lowercase v is the down arrow
+	// only at the end of the semitone and octave controls.
+	auto letter=[&](int i) {
+		return face==Symbols && label[i]=='v' ? 'v' : capital(label[i]);
+	};
+	int length=0;
+	for (int i=0;label[i];++i) length+=advance(face,letter(i));
+	int left=p.x+((style&U::ClassicBevel) ? std::max(2,(size.width-length)/2) : 0);
+	const int top=p.y+(size.height-height)/2;
+	for (int i=0;label[i];++i) {
+		const char c=letter(i);
+		const int w=width(face,c);
+		for (int j=0;j<height;++j) {
+			const auto ink=row(face,c,j);
+			for (int k=0;k<w;++k) if (ink&(0x8000>>k)) g.setPixel(left+k,top+j);
+		}
+		left+=advance(face,c);
+	}
+}
+
 inline void caption(PPGraphicsAbstract &g,const PPString &text,PPPoint p,PPSize size,unsigned style)
 {
+	if (style&U::TransposeFont) return transposeCaption(g,text,p,size,style);
 	const bool button=style&U::ClassicBevel;
 	const bool proportional=style&U::Proportional;
 	const bool vertical=style&U::Vertical;
@@ -210,6 +239,9 @@ class Label final : public PPStaticText
 public:
 	Label(int id,PPScreen *screen,const U::Item &item)
 		:PPStaticText(id,screen,nullptr,PPPoint(item.x,item.y),item.text),style(item.style),bounds(item.width,item.height),bitmap(item.bitmap) {}
+	// PPStaticText measures its default font even when the caption is
+	// narrower. Decorative labels must never intercept adjacent gadgets.
+	bool isActive() const override { return false; }
 	void paint(PPGraphicsAbstract *g) override
 	{
 		if (!isVisible()) return;
@@ -231,17 +263,17 @@ public:
 class Entry final : public PPListBox
 {
 	MEDNumberField field;
-	bool inset;
+	bool inset,numeric;
 public:
 	Entry(int id,PPScreen *screen,EventListenerInterface *events,const U::Item &item)
-		:PPListBox(id,screen,events,PPPoint(item.x,item.y),PPSize(item.width,item.height),false,true,false),
-		 field(item),inset(item.style&U::InsetFrame)
+		:PPListBox(id,screen,events,PPPoint(item.x,item.y),PPSize(item.width,item.height),true,true,false),
+		 field(item),inset(item.style&U::InsetFrame),numeric(item.id!=TrackerActions::SetAnnotation)
 	{
-		setMaxEditSize(field.digits);
+		setMaxEditSize(numeric ? field.digits : int(MEDTransposeView::AnnotationLength));
 	}
 	pp_int32 dispatchEvent(PPEvent *event) override
 	{
-		if (isEditing() && event->getID()==eKeyChar && event->getDataSize()) {
+		if (numeric && isEditing() && event->getID()==eKeyChar && event->getDataSize()) {
 			const auto code=event->getDataSize()==1 ? *static_cast<const pp_uint8 *>(event->getDataPtr()) :
 			                *static_cast<const pp_uint16 *>(event->getDataPtr());
 			if (code<'0' || code>'9') return 0;
@@ -260,14 +292,25 @@ public:
 	void paint(PPGraphicsAbstract *g) override
 	{
 		if (!isVisible()) return;
-		if (isEditing()) return PPListBox::paint(g);
 		g->setRect(location.x,location.y,location.x+size.width,location.y+size.height);
 		g->setColor(TrackerConfig::colorThemeMain);
 		g->fill();
 		bevel(*g,location,size,inset);
 		g->setColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
 		g->setFont(getFont());
-		if (getNumItems()) g->drawString(getItem(0),location.x+field.left,location.y+field.top);
+		if (getNumItems()) {
+			const int x=location.x+field.left,y=location.y+field.top;
+			g->setRect(x,y,x+field.width,y+8);
+			const int width=getFont()->getCharWidth();
+			const int first=isEditing() ? getFirstVisibleColumn() : 0;
+			if (isEditing()) {
+				const int cursor=x+(getEditColumn()-first)*width;
+				g->setColor(TrackerConfig::colorPatternEditorCursor);
+				g->fill(PPRect(cursor,y,cursor+width,y+8));
+				g->setColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
+			}
+			g->drawString(getItem(0),x-first*width,y);
+		}
 	}
 };
 
@@ -336,7 +379,7 @@ public:
 			ClassicGlyphs::centerWide(ch,rows);
 			for (int j=0;j<8;++j) for (int i=0;i<16;++i)
 				if (rows[j]&(0x8000>>i)) g->setPixel(x+(w-16)/2+i,y+(h-8)/2+j);
-		} else if (style&(U::Compact|U::Caption)) {
+		} else if (style&(U::Compact|U::Caption|U::TransposeFont)) {
 			caption(*g,getText(),location,size,style);
 		} else if (getText().length()) {
 			int width=getFont()->getStrWidth(getText());

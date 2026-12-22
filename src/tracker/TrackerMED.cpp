@@ -462,28 +462,9 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 		case RangePage:
 			state.rangeView(edit,bank,tracker.mapChord).update(p);
 			break;
-		case TransposePage: {
-			const auto &t=state.trans;
-			for (int i=0;i<5;++i) p.select(AffectSong+i,t.scope==i);
-			for (int i=0;i<2;++i) {
-				p.select(AffectAll+i,t.current==i);
-				p.select(i?TargetNote:SourceNote,t.picking==i+1);
-				int n=t.note[i];
-				if (n>24 && (h.flags&XModule::MODULE_MEDTIMING)) n-=24;
-				if (n) PatternTools::getNoteName(buf,n);
-				else std::strcpy(buf,"---");
-				p.setButtonText(i?TargetNote:SourceNote,buf);
-				std::snprintf(buf,sizeof(buf),"%02d",t.instrument[i]);
-				p.setButtonText(i?TargetInstrument:SourceInstrument,buf);
-			}
-			std::snprintf(buf,sizeof(buf),"%+d",int(h.med.playTranspose));
-			p.setLabel(TransposeValue,buf);
-			p.setValue(SetPlayTranspose,h.med.playTranspose,12);
-			char message[71];
-			std::snprintf(message,sizeof(message),"%.70s",m.message ? m.message : "");
-			p.put(SetAnnotation,message);
+		case TransposePage:
+			state.transposeView(m).update(p);
 			break;
-		}
 		case InstrumentPage: {
 			auto v=state.instrumentDetails(&doc);
 			buf[0]=instrumentDigit(view.ins>>5);
@@ -773,6 +754,7 @@ public:
 		tracker.mapEntry.cancel();
 		state.selectedTracks.set();
 		state.volumeTrack=0;
+		state.trans={};
 		meterOwner=nullptr;
 		scoreOwner=nullptr;
 		synthOwner=nullptr;
@@ -835,12 +817,12 @@ public:
 			}
 		}
 		if (active!=TransposePage || !state.trans.picking) return false;
-		int pitch=tracker.getPatternEditorControl()->ScanCodeToNote(keys[1]);
-		if (keys[0]!=VK_ESCAPE) {
-			if (pitch<1 || pitch>120) return false;
-			state.trans.note[state.trans.picking-1]=pitch;
+		if (keys[0]==VK_ESCAPE) {
+			// The v4 key map toggles note entry independently of TRANS.
+			if (tracker.editMode==EditModeOctaMED4) return false;
+			state.trans.picking=0;
 		}
-		state.trans.picking=0;
+		else if (!state.pickTransposeNote(tracker.getPatternEditorControl()->ScanCodeToNote(keys[1]))) return false;
 		update(true);
 		return true;
 	}
@@ -1142,8 +1124,12 @@ public:
 		if (!repeat && event->getID()!=eCommand && event->getID()!=eValueChanged) return 0;
 		auto *control=static_cast<PPControl *>(sender);
 		int id=control->getID();
-		if (repeat && (active!=VolumePage || MEDVolumeView::arrow(id-pageBase-stride*(VolumePage-PlayPage))<0))
-			return 0;
+		if (repeat) {
+			const int command=id-pageBase-stride*(active-PlayPage);
+			if (active==VolumePage) {
+				if (MEDVolumeView::arrow(command)<0) return 0;
+			} else if (active!=TransposePage || (command!=PlayTransposeDown && command!=PlayTransposeUp)) return 0;
+		}
 		if (id==welcomeBase+PlayPage) {
 			open(PlayPage);
 			return 0;

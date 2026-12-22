@@ -20,7 +20,8 @@ public:
 		ArrowMask=114688, ClassicBevel=131072, ClassicCaption=262144, ClassicDigits=524288,
 		AlignTop=1048576, MusicIcon=2097152, CenterText=4194304,
 		Proportional=8388608, AdvanceIcon=16777216, Padded=33554432, LengthIcon=67108864,
-		WideDigit=134217728, NarrowFigures=268435456, SpacedCaption=536870912
+		WideDigit=134217728, NarrowFigures=268435456, SpacedCaption=536870912,
+		TransposeFont=1073741824
 	};
 	struct Range { int min,max,initial; };
 	// Optional monochrome artwork for labels and buttons. Rows are packed

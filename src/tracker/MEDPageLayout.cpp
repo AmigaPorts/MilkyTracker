@@ -2,6 +2,7 @@
 #include "TrackerUI.h"
 #include "MEDWelcome.h"
 #include <cstdio>
+#include <cstring>
 
 namespace MEDWelcome {
 #include "ClassicLogo.inc"
@@ -24,6 +25,30 @@ void buildMEDWelcomeLayout(TrackerUI &ui)
 }
 
 using namespace TrackerActions;
+
+void MEDTransposeView::update(TrackerUIUpdates &ui,const MEDTransposeView *old) const
+{
+	char text[16];
+	if (!old || scope!=old->scope)
+		for (int i=0;i<5;++i) ui.select(AffectSong+i,scope==i);
+	for (int i=0;i<2;++i) {
+		const int id=i ? TargetNote : SourceNote;
+		if (!old || current!=old->current) ui.select(AffectAll+i,current==i);
+		if (!old || picking!=old->picking) ui.select(id,picking==i+1);
+		if (!old || std::strcmp(notes[i],old->notes[i])) ui.setButtonText(id,notes[i]);
+		if (!old || instrument[i]!=old->instrument[i]) {
+			std::snprintf(text,sizeof(text),"%02d",instrument[i]);
+			ui.setButtonText(i ? TargetInstrument : SourceInstrument,text);
+		}
+	}
+	if (!old || amount!=old->amount) {
+		// v4 hunk 11+$1d72 prints a space or minus and two digits.
+		std::snprintf(text,sizeof(text),"%c%02d",amount<0 ? '-' : ' ',amount<0 ? -amount : amount);
+		ui.setLabel(TransposeValue,text);
+		ui.setValue(SetPlayTranspose,amount,MaxShift);
+	}
+	if (!old || std::strcmp(annotation,old->annotation)) ui.setLabel(SetAnnotation,annotation);
+}
 
 // v4 hunk 28+$21a. Only the eight arrow commands repeat.
 namespace {
@@ -191,7 +216,7 @@ void buildMEDPageLayout(TrackerUI &ui,Action page)
 	using U=TrackerUI;
 	static const char *const hex[]={"0","1","2","3","4","5","6","7","8","9","A","B","C","D","E","F"};
 	static const char *const directions[]={"ROW","UP","DN","TR>","<TR","F>","<F"};
-	static const U::Range rgb={0,15,0},volume={0,64,0},transpose={-12,12,0};
+	static const U::Range rgb={0,15,0},volume={0,64,0},transpose={-MEDTransposeView::MaxShift,MEDTransposeView::MaxShift,0};
 	auto key=[&](int id,int x,int y,int w,int h,const char *label,unsigned style=U::Compact) {
 		ui.create({U::Button,id,x,y,w,h,label,style});
 	};
@@ -436,41 +461,45 @@ void buildMEDPageLayout(TrackerUI &ui,Action page)
 		ui.create({U::Entry,SetSpacing,422,51,36,12,"",U::ClassicBevel|U::RaisedFrame});
 		break;
 	}
-	case TransposePage:
-		text(None,22,21,48,5,"AFFECT:");
-		key(AffectSong,70,18,50,11,"  SONG");
-		key(AffectBlock,120,18,52,11," BLOCK");
-		key(AffectTrack,172,18,50,11," TRACK");
-		key(AffectTracks,222,18,56,11," SEL.TRKS");
-		key(AffectRange,278,18,54,11,"RANGE");
-		text(None,339,21,41,5,"INSTR:");
-		key(AffectAll,380,18,34,11,"  ALL");
-		key(AffectCurrent,414,18,44,11,"  CURR");
-		text(None,15,33,41,5,"INSTR:");
-		text(None,142,32,16,5,"NO");
-		text(None,158,32,20,5,"TE:");
-		key(SourceNote,178,29,28,11,"---");
-		key(ReplaceNote,206,29,20,11,">");
-		key(SwapNotes,226,29,20,11,"=");
-		key(TargetNote,246,29,28,11,"---");
-		key(TransposeUp,274,29,44,11,"1/2^");
-		key(TransposeDown,318,29,44,11,"1/2v");
-		key(OctaveUp,362,29,48,11," OCT^");
-		key(OctaveDown,410,29,48,11," OCTv");
-		key(DeleteInstrumentNotes,12,40,34,11," DEL");
-		key(SourceInstrument,46,40,20,11,"01");
-		key(ReplaceInstrument,66,40,20,11,">");
-		key(SwapInstruments,86,40,20,11,"=");
-		key(TargetInstrument,106,40,20,11,"01");
-		text(None,138,43,37,5,"PLAY");
-		text(None,175,43,76,5,"TRANSPOSE:");
+	case TransposePage: {
+		const unsigned label=U::ClassicCaption|U::TransposeFont|U::Caption;
+		const unsigned button=U::ClassicBevel|U::TransposeFont|U::Caption;
+		const unsigned symbol=U::ClassicBevel|U::TransposeFont;
+		text(None,22,21,48,5,"AFFECT:",label);
+		key(AffectSong,70,18,50,11,"  SONG",button);
+		key(AffectBlock,120,18,52,11," BLOCK",button);
+		key(AffectTrack,172,18,50,11," TRACK",button);
+		key(AffectTracks,222,18,56,11," SEL.TRKS",U::ClassicBevel|U::TransposeFont|U::Compact);
+		key(AffectRange,278,18,54,11,"RANGE",button);
+		text(None,339,21,41,5,"INSTR:",label);
+		key(AffectAll,380,18,34,11,"  ALL",button);
+		key(AffectCurrent,414,18,44,11,"  CURR",button);
+		text(None,15,33,41,5,"INSTR:",label);
+		text(None,142,32,16,5,"NO",label);
+		text(None,158,32,20,5,"TE:",label);
+		key(SourceNote,178,29,28,11,"---",U::ClassicBevel);
+		key(ReplaceNote,206,29,20,11,">",symbol);
+		key(SwapNotes,226,29,20,11,"=",symbol);
+		key(TargetNote,246,29,28,11,"---",U::ClassicBevel);
+		key(TransposeUp,274,29,44,11,"1/2^",symbol);
+		key(TransposeDown,318,29,44,11,"1/2v",symbol);
+		key(OctaveUp,362,29,48,11," OCT^",symbol);
+		key(OctaveDown,410,29,48,11," OCTv",symbol);
+		key(DeleteInstrumentNotes,12,40,34,11," DEL",button);
+		key(SourceInstrument,46,40,20,11,"01",U::ClassicBevel|U::InsetFrame);
+		key(ReplaceInstrument,66,40,20,11,">",symbol);
+		key(SwapInstruments,86,40,20,11,"=",symbol);
+		key(TargetInstrument,106,40,20,11,"01",U::ClassicBevel|U::InsetFrame);
+		text(None,138,43,37,5,"PLAY",label);
+		text(None,175,43,76,5,"TRANSPOSE:",label);
 		ui.create({U::Slider,SetPlayTranspose,251,40,132,11,"Playback semitones",U::ClassicBevel,&transpose});
-		key(PlayTransposeDown,383,40,22,11,"[");
-		key(PlayTransposeUp,405,40,22,11," ]");
-		text(TransposeValue,427,40,31,11,"");
-		text(None,15,54,35,5,"TEXT:");
-		entry(SetAnnotation,50,51,408,11);
+		key(PlayTransposeDown,383,40,22,11,"[",symbol);
+		key(PlayTransposeUp,405,40,22,11," ]",symbol);
+		text(TransposeValue,427,40,31,11,"",U::InsetFrame|U::CenterText);
+		text(None,15,54,35,5,"TEXT:",label);
+		ui.create({U::Entry,SetAnnotation,50,51,408,11,"",U::ClassicBevel|U::InsetFrame});
 		break;
+	}
 	case InstrumentPage:
 		text(InstrumentNumber,12,18,20,10,"");
 		entry(InstrumentName,32,18,280,10);

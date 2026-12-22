@@ -41,6 +41,13 @@ struct MEDStatusView : MEDPlayView {
 void buildMEDStatusLayout(TrackerUI &ui);
 void updateMEDStatusLayout(TrackerUIUpdates &ui,const MEDStatusView &view,const MEDStatusView *previous);
 
+struct MEDTransposeView : TrackerActions::TransposeView {
+	enum { AnnotationLength=70, MaxShift=12 };
+	int amount;
+	char notes[2][4],annotation[AnnotationLength+1];
+	void update(TrackerUIUpdates &ui,const MEDTransposeView *previous=nullptr) const;
+};
+
 struct MEDVolumeView {
 	int bank,selected,master;
 	unsigned char levels[16];

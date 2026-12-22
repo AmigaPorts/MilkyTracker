@@ -106,6 +106,60 @@ inline unsigned short panelRow(char ch,int y)
 	return ink<<(16-width);
 }
 
+// TRANS mixes the five-row proportional face with seven-row arrows.
+// Native TextFont and PPUI read the same advances and left-aligned rows.
+namespace Transpose {
+enum Face { Letters, Compact, Symbols };
+struct Glyph {
+	char ch;
+	unsigned width,rows[7];
+};
+inline const Glyph *symbol(char ch)
+{
+	static const Glyph glyphs[]={
+		{'>',12,{0,48,60,4095,60,48,0}},
+		{'=',14,{0,816,3900,16383,3900,816,0}},
+		{'[',8,{3,15,63,255,63,15,3}},
+		{']',8,{192,240,252,255,252,240,192}},
+		{'^',8,{24,60,126,255,24,24,0}},
+		{'v',8,{24,24,255,126,60,24,0}},
+		{'2',5,{0,30,3,14,24,31,0}}
+	};
+	for (const auto &g:glyphs) if (g.ch==ch) return &g;
+	return nullptr;
+}
+
+inline int width(Face face,char c)
+{
+	if (face==Symbols) if (auto *g=symbol(c)) return g->width;
+	return panelWidth(c);
+}
+inline int advance(Face face,char c)
+{
+	if (face==Symbols) {
+		if (c=='T') return 9;
+		if (c=='2') return 8;
+		if (auto *g=symbol(c)) return g->width;
+	}
+	if (face==Letters && c=='S') return 8;
+	if (face==Compact && c=='L') return 7;
+	return panelAdvance(c,face==Compact);
+}
+inline unsigned short row(Face face,char c,int y)
+{
+	if (face==Symbols) {
+		if (auto *g=symbol(c)) return g->rows[y]<<(16-g->width);
+		if (y==0 || y==6) return 0;
+		--y;
+	}
+	if (face!=Compact) {
+		if (c=='G' && !y) return 30<<10;
+		if (c=='X') return (y==2?30:51)<<10;
+	}
+	return panelRow(c,y);
+}
+}
+
 inline int figureWidth(int n) { return n==1 ? 4 : 5; }
 
 inline unsigned short figureRow(int n,int y)

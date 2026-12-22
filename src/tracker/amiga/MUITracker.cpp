@@ -809,10 +809,7 @@ class Session : private MEDPageState
 			const bool med=isClassic() && (doc.getModule()->header.flags&XModule::MODULE_MEDTIMING);
 			const int pitch=MEDKeys::notePitch(prefs.octave,noteKey,med);
 			if (trans.picking && (action==EnterNote || action==PreviewNote)) {
-				if (pitch>0 && pitch<PatternTools::getNoteOffNote()) {
-					trans.note[trans.picking-1]=pitch;
-					trans.picking=0;
-				}
+				pickTransposeNote(pitch);
 				return;
 			}
 			if (alt<0 && (action==PreviewNote || action==EnterNote) &&
@@ -1106,17 +1103,7 @@ class Session : private MEDPageState
 		view.estimate=estimate;
 		view.mainVolume=player->getSongMainVolume()*64/255;
 		if (classic) {
-			if (edited) {
-				view.trans=trans;
-				view.playTranspose=m.header.med.playTranspose;
-				snprintf(view.annotation,sizeof(view.annotation),"%.70s",m.message?m.message:"");
-				for (int i=0;i<2;++i) {
-					int n=trans.note[i];
-					if (n>24 && (m.header.flags&XModule::MODULE_MEDTIMING)) n-=24;
-					if (n) PatternTools::getNoteName(view.transposeNotes[i],n);
-					else strcpy(view.transposeNotes[i],"---");
-				}
-			}
+			if (edited) view.trans=transposeView(m);
 			view.volume=volumeView(m.header,firstTrack);
 		}
 		view.follow=prefs.follow;

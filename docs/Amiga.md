@@ -350,7 +350,8 @@ levels, including unused tracks. SoundStudio saves one per song track.
 For the volume of a single sample use INSTR instead.
 
 Ctrl-F9 opens TRANS. PLAY TRANSPOSE changes playback by up to one octave
-either way. It leaves the pattern cells intact. MED saves the signed value,
+either way. Drag the slider, click its rail for one semitone or hold an
+arrow to repeat. The signed value leaves pattern cells intact. MED saves it,
 XM applies it to sample tuning and MOD applies it to pattern pitches.
 The half-step and octave buttons edit notes directly. SONG visits every
 pattern once and asks for confirmation. BLOCK and TRACK use the current
@@ -358,7 +359,9 @@ pattern. SEL.TRKS uses the checked tracks on the RANGE page across all
 rows of this pattern. RANGE uses the selected rectangle. CURR limits pitch
 edits to notes with the current instrument number.
 
-Click a NOTE box and play a note on the keyboard to set it. To fill an
+Click a NOTE box and play a note on the keyboard to set it. Click the
+same box again to cancel. With OctaMED shortcuts, Escape still toggles
+note entry and leaves the box armed. To fill an
 INSTR box, select an instrument and click the box. The single arrow replaces
 the left value with the right one. The double arrow exchanges them. DEL
 clears notes and instrument numbers matching the left instrument and keeps

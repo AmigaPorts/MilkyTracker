@@ -54,6 +54,15 @@ struct PPUIMEDPage : PPUIControlPanel {
 		auto *field=static_cast<PPListBox *>(find(id));
 		if (!field->isEditing() && std::strcmp(field->getItem(0),s)) field->updateItem(0,s);
 	}
+	void setLabel(int id,const char *label) override
+	{
+		auto *control=find(id);
+		for (auto *field:fields) if (control==field) {
+			put(id,label);
+			return;
+		}
+		PPUIControlPanel::setLabel(id,label);
+	}
 	void setValue(int id,int value,int maximum) override
 	{
 		auto *control=find(id);

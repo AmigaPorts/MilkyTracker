@@ -181,6 +181,8 @@ public:
 	bool isFirstEntry() const { return selectionIndex == 0; }
 
 	bool isEditing() const { return columnSelectionStart>=0; }
+	pp_int32 getEditColumn() const { return columnSelectionStart; }
+	pp_int32 getFirstVisibleColumn() const { return startPos; }
 	
 	void placeCursorAtEnd();
 	void placeCursorAtStart();

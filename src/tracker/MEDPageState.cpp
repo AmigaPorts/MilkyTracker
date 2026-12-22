@@ -16,6 +16,29 @@
 
 using namespace TrackerActions;
 
+MEDTransposeView MEDPageState::transposeView(const XModule &m) const
+{
+	MEDTransposeView v={};
+	static_cast<TransposeView &>(v)=trans;
+	v.amount=m.header.med.playTranspose;
+	std::snprintf(v.annotation,sizeof(v.annotation),"%.*s",int(MEDTransposeView::AnnotationLength),m.message?m.message:"");
+	for (int i=0;i<2;++i) {
+		int n=trans.note[i];
+		if (n>24 && (m.header.flags&XModule::MODULE_MEDTIMING)) n-=24;
+		if (n) PatternTools::getNoteName(v.notes[i],n);
+		else std::strcpy(v.notes[i],"---");
+	}
+	return v;
+}
+
+bool MEDPageState::pickTransposeNote(int note)
+{
+	if (!trans.picking || note<1 || note>=PatternTools::getNoteOffNote()) return false;
+	trans.note[trans.picking-1]=note;
+	trans.picking=0;
+	return true;
+}
+
 MEDVolumeView MEDPageState::volumeView(const TXMHeader &h,int firstVisible) const
 {
 	MEDVolumeView v={};
@@ -431,13 +454,13 @@ struct Command
 		if (action>=PlayTransposeDown && action<=PlayTransposeUp) {
 			auto &amount=module.header.med.playTranspose;
 			int n=action==SetPlayTranspose ? input : amount+(action==PlayTransposeUp?1:-1);
-			n=std::max(-12,std::min(12,n));
+			n=std::max(-MEDTransposeView::MaxShift,std::min(int(MEDTransposeView::MaxShift),n));
 			if (amount!=n) { amount=n; doc.setChanged(); }
 			return;
 		}
 		if (action==SetAnnotation) {
 			if (!text || !strcmp(module.message ? module.message : "",text)) return;
-			if (module.message && strlen(module.message)>70 &&
+			if (module.message && strlen(module.message)>MEDTransposeView::AnnotationLength &&
 			    !confirm("Replace the entire song message?")) return;
 			const unsigned size=strlen(text)+1;
 			if (module.messageBytesAlloc<size) module.allocateSongMessage(size);

@@ -56,7 +56,14 @@ the echo limits and reversed selections. VOL matched in 30 comparisons
 covering both rows of track selectors, the eight volume arrows, typed
 limits and returning from PLAY. A Linux PPUI save and reload confirmed
 that MED retains separate levels for track 1, unused track 15 and the
-master with INFO switched off. Both backends use the [same octave rules](../src/tracker/MEDShortcuts.h) for samples
+master with INFO switched off.
+
+TRANS matched in 62 comparisons covering the scope and instrument
+filters, note selection, all 25 playback offsets and annotation edits.
+Linux PPUI tests also checked note and instrument replacement, swaps,
+deletion with effects preserved, and a MED round trip with a 70-byte
+annotation. The signed playback shift survives with INFO on or off.
+Both backends use the [same octave rules](../src/tracker/MEDShortcuts.h) for samples
 and MIDI instruments. The tests compared native bitplanes with the
 PPUI framebuffer. They cover the toolbar
 below the title, excluding the desktop shortcut rows. The [desktop preview](Amiga.md#octamed-controls-in-desktop-ppui)
