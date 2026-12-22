@@ -296,17 +296,6 @@ endif()
 
 # Add platform-specific sources and include paths
 if(APPLE)
-    # If generating for Xcode, pass in the Interface Builder source as a
-    # resource and Xcode will take care of compiling it properly
-    if(${CMAKE_GENERATOR} STREQUAL "Xcode")
-        set_source_files_properties(
-            cocoa/resources/Application.xib
-            PROPERTIES
-            MACOSX_PACKAGE_LOCATION
-            Resources
-        )
-    endif()
-
     # Application and document icons
     file(
         GLOB ICONS ${PROJECT_SOURCE_DIR}/resources/pictures/docicons/osx/*.icns
@@ -325,7 +314,6 @@ if(APPLE)
         cocoa/MTKeyTranslator.mm
         cocoa/MTTrackerView.mm
         cocoa/main.mm
-        cocoa/resources/Application.xib
 
         # Headers
         cocoa/AppDelegate.h
@@ -445,39 +433,6 @@ else()
 endif()
 
 if(APPLE)
-    # Xcode can deal with Interface Builder xibs automatically - if we are not
-    # generating for Xcode, then we must manually compile and install any xibs
-    if(NOT CMAKE_GENERATOR STREQUAL "Xcode")
-        # Locate ibtool
-        find_program(IBTOOL ibtool HINTS /usr/bin ${OSX_DEVELOPER_ROOT}/usr/bin)
-        if(IBTOOL STREQUAL "IBTOOL-NOTFOUND")
-            message(SEND_ERROR "Unable to find ibtool. Is Xcode installed?")
-        endif()
-
-        # The Interface Builder xib file to be compiled
-        set(
-            XIB_FILE
-            ${PROJECT_SOURCE_DIR}/src/tracker/cocoa/resources/Application.xib
-        )
-
-        # Destination for compiled xib
-        set(RESOURCES_DIR $<TARGET_FILE_DIR:tracker>/../Resources)
-
-        # Ensure the destination directory of the compiled xib exists
-        add_custom_command(
-            TARGET tracker PRE_BUILD COMMAND mkdir -p ${RESOURCES_DIR}
-        )
-
-        # Compile the xib file
-        add_custom_command(
-            TARGET tracker POST_BUILD COMMAND ${IBTOOL} --errors
-            --warnings --notices --output-format human-readable-text
-            --minimum-deployment-target 10.7 --compile
-            ${RESOURCES_DIR}/${MACOSX_BUNDLE_NSMAIN_NIB_FILE}.nib ${XIB_FILE}
-            COMMENT "Compiling ${XIB_FILE}"
-        )
-    endif()
-
     # Build as an Application Bundle
     set_target_properties(tracker PROPERTIES MACOSX_BUNDLE TRUE)
 

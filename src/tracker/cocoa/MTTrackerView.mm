@@ -96,7 +96,7 @@ static BOOL drawFocusRing;
 // ---------------------------------------------
 //  Sets up OpenGL context upon UI construction
 // ---------------------------------------------
-- (void)awakeFromNib
+- (instancetype)initWithFrame:(NSRect)frame
 {
 	NSLog(@"Creating OpenGL context...");
 	
@@ -113,18 +113,15 @@ static BOOL drawFocusRing;
 	
 	NSOpenGLPixelFormat *pf = [[NSOpenGLPixelFormat alloc] initWithAttributes:attrs];
 	
-	if (!pf)
-		NSLog(@"Failed to create OpenGL pixel format!");
-	
-	NSOpenGLContext* context = [[NSOpenGLContext alloc] initWithFormat:pf shareContext:nil];
-	
-	// Crash on legacy OpenGL function calls; assists with debugging
-	CGLEnable((CGLContextObj) [context CGLContextObj], kCGLCECrashOnRemovedFunctions);
+	if (!pf) return nil;
+	self = [super initWithFrame:frame pixelFormat:pf];
+	if (!self) return nil;
 
-	// Apply pixel format and context
-	[self setPixelFormat:pf];
-	[self setOpenGLContext:context];
-	
+	NSOpenGLContext *context = [self openGLContext];
+	if (!context) return nil;
+	[context makeCurrentContext];
+	CGLEnable((CGLContextObj)[context CGLContextObj], kCGLCECrashOnRemovedFunctions);
+
 	// Enable Retina awareness
 	[self setWantsBestResolutionOpenGLSurface:YES];
 	
@@ -137,6 +134,7 @@ static BOOL drawFocusRing;
 											 selector:@selector(frameDidChangeNotification:)
 												 name:NSViewFrameDidChangeNotification
 											   object:self];
+	return self;
 }
 
 // --------------------------------------------------
@@ -283,6 +281,7 @@ static BOOL drawFocusRing;
 // --------------------------------------------------------
 - (void)initTexture
 {
+	[[self openGLContext] makeCurrentContext];
 	// Generate a texture for display
 	glActiveTexture(GL_TEXTURE0);
 	glGenTextures(1, &uiTextureName);

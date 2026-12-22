@@ -112,6 +112,13 @@ int main(int argc, const char * argv[])
 	// Store parser for AppDelegate to access
 	[AppDelegate setSharedCLIParser:&parser];
 
-	// Start GUI application
-	return NSApplicationMain(argc, argv);
+	@autoreleasepool {
+		NSApplication *application = [NSApplication sharedApplication];
+		[application setActivationPolicy:NSApplicationActivationPolicyRegular];
+		// NSApplication does not retain its delegate.
+		__attribute__((objc_precise_lifetime)) AppDelegate *delegate = [[AppDelegate alloc] init];
+		[application setDelegate:delegate];
+		[application run];
+	}
+	return 0;
 }

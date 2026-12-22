@@ -122,12 +122,18 @@ On macOS, the same applies if you decided to generate an Xcode project using
 
 ## macOS specific notes
 
-In addition to CMake, you will need the following extra packages. The
-recommended way of obtaining these is by using Homebrew or MacPorts.
+For CLion or Ninja, use the macOS Command Line Tools and initialize the
+lhasa and zziplib submodules. CMake builds both libraries in the build
+tree. Cocoa creates the application windows and menus at launch, so
+these builds do not run Interface Builder or require `ibtool`.
 
-- automake
-- libtool
-- xmlto
+```sh
+git submodule update --init src/submodules/lhasa src/submodules/zziplib
+cmake -S . -B cmake-build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build cmake-build-debug --target tracker
+```
+
+The app is in `cmake-build-debug/src/tracker/MilkyTracker.app`.
 
 The correct way to build a release .DMG for macOS is to run the `build.sh`
 script.

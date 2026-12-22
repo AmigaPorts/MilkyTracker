@@ -32,6 +32,48 @@
 #import "Tracker.h"
 #import "CLIParser.h"
 
+static NSMenu *addMenu(NSMenu *parent, NSString *title)
+{
+	NSMenuItem *item = [parent addItemWithTitle:title action:NULL keyEquivalent:@""];
+	NSMenu *menu = [[NSMenu alloc] initWithTitle:title];
+	[item setSubmenu:menu];
+	return menu;
+}
+
+static void installMainMenu()
+{
+	NSMenu *bar = [[NSMenu alloc] initWithTitle:@"Main Menu"];
+	NSMenu *app = addMenu(bar, @"MilkyTracker");
+	[app addItemWithTitle:@"About MilkyTracker" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+	[app addItem:[NSMenuItem separatorItem]];
+	[app addItemWithTitle:@"Preferences…" action:NULL keyEquivalent:@","];
+	[app addItem:[NSMenuItem separatorItem]];
+	[NSApp setServicesMenu:addMenu(app, @"Services")];
+	[app addItem:[NSMenuItem separatorItem]];
+	[app addItemWithTitle:@"Hide MilkyTracker" action:@selector(hide:) keyEquivalent:@"h"];
+	NSMenuItem *hideOthers = [app addItemWithTitle:@"Hide Others" action:@selector(hideOtherApplications:) keyEquivalent:@"h"];
+	[hideOthers setKeyEquivalentModifierMask:NSEventModifierFlagOption | NSEventModifierFlagCommand];
+	[app addItemWithTitle:@"Show All" action:@selector(unhideAllApplications:) keyEquivalent:@""];
+	[app addItem:[NSMenuItem separatorItem]];
+	[app addItemWithTitle:@"Quit MilkyTracker" action:@selector(terminate:) keyEquivalent:@"q"];
+
+	NSMenu *view = addMenu(bar, @"View");
+	NSMenuItem *fullScreen = [view addItemWithTitle:@"Enter Full Screen" action:@selector(toggleFullScreen:) keyEquivalent:@"f"];
+	[fullScreen setKeyEquivalentModifierMask:NSEventModifierFlagControl | NSEventModifierFlagCommand];
+
+	NSMenu *window = addMenu(bar, @"Window");
+	[window addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+	[window addItemWithTitle:@"Zoom" action:@selector(performZoom:) keyEquivalent:@""];
+	[window addItem:[NSMenuItem separatorItem]];
+	[window addItemWithTitle:@"Bring All to Front" action:@selector(arrangeInFront:) keyEquivalent:@""];
+
+	NSMenu *help = addMenu(bar, @"Help");
+	[help addItemWithTitle:@"MilkyTracker Help" action:@selector(showHelp:) keyEquivalent:@"?"];
+	[NSApp setMainMenu:bar];
+	[NSApp setWindowsMenu:window];
+	[NSApp setHelpMenu:help];
+}
+
 @implementation AppDelegate
 
 // Static CLI parser instance
@@ -91,6 +133,46 @@ static CVReturn DisplayLinkCallback(CVDisplayLinkRef displayLink, const CVTimeSt
 	});
 
 	return kCVReturnSuccess;
+}
+
+- (void)applicationWillFinishLaunching:(NSNotification *)notification
+{
+	installMainMenu();
+
+	NSRect frame = NSMakeRect(0, 0, 640, 480);
+	myWindow = [[NSWindow alloc] initWithContentRect:frame
+		styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+		          NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
+		backing:NSBackingStoreBuffered defer:NO];
+	[myWindow setReleasedWhenClosed:NO];
+	[myWindow setRestorable:NO];
+	[myWindow setCollectionBehavior:NSWindowCollectionBehaviorFullScreenPrimary];
+	[myWindow setDelegate:self];
+	[myWindow center];
+	[myWindow setFrameAutosaveName:@"MilkyTracker"];
+	myTrackerView = [[MTTrackerView alloc] initWithFrame:frame];
+	if (myTrackerView) [myWindow setContentView:myTrackerView];
+}
+
+- (void)createProgressPanel
+{
+	myProgressWindow = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 320, 83)
+		styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskUtilityWindow
+		backing:NSBackingStoreBuffered defer:NO];
+	[myProgressWindow setReleasedWhenClosed:NO];
+	[myProgressWindow center];
+
+	NSTextField *label = [[NSTextField alloc] initWithFrame:NSMakeRect(18, 46, 284, 17)];
+	[label setEditable:NO];
+	[label setSelectable:NO];
+	[label setBordered:NO];
+	[label setDrawsBackground:NO];
+	[label setStringValue:@"Please wait..."];
+	[[myProgressWindow contentView] addSubview:label];
+
+	myProgressIndicator = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(20, 19, 280, 20)];
+	[myProgressIndicator setIndeterminate:YES];
+	[[myProgressWindow contentView] addSubview:myProgressIndicator];
 }
 
 - (void)initTracker
@@ -175,6 +257,14 @@ static CVReturn DisplayLinkCallback(CVDisplayLinkRef displayLink, const CVTimeSt
 
 - (void)applicationDidFinishLaunching:(NSNotification *)aNotification
 {
+	if (!myTrackerView) {
+		NSAlert *alert = [[NSAlert alloc] init];
+		[alert setMessageText:@"MilkyTracker could not create an OpenGL 3.2 view."];
+		[alert runModal];
+		[NSApp terminate:self];
+		return;
+	}
+
 	// Initialisation
 	globalMutex = new PPMutex();
 	[self initTracker];
@@ -188,6 +278,7 @@ static CVReturn DisplayLinkCallback(CVDisplayLinkRef displayLink, const CVTimeSt
 {
 	if (yes)
 	{
+		if (!myProgressWindow) [self createProgressPanel];
 		[myProgressWindow makeKeyAndOrderFront:nil];
 		[myProgressIndicator startAnimation:nil];
 	}
@@ -201,16 +292,18 @@ static CVReturn DisplayLinkCallback(CVDisplayLinkRef displayLink, const CVTimeSt
 #pragma mark Application events
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender
 {
-	return myTracker->shutDown() ? NSTerminateNow : NSTerminateCancel;
+	return (!myTracker || myTracker->shutDown()) ? NSTerminateNow : NSTerminateCancel;
 }
 
 - (void)applicationWillTerminate:(NSNotification *)aNotification
 {
-	myMidiReceiver->close();
+	if (myMidiReceiver) myMidiReceiver->close();
 	delete myMidiReceiver;
 
-	CVDisplayLinkStop(displayLink);
-	CVDisplayLinkRelease(displayLink);
+	if (displayLink) {
+		CVDisplayLinkStop(displayLink);
+		CVDisplayLinkRelease(displayLink);
+	}
 
 	delete myTracker;
 	delete myTrackerScreen;

@@ -36,11 +36,11 @@ pp_uint32 PPGetTickCount();
 // Forward declarations
 @class MTTrackerView;
 
-@interface AppDelegate : NSObject <NSApplicationDelegate>
-@property (assign) IBOutlet NSWindow* myWindow;
-@property (assign) IBOutlet MTTrackerView* myTrackerView;
-@property (assign) IBOutlet NSWindow* myProgressWindow;
-@property (assign) IBOutlet NSProgressIndicator* myProgressIndicator;
+@interface AppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate>
+@property (nonatomic, strong) NSWindow* myWindow;
+@property (nonatomic, strong) MTTrackerView* myTrackerView;
+@property (nonatomic, strong) NSWindow* myProgressWindow;
+@property (nonatomic, strong) NSProgressIndicator* myProgressIndicator;
 
 // CLI handling
 + (void)setSharedCLIParser:(CLIParser*)parser;
