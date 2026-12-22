@@ -60,7 +60,7 @@ private:
 	int syncIn=0,clockDiv=0;
 #endif
 #ifdef MILKY_LINK
-	bool linkIn=false,linkTransport=false;
+	bool linkIn=false,linkReceive=false,linkSend=false;
 	unsigned sendBpm=0,displayedBpm=0;
 #endif
 	bool existing;

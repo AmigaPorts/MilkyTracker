@@ -281,7 +281,7 @@ void TabManager::selectModuleEditor(Document* document)
 			if (tracker.playerController->isPaused())
 			{
 				if (!resumeOnTabSwitch)
-					tracker.playerLogic->stopSong();
+					tracker.playerLogic->stopSong(false);
 				tracker.playerController->unpause();
 			}
 

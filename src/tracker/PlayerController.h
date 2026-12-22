@@ -107,6 +107,7 @@ private:
 	bool detachDevice();
 
 	void reset();
+	void stopInternal(bool resetVolume,bool userCommand);
 	
 public:
 	~PlayerController();
@@ -116,6 +117,12 @@ public:
 	ModuleEditor* getModuleEditor() { return moduleEditor; }
 	
 	PlayerCriticalSection* getCriticalSection() { return criticalSection; }
+
+	// Explicit transport commands from any UI. Repositioning, previews and
+	// remote events use the local playback operations below.
+	void playSongFromUI(mp_sint32 order,mp_sint32 row,bool *muted);
+	void playPatternFromUI(mp_sint32 pattern,mp_sint32 order,mp_sint32 row,bool *muted);
+	void stopFromUI();
 	
 	void playSong(mp_sint32 startIndex, mp_sint32 rowPosition, bool* muteChannels);
 	void playPattern(mp_sint32 index, mp_sint32 songPosition, mp_sint32 rowPosition, bool* muteChannels, bool playRowOnly = false);

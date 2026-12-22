@@ -1126,14 +1126,15 @@ class Session
 			entry=recording=true;
 			editState.alpha=false;
 			editState.column=0;
-			player->playPattern(block,order,0,muted,false);
+			player->playPatternFromUI(block,order,0,muted);
 			return;
-		case Play: elapsed=0; wasPlaying=false; player->playSong(0,0,muted); return;
-		case ContinueSong: player->playSong(order,row,muted); return;
-		case PlayRow: case PlayBlock: case ContinueBlock:
-			player->playPattern(block,order,action==PlayBlock ? 0 : row,muted,action==PlayRow);
+		case Play: elapsed=0; wasPlaying=false; player->playSongFromUI(0,0,muted); return;
+		case ContinueSong: player->playSongFromUI(order,row,muted); return;
+		case PlayRow: player->playPattern(block,order,row,muted,true); return;
+		case PlayBlock: case ContinueBlock:
+			player->playPatternFromUI(block,order,action==PlayBlock ? 0 : row,muted);
 			return;
-		case Stop: player->stop(); return;
+		case Stop: player->stopFromUI(); return;
 		case Hex: case Decimal: {
 			auto &med=doc.getModule()->header.med;
 			if (med.decimalVolume!=(action==Decimal)) {

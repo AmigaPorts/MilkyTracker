@@ -46,8 +46,6 @@ private:
 	pp_int32 backupRow, backupIndex;
 	bool rowPlay;
 	
-	static void stopPlayer(class PlayerController& playerController);
-
 public:
 	PlayerLogic(Tracker& tracker);
 
@@ -60,7 +58,7 @@ public:
 	void playSong(pp_int32 row = 0);
 	void playPattern();
 	void playPosition(bool rowOnly = false);
-	void stopSong();
+	void stopSong(bool userCommand = true);
 	void stopAll();
 
 	void ensureSongStopped(bool bResetMainVolume, bool suspend);

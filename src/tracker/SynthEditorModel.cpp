@@ -57,7 +57,8 @@ SynthEditorModel::SynthEditorModel(ModuleEditor &doc,PlayerMaster &audio) :
 #endif
 #ifdef MILKY_LINK
 	linkIn=AmigaLink::enabled();
-	linkTransport=AmigaLink::followsTransport();
+	linkReceive=AmigaLink::transport().receive;
+	linkSend=AmigaLink::transport().send;
 #endif
 	Synth &s=*editor.getSynth();
 	TXMSample *sample=editor.getSample();
@@ -154,8 +155,9 @@ SynthEditorModel::Field SynthEditorModel::toolField(int row) const
 #ifdef MILKY_LINK
 	if (selected==LinkSync) {
 		if (!row) return {"Follow Link",0,1,linkIn,false};
-		if (row==1) return {"Start / stop",0,1,linkTransport,false};
+		if (row==1) return {"Start / stop in",0,1,linkReceive,false};
 		if (row==2) return {"Send BPM (0 keep)",0,999,int(sendBpm),false};
+		if (row==3) return {"Start / stop out",0,1,linkSend,false};
 		return {};
 	}
 #endif
@@ -279,8 +281,9 @@ void SynthEditorModel::change(int row,int value)
 #ifdef MILKY_LINK
 	if (selected==LinkSync) {
 		if (!row) linkIn=value;
-		else if (row==1) linkTransport=value;
+		else if (row==1) linkReceive=value;
 		else if (row==2) sendBpm=value;
+		else if (row==3) linkSend=value;
 		return;
 	}
 #endif
@@ -342,7 +345,9 @@ void SynthEditorModel::describe(char *text,unsigned size)
 		else if (!AmigaLink::enabled()) snprintf(text,size,"Apply to follow Link");
 		else if (!bpm) snprintf(text,size,"Waiting for a Link clock");
 		else if (sendBpm) snprintf(text,size,"Link %u BPM / Apply sends %u BPM",bpm,sendBpm);
-		else snprintf(text,size,"Link %u BPM / %s",bpm,linkTransport?"start + stop":"clock only");
+		else snprintf(text,size,"Link %u BPM / %s",bpm,linkReceive ?
+			(linkSend ? "transport in + out" : "transport in") :
+			(linkSend ? "transport out" : "clock only"));
 		return;
 	}
 #endif
@@ -482,7 +487,7 @@ const char *SynthEditorModel::apply()
 	if (selected==LinkSync) {
 		auto *controller=module.getPlayerController();
 		if (!controller) return "No player attached.";
-		const char *error=AmigaLink::configure(*controller,linkIn,linkTransport,sendBpm);
+		const char *error=AmigaLink::configure(*controller,linkIn,{linkReceive,linkSend},sendBpm);
 		if (!error) sendBpm=0;
 		return error;
 	}

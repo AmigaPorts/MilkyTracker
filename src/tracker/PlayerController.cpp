@@ -411,6 +411,27 @@ void PlayerController::attachModuleEditor(ModuleEditor* moduleEditor)
 	mixer->addDevice(player);
 }
 
+void PlayerController::playSongFromUI(mp_sint32 order,mp_sint32 row,bool *muted)
+{
+	playSong(order,row,muted);
+#ifdef MILKY_LINK
+	if (isPlaying()) AmigaLink::sendTransport(*this,true);
+#endif
+}
+
+void PlayerController::playPatternFromUI(mp_sint32 pattern,mp_sint32 order,mp_sint32 row,bool *muted)
+{
+	playPattern(pattern,order,row,muted);
+#ifdef MILKY_LINK
+	if (isPlaying()) AmigaLink::sendTransport(*this,true);
+#endif
+}
+
+void PlayerController::stopFromUI()
+{
+	stopInternal(true,true);
+}
+
 void PlayerController::playSong(mp_sint32 startIndex, mp_sint32 rowPosition, bool* muteChannels)
 {
 	if (!player)
@@ -511,15 +532,27 @@ void PlayerController::setCurrentPatternIndex(mp_sint32 index)
 
 void PlayerController::stop(bool bResetMainVolume/* = true*/)
 {
+	stopInternal(bResetMainVolume,false);
+}
+
+void PlayerController::stopInternal(bool bResetMainVolume,bool userCommand)
+{
 	if (!player)
 		return;
 
 	if (!module)
 		return;
 
+#ifdef MILKY_LINK
+	const bool localStop=userCommand && midi && midi->linkIn && isPlaying() && !playRowOnly;
+	const unsigned finalClocks=localStop ? AmigaLink::sendTransport(*this,false) : 0;
+#endif
 	if (!suspended)
 		criticalSection->enter(false);
 
+#ifdef MILKY_LINK
+	if (localStop) midi->finishLinkClock(finalClocks);
+#endif
 	if (isPlaying() && !playRowOnly)
 	{
 		lastPosition = player->getOrder();

@@ -27,9 +27,11 @@ public:
 
 	bool receive(const uint8_t *bytes,size_t size,Endpoint from,int64_t now);
 	bool ping(int64_t now,Endpoint &to,uint8_t (&packet)[PingSize]);
-	// Remain passive until an explicit tempo edit on a locked session.
+	// Remain passive until a local edit on a locked session.
 	Endpoint target() const { return peer; }
 	bool setTempo(unsigned bpm,int64_t now,Endpoint local);
+	bool setTransport(bool play,int64_t now,Endpoint local);
+	unsigned pulsesBeforeStop(int64_t now) const;
 	bool announcement(int64_t now,Reply &reply,bool leaving=false);
 	bool pong(const uint8_t *bytes,size_t size,Endpoint from,int64_t now,Reply &reply) const;
 	Step advance(int64_t now,bool playing,bool followTransport);
@@ -37,6 +39,10 @@ public:
 	void disarm() { armed=false; }
 
 private:
+	bool canPublish(int64_t now,Endpoint local) const;
+	void join(int64_t now,Endpoint local);
+	int64_t microbeatAt(int64_t ghost) const;
+	unsigned pulsesBeforeTick(int64_t tick) const;
 	int64_t tickAt(int64_t now) const;
 	Endpoint peer={};
 	Endpoint discovery={},measurement={};

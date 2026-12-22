@@ -156,21 +156,72 @@ bool LinkClock::receive(const uint8_t *bytes,size_t size,Endpoint from,int64_t n
 	return true;
 }
 
+bool LinkClock::canPublish(int64_t now,Endpoint local) const
+{
+	return locked && now>=lastReply && now-lastReply<=2000000 && now<expires &&
+		local.address && local.port && bounded(now+offset);
+}
+
+int64_t LinkClock::microbeatAt(int64_t ghost) const
+{
+	const int64_t elapsed=ghost-timeOrigin;
+	const int64_t fraction=(elapsed%period)*1000000;
+	return beatOrigin+(elapsed/period)*1000000+
+		(fraction+(fraction<0 ? -int64_t(period/2) : int64_t(period/2)))/period;
+}
+
 bool LinkClock::setTempo(unsigned bpm,int64_t now,Endpoint local)
 {
-	if (!locked || now<lastReply || now-lastReply>2000000 || now>=expires ||
-	    bpm<20 || bpm>999 || !local.address || !local.port) return false;
+	if (!canPublish(now,local) || bpm<20 || bpm>999) return false;
 	// Move the origin along the old timeline before changing its slope.
 	// Use signed microbeats, with no floating point requirement on 68020.
 	const int64_t ghost=now+offset;
-	const int64_t elapsed=ghost-timeOrigin;
-	if (elapsed<=0 || !bounded(ghost)) return false;
-	const int64_t at=beatOrigin+(elapsed/period)*1000000+
-		((elapsed%period)*1000000+period/2)/period;
+	const int64_t at=microbeatAt(ghost);
 	if (at<=beatOrigin || !bounded(at)) return false;
 	beatOrigin=at;
 	timeOrigin=ghost;
 	period=(60000000+bpm/2)/bpm;
+	join(now,local);
+	return true;
+}
+
+unsigned LinkClock::pulsesBeforeTick(int64_t tick) const
+{
+	if (!armed || tick<=nextTick || tick-nextTick>TicksPerBeat) return 0;
+	return unsigned(tick-nextTick);
+}
+
+unsigned LinkClock::pulsesBeforeStop(int64_t now) const
+{
+	if (!locked || !armed || now<lastReply || now-lastReply>2000000 || now>=expires) return 0;
+	const int64_t beat=microbeatAt(now+offset);
+	if (!bounded(beat)) return 0;
+	return pulsesBeforeTick(-floorDiv(-beat*TicksPerBeat,1000000));
+}
+
+bool LinkClock::setTransport(bool play,int64_t now,Endpoint local)
+{
+	if (!canPublish(now,local)) return false;
+	const int64_t ghost=now+offset;
+	// A Start announces the same downbeat that will release our first
+	// local tracker tick. Stop is immediate, including before that beat.
+	const int64_t beat=play ? (floorDiv(tickAt(now),TicksPerBeat)+1)*1000000
+	                        : microbeatAt(ghost);
+	if (!bounded(beat) || !bounded(stateTime+1)) return false;
+	stateBeat=beat;
+	statePlaying=play;
+	// The SDK orders start/stop changes by the time of the request, not
+	// the scheduled beat. Allow a second command in the same clock tick.
+	stateTime=std::max(ghost,stateTime+1);
+	pending=false;
+	armed=play;
+	if (play) nextTick=(beat/1000000)*TicksPerBeat;
+	join(now,local);
+	return true;
+}
+
+void LinkClock::join(int64_t now,Endpoint local)
+{
 	measurement=local;
 	// A stable node identifier for this connection, distinct from the
 	// session ID and the remote node even for two local Link applications.
@@ -179,7 +230,6 @@ bool LinkClock::setTempo(unsigned bpm,int64_t now,Endpoint local)
 		while (!identity || identity==node || identity==session) ++identity;
 	}
 	nextAnnouncement=now;
-	return true;
 }
 
 bool LinkClock::announcement(int64_t now,Reply &reply,bool leaving)
@@ -280,8 +330,7 @@ LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport
 		if (followTransport && !statePlaying) {
 			// A display frame can span the last few ticks and the stop.
 			// The transport interval excludes the stop beat itself.
-			if (playing && armed && eventTick>nextTick && eventTick-nextTick<=TicksPerBeat)
-				step.pulses=unsigned(eventTick-nextTick);
+			if (playing) step.pulses=pulsesBeforeTick(eventTick);
 			armed=false;
 			step.stop=playing;
 			return step;

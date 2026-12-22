@@ -5,12 +5,15 @@ class PlayerController;
 
 // Application-wide network connection. Only the foreground document follows it.
 namespace AmigaLink {
-	const char *open(unsigned localPort,bool transport);
+	struct Transport { bool receive,send; };
+	const char *open(unsigned localPort,Transport transport);
 	void close();
 	bool enabled();
-	bool followsTransport();
+	Transport transport();
+	// Returns the ticks due between the last service call and a local Stop.
+	unsigned sendTransport(PlayerController &player,bool play);
 	unsigned bpm();
-	const char *configure(PlayerController &player,bool enable,bool transport,unsigned sendBpm);
+	const char *configure(PlayerController &player,bool enable,Transport transport,unsigned sendBpm);
 	bool service(PlayerController &player);
 }
 

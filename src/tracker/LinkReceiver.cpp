@@ -81,14 +81,26 @@ LinkClock::Endpoint localEndpoint(int measurement,LinkClock::Endpoint peer)
 const char *LinkReceiver::setTempo(unsigned bpm,int64_t now)
 {
 	if (bpm<20 || bpm>999) return "Link tempo must be 20 to 999 BPM.";
-	if (!clock.bpm()) return "Wait for a Link clock before sending tempo.";
+	return publish(Change::Tempo,bpm,now);
+}
+
+const char *LinkReceiver::setTransport(bool play,int64_t now)
+{
+	return publish(play ? Change::Start : Change::Stop,0,now);
+}
+
+const char *LinkReceiver::publish(Change change,unsigned bpm,int64_t now)
+{
+	if (!clock.bpm()) return "Wait for a Link clock before sending.";
 	const auto local=localEndpoint(measurement,clock.target());
 	if (!local.address || !local.port) return "Cannot determine the local Link address.";
 	auto update=clock;
 	LinkClock::Reply reply;
-	if (!update.setTempo(bpm,now,local) || !update.announcement(now,reply))
+	const bool accepted=change==Change::Tempo ? update.setTempo(bpm,now,local)
+	                                         : update.setTransport(change==Change::Start,now,local);
+	if (!accepted || !update.announcement(now,reply))
 		return "Link timing changed. Try again after lock.";
-	if (!sendReply(discovery,reply)) return "Could not send Link tempo.";
+	if (!sendReply(discovery,reply)) return "Could not send Link update.";
 	clock=update;
 	return nullptr;
 }

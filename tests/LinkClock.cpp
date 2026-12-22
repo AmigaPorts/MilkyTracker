@@ -148,6 +148,74 @@ void delayedFrames()
 	CHECK(stream.pop(msg) && msg==0xfc000000 && !stream.pop(msg));
 }
 
+void sendTransport()
+{
+	LinkClock clock;
+	LinkClock::Reply reply;
+	const LinkClock::Endpoint local={0x7f000001,42001};
+	CHECK(receive(clock,alive(480000,0,0,false,0,0),0));
+	CHECK(!clock.setTransport(true,host,local));
+	lock(clock);
+	// A click on beat 1.125 schedules both players on beat 2.
+	CHECK(clock.setTransport(true,host+540000,local));
+	CHECK(clock.announcement(host+540000,reply));
+	auto expected=alive(480000,0,0,true,2000000,540000);
+	expected[8]=2;
+	CHECK(reply.size==expected.size());
+	memcpy(expected.data()+12,reply.bytes+12,8);
+	expected[expected.size()-2]=local.port>>8;
+	expected.back()=uint8_t(local.port);
+	CHECK(!memcmp(expected.data(),reply.bytes,reply.size));
+	CHECK(!clock.advance(host+959999,true,true).pulses);
+	auto step=clock.advance(host+960000,true,true);
+	CHECK(!step.start && step.pulses==1);
+	// A peer repeats our event in its announcements. No transport loop.
+	CHECK(receive(clock,alive(480000,0,0,true,2000000,540000),965000));
+	step=clock.advance(host+980000,true,true);
+	CHECK(!step.start && !step.stop && step.pulses==1);
+	// Beat 2.25 excludes tick 54. Ticks 50..53 are still due, and
+	// the audio callback has not yet consumed tick 49.
+	const unsigned due=clock.pulsesBeforeStop(host+1080000);
+	CHECK(due==4);
+	MidiStream stream(false,true,2);
+	stream.linkIn=true;
+	stream.start();
+	stream.pulse();
+	CHECK(stream.due(false));
+	stream.tick();
+	stream.pulse();
+	stream.finishLinkClock(due);
+	CHECK(!stream.pendingPulses());
+	stream.stop();
+	unsigned message;
+	CHECK(stream.pop(message) && message==0xfa000000);
+	for (int i=0;i<3;++i) CHECK(stream.pop(message) && message==0xf8000000);
+	CHECK(stream.pop(message) && message==0xfc000000 && !stream.pop(message));
+	CHECK(clock.setTransport(false,host+1080000,local));
+	CHECK(clock.announcement(host+1080000,reply));
+	auto stop=alive(480000,0,0,false,2250000,1080000);
+	CHECK(!memcmp(stop.data()+20,reply.bytes+20,stop.size()-20-14));
+	CHECK(receive(clock,alive(480000,0,0,true,2000000,540000),1090000));
+	CHECK(!clock.advance(host+1100000,false,true).start);
+	// Stop can also cancel a pending downbeat in the same service frame.
+	CHECK(clock.setTransport(true,host+1200000,local));
+	CHECK(clock.pulsesBeforeStop(host+1200000)==0);
+	stream.start();
+	stream.finishLinkClock(0);
+	stream.stop();
+	CHECK(!stream.pop(message));
+	CHECK(clock.setTransport(false,host+1200000,local));
+	CHECK(clock.announcement(host+1200000,reply));
+	stop=alive(480000,0,0,false,2500000,1200001);
+	CHECK(!memcmp(stop.data()+20,reply.bytes+20,stop.size()-20-14));
+	CHECK(!clock.advance(host+1440000,false,true).start);
+	// A later genuine remote request is still honoured.
+	CHECK(receive(clock,alive(480000,0,0,true,4000000,1500000),1500000));
+	step=clock.advance(host+1920000,false,true);
+	CHECK(step.start && step.pulses==1);
+	CHECK(!clock.setTransport(false,host+2200000,local));
+}
+
 void tempoEdit()
 {
 	LinkClock clock;
@@ -244,6 +312,7 @@ int main()
 	invalidPackets();
 	transport();
 	delayedFrames();
+	sendTransport();
 	tempoEdit();
 	localPlay();
 	return 0;

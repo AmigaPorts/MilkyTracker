@@ -411,7 +411,7 @@ void Tracker::eventKeyDownBinding_PlayPatternFromFIRSTQUARTER()
 
 	pp_int32 row = 	getPatternEditor()->getNumRows() >> 2;
 
-	playerController->playPattern(moduleEditor->getCurrentPatternIndex(),
+	playerController->playPatternFromUI(moduleEditor->getCurrentPatternIndex(),
 								  listBoxOrderList->getSelectedIndex(),
 								  row,
 								  muteChannels);
@@ -428,7 +428,7 @@ void Tracker::eventKeyDownBinding_PlayPatternFromSECONDQUARTER()
 
 	pp_int32 row = 	(getPatternEditor()->getNumRows() >> 2)*2;
 
-	playerController->playPattern(moduleEditor->getCurrentPatternIndex(),
+	playerController->playPatternFromUI(moduleEditor->getCurrentPatternIndex(),
 								  listBoxOrderList->getSelectedIndex(),
 								  row,
 								  muteChannels);
@@ -445,7 +445,7 @@ void Tracker::eventKeyDownBinding_PlayPatternFromTHIRDQUARTER()
 
 	pp_int32 row = 	(getPatternEditor()->getNumRows() >> 2)*3;
 
-	playerController->playPattern(moduleEditor->getCurrentPatternIndex(),
+	playerController->playPatternFromUI(moduleEditor->getCurrentPatternIndex(),
 								  listBoxOrderList->getSelectedIndex(),
 								  row,
 								  muteChannels);

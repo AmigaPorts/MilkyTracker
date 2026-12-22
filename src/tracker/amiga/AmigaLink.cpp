@@ -2,11 +2,14 @@
 #include "LinkReceiver.h"
 #include "PlayerController.h"
 #include "MidiStream.h"
+#include "BasicTypes.h"
+#include "Log.h"
+#include <cstdio>
 #include <proto/timer.h>
 
 namespace {
 LinkReceiver receiver;
-bool follow=false;
+AmigaLink::Transport directions={};
 unsigned forwardingPort=0;
 PlayerController *current=nullptr;
 int64_t stopDeadline=0;
@@ -19,12 +22,12 @@ int64_t currentTime()
 }
 }
 
-const char *AmigaLink::open(unsigned localPort,bool transport)
+const char *AmigaLink::open(unsigned localPort,Transport transport)
 {
 	const char *error=receiver.open(localPort);
 	if (!error) {
 		forwardingPort=localPort;
-		follow=transport;
+		directions=transport;
 	}
 	return error;
 }
@@ -32,15 +35,33 @@ const char *AmigaLink::open(unsigned localPort,bool transport)
 void AmigaLink::close()
 {
 	current=nullptr;
+	directions={};
 	stopDeadline=0;
 	receiver.close();
 }
 
 bool AmigaLink::enabled() { return receiver.active(); }
-bool AmigaLink::followsTransport() { return follow; }
+AmigaLink::Transport AmigaLink::transport() { return directions; }
 unsigned AmigaLink::bpm() { return receiver.bpm(); }
 
-const char *AmigaLink::configure(PlayerController &player,bool enable,bool transport,unsigned sendBpm)
+unsigned AmigaLink::sendTransport(PlayerController &player,bool play)
+{
+	if (!enabled() || current!=&player) return 0;
+	// A user command supersedes any queued remote Stop. No events are
+	// saved for a peer that may connect later.
+	stopDeadline=0;
+	const int64_t now=currentTime();
+	const unsigned due=play ? 0 : receiver.pulsesBeforeStop(now);
+	if (directions.send && receiver.bpm()) {
+		if (const char *error=receiver.setTransport(play,now)) {
+			WARN("Link transport: %s",error);
+		}
+	}
+	if (!play) receiver.disarm();
+	return due;
+}
+
+const char *AmigaLink::configure(PlayerController &player,bool enable,Transport transport,unsigned sendBpm)
 {
 	if (enable && player.midiStream() && player.midiStream()->clockIn)
 		return "Turn off MIDI clock input first.";
@@ -49,7 +70,10 @@ const char *AmigaLink::configure(PlayerController &player,bool enable,bool trans
 		if (const char *error=receiver.setTempo(sendBpm,currentTime())) return error;
 	}
 	// A tempo edit alone must keep the song, phase and CAMD clock running.
-	if (enable==enabled() && follow==transport) return nullptr;
+	if (enable==enabled() && directions.receive==transport.receive) {
+		directions.send=enable && transport.send;
+		return nullptr;
+	}
 	if (enable) {
 		if (const char *error=open(forwardingPort,transport)) return error;
 	} else close();
@@ -83,7 +107,7 @@ bool AmigaLink::service(PlayerController &player)
 		player.stop();
 		return true;
 	}
-	const auto step=receiver.service(micros,player.isPlaying() && !player.isPlayingRowOnly(),follow);
+	const auto step=receiver.service(micros,player.isPlaying() && !player.isPlayingRowOnly(),directions.receive);
 	if (step.start) player.startExternalSong();
 	for (unsigned i=0;i<step.pulses;++i) stream->pulse();
 	if (step.stop) {

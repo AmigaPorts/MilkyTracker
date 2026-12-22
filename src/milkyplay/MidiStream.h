@@ -74,6 +74,15 @@ public:
 		if (!phase) enqueue(0xf8);
 		if (++phase>=divisor) phase=0;
 	}
+	// Local Stop cuts audio immediately. Under the player lock, finish
+	// the outgoing clock up to the button time without playing more notes.
+	void finishLinkClock(unsigned additional)
+	{
+		if (!linkIn || !running || !divisor || pendingTransport) return;
+		const unsigned remaining=pulses.exchange(0)+additional;
+		if (remaining>24) return; // discard stale backlog from suspended audio
+		for (unsigned i=0;i<remaining;++i) tick();
+	}
 	void configure(bool input,unsigned divide)
 	{
 		clockIn=input;
