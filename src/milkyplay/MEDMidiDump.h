@@ -15,7 +15,7 @@ struct MEDMidiDump
 
 	// Validate the whole stream before handing any part to a device.
 	// In particular PutSysEx takes a pointer without a length.
-	bool send(Message message,SysEx sysex) const
+	bool sendMessages(Message message,SysEx sysex) const
 	{
 		return decode(nullptr,nullptr) && decode(message,sysex);
 	}

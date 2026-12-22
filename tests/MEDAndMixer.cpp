@@ -1173,7 +1173,7 @@ void testMEDMidiMessages()
 	static std::vector<mp_ubyte> sysex;
 	auto message=[](unsigned msg) { received.push_back(msg); };
 	auto exclusive=[](const mp_ubyte *bytes,unsigned size) { sysex.assign(bytes,bytes+size); };
-	CHECK(dump.send(message,exclusive));
+	CHECK(dump.sendMessages(message,exclusive));
 	CHECK(received.size()==2 && received[0]==0xb20a2100 && received[1]==0xb2074000);
 	CHECK(sysex.size()==6 && std::equal(sysex.begin(),sysex.end(),payload.begin()+5));
 	received.clear();
@@ -1181,13 +1181,13 @@ void testMEDMidiMessages()
 	MEDMidiDump bad;
 	bad.data=payload;
 	bad.data.pop_back();
-	CHECK(!bad.send(message,exclusive) && received.empty() && sysex.empty());
+	CHECK(!bad.sendMessages(message,exclusive) && received.empty() && sysex.empty());
 	bad.data={0xf0,0x7d,0x80,0xf7};
-	CHECK(!bad.send(message,exclusive));
+	CHECK(!bad.sendMessages(message,exclusive));
 	bad.data={0xb0,0x10};
-	CHECK(!bad.send(message,exclusive));
+	CHECK(!bad.sendMessages(message,exclusive));
 	bad.data={0x01,0x02};
-	CHECK(!bad.send(message,exclusive));
+	CHECK(!bad.sendMessages(message,exclusive));
 
 	for (bool enabled : {false,true}) {
 		m.sendMEDDumps=enabled;

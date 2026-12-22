@@ -69,7 +69,7 @@ void drain(MidiStream &stream,PlayerController *player=nullptr)
 			auto *module=player->getModuleEditor()->getModule();
 			unsigned index=(msg>>16)&255;
 			if (module && module->sendMEDDumps && index<module->medDumps.size())
-				module->medDumps[index].send(transmit,sysex);
+				module->medDumps[index].sendMessages(transmit,sysex);
 		} else if ((msg>>24)==MidiStream::EndDumps) silence();
 		else if (msg) transmit(msg);
 		else silence(false);
