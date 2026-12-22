@@ -9,6 +9,8 @@ struct Library *SocketBase=nullptr;
 #else
 #include <arpa/inet.h>
 #include <sys/ioctl.h>
+#include <sys/time.h>
+#include <sys/uio.h>
 #include <unistd.h>
 #endif
 
@@ -58,6 +60,37 @@ bool sendReply(int fd,const LinkClock::Reply &reply)
 	auto to=address(reply.to.address,reply.to.port);
 	return sendto(fd,reply.bytes,reply.size,0,reinterpret_cast<sockaddr *>(&to),sizeof to)==int(reply.size);
 }
+
+#if !defined(AMIGA_ARCH) && defined(SO_TIMESTAMP) && defined(SCM_TIMESTAMP)
+// The UI can be a whole display frame late reading a pong. Include
+// only time on the wire in the clock estimate. Keep wall time local
+// to this conversion so a clock adjustment cannot move the timeline.
+int receiveTimed(int fd,uint8_t *packet,size_t capacity,sockaddr_in &from,int64_t &arrival)
+{
+	iovec payload={packet,capacity};
+	alignas(cmsghdr) unsigned char control[CMSG_SPACE(sizeof(timeval))];
+	msghdr msg={};
+	msg.msg_name=&from;
+	msg.msg_namelen=sizeof from;
+	msg.msg_iov=&payload;
+	msg.msg_iovlen=1;
+	msg.msg_control=control;
+	msg.msg_controllen=sizeof control;
+	const int n=recvmsg(fd,&msg,0);
+	if (n<=0) return n;
+	for (auto *c=CMSG_FIRSTHDR(&msg);c;c=CMSG_NXTHDR(&msg,c)) {
+		if (c->cmsg_level!=SOL_SOCKET || c->cmsg_type!=SCM_TIMESTAMP ||
+		    c->cmsg_len<CMSG_LEN(sizeof(timeval))) continue;
+		timeval stamp,wall;
+		std::memcpy(&stamp,CMSG_DATA(c),sizeof stamp);
+		if (gettimeofday(&wall,nullptr)!=0) break;
+		const int64_t age=(int64_t(wall.tv_sec)-stamp.tv_sec)*1000000+wall.tv_usec-stamp.tv_usec;
+		if (age>=0 && age<=100000) arrival-=age;
+		break;
+	}
+	return n;
+}
+#endif
 
 LinkClock::Endpoint localEndpoint(int measurement,LinkClock::Endpoint peer)
 {
@@ -133,6 +166,10 @@ const char *LinkReceiver::open(unsigned localPort,uint32_t interfaceAddress)
 	auto local=address(localPort ? 0x7f000001u : INADDR_ANY,
 	                   localPort ? localPort : unsigned(LinkClock::DiscoveryPort));
 	int reuse=1;
+#if !defined(AMIGA_ARCH) && defined(SO_TIMESTAMP) && defined(SCM_TIMESTAMP)
+	// Older stacks can still use the poll time if timestamps are unavailable.
+	setsockopt(measurement,SOL_SOCKET,SO_TIMESTAMP,&reuse,sizeof reuse);
+#endif
 	if ((!localPort && setsockopt(discovery,SOL_SOCKET,SO_REUSEADDR,&reuse,sizeof reuse)<0) ||
 #ifdef __APPLE__
 	    (!localPort && setsockopt(discovery,SOL_SOCKET,SO_REUSEPORT,&reuse,sizeof reuse)<0) ||
@@ -246,13 +283,19 @@ LinkClock::Step LinkReceiver::service(int64_t now,bool playing,bool followTransp
 		for (unsigned i=0;i<8;++i) {
 			sockaddr_in from={};
 			socklen_t length=sizeof from;
-			int n=recvfrom(fd,packet,sizeof packet,0,reinterpret_cast<sockaddr *>(&from),&length);
+			int64_t arrival=now;
+			int n;
+#if !defined(AMIGA_ARCH) && defined(SO_TIMESTAMP) && defined(SCM_TIMESTAMP)
+			if (fd==measurement) n=receiveTimed(fd,packet,sizeof packet,from,arrival);
+			else
+#endif
+				n=recvfrom(fd,packet,sizeof packet,0,reinterpret_cast<sockaddr *>(&from),&length);
 			if (n<=0) break;
 			if (n<9 || n>LinkClock::MaxPacket) continue;
 			LinkClock::Endpoint source={ntohl(from.sin_addr.s_addr),ntohs(from.sin_port)};
 			if (fd==measurement && !std::memcmp(packet,"_link_v\1",8)) {
 				if (clock.pong(packet,n,source,now,reply)) sendReply(fd,reply);
-				else if (measured.receive(packet,n,source,now) && activeSession)
+				else if (measured.receive(packet,n,source,arrival) && activeSession)
 					clock.consider(probe,now);
 			} else if ((fd==discovery || activeSession) && !std::memcmp(packet,"_asdp_v\1",8))
 				clock.receive(packet,n,source,now,activeSession ? &probe : nullptr);

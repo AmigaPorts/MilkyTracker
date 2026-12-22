@@ -148,9 +148,12 @@ remains outstanding.
   SDK peer from 125 to 150 to 100 BPM with an SPD 200 song. Its 16-row
   pulse remained visible as 282.88 BPM. [Link In launch and loop](Amiga.md#link-launch-and-loop)
   support a selectable grid and a local beat range. Four Linux tests
-  reported playback 8–11 ms after the SDK peer's bar boundary with desktop
-  mixer preparation enabled, down from 17–27 ms.
-  These measured transport state only. Live 12 does not send loop points.
+  reported playback 1.4–4.5 ms after the SDK peer's bar boundary with
+  desktop mixer preparation and packet arrival timestamps. The previous
+  range was 17–27 ms. These measured transport state only. Changing the
+  poll interval from 6 to 33 ms shifted measured phase by 13.5 ms before
+  the timestamp fix. With the fix, the largest phase error in the same
+  Linux loopback test was 0.17 ms. Live 12 does not send loop points over Link.
   Real Ableton Live and hardware
   MIDI still need an end-to-end timing check.
   Link and MIDI clock input are mutually exclusive. MIDI clock output can
