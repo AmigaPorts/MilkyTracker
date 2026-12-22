@@ -317,6 +317,12 @@ private:
 	void setNumChannels(pp_int32 numChannels, bool repaint = true);
 
 	bool isActiveEditing();
+	bool mappedKey(int source,int key,int pitch,int volume,bool pressed);
+	bool forwardingMidi=false;
+	bool mapChord=false;
+	int mapSpacing=1;
+	// Physical scan codes and MIDI notes have separate release identities.
+	pp_uint8 mapHeld[256+128]={};
 
 	void ensureSongStopped(bool bResetMainVolume, bool suspend);
 	void ensureSongPlaying(bool continuePlaying);
@@ -473,6 +479,7 @@ public:
 
 	mp_sint32 saveModule(const PPSystemString& fileName);
 
+	void sendMidiKey(int key,int volume);
 	void sendNoteDown(pp_int32 note, pp_int32 volume = -1);
 	void sendNoteUp(pp_int32 note);
 

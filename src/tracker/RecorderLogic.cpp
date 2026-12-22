@@ -36,6 +36,7 @@
 #include "PatternEditorControl.h"
 #include "RecPosProvider.h"
 #include "ModuleEditor.h"
+#include "MEDMappedCell.h"
 
 #include "Screen.h"
 
@@ -63,7 +64,8 @@ RecorderLogic::~RecorderLogic()
 	delete[] keys;
 }
 
-void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, PatternEditorControl* patternEditorControl)
+void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, PatternEditorControl* patternEditorControl,
+                                               const MEDInputMap::Entry *binding)
 {
 	PlayerController* playerController = tracker.playerController;
 	PatternEditor* patternEditor = patternEditorControl->getPatternEditor();
@@ -178,6 +180,10 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 			int currentIns = ins;
 			ins = rr->ins_size > 0 ? (rr->ins_start + rr->ins_index) : ins;
 
+			if (binding && binding->keep[1]!=63) {
+				ins=binding->merge(1,ins)&63;
+				if (!ins || ins>tracker.getModuleEditor()->getNumInstruments()) return;
+			}
 			for (i = 0; i < TrackerConfig::MAXNOTES; i++)
 			{
 				// key not pressed or note already playing on this channel
@@ -227,7 +233,11 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 					patternEditor->writeDirectEffect(0, 0xC, (pp_uint8)keyVolume,
 													 chn, row, pos);
 
-				patternEditor->writeDirectNote(note, chn, row, pos);
+				if (binding) {
+					auto &module=*tracker.getModuleEditor()->getModule();
+					auto *pattern=pos<0 ? patternEditor->getPattern() : &module.phead[module.header.ord[pos]];
+					if (pattern) MEDMappedCell::write(module.header,*pattern,chn,row,*binding,note,ins);
+				} else patternEditor->writeDirectNote(note, chn, row, pos);
 				
 				tracker.screen->paintControl(patternEditorControl);
 				
@@ -250,7 +260,7 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 void RecorderLogic::sendNoteUpToPatternEditor(PPEvent* event, pp_int32 note, PatternEditorControl* patternEditorControl)
 {
 	// if this is a valid note look if we're playing something and release note by sending key-off
-	if (note >= 1 && note <= ModuleEditor::MAX_NOTE)
+	if (note >= 1 && note < PatternTools::getNoteOffNote())
 	{	
 		PatternEditor* patternEditor = patternEditorControl->getPatternEditor();
 

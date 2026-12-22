@@ -1,7 +1,7 @@
 // MED sample, synth and hybrid export. Use the OctaMED Pro 4 layout for classic songs and the
 // SoundStudio layout when mixing, wider samples or command pages are needed.
 #include "XModule.h"
-#include "MEDEffect.h"
+#include "MEDPatternEffect.h"
 #include <algorithm>
 #include <vector>
 
@@ -31,47 +31,6 @@ unsigned tempoForRows(unsigned tempo,unsigned rows)
 }
 
 unsigned volume(unsigned v) { return std::min(64u,(v*64+127)/255); }
-
-bool encode(Byte *dest, unsigned cmd, unsigned arg)
-{
-	if (MEDEffect::stored(cmd)) {
-		if (!MEDEffect::dual(cmd-MEDEffect::Base,arg)) return false;
-		dest[0]=cmd-MEDEffect::Base;
-		dest[1]=arg;
-		return true;
-	}
-	switch (cmd)
-	{
-	case 0: case 1: case 2: case 3: case 5: case 6: case 7: case 11: break;
-	case 4: cmd=0x14; break;
-	case 8: cmd=0x2e; arg=(arg+4)/8-16; break;
-	case 9: cmd=0x19; break;
-	case 10: cmd=13; break;
-	case 12: arg=volume(arg); break;
-	case 13: cmd=0x1d; arg=(arg>>4)*10+(arg&15); break;
-	case 15:
-		if (!arg) arg=0xfe;
-		else if (arg<32) cmd=9;
-		else if (arg>0xf0) return false;
-		break;
-	case XModule::MEDTempo:
-	case 0x16: if (!arg || arg>0xf0) return false; cmd=15; break;
-	case 0x1c: if (!arg || arg>32) return false; cmd=9; break;
-	case XModule::MEDSynthJump: cmd=0x0e; break;
-	case 0x20: cmd=0; break;
-	case 0x23: if (arg!=2) return false; cmd=0x20; arg=0; break;
-	case 0x30: cmd=15; arg=arg ? 0xf8 : 0xf9; break;
-	case 0x31: case 0x32: case 0x35: case 0x36: case 0x3a: case 0x3b: case 0x3e:
-		cmd-=0x20; break;
-	case 0x39: cmd=0x1f; break;
-	case 0x3c: cmd=0x18; break;
-	case 0x3d: cmd=0x1f; arg<<=4; break;
-	default: return false;
-	}
-	dest[0]=cmd;
-	dest[1]=arg;
-	return true;
-}
 
 bool writeSample(XMFile &f, TXMSample &s, bool waveform)
 {
@@ -343,7 +302,7 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 				Byte cmd=slot[2+e*2], arg=slot[3+e*2];
 				if (!cmd && !arg) continue;
 				Byte *dest=page ? b.data()+extra[page-1]+cell*2 : out+2;
-				if (!encode(dest,cmd,arg)) return MP_UNSUPPORTED;
+				if (!MEDPatternEffect::encode(dest,cmd,arg)) return MP_UNSUPPORTED;
 				// Only Cxx uses packed decimal. Sample, track and master levels
 				// remain binary, including on extra SoundStudio command pages.
 				if (dest[0]==12 && h.med.decimalVolume) dest[1]=(dest[1]/10)*16+dest[1]%10;

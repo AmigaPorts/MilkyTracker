@@ -7,10 +7,12 @@ class DialogInstrumentSynth : public PPDialogBase
 {
 	SynthEditorModel model;
 	using Messages=MEDMessageEditor;
-	enum { MessageItem=MESSAGEBOX_CONTROL_USER1+70 };
+	using Map=MEDMapEditor;
+	enum { MessageItem=MESSAGEBOX_CONTROL_USER1+70, MapItem=MessageItem+Messages::Items };
+	class PPButton *mapButtons[Map::Buttons]={};
 	class PPControl *items[Messages::Items]={};
 	PPSystemString overwritePath;
-	const char *messageFile(int action);
+	const char *editorFile(int action);
 	void createMessageControls();
 	const char *readMessages(bool leaving);
 	class PPStaticText *status,*mode;

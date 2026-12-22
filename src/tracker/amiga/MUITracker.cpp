@@ -14,6 +14,7 @@
 #include "ModuleEditor.h"
 #include "BlockEditor.h"
 #include "MEDKeyEditor.h"
+#include "MEDMappedCell.h"
 #include "MEDWaveBank.h"
 #include "MEDTranspose.h"
 #include "MEDRange.h"
@@ -117,31 +118,91 @@ class Session
 {
 	std::unique_ptr<ModuleEditor> editor;
 	NoteEvents notes;
+	void mapFunction(MEDInputMap::Function fn)
+	{
+		static const Action actions[]={
+			None,Play,PlayBlock,ContinueSong,ContinueBlock,Stop,
+			CursorUp,CursorDown,FieldLeft,FieldRight,CursorLeft,CursorRight,
+			PrevBlock,NextBlock,ToggleEntry,AutoSpace,EraseCell,HoldNote,
+			PrevInstrument,NextInstrument,ToggleChord,RowStart,RowLast
+		};
+		static_assert(sizeof(actions)/sizeof(*actions)==MEDInputMap::LastRow+1,"Map command count");
+		if (!isClassic() && (fn==MEDInputMap::Left || fn==MEDInputMap::Right)) {
+			auto &pos=editor->getPatternEditor()->getCursor();
+			int inner=pos.inner+(fn==MEDInputMap::Left ? -1 : 1);
+			if (inner<0 || inner>7) {
+				int before=pos.channel;
+				command(inner<0 ? CursorLeft : CursorRight);
+				if (pos.channel==before) return;
+			}
+			pos.inner=(inner+8)%8;
+			return;
+		}
+		command(actions[fn]);
+	}
+
+	bool mappedInput(int key,int pitch,int volume,bool midi,bool preview)
+	{
+		const auto *binding=editor->inputMap.lookup(key);
+		if (!binding) return false;
+		if (binding->function!=MEDInputMap::Note) {
+			mapFunction(binding->function);
+			return true;
+		}
+		auto &edit=*editor->getPatternEditor();
+		const auto &header=editor->getModule()->header;
+		const int track=edit.getCursor().channel,row=edit.getCursor().row;
+		if (track<0 || track>=int(editor->getNumChannels())) return true;
+		int note=MEDMappedCell::pitch(header,*binding,key,pitch);
+		int ins=editor->getCurrentInstrumentIndex()+1;
+		if (binding->keep[1]!=63) ins=binding->merge(1,ins)&63;
+		if (note && ins>0 && ins<=editor->getNumInstruments()) {
 #ifdef MILKY_CAMD
-	int midiKey=0,midiTrack=0,midiInstrument=0;
+			if (midi) rememberMidiKey(key,track,ins);
+#endif
+			if (!midi) previewChannel=preview ? track : -1;
+			player->playNote(track,note,ins,volume);
+		}
+		const bool live=recording && player->isPlayingPattern();
+		if (entry && (!player->isPlaying() || live) && edit.getNumRows()) {
+			bool written=edit.editPattern([&](TXMPattern &p) {
+				return MEDMappedCell::write(header,p,track,row,*binding,note,ins);
+			});
+			if (written && !live) advanceNote();
+		}
+		return true;
+	}
+#ifdef MILKY_CAMD
+	int midiKey=-1,midiTrack=0,midiInstrument=0;
+	void rememberMidiKey(int key,int track,int ins)
+	{
+		if (midiKey>=0 && midiTrack!=track) midiInput(midiKey,0);
+		midiKey=key;
+		midiTrack=track;
+		midiInstrument=ins;
+	}
 	void midiInput(int key,int volume)
 	{
 		auto &edit=*editor->getPatternEditor();
 		if (!volume) {
 			if (key==midiKey) {
 				player->playNote(midiTrack,PatternTools::getNoteOffNote(),midiInstrument);
-				midiKey=0;
+				midiKey=-1;
 			}
 			return;
 		}
 		// Still deliver key releases when a dialog has taken focus.
 		if (!acceptsNotes()) return;
+		int pitch=key-11;
+		if (mappedInput(key,pitch,volume,true,false) || pitch<1 || pitch>96) return;
 		int track=edit.getCursor().channel,ins=editor->getCurrentInstrumentIndex()+1;
 		if (track<0 || track>=int(editor->getNumChannels()) || ins<1 || ins>editor->getNumInstruments()) return;
-		if (midiKey && midiTrack!=track) midiInput(midiKey,0);
-		midiTrack=track;
-		midiKey=key;
-		midiInstrument=ins;
-		player->playNote(track,key,ins,volume);
+		rememberMidiKey(key,track,ins);
+		player->playNote(track,pitch,ins,volume);
 		const bool live=recording && player->isPlayingPattern();
 		if (!entry || (player->isPlaying() && !live) || !edit.getNumRows()) return;
 		edit.setCurrentInstrument(ins);
-		if (edit.writeNote(key,true) && !live) advanceEdit();
+		if (edit.writeNote(pitch,true) && !live) advanceNote();
 	}
 #endif
 	unsigned lastDecay=0;
@@ -185,7 +246,7 @@ class Session
 	{
 		// Keep the previous document alive until the player has switched.
 #ifdef MILKY_CAMD
-		midiKey=0;
+		midiKey=-1;
 #endif
 		editor.swap(song);
 		resetPlayback();
@@ -493,6 +554,15 @@ class Session
 		pos.channel=i/7;
 		editState.column=i%7;
 		firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(pos.channel);
+	}
+
+	void advanceNote()
+	{
+		if (!chord || view.tracks<1) { advanceEdit(); return; }
+		auto &c=editor->getPatternEditor()->getCursor().channel;
+		if (chordStart<0) chordStart=c;
+		c=MEDRange::nextTrack(selectedTracks,view.tracks,c,chordStart);
+		if (isClassic()) firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(c);
 	}
 
 	void advanceEdit()
@@ -1264,6 +1334,9 @@ class Session
 				}
 				return;
 			}
+			if (alt<0 && (action==PreviewNote || action==EnterNote) &&
+			    mappedInput(MEDMappedCell::keyboardKey(doc.getModule()->header,pitch),pitch,-1,false,action==PreviewNote))
+				return;
 			const bool live=recording && action==EnterNote && player->isPlayingPattern();
 			if (action==EnterNote && player->isPlaying() && !live) return;
 			if (action==PreviewNote || action==NoteOff || (prefs.medKeys && action==EnterNote)) {
@@ -1293,12 +1366,8 @@ class Session
 				});
 			} else written=edit.writeNote(note,true);
 			if (written && !live) {
-				if (isClassic() && chord && action==EnterNote && alt<0) {
-					auto &c=edit.getCursor().channel;
-					if (chordStart<0) chordStart=c;
-					c=MEDRange::nextTrack(selectedTracks,view.tracks,c,chordStart);
-					firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(c);
-				} else advanceEdit();
+				if (action==EnterNote && alt<0) advanceNote();
+				else advanceEdit();
 			}
 			return;
 		}

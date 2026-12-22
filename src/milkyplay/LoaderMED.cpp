@@ -5,7 +5,7 @@
  * (84ca94216d4b). See docs/OpenMPT-LICENSE.txt for copyright and BSD terms.
  */
 #include "Loaders.h"
-#include "MEDEffect.h"
+#include "MEDPatternEffect.h"
 #include <algorithm>
 #include <memory>
 #include <new>
@@ -175,65 +175,10 @@ struct MED
 
 	void effect(Byte *note, Byte *out, int cmd, int arg, bool sevenBit) const
 	{
-		if (MEDEffect::dual(cmd,arg)) {
-			out[0]=MEDEffect::Base+cmd;
-			out[1]=arg;
-			if (!midi && cmd<=0x0d) MEDEffect::sample(out[0],out[1]);
-			return;
-		}
-		int lo = std::min(arg,15);
-		switch (cmd)
-		{
-		case 0: return;
-		case 7: case 11: break;
-		case 6: if (!arg) cmd -= 2; break;
-		case 9: if (!arg || arg > 32) return; cmd = 0x1c; break;
-		case 12:
-			if (!hexVolume && arg >= 0x99) return;
-			if (!hexVolume) arg = (arg>>4)*10 + (arg&15);
-			else arg = sevenBit ? ((arg&127)+1)/2 : arg&127;
-			arg = XModule::vol64to255(arg);
-			break;
-		case 14: cmd=XModule::MEDSynthJump; break;
-		case 15:
-			if (!arg) cmd = 13;
-			else if (arg<=0xf0 && (h.medSPD() || h.medRowsPerBeat)) cmd=XModule::MEDTempo;
-			else if (arg <= 0xf0)
-			{
-				cmd = 0x16;
-				arg = !eight && arg < 3 ? 112 : clamp(tempo(arg),1,255);
-			}
-			else switch (arg)
-			{
-			case 0xf1: cmd=0x39; arg=3; break;
-			case 0xf2: cmd=0x3d; arg=3; break;
-			case 0xf3: cmd=0x39; arg=2; break;
-			case 0xf8: case 0xf9: cmd=0x30; arg=0xf9-arg; break;
-			// OctaMED Pro 4 Commands describes FFD as 3FF without
-			// retrigger, and FFE as an explicit end of playback.
-			case 0xfd: cmd=3; arg=255; break;
-			case 0xfe: arg=0; break;
-			case 0xff: *note=XModule::NOTE_CUT; return;
-			default: return;
-			}
-			break;
-		case 0x11: case 0x12: case 0x16: case 0x1a: case 0x1b: case 0x1e:
-			cmd+=0x20; arg=lo; break;
-		case 0x14: cmd=4; break;
-		case 0x15: cmd=0x35; arg&=15; break;
-		case 0x18: cmd=0x3c; arg=lo; break;
-		case 0x19: cmd=9; break;
-		case 0x1d: cmd=13; arg=(arg/10)*16+arg%10; break;
-		case 0x1f:
-			if (arg>>4) { cmd=0x3d; arg>>=4; }
-			else cmd=0x39;
-			break;
-		case 0x20: if (arg || !*note) return; cmd=0x23; arg=2; break;
-		case 0x2e: if (arg>16 && arg<240) return; cmd=8; arg=pan(arg); break;
-		default: return;
-		}
-		out[0]=cmd;
-		out[1]=arg;
+		int legacyTempo=0;
+		if (cmd==15 && arg && arg<=0xf0 && !h.medSPD() && !h.medRowsPerBeat)
+			legacyTempo=!eight && arg<3 ? 112 : clamp(tempo(arg),1,255);
+		MEDPatternEffect::decode(note,out,cmd,arg,h,midi,sevenBit,legacyTempo);
 	}
 
 	mp_sint32 pattern(unsigned index, Offset offset)

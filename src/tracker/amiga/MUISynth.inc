@@ -4,10 +4,13 @@ namespace {
 class NativeSynth
 {
 	using Messages=MEDMessageEditor;
+	using Map=MEDMapEditor;
 	enum { Choose=0x20000, Back, Forward, Apply, Cancel, Parameter, Entry=Parameter+SynthEditorModel::Rows,
-	       MessageItem=Entry+SynthEditorModel::Rows };
+	       MessageItem=Entry+SynthEditorModel::Rows, MapItem=MessageItem+Messages::Items };
+	Object *mapRows[Map::Rows],*mapButtons[Map::Buttons];
 	Object *body,*items[Messages::Items];
 	int fileOp=0;
+	bool saving() const { return model->mapEditor() ? fileOp==Map::Save : fileOp==Messages::SaveFile; }
 #ifdef MILKY_MUI_OCTAMED
 	bool browsing=false;
 	Action returnPage=None,returnCommand=None;
@@ -18,7 +21,7 @@ class NativeSynth
 			return MessageFile;
 		}
 		if (id>=Directory && id<=Rescan) id=browser.handle(Action(id));
-		if (id==(fileOp==Messages::SaveFile ? SaveMessage : LoadMessage)) {
+		if (id==(saving() ? SaveMessage : LoadMessage)) {
 			if (*browser.path()) return MessageFile;
 			browser.focusFile();
 		}
@@ -93,11 +96,15 @@ class NativeSynth
 			}
 			if (n!=f.value) {
 				model->change(i,n);
-				if (!i && model->waveTools()) {
+				if ((!i && model->waveTools()) || (model->mapEditor() && i<2)) {
 					refresh();
 					return false;
 				}
 			}
+		}
+		if (leaving && model->leaveError()) {
+			SetAttrs(status,MUIA_Text_Contents,(ULONG)model->leaveError(),TAG_DONE);
+			return false;
 		}
 		return true;
 	}
@@ -127,6 +134,10 @@ class NativeSynth
 			}
 			return;
 		}
+		auto *map=model->mapEditor();
+		for (auto *row:mapRows) SetAttrs(row,MUIA_Group_ActivePage,map?1:0,TAG_DONE);
+		if (map) for (int i=0;i<Map::Buttons;++i)
+			SetAttrs(mapButtons[i],MUIA_Disabled,!map->enabled(i),MUIA_Text_Contents,(ULONG)map->label(i),TAG_DONE);
 		for (int i=0;i<SynthEditorModel::Rows;++i) {
 			auto f=model->field(i);
 			SetAttrs(name[i],MUIA_Text_Contents,(ULONG)f.name,TAG_DONE);
@@ -177,8 +188,20 @@ public:
 			sliders[i]=MUI_NewObject(MUIC_Slider,SliderFrame,InnerSpacing(0,0),
 				MUIA_Slider_Horiz,TRUE,MUIA_Font,(ULONG)font,MUIA_Numeric_Format,(ULONG)" ",
 				MUIA_Numeric_Min,0,MUIA_Numeric_Max,255,MUIA_FixWidth,224,TAG_DONE);
-			tags[i+1]={MUIA_Group_Child,(ULONG)MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
-				Child,(ULONG)name[i],Child,(ULONG)sliders[i],Child,(ULONG)number[i],TAG_DONE)};
+			Object *row=MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
+				Child,(ULONG)name[i],Child,(ULONG)sliders[i],Child,(ULONG)number[i],TAG_DONE);
+			const int line=i-(SynthEditorModel::Rows-Map::Rows);
+			if (line>=0) {
+				TagItem buttons[Map::Columns+2]={{MUIA_Group_Horiz,TRUE}};
+				for (int j=0;j<Map::Columns;++j) {
+					int index=line*Map::Columns+j;
+					mapButtons[index]=button(Map::defaultLabel(index));
+					buttons[j+1]={MUIA_Group_Child,(ULONG)mapButtons[index]};
+				}
+				mapRows[line]=row=MUI_NewObject(MUIC_Group,MUIA_Group_PageMode,TRUE,
+					Child,(ULONG)row,Child,(ULONG)MUI_NewObjectA(MUIC_Group,buttons),TAG_DONE);
+			}
+			tags[i+1]={MUIA_Group_Child,(ULONG)row};
 		}
 		body=MUI_NewObject(MUIC_Group,MUIA_Group_PageMode,TRUE,MUIA_Group_Spacing,0,
 			Child,(ULONG)MUI_NewObjectA(MUIC_Group,tags),Child,(ULONG)messagePage(),TAG_DONE);
@@ -200,6 +223,7 @@ public:
 		notifyDialog(next,MUIA_Pressed,Forward);
 		notifyDialog(apply,MUIA_Pressed,Apply);
 		notifyDialog(cancel,MUIA_Pressed,Cancel);
+		for (int i=0;i<Map::Buttons;++i) notifyDialog(mapButtons[i],MUIA_Pressed,MapItem+i);
 		for (int i=0;i<Messages::NumberLabel;++i)
 			notifyDialog(items[i],i<Messages::Fields?MUIA_String_Acknowledge:MUIA_Pressed,MessageItem+i);
 		for (int i=0;i<SynthEditorModel::Rows;++i) {
@@ -215,8 +239,9 @@ public:
 	// input handler. Both native layouts retain the same modal draft.
 	void transferMessage()
 	{
-		if (!dialog || !model->messageEditor()) return;
-		const bool save=fileOp==Messages::SaveFile;
+		if (!dialog || (!model->messageEditor() && !model->mapEditor())) return;
+		auto *map=model->mapEditor();
+		const bool save=saving();
 		const char *path=nullptr;
 #ifdef MILKY_MUI_OCTAMED
 		if (classic) {
@@ -226,6 +251,7 @@ public:
 				SetAttrs(dialog,MUIA_Window_Open,FALSE,TAG_DONE);
 				SetAttrs(window,MUIA_Window_Sleep,FALSE,MUIA_Window_Activate,TRUE,TAG_DONE);
 				returnCommand=browser.currentCommand();
+				browser.chooseMap(map!=nullptr);
 				Action pick=save ? SaveMessage : LoadMessage;
 				// FILES -> MSG keeps the selected filename and scroll position.
 				if (returnPage==FilePage) browser.selectCommand(pick);
@@ -237,18 +263,23 @@ public:
 		}
 #endif
 #ifdef MILKY_MUI_STANDARD
-		if (!classic) path=requestPath(dialog,save?"Save MIDI message":"Load MIDI message",save);
+		if (!classic) {
+			const char *title=map ? (save?"Save input map":"Load input map") :
+			                         (save?"Save MIDI message":"Load MIDI message");
+			path=requestPath(dialog,title,save);
+		}
 #endif
 		const char *notice=nullptr;
 		if (path && *path && (!save || !XMFile::exists(path) ||
 		    MUI_RequestA(application,classic?window:dialog,0,"MilkyTracker","_Yes|_No","Replace the existing file?",NULL)==1)) {
-			notice=model->messageEditor()->transfer(fileOp,path);
+			notice=map ? map->transfer(save,path) : model->messageEditor()->transfer(fileOp,path);
 			if (!notice && save) notice="MIDI message saved.";
 		}
 		fileOp=0;
 #ifdef MILKY_MUI_OCTAMED
 		if (browsing) {
 			browsing=false;
+			browser.chooseMap(false);
 			browser.selectCommand(returnCommand);
 			if (returnPage!=FilePage) classicAction(returnPage);
 			else if (save && path && *path) browser.scan();
@@ -290,6 +321,15 @@ public:
 		}
 		if (id==Choose) model->select(value(mode,MUIA_Cycle_Active));
 		else if (id==Back || id==Forward) model->turn(id==Back?-1:1);
+		else if (id>=MapItem && id<MapItem+Map::Buttons && model->mapEditor()) {
+			int item=id-MapItem;
+			if (!model->mapEditor()->enabled(item)) return None;
+			if (item==Map::Save || item==Map::Load) {
+				fileOp=item;
+				return MessageFile;
+			}
+			model->mapEditor()->action(item);
+		}
 		else if (id>=MessageItem && id<MessageItem+Messages::NumberLabel && model->messageEditor()) {
 			int item=id-MessageItem;
 			if (item>=Messages::LoadNew && model->messageEditor()->enabled(item)) {

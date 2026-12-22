@@ -148,10 +148,7 @@ void AmigaApplication::serviceMidi()
 #endif
 #ifdef MILKY_CAMD
 	AmigaMIDI::service(*tracker->playerController,tracker,[](void *context,int note,int volume) {
-		auto &doc=*static_cast<Tracker *>(context);
-		// The PPUI keyboard entry point takes a zero-based pitch.
-		if (volume) doc.sendNoteDown(note-1,volume);
-		else doc.sendNoteUp(note-1);
+		static_cast<Tracker *>(context)->sendMidiKey(note,volume);
 	});
 #endif
 	globalMutex->unlock();

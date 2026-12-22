@@ -73,7 +73,8 @@ class FileBrowser : private ClassicLists
 	std::vector<Entry> entries;
 	std::vector<std::string> volumes;
 	Object *drawer, *file, *files, *roots, *disk, *formats[4], *wav, *iff;
-	Object *fileProp, *rootProp, *fileTools, *loadMessage, *saveMessage;
+	Object *fileProp, *rootProp, *fileTools, *loadMessage, *saveMessage, *loadMap, *saveMap;
+	bool choosingMap=false;
 	struct Command { Action action; Object *button; };
 	Command commands[6];
 	Action pending=Open;
@@ -120,7 +121,7 @@ public:
 		static ClassicPanel<13> panel;
 		static ClassicPanel<5> saveTypes;
 		static ClassicPanel<6> samples;
-		static ClassicPanel<4> messages;
+		static ClassicPanel<4> messages,maps;
 		static ClassicPanel<1> pathBox, nameBox;
 		commands[0]={Open,key(Open,"LOAD SONG")};
 		commands[1]={Save,key(Save,"SAVE SONG")};
@@ -155,7 +156,14 @@ public:
 			{saveMessage=key(SaveMessage,"SAVE",0,0,&captionFont),390,29,33,9},
 			{key(CancelMessage,"BACK",0,0,&captionFont),423,20,33,18}
 		},Raised);
-		fileTools=group(Pages,{sampleBox,messageBox});
+		// Commands 15/16 occupy the adjacent column (x425..453).
+		Object *mapBox=maps.make(359,19,97,20,{
+			{field("MAP",0,false),359,20,31,18},
+			{key(CancelMessage,"BACK",0,0,&captionFont),390,20,33,18},
+			{loadMap=key(LoadMessage,"LOAD",0,0,&captionFont),423,20,33,9},
+			{saveMap=key(SaveMessage,"SAVE",0,0,&captionFont),423,29,33,9}
+		},Raised);
+		fileTools=group(Pages,{sampleBox,messageBox,mapBox});
 		// The two native 320x8 string gadgets start one row below the
 		// inside of their frames.
 		Object *path=pathBox.make(136,42,320,9,{
@@ -188,13 +196,16 @@ public:
 			{right,454,88,164,106},{scroll(roots,rootProp,ScrollRoots,volumeScroll),618,88,20,106}
 		},Raised);
 	}
+	void chooseMap(bool enabled) { choosingMap=enabled; }
 	void selectCommand(Action action)
 	{
 		pending=action;
 		const bool picking=action==LoadMessage || action==SaveMessage;
-		SetAttrs(fileTools,MUIA_Group_ActivePage,picking?1:0,TAG_DONE);
-		SetAttrs(loadMessage,MUIA_Disabled,action!=LoadMessage,TAG_DONE);
-		SetAttrs(saveMessage,MUIA_Disabled,action!=SaveMessage,TAG_DONE);
+		SetAttrs(fileTools,MUIA_Group_ActivePage,picking ? (choosingMap?2:1) : 0,TAG_DONE);
+		if (picking) {
+			SetAttrs(choosingMap?loadMap:loadMessage,MUIA_Disabled,action!=LoadMessage,TAG_DONE);
+			SetAttrs(choosingMap?saveMap:saveMessage,MUIA_Disabled,action!=SaveMessage,TAG_DONE);
+		}
 		for (const auto &command:commands) SetAttrs(command.button,MUIA_Disabled,picking,TAG_DONE);
 		for (auto *obj:formats) SetAttrs(obj,MUIA_Disabled,picking,TAG_DONE);
 		SetAttrs(ui.info,MUIA_Disabled,picking,TAG_DONE);

@@ -29,6 +29,7 @@
 #include "SongLengthEstimator.h"
 #include "PlayerController.h"
 #include "DialogSynth.h"
+#include "MEDInputMap.h"
 
 class XIInstrument;
 class PatternEditor;
@@ -44,6 +45,7 @@ namespace BlockEditor { enum class Structure; }
 class ModuleEditor
 {
 public:
+	MEDInputMap inputMap;
 	enum
 	{
 		// FT2 noterange

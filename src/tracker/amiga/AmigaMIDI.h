@@ -17,7 +17,7 @@ public:
 	static void endCapture(MEDMidiCapture &buffer);
 	static bool configure(PlayerController &player,bool input,unsigned divisor);
 	static void closeStream(MidiStream *stream);
-	typedef void (*NoteHandler)(void *context,int note,int volume);
+	typedef void (*NoteHandler)(void *context,int midiKey,int volume);
 	static bool service(PlayerController &player,void *context,NoteHandler handler);
 };
 #endif

@@ -76,18 +76,22 @@ const char *DialogInstrumentSynth::readMessages(bool leaving)
 	return !error && leaving ? model.leaveError() : error;
 }
 
-const char *DialogInstrumentSynth::messageFile(int action)
+const char *DialogInstrumentSynth::editorFile(int action)
 {
-	const bool save=action==Messages::SaveFile;
+	auto *map=model.mapEditor();
+	const bool save=map ? action==Map::Save : action==Messages::SaveFile;
 	PPSystemString path;
 	if (save && overwritePath.length()) {
 		path=overwritePath;
 		overwritePath="";
 	} else {
 		std::unique_ptr<PPOpenPanel> panel;
-		if (save) panel.reset(new PPSavePanel(parentScreen,"Save MIDI message","Message.msg"));
+		if (map && save) panel.reset(new PPSavePanel(parentScreen,"Save input map","Input.map"));
+		else if (map) panel.reset(new PPOpenPanel(parentScreen,"Load input map"));
+		else if (save) panel.reset(new PPSavePanel(parentScreen,"Save MIDI message","Message.msg"));
 		else panel.reset(new PPOpenPanel(parentScreen,"Load MIDI message"));
-		panel->addExtension("msg","OctaMED MIDI message");
+		if (map) panel->addExtension("map","OctaMED input map");
+		else panel->addExtension("msg","OctaMED MIDI message");
 		auto result=panel->runModal();
 		// Platforms using an in-app chooser replace the current modal.
 		if (parentScreen->getModalControl()!=getMessageBoxContainer()) show(true);
@@ -99,6 +103,7 @@ const char *DialogInstrumentSynth::messageFile(int action)
 			return "File exists. Press Overwrite to replace it.";
 		}
 	}
+	if (map) return map->transfer(save,path.getStrBuffer());
 	const char *error=model.messageEditor()->transfer(action,path.getStrBuffer());
 	return error ? error : save ? "MIDI message saved." : nullptr;
 }
@@ -120,6 +125,21 @@ void DialogInstrumentSynth::refresh()
 	for (int i=0;i<4;++i)
 		box->getControlByID(MESSAGEBOX_BUTTON_KEYS_BASE+i)->enable(!model.capturing());
 	box->getControlByID(PP_MESSAGEBOX_BUTTON_YES)->enable(!model.capturing());
+	auto *map=model.mapEditor();
+	if (map || mapButtons[0]) for (int i=0;i<Map::Buttons;++i) {
+		auto *&button=mapButtons[i];
+		if (!button) {
+			auto pos=box->getLocation();
+			pos.x+=8+i%Map::Columns*76;
+			pos.y+=53+(SynthEditorModel::Rows-Map::Rows+i/Map::Columns)*14;
+			button=new PPButton(MapItem+i,parentScreen,this,pos,PPSize(74,13));
+			box->addControl(button);
+		}
+		button->show(map!=nullptr);
+		if (!map) continue;
+		button->enable(map->enabled(i));
+		button->setText(i==Map::Save && overwritePath.length() ? "Overwrite" : map->label(i));
+	}
 	auto *messages=model.messageEditor();
 	if (messages && !items[0]) createMessageControls();
 	if (messages) static_cast<PPButton *>(items[Messages::SaveFile])->setText(overwritePath.length()?"Overwrite":"Save MSG");
@@ -135,8 +155,9 @@ void DialogInstrumentSynth::refresh()
 		}
 	}
 	for (int i=0;i<SynthEditorModel::Rows;++i) {
-		labels[i]->show(!messages);
-		values[i]->show(!messages);
+		bool visible=!messages && (!map || i<SynthEditorModel::Rows-Map::Rows);
+		labels[i]->show(visible);
+		values[i]->show(visible);
 		auto f=model.field(i);
 		labels[i]->setText(f.name);
 		labels[i]->setFont(PPFont::getFont(strlen(f.name)>15 ? PPFont::FONT_TINY : PPFont::FONT_SYSTEM));
@@ -168,9 +189,11 @@ pp_int32 DialogInstrumentSynth::handleEvent(PPObject *sender,PPEvent *event)
 		return PPDialogBase::handleEvent(sender,event);
 	const int id=static_cast<PPControl *>(sender)->getID();
 	const char *notice=nullptr;
-	if (overwritePath.length() && id!=MessageItem+Messages::SaveFile) {
+	auto *map=model.mapEditor();
+	if (overwritePath.length() && id!=(map ? MapItem+Map::Save : MessageItem+Messages::SaveFile)) {
 		overwritePath="";
-		static_cast<PPButton *>(items[Messages::SaveFile])->setText("Save MSG");
+		if (map) mapButtons[Map::Save]->setText(map->label(Map::Save));
+		else static_cast<PPButton *>(items[Messages::SaveFile])->setText("Save MSG");
 	}
 	if (model.messageEditor()) {
 		const bool header=id>=MESSAGEBOX_BUTTON_KEYS_BASE && id<MESSAGEBOX_BUTTON_KEYS_BASE+4;
@@ -186,12 +209,17 @@ pp_int32 DialogInstrumentSynth::handleEvent(PPObject *sender,PPEvent *event)
 	if (event->getID()==eValueChanged) {
 		const int row=id-MESSAGEBOX_CONTROL_USER1;
 		if (row>=0 && row<SynthEditorModel::Rows) model.change(row,sliders[row]->getCurrentValue());
+	} else if (map && id>=MapItem && id<MapItem+Map::Buttons) {
+		int item=id-MapItem;
+		if (item==Map::Save || item==Map::Load) notice=editorFile(item);
+		else map->action(item);
 	} else if (id>=MessageItem+Messages::Fields && id<MessageItem+Messages::NumberLabel && model.messageEditor()) {
-		if (id>=MessageItem+Messages::LoadNew) notice=messageFile(id-MessageItem);
+		if (id>=MessageItem+Messages::LoadNew) notice=editorFile(id-MessageItem);
 		else model.messageAction(id-MessageItem);
 	} else if (id>=MESSAGEBOX_BUTTON_KEYS_BASE && id<MESSAGEBOX_BUTTON_KEYS_BASE+4) {
 		const int b=id-MESSAGEBOX_BUTTON_KEYS_BASE;
-		if (b<2) model.select((model.mode()+SynthEditorModel::ModeCount+(b?1:-1))%SynthEditorModel::ModeCount);
+		if (b<2 && model.leaveError()) notice=model.leaveError();
+		else if (b<2) model.select((model.mode()+SynthEditorModel::ModeCount+(b?1:-1))%SynthEditorModel::ModeCount);
 		else model.turn(b==2?-1:1);
 	} else if (id==PP_MESSAGEBOX_BUTTON_YES) {
 		const char *error=model.apply();

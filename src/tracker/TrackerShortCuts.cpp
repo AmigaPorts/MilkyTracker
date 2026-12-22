@@ -41,6 +41,8 @@
 #include "PatternEditorControl.h"
 
 #include "ModuleEditor.h"
+#include "MEDMappedCell.h"
+#include "PatternTools.h"
 #include "TrackerConfig.h"
 
 #include "InputControlListener.h"
@@ -66,8 +68,126 @@ void Tracker::sendNoteUp(mp_sint32 note)
 	inputControlListener->sendNote(note | InputControlListener::KEY_RELEASE);
 }
 
+void Tracker::sendMidiKey(int key,int volume)
+{
+	if (!moduleEditor || key<0 || key>=MEDInputMap::Keys) return;
+	int pitch=key-11;
+	if (mappedKey(256+key,key,pitch,volume,volume!=0) || pitch<1 || pitch>ModuleEditor::MAX_NOTE) return;
+	// The ordinary PPUI note path generates a keyboard event. It has already
+	// passed through the map using its original MIDI key number.
+	forwardingMidi=true;
+	if (volume) sendNoteDown(pitch-1,volume);
+	else sendNoteUp(pitch-1);
+	forwardingMidi=false;
+}
+
+bool Tracker::mappedKey(int source,int key,int pitch,int volume,bool pressed)
+{
+	using Map=MEDInputMap;
+	auto *control=getPatternEditorControl();
+	auto &held=mapHeld[source];
+	if (!pressed) {
+		if (!held) return false;
+		if (held!=255) recorderLogic->sendNoteUpToPatternEditor(nullptr,held,control);
+		held=0;
+		return true;
+	}
+	if (held) return true;
+	const auto &map=moduleEditor->inputMap;
+	if (!map.active || !control || screen->getModalControl() || isActiveEditing()) return false;
+	auto *binding=map.lookup(key);
+	if (!binding && mapChord && key>=0 && key<Map::Keys && !map.keys.empty()) binding=&map.keys[key];
+	if (!binding) return false;
+	// Transport keys remain available in the sample and instrument editors.
+	// Keep pattern edits local to the visible grid.
+	if (!control->isVisible() && (binding->function==Map::Note || binding->function>Map::Stop)) return false;
+	auto &edit=*moduleEditor->getPatternEditor();
+	auto pos=edit.getCursor();
+	const int tracks=edit.getNumChannels(),rows=edit.getNumRows();
+	if (!tracks || !rows) return false;
+	const bool recording=editMode==EditModeMilkyTracker ? screen->hasFocus(control) : recorderLogic->getRecordMode();
+	const bool write=recording && !playerController->isPlaying();
+	const auto &h=moduleEditor->getModule()->header;
+	held=255;
+	switch (binding->function) {
+	case Map::PlaySong: eventKeyDownBinding_PlaySong(); break;
+	case Map::PlayBlock: eventKeyDownBinding_PlayPattern(); break;
+	case Map::ContinueSong: playerLogic->continuePlayingSong(); break;
+	case Map::ContinueBlock: playerLogic->continuePlayingPattern(); break;
+	case Map::Stop: eventKeyDownBinding_Stop(); break;
+	case Map::Up: control->setRow(pos.row-1); break;
+	case Map::Down: control->setRow(pos.row+1); break;
+	case Map::Left: case Map::Right: {
+		int i=pos.channel*8+pos.inner+(binding->function==Map::Left ? -1 : 1);
+		if (i>=0 && i<tracks*8) control->setChannel(i/8,i%8);
+		break;
+	}
+	case Map::PreviousTrack: control->setChannel(pos.channel-1,0); break;
+	case Map::NextTrack: control->setChannel(pos.channel+1,0); break;
+	case Map::PreviousBlock: eventKeyDownBinding_PreviousPattern(); break;
+	case Map::NextBlock: eventKeyDownBinding_NextPattern(); break;
+	case Map::Edit:
+		if (editMode==EditModeMilkyTracker) eventKeyDownBinding_Edit();
+		else eventKeyDownBinding_ToggleFT2Edit();
+		break;
+	case Map::Space:
+		if (control->getRowInsertAdd()) {
+			mapSpacing=control->getRowInsertAdd();
+			control->setRowInsertAdd(0);
+		} else control->setRowInsertAdd(mapSpacing);
+		updatePatternAddAndOctave();
+		break;
+	case Map::Erase:
+		if (write) { edit.deleteCursorSlotDataEntire(); control->advanceRow(true,false); }
+		break;
+	case Map::Hold:
+		if (write && edit.editPattern([&](TXMPattern &p) {
+			Map::Entry hold;
+			hold.keep[1]=0;
+			hold.data[1]=moduleEditor->getCurrentInstrumentIndex()+1;
+			return MEDMappedCell::write(h,p,pos.channel,pos.row,hold,0,0);
+		})) control->advanceRow(true,false);
+		break;
+	case Map::PreviousInstrument: selectPreviousInstrument(); break;
+	case Map::NextInstrument: selectNextInstrument(); break;
+	case Map::Chord: mapChord=!mapChord; break;
+	case Map::FirstRow: control->setRow(0); break;
+	case Map::LastRow: control->setRow(rows-1); break;
+	case Map::Note: {
+		int note=MEDMappedCell::pitch(h,*binding,key,pitch);
+		if (note) {
+			held=note;
+			if (volume>=0) recorderLogic->setKeyVolume(PatternTools::normalizeVol(volume));
+			recorderLogic->sendNoteDownToPatternEditor(nullptr,note,control,binding);
+			if (volume>=0) recorderLogic->setKeyVolume(-1);
+		}
+		if (write && edit.editPattern([&](TXMPattern &p) {
+			return MEDMappedCell::write(h,p,pos.channel,pos.row,*binding,note,edit.getCurrentActiveInstrument());
+		})) {
+			if (mapChord) control->setChannel((pos.channel+1)%tracks,0);
+			else control->advanceRow(true,false);
+		}
+		break;
+	}
+	}
+	if (control->isVisible()) screen->paintControl(control);
+	return true;
+}
+
 void Tracker::processShortcuts(PPEvent* event)
 {
+	if (moduleEditor && !forwardingMidi && event->getDataSize()>=4 && (event->getID()==eKeyDown || event->getID()==eKeyUp)) {
+		unsigned scan=static_cast<const pp_uint16 *>(event->getDataPtr())[1];
+		bool down=event->getID()==eKeyDown;
+		if (scan<256 && (mapHeld[scan] || (down && moduleEditor->inputMap.active && !::getKeyModifier()))) {
+			int pitch=getPatternEditorControl()->ScanCodeToNote(scan);
+			if ((mapHeld[scan] || (pitch>0 && pitch<PatternTools::getNoteOffNote())) &&
+			    mappedKey(scan,MEDMappedCell::keyboardKey(moduleEditor->getModule()->header,pitch),pitch,-1,down)) {
+				event->cancel();
+				return;
+			}
+		}
+	}
 	if (processMessageBoxShortcuts(event))
 		return;
 

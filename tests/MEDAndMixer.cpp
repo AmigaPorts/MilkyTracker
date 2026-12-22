@@ -8,6 +8,8 @@
 #include "../src/tracker/MEDScore.h"
 #include "../src/tracker/MEDTableEditor.h"
 #include "../src/tracker/MEDMessageEditor.h"
+#include "../src/tracker/MEDMapEditor.h"
+#include "../src/tracker/MEDMappedCell.h"
 #include "../src/tracker/MEDWaveEditor.h"
 #include "../src/tracker/MEDWaveBank.h"
 #include "../src/tracker/MEDKeyEditor.h"
@@ -1132,6 +1134,94 @@ void testMEDMidiEffects()
 	CHECK(!stream.pop(msg));
 }
 
+void testMEDInputMap()
+{
+	using Map=MEDInputMap;
+	using Editor=MEDMapEditor;
+	using Bytes=std::vector<unsigned char>;
+	const char *path="milkyplay-input.map";
+	reserveOutput(path);
+	Map original;
+	Editor editor(original);
+	CHECK(!editor.exists() && !editor.enabled(Editor::Save) && editor.enabled(Editor::Load));
+	editor.action(Editor::New);
+	CHECK(editor.exists() && editor.changed() && !editor.enabled(Editor::New));
+	editor.change(0,48);
+	editor.change(1,Map::PlaySong);
+	CHECK(editor.entry().function==Map::PlaySong && !original.active);
+	CHECK(editor.save(path));
+	Bytes fixture={'M','M','P','0'};
+	for (unsigned i=0;i<128;++i)
+		fixture.insert(fixture.end(),{0,Map::Byte(i==48),Map::Byte(i+1),0,0,0,0,63,255,255});
+	Bytes result(fixture.size());
+	FILE *f=std::fopen(path,"rb");
+	CHECK(f && std::fread(result.data(),1,result.size(),f)==1284);
+	CHECK(std::fgetc(f)==EOF && !std::fclose(f) && result==fixture);
+	Editor loaded(original);
+	{
+		XMFile input(path);
+		CHECK(loaded.load(input));
+	}
+	loaded.publish(original);
+	CHECK(!original.active && !original.lookup(48));
+	original.active=true;
+	CHECK(!original.lookup(-1) && !original.lookup(128) && !original.lookup(127));
+	CHECK(original.lookup(48) && original.lookup(48)->function==Map::PlaySong);
+	for (int i=0;i<=Map::LastRow;++i) CHECK(*Map::label(Map::Function(i)));
+	// Reject bad and truncated records without replacing pending edits.
+	auto rejected=[&](Bytes bytes) {
+		FILE *out=std::fopen(path,"wb");
+		CHECK(out && std::fwrite(bytes.data(),1,bytes.size(),out)==bytes.size() && !std::fclose(out));
+		XMFile file(path);
+		CHECK(!editor.load(file) && editor.entry().function==Map::PlaySong);
+	};
+	Bytes bad=fixture;
+	bad[0]='X';
+	rejected(bad);
+	bad=fixture;
+	bad[4+127*10+1]=23;
+	rejected(bad);
+	bad=fixture;
+	bad.pop_back();
+	rejected(bad);
+	std::remove(path);
+
+	editor.action(Editor::RestoreNote);
+	CHECK(editor.entry().identity(48));
+	editor.change(2,25);
+	editor.change(3,3);
+	editor.change(4,0x10);
+	editor.change(5,0x05);
+	editor.action(Editor::Masks);
+	editor.change(5,0xf0);
+	CHECK(editor.entry().merge(3,0xa1)==0xa5);
+	TXMHeader h={};
+	h.med.noteOffset=36;
+	TXMPattern p={};
+	p.channum=1;
+	p.effnum=3;
+	p.rows=1;
+	unsigned char slot[]={37,1,0xc,127,MEDEffect::Dump,0xa1,0x1c,5};
+	p.patternData=slot;
+	int note=MEDMappedCell::pitch(h,editor.entry(),48,37);
+	CHECK(note==61 && MEDMappedCell::keyboardKey(h,note)==24);
+	CHECK(!MEDMappedCell::write(h,p,1,0,editor.entry(),note,2));
+	CHECK(MEDMappedCell::write(h,p,0,0,editor.entry(),note,2));
+	CHECK(slot[0]==61 && slot[1]==3 && slot[2]==0xc && slot[3]==127);
+	CHECK(slot[4]==MEDEffect::Dump && slot[5]==0xa5 && slot[6]==0x1c && slot[7]==5);
+	editor.action(Editor::Reset);
+	CHECK(editor.entry().identity(48));
+	CHECK(MEDMappedCell::pitch(h,editor.entry(),48,37)==37);
+	editor.change(2,127);
+	editor.change(3,32);
+	CHECK(MEDMappedCell::pitch(h,editor.entry(),48,37)==0);
+	slot[1]=35;
+	CHECK(MEDMappedCell::write(h,p,0,0,editor.entry(),0,1));
+	CHECK(slot[0]==61 && slot[1]==32 && slot[4]==MEDEffect::Dump && slot[5]==0xa5);
+	editor.action(Editor::Delete);
+	CHECK(!editor.exists() && !editor.save(path) && original.lookup(48));
+}
+
 void testMEDMessageFile()
 {
 	using Editor=MEDMessageEditor;
@@ -2211,6 +2301,7 @@ int main(int argc, char **argv)
 	testClassicTempo();
 	testMidi();
 	testMEDMidiEffects();
+	testMEDInputMap();
 	testMEDMessageFile();
 	testMEDMidiCapture();
 	testMEDMessageEditor();

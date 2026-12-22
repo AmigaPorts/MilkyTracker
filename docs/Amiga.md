@@ -486,6 +486,38 @@ the preset for the next note using that instrument, including on another
 track. Stop restores the saved preset for subsequent playback, releases
 held pedals and centers bends on affected channels.
 
+#### Keyboard and MIDI input maps
+
+Choose **Input map** in the Synth dialog. Open it from **Sample → Synth**
+in PPUI (**Ins. → Smp → Synth** at 320×240), **Instr → Synth** in standard
+MUI, or Shift-click **SYNTH** in classic MUI. Keyboard mapping works without
+CAMD. To use a MIDI keyboard on AmigaOS 3.x, start with `MIDIIN` or `CAMD`.
+
+1. Choose **New** for an identity map or **Load MAP** for an OctaMED
+   `MMP0` file. Loaded maps start inactive. Press **Inactive** to activate.
+2. Select **Input key** from 0 to 127, or use **Prev** and **Next**.
+   MIDI uses the incoming key number. Computer keys follow the current
+   pattern octave and the module's MED note offset.
+3. Set **Function** to choose an action. The status line names it.
+   For example, assign 1 to play the song and 5 to stop it. A function
+   key consumes the press without inserting a note. **Note** returns to
+   the stored note assignment. **Reset key** restores one identity entry.
+4. For a note assignment, set the note and instrument in decimal, then
+   enter the MED command and parameter in hexadecimal. The initial note
+   is the key number plus one. Unchanged keys use normal tracker input.
+   Explicit MED notes use the module's octave offset.
+5. Press **Apply** to use the map in the current document. **Cancel**
+   discards the draft. **Save MAP** saves the draft separately. Song
+   files do not contain the map. **Delete** removes it from the draft
+   and leaves the disk file alone.
+
+**Masks** shows one hexadecimal keep mask per field. A set bit preserves
+the existing bit. For example, `F0` on the parameter preserves its upper
+digit. Editing a value clears its mask. Use **Values** to return. The
+default masks are `00 3F FF FF` for normal note entry with the selected
+instrument and untouched effects. A map affects only the main effect
+column. Extra command pages and the volume column are left alone.
+
 #### Embedded MIDI messages
 
 Select **MIDI messages** in the Synth dialog. Open it from **Sample → Synth**

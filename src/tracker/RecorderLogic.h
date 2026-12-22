@@ -32,6 +32,7 @@
 #define __RECORDERLOGIC_H__
 
 #include "BasicTypes.h"
+#include "MEDInputMap.h"
 
 class PPEvent;
 class PatternEditorControl;
@@ -77,7 +78,8 @@ public:
 	
 	void reset();
 	
-	void sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, PatternEditorControl* patternEditorControl);
+	void sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, PatternEditorControl* patternEditorControl,
+	                                 const MEDInputMap::Entry *binding=nullptr);
 	void sendNoteUpToPatternEditor(PPEvent* event, pp_int32 note, PatternEditorControl* patternEditorControl);
 	
 	void init();

@@ -181,9 +181,9 @@ bool AmigaMIDI::service(PlayerController &player,void *context,NoteHandler handl
 			if (op!=MS_NoteOff && !(op==MS_NoteOn && !msg.mm_Data2)) continue;
 		}
 		if (op==MS_NoteOn || op==MS_NoteOff) {
-			int pitch=msg.mm_Data1-11;
-			if (pitch<1 || pitch>96) continue;
-			handler(context,pitch,op==MS_NoteOff ? 0 : (msg.mm_Data2*255+63)/127);
+			// Input maps also cover keys outside the normal preview octaves.
+			if (msg.mm_Data1>=128) continue;
+			handler(context,msg.mm_Data1,op==MS_NoteOff ? 0 : (msg.mm_Data2*255+63)/127);
 			changed=true;
 		} else if (stream->clockIn) {
 			switch (msg.mm_Status) {

@@ -40,7 +40,7 @@ const char *SynthEditorModel::label(int mode)
 #ifdef MILKY_LINK
 	                             ,"Ableton Link"
 #endif
-	                             ,"MIDI messages"
+	                             ,"Input map","MIDI messages"
 	};
 	return mode>=0 && mode<ModeCount ? labels[mode] : "";
 }
@@ -194,6 +194,22 @@ void SynthEditorModel::selectWave(int index)
 
 SynthEditorModel::Field SynthEditorModel::toolField(int row) const
 {
+	if (map) {
+		if (!map->exists()) return {};
+		if (!row) return {"Input key",0,127,map->key,false};
+		const auto &e=map->entry();
+		if (row==1) return {"Function",0,MEDInputMap::LastRow,e.function,false};
+		if (row>5 || e.function!=MEDInputMap::Note) return {};
+		int i=row-2;
+		const char *names[]={"Note","Instrument","MED command","Parameter"};
+		const int maximum[]={128,63,255,255};
+		Field f={};
+		snprintf(f.name,sizeof(f.name),"%s%s",map->masks?"Keep ":"",names[i]);
+		f.value=map->masks ? e.keep[i] : e.data[i];
+		f.max=map->masks ? 255 : std::max(maximum[i],f.value);
+		f.hex=map->masks || i>=2;
+		return f;
+	}
 #ifdef MILKY_CAMD
 	if (selected==MidiSync) {
 		if (!row) return {"Follow clock",0,1,syncIn,false};
@@ -246,6 +262,7 @@ SynthEditorModel::Field SynthEditorModel::toolField(int row) const
 
 int SynthEditorModel::pages() const
 {
+	if (map) return map->exists() ? MEDInputMap::Keys : 1;
 	if (messages) return messages->pages();
 	if (selected>=MidiRouting) return 1;
 	if (selected==InstrumentType) return 2;
@@ -261,6 +278,8 @@ void SynthEditorModel::select(int mode)
 {
 	if (mode<0 || mode>=ModeCount || leaveError()) return;
 	captureError=nullptr;
+	map.reset();
+	if (mode==InputMap) map.reset(new MEDMapEditor(module.inputMap));
 	messages.reset();
 	if (mode==MidiMessages) {
 #ifdef MILKY_CAMD
@@ -293,6 +312,7 @@ void SynthEditorModel::turn(int delta)
 	resetArmed=false;
 	if (messages) return messages->turn(delta);
 	current=std::max(0,std::min(pages()-1,current+delta));
+	if (map) map->key=current;
 }
 
 SynthEditorModel::Field SynthEditorModel::field(int row) const
@@ -337,6 +357,11 @@ void SynthEditorModel::change(int row,int value)
 	Field f=field(row);
 	if (!*f.name || value<f.min || value>f.max || value==f.value) return;
 	resetArmed=false;
+	if (map) {
+		map->change(row,value);
+		current=map->key;
+		return;
+	}
 #ifdef MILKY_CAMD
 	if (selected==MidiSync) {
 		if (!row) syncIn=value;
@@ -421,6 +446,17 @@ void SynthEditorModel::describe(char *text,unsigned size)
 		return;
 	}
 	if (messages) return messages->describe(text,size);
+	if (map) {
+		if (!map->exists()) snprintf(text,size,"New or Load MAP to assign keyboard and MIDI keys.");
+		else {
+			const auto &e=map->entry();
+			if (e.function!=MEDInputMap::Note)
+				snprintf(text,size,"Key %d   %s",map->key,MEDInputMap::label(e.function));
+			else snprintf(text,size,"Key %d   Note   Keep %02X %02X %02X %02X",map->key,
+			              e.keep[0],e.keep[1],e.keep[2],e.keep[3]);
+		}
+		return;
+	}
 #ifdef MILKY_CAMD
 	if (selected==MidiSync) {
 		if (!module.getModule()->medDumps.empty()) {
@@ -576,6 +612,10 @@ const char *SynthEditorModel::applyTool(TXMSample &base)
 
 const char *SynthEditorModel::apply()
 {
+	if (map) {
+		if (map->changed()) map->publish(module.inputMap);
+		return nullptr;
+	}
 	if (messages) {
 		if (capturing()) return "Stop capture first.";
 		module.applyMidiMessages(*messages);

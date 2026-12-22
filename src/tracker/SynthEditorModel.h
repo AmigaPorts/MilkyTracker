@@ -4,6 +4,7 @@
 #include "MEDSynth.h"
 #include "MidiRoute.h"
 #include "MEDMessageEditor.h"
+#include "MEDMapEditor.h"
 class ModuleEditor;
 class SampleEditor;
 class PlayerMaster;
@@ -22,7 +23,7 @@ public:
 #ifdef MILKY_LINK
 		LinkSync,
 #endif
-		MidiMessages, ModeCount };
+		InputMap, MidiMessages, ModeCount };
 	struct Field {
 		char name[48];
 		int min,max,value;
@@ -37,10 +38,12 @@ public:
 	bool captureComplete();
 	int mode() const { return selected; }
 	int page() const { return messages ? int(messages->page()) : current; }
+	MEDMapEditor *mapEditor() const { return map.get(); }
 	MEDMessageEditor *messageEditor() const { return messages.get(); }
 	const char *leaveError() const
 	{
 		if (capturing()) return "Stop capture first.";
+		if (map && map->changed()) return "Apply or cancel your map edits first.";
 		return messages && messages->changed() ? "Apply or cancel your MIDI edits first." : nullptr;
 	}
 	int pages() const;
@@ -60,6 +63,7 @@ private:
 	void selectWave(int index);
 	Field toolField(int row) const;
 	const char *applyTool(TXMSample &base);
+	std::unique_ptr<MEDMapEditor> map;
 	std::unique_ptr<MEDMessageEditor> messages;
 	const char *captureError=nullptr;
 	unsigned displayedBytes=0;
