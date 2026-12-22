@@ -741,6 +741,8 @@ static void syncControls(const View &v,bool all)
 	}
 	updateMEDPlayLayout(playControls,ui,v,all ? nullptr : &old);
 	if (all || strcmp(v.title,old.title)) textField(ui.title,v.title);
+	if (ui.palette.armed==None && (all || v.pcm.notice!=old.pcm.notice))
+		textField(ui.warning,ui.shows(SamplePage) && v.pcm.notice ? v.pcm.notice : "");
 	updateMEDStatusLayout(statusControls,v,all ? nullptr : &old);
 	blockPanel.update(v,old,all);
 	if (ui.shows(VolumePage)) volumePanel.update(v,old,all);

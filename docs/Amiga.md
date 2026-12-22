@@ -102,6 +102,17 @@ reverts the whole stroke.
   equal for constant gain. **FILT** and **BOOST** use depth and phase.
   **ECHO** uses a delay in samples, a gain decrement in 256ths and a
   repeat count. A decrement of zero spaces the gain steps evenly.
+* **NOISE** adds noise to the selected audio. The level beside it starts
+  at 20. Select at least two points. As in v4, the last point stays
+  unchanged. Use **UNDO** to restore the original or **REDO** to recover
+  the same noise.
+* **R>SY** copies the start of the range to the right-hand work wave in
+  **SYNTH**. The copy is 2 to 128 points long, rounded down to an even
+  length. A single cursor copies two points, padding with silence at
+  the end of the sample. For 16-bit audio the copy uses the high byte.
+  Select a synth wave of the same length and press **<COPY** to replace
+  it, or use **PASTE** to overwrite points in an existing wave at the
+  range start. You can switch instruments before applying the copy.
 * **PITCH** sets the Paula period for **PLAY DISPLAY** and **PLAY RANGE**.
   **DEST** sets the target period. Both start at 428. Enter a period
   from 113 to 999, or click the note beside the field and press a note

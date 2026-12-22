@@ -187,6 +187,9 @@ static bool checkMEDSamplePage()
 			if (item.id==None) return;
 			if (item.id<PCMGraph || item.id>PCMLength || seen[item.id]) { valid=false; return; }
 			seen[item.id]=true;
+			if (item.id==PCMNoise && (item.x!=198 || item.y!=186 || item.width!=54 || item.height!=11)) valid=false;
+			if (item.id==PCMNoiseLevel && (item.x!=252 || item.y!=187 || item.width!=36 || item.height!=10)) valid=false;
+			if (item.id==PCMToSynth && (item.x!=380 || item.y!=153 || item.width!=37 || item.height!=11)) valid=false;
 			if (item.id==PCMGraph) {
 				if (item.kind!=Waveform || item.width!=640 || item.height!=64) valid=false;
 			} else if (item.y<141) valid=false;

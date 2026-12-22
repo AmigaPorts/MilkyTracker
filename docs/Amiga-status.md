@@ -133,9 +133,19 @@ the drag. Undo restored the signal in all 640 columns and redo restored
 the stroke. The Linux tracker test checked the underlying PCM and hybrid
 instrument through undo and redo.
 
+**NOISE** and **R>SY** use the [shared SMPED tools](../src/tracker/MEDSampleTools.h).
+With controlled raster readings and a fixed source address, 180 noise
+tests matched the original 68k routine across 2,354,660 output bytes.
+Real AmigaOS 3.x builds read the raster position from graphics.library.
+Other targets generate a scanline value and use a relative address, so
+individual noise patterns vary. The comparison also covered 18 transfers
+to the synth work wave. In 68040 FS-UAE all 128 displayed points matched
+the SMPED source before noise, after noise and after undo. Linux PPUI
+copied the work wave into a hybrid instrument and retained its PCM range.
+
 The page uses several v4 recorder and buffer slots for undo, redo,
-loading, saving and access to the existing sample tools. Recording,
-noise and direct sample-to-synth transfer still need work.
+loading, saving and access to the existing sample tools. Live monitoring
+and recording still need work.
 
 Both backends use the [same octave rules](../src/tracker/MEDShortcuts.h) for samples
 and MIDI instruments. The tests compared native bitplanes with the

@@ -700,10 +700,12 @@ int main()
 	wave.end=511;
 	wave.loop=true;
 	wave.phase=1;
+	wave.noiseLevel=20;
 	wave.loopEnd=640;
 	samples.update(wave);
 	CHECK(!strcmp(key(commands.base+PCMPickPitch)->getText(),"c-2"));
 	CHECK(!strcmp(key(commands.base+PCMPickDestination)->getText(),"c-1"));
+	CHECK(!strcmp(static_cast<PPListBox *>(samples.find(PCMNoiseLevel))->getItem(0).getStrBuffer(),"20"));
 	const struct { int x,y; Action action; } sampleHits[]={
 		{164,146,PCMPlayDisplay},{234,146,PCMPlayRange},{178,158,PCMShowRange},{266,158,PCMShowAll},
 		{22,181,PCMClear},{80,181,PCMDelete},{144,181,PCMRangeAll},
@@ -711,7 +713,8 @@ int main()
 		{207,180,PCMFilter},{249,180,PCMBoost},{305,191,PCMEcho},{479,158,PCMReverse},
 		{332,146,PCMUndo},{335,157,PCMRedo},{391,146,PCMLoad},{482,146,PCMSave},
 		{510,157,PCMMix},{437,157,PCMDiscard},{335,170,PCMFreehand},{392,170,PCMVolume},
-		{474,181,PCMPrevZero},{501,181,PCMNextZero},{625,191,PCMDots},{395,157,PCMMore},
+		{474,181,PCMPrevZero},{501,181,PCMNextZero},{625,191,PCMDots},{449,147,PCMMore},
+		{223,191,PCMNoise},{395,157,PCMToSynth},
 		{610,147,PCMPickPitch},{610,157,PCMPickDestination},{541,170,PCMChangeRate},
 		{532,181,PCMOctaveUp},{610,181,PCMOctaveDown},{533,191,PCMLoopRange},{568,191,PCMFromLoop}
 	};
@@ -726,7 +729,9 @@ int main()
 	CHECK(commands.action==PCMGraph);
 	CHECK(!samples.stroke.active && samples.stroke.first==31 && samples.stroke.last==639);
 	wave.freehand=true;
+	wave.end=wave.start;
 	samples.update(wave);
+	CHECK(!samples.find(PCMNoise)->isEnabled() && samples.find(PCMToSynth)->isEnabled());
 	auto pointer=[&](EEventDescriptor id,int x,int y) {
 		PPPoint point(x,y+120);
 		PPEvent event(id,&point,sizeof(point));

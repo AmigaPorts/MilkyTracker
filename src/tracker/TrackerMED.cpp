@@ -788,7 +788,7 @@ public:
 		auto *previousPanel=page();
 		const bool changed=navigate(next);
 		if (!changed && command==None) return;
-		if (!shows(SamplePage)) pcm.cancelPick();
+		if (!shows(SamplePage)) pcm.leave();
 		if (oldBody!=lower) {
 			liveSynth.leave();
 			prepareBody(lower);
@@ -950,6 +950,14 @@ public:
 			force=true;
 			refreshFields=false;
 		}
+		// SMPED can fill the right-hand synth wave before SYNTH is opened.
+		if (synthOwner!=&doc && (shows(SamplePage) || shows(LiveSynthPage))) {
+			liveSynth.leave();
+			live={};
+			live.waves[1].size=128;
+			synthOwner=&doc;
+			refreshSynth=true;
+		}
 		if (shows(SamplePage) && samples && !tracker.screen->getModalControl() &&
 		    (force || view.ins!=next.ins || refreshSample)) {
 			refreshSample=samples->editing();
@@ -958,13 +966,7 @@ public:
 			samples->update(waveform);
 		}
 		if (shows(LiveSynthPage) && synth && !tracker.screen->getModalControl() &&
-		    (force || view.ins!=next.ins || synthOwner!=&doc || refreshSynth)) {
-			if (synthOwner!=&doc) {
-				liveSynth.leave();
-				live={};
-				live.waves[1].size=128;
-				synthOwner=&doc;
-			}
+		    (force || view.ins!=next.ins || refreshSynth)) {
 			liveSynth.refresh(doc,live,true);
 			refreshSynth=false;
 			synth->update(live);
@@ -1004,7 +1006,9 @@ public:
 		view=next;
 		updateMeters(force || overlayChanged);
 		std::strcpy(title,song);
-		ui.setLabel(SongTitleValue,active==MiscPage && palette.armed!=None ? palette.warning() : title);
+		const char *notice=shows(SamplePage) && samples ? samples->notice() : nullptr;
+		if (active==MiscPage && palette.armed!=None) notice=palette.warning();
+		ui.setLabel(SongTitleValue,notice ? notice : title);
 		for (int i=PlayPage;i<=RangePage;++i) ui.select(i,shows(Action(i)));
 		for (auto key:{SampleList,SamplePage,LiveSynthPage,NotationPage,PatternPage}) ui.select(key,shows(key));
 		muted=mask;
@@ -1079,7 +1083,7 @@ public:
 					if (!MEDSampleEditor::number(str,input)) return 0;
 				}
 				if (pcm.changesAudio(a)) tracker.ensureSongStopped(true,false);
-				if (const char *error=pcm.command(*tracker.moduleEditor,*tracker.playerController,a,input,
+				if (const char *error=pcm.command(*tracker.moduleEditor,*tracker.playerController,live.waves[1],a,input,
 				                                    a==PCMGraph ? &samples->stroke : nullptr))
 					tracker.showMessageBox(MESSAGEBOX_UNIVERSAL,error,Tracker::MessageBox_OK);
 				update(true);

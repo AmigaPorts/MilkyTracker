@@ -110,6 +110,7 @@ public:
 			if (!field->isEditing()) field->updateItem(0,label);
 		}
 	}
+	const char *notice() const { return view.notice; }
 	void update(const MEDSampleView &state)
 	{
 		if (stroke.active && std::memcmp(&state,&view,sizeof(view))) stroke.active=false;

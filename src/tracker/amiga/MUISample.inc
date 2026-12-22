@@ -2,7 +2,7 @@
 // The pattern bitmap is idle while the sample page owns the lower group.
 class SamplePanel : private TrackerUIUpdates
 {
-	ClassicPanel<64> panel;
+	ClassicPanel<68> panel;
 	Object *controls[PCMLength-PCMGraph+1];
 	Object *&control(int id) { return controls[id-PCMGraph]; }
 	void setLabel(int id,const char *label) override

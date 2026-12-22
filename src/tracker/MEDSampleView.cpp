@@ -22,6 +22,7 @@ void MEDSampleView::update(TrackerUIUpdates &ui) const
 	field(PCMDelay,delay);
 	field(PCMDecay,decay);
 	field(PCMEchoCount,echoCount);
+	field(PCMNoiseLevel,noiseLevel);
 	auto period=[&](Action entry,Action key,int value) {
 		field(entry,value);
 		char label[4]="---";
@@ -57,6 +58,7 @@ void MEDSampleView::update(TrackerUIUpdates &ui) const
 		}
 		case PCMPaste: case PCMMix: enabled=length && clipboard; break;
 		case PCMEcho: enabled=end-start>delay; break;
+		case PCMNoise: enabled=length && end>start; break;
 		case PCMLoop: enabled=length>=4; break;
 		case PCMDelete: case PCMCut: enabled=length-(end-start+1)>=2; break;
 		case PCMFilter: case PCMBoost: enabled=end-start>=2*phase; break;

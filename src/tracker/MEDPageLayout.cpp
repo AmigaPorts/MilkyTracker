@@ -952,6 +952,8 @@ void buildMEDSampleLayout(TrackerUI &ui)
 	key(PCMPaste,136,187,60,"PASTE");
 	key(PCMFilter,200,176,26,"FILT");
 	key(PCMBoost,230,176,38,"BOOST");
+	key(PCMNoise,200,187,50,"NOISE");
+	number(PCMNoiseLevel,254,188,32);
 	number(PCMDepth,272,177,32);
 	number(PCMPhase,308,177,32);
 	key(PCMFreehand,320,165,58,"FREEHAND");
@@ -991,7 +993,8 @@ void buildMEDSampleLayout(TrackerUI &ui)
 	// Tracker file commands and undo occupy the recorder and conversion slots.
 	key(PCMUndo,320,143,58,"UNDO");
 	key(PCMRedo,320,154,58,"REDO");
-	key(PCMLoad,382,143,66,"LOAD");
-	key(PCMSave,452,143,66,"SAVE");
-	key(PCMMore,382,154,33,"MORE");
+	key(PCMLoad,382,143,42,"LOAD");
+	key(PCMMore,428,143,44,"MORE");
+	key(PCMSave,476,143,42,"SAVE");
+	key(PCMToSynth,382,154,33,"R>SY");
 }

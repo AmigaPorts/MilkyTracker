@@ -56,7 +56,7 @@ private:
 				g->setPixel(x+2*i+1,y+j);
 			};
 			SynthView::grid(side,point);
-			if (!view.count) return;
+			if (!view.count && !side) return;
 			g->setColor(colors.signal);
 			for (int i=0;i<w.size;++i) point(i,31-(w.points[i]>>2));
 			if (w.size<128) g->drawLine(x+2*w.size,y,x+2*w.size,y+63);

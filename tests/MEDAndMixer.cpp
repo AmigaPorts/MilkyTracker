@@ -3101,6 +3101,45 @@ static void testMEDSampleRate()
 	CHECK(!start && !size);
 }
 
+static void testMEDNoiseAndTransfer()
+{
+	using namespace MEDSampleTools;
+	// Hunk 32+$11fc with controlled VBeamPos readings and a fixed
+	// source address. The last selected sample must stay untouched.
+	const mp_sbyte input[]={0,5,120,-128,-16,64,-56,90,0,-2,1,-3,30,22};
+	const mp_sbyte expected[]={-112,-41,92,-22,-37,65,-45,-32,-114,-90,-11,-112,124,22};
+	mp_sbyte values[140]={};
+	TXMSample s={};
+	s.sample=values;
+	s.samplen=140;
+	for (bool split:{false,true}) {
+		std::copy(input,input+14,values+1);
+		int beam=141;
+		noise(s,1,15,125,split,0x41200010,[&]{ int y=beam%312; beam+=71; return y; });
+		for (int i=0;i<14;++i)
+			CHECK(values[i+1]==(split ? clamp(expected[i],-64,63) : expected[i]));
+		CHECK(!values[0] && !values[15] && beam==141+14*71);
+	}
+	MEDWave work={};
+	for (int i=0;i<140;++i) values[i]=i-100;
+	toSynth(s,3,140,work);
+	CHECK(work.size==128 && work.points[0]==-97 && work.points[127]==30);
+	toSynth(s,0,9,work);
+	CHECK(work.size==8 && work.points[7]==-93);
+	toSynth(s,9,10,work);
+	CHECK(work.size==2 && work.points[0]==-91 && work.points[1]==-90);
+	toSynth(s,139,140,work);
+	CHECK(work.size==2 && work.points[0]==39 && work.points[1]==0);
+	mp_sword wide[]={-32768,32767,129,-1};
+	s.sample=reinterpret_cast<mp_sbyte *>(wide);
+	s.type=16;
+	s.samplen=4;
+	toSynth(s,0,4,work);
+	CHECK(work.size==4 && work.points[0]==-128 && work.points[1]==127 && !work.points[2] && work.points[3]==-1);
+	noise(s,0,4,9999,true,0x41200010,[]{return 141;});
+	CHECK(wide[0]==-16384 && wide[1]>=-16384 && wide[1]<16384 && wide[3]==-1);
+}
+
 static void testMEDSampleTools()
 {
 	using namespace MEDSampleTools;
@@ -3155,6 +3194,7 @@ int main(int argc, char **argv)
 	testMMDC();
 	testMEDNativeEditor();
 	testMEDSampleTools();
+	testMEDNoiseAndTransfer();
 	testMEDSampleRate();
 	testMEDVolumes();
 	testMEDTranspose();

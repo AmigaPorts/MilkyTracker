@@ -3,6 +3,7 @@
 
 #include "XModule.h"
 #include "TrackerActions.h"
+#include "MEDWaveEditor.h"
 
 // All ranges use the sample editor's exclusive upper bound. The v4
 // routines work on signed bytes. Keep the extra precision for 16-bit PCM.
@@ -68,6 +69,32 @@ inline void convertRate(TXMSample &s,mp_ubyte *output,unsigned count)
 			fraction=0;
 		} else fraction+=step;
 	}
+}
+
+// Hunk 32+$11fc. The last selected point is a boundary for NOISE, unlike
+// CLEAR. MUL.L wraps to 32 bits and the signed divide leaves the remainder
+// in D1 for the second multiplication. Beam is sampled once per point.
+template<class Beam>
+void noise(TXMSample &s,int first,int limit,int amount,bool split,mp_uint32 address,Beam beam)
+{
+	const int scale=s.type&16 ? 256 : 1;
+	const int peak=(split ? 64 : 128)*scale;
+	mp_sword state=mp_sword(beam()<<8);
+	for (int i=first;i<limit-1;++i,++address) {
+		const int value=s.getSampleValue(i)+state*amount/(32768/scale);
+		s.setSampleValue(i,clamp(value,-peak,peak-1));
+		const mp_sint32 mixed=mp_sint32(mp_uint32(state)*address+56789u);
+		state=mp_sword((mixed%23216)*int(beam()));
+	}
+}
+
+// Hunk 32+$1510 copies the range into the synth work wave, in Paula
+// words. A cursor at the very last point has no second byte to read.
+inline void toSynth(TXMSample &s,int first,int limit,MEDWave &work)
+{
+	work.size=clamp(limit-first,2,128)&~1;
+	for (int i=0;i<work.size;++i)
+		work.points[i]=unsigned(first+i)<s.samplen ? s.getSampleValue(first+i)>>(s.type&16 ? 8 : 0) : 0;
 }
 
 // Hunk 32+$1082 and +$112e read the updated left neighbour on each pass.

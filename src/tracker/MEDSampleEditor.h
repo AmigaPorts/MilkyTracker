@@ -7,13 +7,15 @@
 class ModuleEditor;
 class PlayerController;
 struct TXMSample;
+struct MEDWave;
 
 // The UI never retains the sample's PCM buffer. The original waveform
 // uses one signed byte per column and y=109 as its zero line.
 struct MEDSampleView {
 	enum { Width=640, Height=64 };
+	const char *notice;
 	int length,offset,span,start,end,loopStart,loopEnd;
-	int gain,gainEnd,delay,decay,echoCount,depth,phase;
+	int gain,gainEnd,delay,decay,echoCount,depth,phase,noiseLevel;
 	int pitch,destination,picking;
 	bool loop,editEnd,dots,freehand,undo,redo,clipboard,synth;
 	unsigned char y[Width];
@@ -116,19 +118,21 @@ public:
 class MEDSampleEditor {
 	using Action=TrackerActions::Action;
 	const TXMSample *source=nullptr;
+	const char *notice=nullptr;
 	int length=0,offset=0,span=0;
 	int gain=200,gainEnd=200,delay=400,decay=0,echoCount=2,depth=16,phase=1;
+	int noiseLevel=20;
 	int pitch=428,destination=428,picking=0;
 	bool editEnd=false,dots=false,freehand=false;
 public:
-	void reset() { source=nullptr; length=span=offset=picking=0; }
-	void cancelPick() { picking=0; }
+	void reset() { source=nullptr; length=span=offset=0; leave(); }
+	void leave() { picking=0; notice=nullptr; }
 	bool pickingNote() const { return picking!=0; }
 	void pickNote(int note);
 	bool changesAudio(Action a) const;
 	static bool number(const char *text,int &value);
 	void refresh(ModuleEditor &doc,MEDSampleView &v);
-	const char *command(ModuleEditor &doc,PlayerController &player,Action a,int value,
+	const char *command(ModuleEditor &doc,PlayerController &player,MEDWave &work,Action a,int value,
 	                    const MEDSampleStroke *stroke=nullptr);
 };
 #endif

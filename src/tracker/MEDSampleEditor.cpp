@@ -5,11 +5,30 @@
 #include "PlayerController.h"
 #include "PlayerSTD.h"
 #include <memory>
+#if defined(__AMIGA__) && defined(__mc68000__)
+#include <proto/graphics.h>
+#endif
 
 using namespace TrackerActions;
 
 namespace {
 using MEDSampleTools::clamp;
+
+void addNoise(TXMSample &s,int first,int limit,int level,bool split)
+{
+#if defined(__AMIGA__) && defined(__mc68000__)
+	const auto address=reinterpret_cast<mp_uint32>(s.sample)+first;
+	MEDSampleTools::noise(s,first,limit,level,split,address,[]{ return VBeamPos(); });
+#else
+	// Without a beam counter, use a varying PAL scanline and a relative
+	// sample address. Keep the v4 arithmetic and clipping unchanged.
+	unsigned seed=PPGetTickCount();
+	MEDSampleTools::noise(s,first,limit,level,split,first,[&]{
+		seed=1664525u*seed+1013904223u;
+		return (seed>>16)*312u>>16;
+	});
+#endif
+}
 
 MEDProgram *liveProgram(ModuleEditor &doc,TXMSample *base)
 {
@@ -35,11 +54,13 @@ void MEDSampleEditor::refresh(ModuleEditor &doc,MEDSampleView &v)
 	v.synth=program && !program->hybrid;
 	const int n=!v.synth && e.isEditableSample() ? e.getSampleLen() : 0;
 	if (source!=s || length!=n) {
+		notice=nullptr;
 		source=s;
 		length=span=n;
 		offset=0;
 		freehand=false;
 	}
+	v.notice=notice;
 	v.length=n;
 	v.offset=offset;
 	v.span=span;
@@ -59,6 +80,7 @@ void MEDSampleEditor::refresh(ModuleEditor &doc,MEDSampleView &v)
 	v.delay=delay;
 	v.decay=decay;
 	v.echoCount=echoCount;
+	v.noiseLevel=noiseLevel;
 	v.pitch=pitch;
 	v.destination=destination;
 	v.picking=picking;
@@ -98,7 +120,7 @@ void MEDSampleEditor::pickNote(int note)
 		const int value=PlayerSTD::getMEDPeriod(note+24,0)/4;
 		(picking==PCMPickPitch ? pitch : destination)=value;
 	}
-	cancelPick();
+	picking=0;
 }
 
 bool MEDSampleEditor::changesAudio(Action a) const
@@ -107,10 +129,11 @@ bool MEDSampleEditor::changesAudio(Action a) const
 	       (a>=PCMChangeRate && a<=PCMLoopRange && a!=PCMCopy && a!=PCMLoopStart && a!=PCMLoopEnd);
 }
 
-const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,Action a,int value,
+const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,MEDWave &work,Action a,int value,
                                      const MEDSampleStroke *stroke)
 {
 	auto &e=*doc.getSampleEditor();
+	notice=nullptr;
 	if (a==PCMDiscard) { SampleEditor::ClipBoard::getInstance()->clear(); return nullptr; }
 	auto *base=e.getSample();
 	if (!base || base!=source || e.getSampleLen()!=length) return nullptr;
@@ -127,7 +150,7 @@ const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,
 		picking=picking==a ? 0 : int(a);
 		return nullptr;
 	}
-	cancelPick();
+	picking=0;
 	if (a==PCMPitch || a==PCMDestination) {
 		if (value>=113 && value<=999) (a==PCMPitch ? pitch : destination)=value;
 		return nullptr;
@@ -194,6 +217,10 @@ const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,
 		if (freehand && span>640) span=640;
 		break;
 	case PCMCopy: e.copy(); break;
+	case PCMToSynth:
+		MEDSampleTools::toSynth(*base,first,last+1,work);
+		notice="Copied to synth editor.";
+		break;
 	case PCMCut: case PCMDelete: case PCMPaste:
 		if (a==PCMPaste) {
 			if (e.canPaste()) e.paste(true);
@@ -207,6 +234,7 @@ const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,
 	case PCMDelay: if (value>0) delay=value; break;
 	case PCMDecay: decay=clamp(value,0,256); break;
 	case PCMEchoCount: if (value>0) echoCount=value; break;
+	case PCMNoiseLevel: noiseLevel=clamp(value,0,9999); break;
 	case PCMDepth: depth=clamp(value,1,9999); break;
 	case PCMPhase: phase=clamp(value,1,9999); break;
 	case PCMMix: {
@@ -224,11 +252,14 @@ const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,
 		});
 		break;
 	}
-	case PCMEcho: case PCMVolume: case PCMClear: case PCMReverse: case PCMFilter: case PCMBoost:
+	case PCMNoise: case PCMEcho: case PCMVolume: case PCMClear: case PCMReverse: case PCMFilter: case PCMBoost:
+		if (a==PCMNoise && first==last) break;
 		e.transformSelection([&](TXMSample &s,int start,int limit) {
-			if (a==PCMVolume) {
+			if (a==PCMVolume || a==PCMNoise) {
 				const int channels=doc.getModule()->header.med.channels;
-				MEDSampleTools::volume(s,start,limit,gain,gainEnd,channels>=5 && channels<=8);
+				const bool split=channels>=5 && channels<=8;
+				if (a==PCMNoise) addNoise(s,start,limit,noiseLevel,split);
+				else MEDSampleTools::volume(s,start,limit,gain,gainEnd,split);
 			} else if (a==PCMEcho) MEDSampleTools::echo(s,start,limit,delay,decay,echoCount);
 			else if (a==PCMFilter || a==PCMBoost) MEDSampleTools::filter(s,start,limit,depth,phase,a==PCMBoost);
 			else if (a==PCMReverse) {

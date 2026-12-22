@@ -219,7 +219,7 @@ public:
 		SetDrMd(&rp,JAM2);
 		BltTemplate(mask,0,32,&rp,0,0,256,64);
 		auto &w=s.waves[side];
-		if (s.count && w.size) {
+		if ((s.count || side) && w.size) {
 			// Hunk 18+$e8e XORs the third plane at y=110-(v>>2).
 			// Workbench shares its pens so use its contrasting pair.
 			WaitBlit();
@@ -233,7 +233,7 @@ public:
 				Move(&rp,2*w.size,0);
 				Draw(&rp,2*w.size,63);
 			}
-			if (side==int(s.right) && (s.start || s.end<w.size-1)) {
+			if (s.count && side==int(s.right) && (s.start || s.end<w.size-1)) {
 				SetWriteMask(&rp,pen(Paper)^pen(White));
 				RectFill(&rp,2*s.start,0,2*s.end+1,63);
 			}

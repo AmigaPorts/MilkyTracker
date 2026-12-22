@@ -634,7 +634,7 @@ class Session : private MEDPageState
 		}
 #ifdef MILKY_MUI_OCTAMED
 		if (action>=PCMGraph && action<PCMLength) {
-			if (const char *error=pcm.command(doc,*player,action,inputValue(),
+			if (const char *error=pcm.command(doc,*player,view.live.waves[1],action,inputValue(),
 			                                  action==PCMGraph ? &sampleStroke() : nullptr)) message(error);
 			return;
 		}
@@ -1210,7 +1210,7 @@ class Session : private MEDPageState
 #ifdef MILKY_MUI_OCTAMED
 		if (sampleActive() && (!sampleVisible || edited)) pcm.refresh(*editor,view.pcm);
 		sampleVisible=sampleActive();
-		if (!sampleVisible) pcm.cancelPick();
+		if (!sampleVisible) pcm.leave();
 		if (liveSynthActive()) liveSynth.refresh(*editor,view.live,edited);
 		else liveSynth.leave();
 #endif

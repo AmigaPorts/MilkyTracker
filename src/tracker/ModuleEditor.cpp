@@ -259,7 +259,9 @@ bool ModuleEditor::editMEDWaveBank(int index,TXMSample &base,MEDWaveEdit op,unsi
 	const bool applied=MEDWaveBank::apply(*module,index+1,base,op,pos,arg);
 	leaveCriticalSection();
 	if (applied) {
-		reloadSample(index,currentSampleIndex);
+		// Additional synth waves have separate storage. Reattaching an
+		// unchanged wave zero here can discard the source PCM selection.
+		if (!pos && op!=MEDWaveEdit::Transform) reloadSample(index,currentSampleIndex);
 		changed=true;
 	}
 	return applied;
