@@ -16,6 +16,7 @@ MidiLink *receiver=NULL,*sender=NULL;
 bool external=false;
 unsigned clockDivisor=0;
 unsigned char sounding[16][16]={};
+bool sustained[16]={},bent[16]={};
 
 MidiLink *linkTo(const char *cluster,LONG direction)
 {
@@ -29,16 +30,23 @@ void transmit(unsigned msg)
 	auto &bits=sounding[status&15][key/8];
 	if ((status&240)==MS_NoteOn) bits|=1<<(key%8);
 	if ((status&240)==MS_NoteOff) bits&=~(1<<(key%8));
+	if ((status&240)==MS_Ctrl && key==64) sustained[status&15]=(msg&0x4000)!=0;
+	if ((status&240)==MS_PitchBend) bent[status&15]=(msg&0xffff00)!=0x4000;
 	PutMidi(sender,msg);
 }
 
-void silence()
+void silence(bool resetControllers=true)
 {
 	// Never send a blanket All Notes Off to unrelated CAMD clients.
-	for (unsigned ch=0;ch<16;++ch)
+	for (unsigned ch=0;ch<16;++ch) {
 		for (unsigned k=0;k<128;++k)
 			if (sounding[ch][k/8]&(1<<(k%8)))
 				transmit(((MS_NoteOff+ch)<<24)|(k<<16));
+		// If the queue filled, a reset may never have reached CAMD.
+		// Reset only controllers we actually left active on the wire.
+		if (resetControllers && sustained[ch]) transmit(((MS_Ctrl+ch)<<24)|(64u<<16));
+		if (resetControllers && bent[ch]) transmit(((MS_PitchBend+ch)<<24)|(64u<<8));
+	}
 }
 
 void drain(MidiStream &stream)
@@ -47,7 +55,7 @@ void drain(MidiStream &stream)
 	unsigned msg;
 	while (stream.pop(msg)) {
 		if (msg) transmit(msg);
-		else silence();
+		else silence(false);
 	}
 	if (stream.overflowed()) {
 		if (stream.divisor) transmit(unsigned(MS_Stop)<<24);

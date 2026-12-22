@@ -46,6 +46,7 @@
  *
  */
 #include "MilkyPlay.h"
+#include "MEDEffect.h"
 #include "PlayerSTD.h"
 #include <algorithm>
 #include <new>
@@ -56,6 +57,7 @@
 
 struct TWorkBuffers
 {
+	bool editorTransfer=false;
 	mp_sint32 noteRangeRemapper[256];
 	mp_ubyte lastArpeggio[256];
 	mp_ubyte lastVolSlide[256];
@@ -100,6 +102,12 @@ static void convertEffect(mp_ubyte effIn, mp_ubyte opIn, mp_ubyte& effOut, mp_ub
 	mp_ubyte* lastTempoSlide = workBuffers.lastTempoSlide;
 
 	effOut = opOut = 0;
+
+	// The editor restores the original dual command from MEDEditorState.
+	if (MEDEffect::stored(effIn)) {
+		if (workBuffers.editorTransfer) return;
+		MEDEffect::sample(effIn,opIn);
+	}
 
 	// Only the exported XM has to fit an absolute tempo in F20..FFF.
 	if (effIn==XModule::MEDTempo && module)
@@ -1499,6 +1507,7 @@ mp_sint32 XModule::saveExtendedModule(const SYSCHAR* fileName, bool isMagic, con
 	if (medBank && usage==XMUsage::Export && !isMagic && !render.allocate()) return MP_OUT_OF_MEMORY;
 
 	TWorkBuffers workBuffers;
+	workBuffers.editorTransfer=usage==XMUsage::EditorTransfer;
 	workBuffers.bpm = header.speed;
 	workBuffers.speed = header.tempo;
 

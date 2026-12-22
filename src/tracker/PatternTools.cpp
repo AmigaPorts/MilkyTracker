@@ -25,6 +25,7 @@
 ///////////////////////////////////////////////////////////////
 #include "PatternTools.h"
 #include "MilkyPlay.h"
+#include "MEDEffect.h"
 
 static char* noteNames[12] = {(char*)"C-",(char*)"C#",(char*)"D-",(char*)"D#",(char*)"E-",(char*)"F-",(char*)"F#",(char*)"G-",(char*)"G#",(char*)"A-",(char*)"A#",(char*)"B-"};
 static const char hex[] = {'0','1','2','3','4','5','6','7','8','9','A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z'};
@@ -180,6 +181,10 @@ void PatternTools::convertEffectsToFT2(pp_int32& eff, pp_int32& op)
 	if (eff == 0 && op == 0)
 		return;
 
+	if (MEDEffect::stored(eff)) {
+		eff-=MEDEffect::Base;
+		return;
+	}
 	pp_uint32 effIn = eff;
 	pp_uint32 opIn = op;
 
@@ -501,6 +506,32 @@ void PatternTools::convertEffectsToFT2(pp_int32& eff, pp_int32& op)
 	eff = effOut;
 	op = opOut;
 
+}
+
+// Shared by the regular effect column and the classic two-digit field.
+// Use the most recent instrument in this track, even for effect-only rows.
+// Keep imported MED operands editable across block boundaries.
+void PatternTools::encodeEffect(const XModule *module,pp_int32 previous,pp_int32 &eff,pp_int32 &op,bool classic) const
+{
+	bool routed=false;
+	if (module && pattern && offset>=0 && pattern->patternData && pattern->channum) {
+		const int stride=pattern->channum*(2+2*pattern->effnum);
+		for (int pos=offset;pos>=0;pos-=stride) {
+			unsigned ins=pattern->patternData[pos+1];
+			if (!ins) continue;
+			routed=ins<=63 && module->header.med.midi[ins-1].channel;
+			break;
+		}
+	}
+	if (classic && eff==14 && (routed || previous==XModule::MEDSynthJump)) {
+		eff=XModule::MEDSynthJump;
+		return;
+	}
+	if (MEDEffect::dual(eff,op) && (routed || previous==MEDEffect::Base+eff)) {
+		eff+=MEDEffect::Base;
+		return;
+	}
+	convertEffectsFromFT2(eff,op);
 }
 
 void PatternTools::convertEffectsFromFT2(pp_int32& eff, pp_int32& op)

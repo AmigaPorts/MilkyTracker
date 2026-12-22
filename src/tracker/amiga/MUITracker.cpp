@@ -605,10 +605,13 @@ class Session
 					if (!pat.effnum) return false;
 					auto *fx=slot+2*pat.effnum;
 					int cmd=fx[0], arg=fx[1];
-					PatternTools::convertEffectsToFT2(cmd,arg);
+					if (cmd==XModule::MEDSynthJump) cmd=14;
+					else PatternTools::convertEffectsToFT2(cmd,arg);
 					int &byte=e.column<5?cmd:arg;
 					byte=(e.column&1)?(byte&15)+digit*16:(byte&240)+digit;
-					PatternTools::convertEffectsFromFT2(cmd,arg);
+					PatternTools tools;
+					tools.setPosition(&pat,track,row);
+					tools.encodeEffect(editor->getModule(),fx[0],cmd,arg,true);
 					fx[0]=cmd; fx[1]=arg;
 				}
 				return true;

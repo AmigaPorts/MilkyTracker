@@ -70,6 +70,7 @@ public:
 	enum { MEDWaveJump = 0x20 };
 	static void convertEffectsToFT2(pp_int32& eff, pp_int32& op);
 	static void convertEffectsFromFT2(pp_int32& eff, pp_int32& op);
+	void encodeEffect(const XModule *module,pp_int32 previous,pp_int32 &eff,pp_int32 &op,bool classic=false) const;
 	static pp_int32 getVolumeFromEffect(pp_int32 effect, pp_int32 operand);
 
 	static void convertVolumeToEffect(pp_int32 vol, pp_int32& eff, pp_int32& op);

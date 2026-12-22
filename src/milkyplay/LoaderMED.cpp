@@ -5,6 +5,7 @@
  * (84ca94216d4b). See docs/OpenMPT-LICENSE.txt for copyright and BSD terms.
  */
 #include "Loaders.h"
+#include "MEDEffect.h"
 #include <algorithm>
 #include <memory>
 #include <new>
@@ -28,7 +29,7 @@ struct MED
 	TXMHeader &h;
 	const int version;
 	const Byte *song, *expansion;
-	bool eight, mixed, bpm, hexVolume;
+	bool eight, mixed, bpm, hexVolume, midi=false;
 	int rowsPerBeat;
 	Offset waveBytes = 0;
 
@@ -140,14 +141,18 @@ struct MED
 
 	void effect(Byte *note, Byte *out, int cmd, int arg, bool sevenBit) const
 	{
+		if (MEDEffect::dual(cmd,arg)) {
+			out[0]=MEDEffect::Base+cmd;
+			out[1]=arg;
+			if (!midi && cmd<=0x0d) MEDEffect::sample(out[0],out[1]);
+			return;
+		}
 		int lo = std::min(arg,15);
 		switch (cmd)
 		{
-		case 0: if (!arg) return; cmd = 0x20; break;
-		case 1: case 2: case 10: if (!arg) return; break;
-		case 3: case 7: case 11: break;
-		case 4: arg = (arg & 240) | std::min(15,(arg & 15)*2); break;
-		case 5: case 6: if (!arg) cmd -= 2; break;
+		case 0: return;
+		case 7: case 11: break;
+		case 6: if (!arg) cmd -= 2; break;
 		case 9: if (!arg || arg > 32) return; cmd = 0x1c; break;
 		case 12:
 			if (!hexVolume && arg >= 0x99) return;
@@ -155,7 +160,6 @@ struct MED
 			else arg = sevenBit ? ((arg&127)+1)/2 : arg&127;
 			arg = XModule::vol64to255(arg);
 			break;
-		case 13: if (!arg) return; cmd = 10; break;
 		case 14: cmd=XModule::MEDSynthJump; break;
 		case 15:
 			if (!arg) cmd = 13;
@@ -442,8 +446,11 @@ struct MED
 		const Byte *name = entry(20,index,1);
 		if (name) memcpy(ins.name,name,std::min<unsigned>(MP_MAXTEXT-1,word(expansion+26)));
 		const Byte *ext=entry(4,index,3);
-		h.med.midi[index]={meta[4],meta[5],Byte(ext ? ext[2] : 0)};
-		if (!offset) return MP_OK; // Empty slot or external MIDI instrument.
+		h.med.midi[index]={meta[4],meta[5],Byte(ext ? ext[2] : 0),0};
+		if (!offset) {
+			if (meta[4]) h.med.midi[index].volumePlusOne=1+std::min<unsigned>(64,meta[6]);
+			return MP_OK;
+		}
 		const Byte *header = at(offset,6);
 		if (!header) return MP_LOADER_FAILED;
 		unsigned type = word(header+4);
@@ -569,6 +576,9 @@ struct MED
 		if (!h.patnum || h.patnum > MP_MAXPATTERNS || h.insnum > 63 || !orders())
 			return MP_LOADER_FAILED;
 		const Byte *blocks = at(dword(data+16),h.patnum*4);
+		// A block can inherit a MIDI instrument from a previous block.
+		for (unsigned i=0;i<h.insnum;++i)
+			if (song[8*i+4] && song[8*i+4]<=16) midi=true;
 		const Byte *samples = at(dword(data+24),h.insnum*4);
 		if (!blocks || (!samples && h.insnum)) return MP_LOADER_FAILED;
 		eight = song[767]&64;

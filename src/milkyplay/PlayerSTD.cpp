@@ -35,6 +35,7 @@
  */
 #include "PlayerSTD.h"
 #include "MidiStream.h"
+#include "MEDEffect.h"
 #include "NoteEvents.h"
 
 #define CHANNEL_FLAGS_DVS				0x10000
@@ -2376,6 +2377,7 @@ void PlayerSTD::progressRow()
 			mp_sint32 i    = row[pp+1];
 
 			bool noteporta = false;
+			bool midiPorta = false;
 			bool notedelay = false;
 			bool noteskip  = false;
 			
@@ -2387,12 +2389,14 @@ void PlayerSTD::progressRow()
 			for (effcnt = 0; effcnt < numEffects; effcnt++) {
 				chnInf->eff[effcnt] = row[(pp+2)+(effcnt*2)];
 				chnInf->eop[effcnt] = row[(pp+2)+(effcnt*2+1)];
+				MEDEffect::sample(chnInf->eff[effcnt],chnInf->eop[effcnt]);
 				switch (chnInf->eff[effcnt])
 				{
 					// We need to know if we process the note as new note or or portamento destination period
 					case 0x03:
 					case 0x05:
 						noteporta = true;
+						if (!MEDEffect::stored(row[pp+2+effcnt*2])) midiPorta=true;
 						break;
 					// XM key off at tick with tick operand == 0 is like normal key off
 					case 0x14:
@@ -2708,9 +2712,17 @@ void PlayerSTD::progressRow()
 				doEffect(chn, chnInf, effcnt);
 			} // for
 
-			if (midi && !noteporta) {
-				unsigned level=chnInf->ins && chnInf->smp>=0 ? chnInf->vol : 255;
-				midi->note(chn,module->header.med.midi,midiIns,midiNote,level,isChannelMuted(chn));
+			// MED 03 and 05 are pitch bend and controller selection on MIDI.
+			// Only the sample side treats these commands as portamento.
+			if (midi && midi->output && (!noteporta || !midiPorta)) {
+				const bool med=module->header.flags & XModule::MODULE_MEDTIMING;
+				const bool mapped=chnInf->ins && chnInf->smp>=0 && (!midiIns || midiIns==chnInf->ins);
+				unsigned level=mapped ? chnInf->vol : MidiStream::InstrumentLevel;
+				if (med) {
+					for (int e=0;e<numEffects;++e)
+						if (chnInf->eff[e]==0x0c) level=chnInf->eop[e];
+				}
+				midi->note(chn,module->header.med.midi,midiIns,midiNote,level,isChannelMuted(chn),med);
 			}
 			if (note)
 			{
@@ -2732,6 +2744,16 @@ void PlayerSTD::progressRow()
 
 		}
 
+		if (midi && midi->output && ticker>=attick[chn] && !isChannelMuted(chn)) {
+			const mp_ubyte *fx=row+slotsize*chn+2;
+			for (int e=0;e<numEffects;++e,fx+=2) {
+				unsigned cmd=fx[0];
+				if (MEDEffect::stored(cmd)) cmd-=MEDEffect::Base;
+				else if (cmd==XModule::MEDSynthJump) cmd=0x0e;
+				else continue;
+				midi->medEffect(chn,module->header.med.midi,cmd,fx[1],ticker==attick[chn]);
+			}
+		}
 	}
 
 }
@@ -3019,10 +3041,10 @@ void PlayerSTD::tickhandler()
 					chninfo[c].eff[effcnt] = 0;
 					chninfo[c].eop[effcnt] = 0;
 
-					if (slot[2+(effcnt*2)] == 0x04) chninfo[c].flags |= CHANNEL_FLAGS_DFS;
+					if (slot[2+(effcnt*2)] == 0x04 || slot[2+(effcnt*2)] == MEDEffect::Base+4) chninfo[c].flags |= CHANNEL_FLAGS_DFS;
 					else if (slot[2+(effcnt*2)] == 0x4A) chninfo[c].flags |= CHANNEL_FLAGS_DFS;
 					else if (slot[2+(effcnt*2)] == 0x06) chninfo[c].flags |= CHANNEL_FLAGS_DFS;
-					else if (slot[2+(effcnt*2)] == 0x20) chninfo[c].flags |= CHANNEL_FLAGS_DFS; // normal arpeggio
+					else if (slot[2+(effcnt*2)] == 0x20 || slot[2+(effcnt*2)] == MEDEffect::Base) chninfo[c].flags |= CHANNEL_FLAGS_DFS; // normal arpeggio
 					else if (slot[2+(effcnt*2)] == 0x56) chninfo[c].flags |= CHANNEL_FLAGS_DFS; // oktalyzer arpeggio I
 					else if (slot[2+(effcnt*2)] == 0x57) chninfo[c].flags |= CHANNEL_FLAGS_DFS; // oktalyzer arpeggio II
 					else if (slot[2+(effcnt*2)] == 0x58) chninfo[c].flags |= CHANNEL_FLAGS_DFS; // oktalyzer arpeggio III

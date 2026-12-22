@@ -168,6 +168,9 @@ SynthEditorModel::Field SynthEditorModel::toolField(int row) const
 		case 0: return {"Channel (0 off)",0,16,midi.channel,false};
 		case 1: return {"Preset (0 none)",0,128,midi.preset,false};
 		case 2: return {"Suppress off",0,1,midi.suppressOff!=0,false};
+		case 3:
+			if (existing || (editor.getSample() && editor.getSample()->sample)) return {};
+			return {"MIDI volume",0,64,int(midi.volume()),false};
 		default: return {};
 		}
 	}
@@ -293,7 +296,8 @@ void SynthEditorModel::change(int row,int value)
 	if (selected==MidiRouting) {
 		if (!row) midi.channel=value;
 		else if (row==1) midi.preset=value;
-		else midi.suppressOff=value;
+		else if (row==2) midi.suppressOff=value;
+		else if (row==3) midi.volumePlusOne=value+1;
 		return;
 	}
 	if (selected==TableTools) { tableRow=value; return; }

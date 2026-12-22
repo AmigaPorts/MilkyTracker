@@ -14,6 +14,10 @@ class MidiStream
 	struct Voice { unsigned char channel,key; bool suppress; };
 	Voice voice[Tracks]={};
 	unsigned char instrument[Tracks]={},preset[16]={};
+	// MED keeps these per MIDI channel, shared by all tracks addressing it.
+	unsigned char controller[16]={};
+	short bend[16]={}; // signed offset from centre
+	unsigned pedals=0;
 	unsigned messages[Capacity];
 	std::atomic<unsigned> writePos{0},readPos{0},pulses{0},lost{0};
 	unsigned phase=0;
@@ -31,7 +35,23 @@ class MidiStream
 		messages[w%Capacity]=(status<<24)|(a<<16)|(b<<8);
 		writePos.store(w+1,std::memory_order_release);
 	}
+	void control(unsigned ch,unsigned number,unsigned value)
+	{
+		if (value>127) return;
+		if (number==64) {
+			if (value>=64) pedals|=1u<<ch;
+			else pedals&=~(1u<<ch);
+		}
+		enqueue(0xb0+ch,number,value);
+	}
+	void pitchBend(unsigned ch,int value)
+	{
+		bend[ch]=value<-8192 ? -8192 : value>8191 ? 8191 : value;
+		unsigned position=bend[ch]+8192;
+		enqueue(0xe0+ch,position&127,position>>7);
+	}
 public:
+	enum { InstrumentLevel=256 };
 	bool clockIn;
 	bool linkIn=false;
 	bool external() const { return clockIn || linkIn; }
@@ -123,26 +143,71 @@ public:
 			// A zero word is an internal request to release older sustained notes.
 			if (deferredOff) enqueue(0);
 			deferredOff=false;
+			for (unsigned ch=0;ch<16;++ch) {
+				if (pedals&(1u<<ch)) control(ch,64,0);
+				if (bend[ch]) pitchBend(ch,0);
+			}
+			std::memset(controller,0,sizeof controller);
 			std::memset(preset,0,sizeof preset);
 			std::memset(instrument,0,sizeof instrument);
 		}
 	}
-	void note(unsigned track,const MidiRoute *routes,unsigned ins,unsigned pitch,unsigned level,bool muted)
+	// Called with the original MMD command, after any note on this tick.
+	void medEffect(unsigned track,const MidiRoute *routes,unsigned cmd,unsigned value,bool first)
+	{
+		if (!output || track>=Tracks || !instrument[track] || instrument[track]>63) return;
+		unsigned channel=routes[instrument[track]-1].channel;
+		if (!channel || channel>16) return;
+		unsigned ch=channel-1;
+		if (cmd==1 || cmd==2) {
+			if (value) pitchBend(ch,bend[ch]+(cmd==1 ? 8 : -8)*int(value));
+			else if (first) pitchBend(ch,0);
+			return;
+		}
+		if (!first) return;
+		switch (cmd) {
+		case 0: if (value) control(ch,controller[ch],value&127); break;
+		case 3: case 0x13: pitchBend(ch,(int(value^128)-128)*64); break;
+		case 4: control(ch,1,value); break;
+		case 5: controller[ch]=value&127; break;
+		case 0x0a:
+			if (voice[track].channel==channel) enqueue(0xa0+ch,voice[track].key,value&127);
+			break;
+		case 0x0d: if (value<128) enqueue(0xd0+ch,value); break;
+		case 0x0e: control(ch,10,value); break;
+		case 0x0f:
+			if (value==0xfa || value==0xfb) control(ch,64,value==0xfa ? 127 : 0);
+			break;
+		case 0x17: control(ch,7,value); break;
+		}
+	}
+	void note(unsigned track,const MidiRoute *routes,unsigned ins,unsigned pitch,unsigned level,bool muted,bool med=false)
 	{
 		if (!output || track>=Tracks) return;
 		if (ins) instrument[track]=ins;
 		if (!pitch) return;
 		release(track,muted);
 		unsigned number=instrument[track];
-		if (muted || !level || !number || number>63 || pitch>116) return;
+		if (muted || !number || number>63 || pitch>116) return;
 		const auto &r=routes[number-1];
 		if (!r.channel || r.channel>16) return;
+		// MED velocity uses twice the 0..64 level minus one. For a slot
+		// without PCM and without Cxx, take the stored instrument level.
+		unsigned velocity;
+		if (med || (level==InstrumentLevel && r.volumePlusOne)) {
+			unsigned volume=level==InstrumentLevel ? r.volume() : (level*64+127)/255;
+			if (!volume) return;
+			velocity=volume*2-1;
+		} else {
+			if (!level) return;
+			velocity=level>255 ? 127 : level<2 ? 1 : (level*127+127)/255;
+		}
 		unsigned channel=r.channel-1,key=pitch+11; // tracker C-4 (49) = MIDI 60
 		if (r.preset && r.preset<=128 && r.preset!=preset[channel]) {
 			enqueue(0xc0+channel,r.preset-1);
 			preset[channel]=r.preset;
 		}
-		enqueue(0x90+channel,key,level>255 ? 127 : level<2 ? 1 : (level*127+127)/255);
+		enqueue(0x90+channel,key,velocity);
 		voice[track]={r.channel,static_cast<unsigned char>(key),r.suppressOff!=0};
 	}
 };

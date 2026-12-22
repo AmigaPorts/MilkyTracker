@@ -6,6 +6,9 @@
 struct MidiRoute
 {
 	unsigned char channel,preset,suppressOff;
+	// Only MIDI-only instruments lack a sample volume. Zero means new slot.
+	unsigned char volumePlusOne;
+	unsigned volume() const { return volumePlusOne ? volumePlusOne-1 : 64; }
 };
 
 #endif

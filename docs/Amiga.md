@@ -449,8 +449,39 @@ from 1 to 16. Use an empty instrument for MIDI alone or a sample or MED
 synth to play both. Channel 0 disables output. Presets 1 through 128 send
 programs 0 through 127. Preset 0 leaves the current program alone.
 **Suppress off** defers normal note releases until transport stop.
+For a MIDI-only slot, **MIDI volume** sets the default level from 0 to 64.
+Sample and synth instruments use their sample level. A MED Cxx on the
+note row overrides that level. MED level 32 sends velocity 63 and level
+64 sends 127. Zero silences the note.
 These settings are stored in MED instrument slots 1 through 63. XM export
 does not retain them.
+
+#### MED commands on MIDI instruments
+
+The replayer uses the instrument's MIDI channel. Tracks addressing the
+same channel share pitch bend and controller selection. On a hybrid
+instrument the sample or synth still receives its own effect. For example,
+04xx controls MIDI modulation and also plays MED vibrato on the sample.
+
+| MED command | MIDI output |
+|---|---|
+| 05xx, then 00xx | Select a controller, then send a value. 0080 sends zero. 0000 sends nothing. |
+| 01xx / 02xx | Raise or lower pitch bend by eight times xx per tick. 0100 or 0200 centers it. |
+| 03xx / 13xx | Set absolute bend. 80 is minimum, 00 is center and 7F is near maximum. |
+| 04xx | Modulation wheel |
+| 0Axx | Polyphonic pressure on the sounding note |
+| 0Dxx | Channel pressure |
+| 0Exx | Pan |
+| 17xx | Channel volume |
+| 0FFA / 0FFB | Sustain pedal down / up |
+
+When entering a command, put the routed instrument on that row or on
+an earlier row in the same track and block. The regular one-character
+effect column uses W for 0E, J for 13 and N for 17. Stop releases held
+pedals and centers bends on affected channels. MIDI dump playback (10xx)
+and per-row preset changes (1Cxx) are still unsupported.
+
+#### Clock settings
 
 Open the dialog via **Sample → Synth** in PPUI, **Instr → Synth** in
 standard MUI or Shift-click **SYNTH** in classic MUI. **MIDI sync**
@@ -466,7 +497,7 @@ Applying these settings stops playback.
 
 CAMD runs on the application task. The audio callback queues events for
 delivery, so slow frames can add jitter. Continue does not preserve the
-position within a row. MIDI-specific MED effects remain unimplemented.
+position within a row.
 
 ### Ableton Link on AmigaOS 3.x
 

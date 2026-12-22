@@ -1,6 +1,7 @@
 // MED sample, synth and hybrid export. Use the OctaMED Pro 4 layout for classic songs and the
 // SoundStudio layout when mixing, wider samples or command pages are needed.
 #include "XModule.h"
+#include "MEDEffect.h"
 #include <algorithm>
 #include <vector>
 
@@ -33,6 +34,12 @@ unsigned volume(unsigned v) { return std::min(64u,(v*64+127)/255); }
 
 bool encode(Byte *dest, unsigned cmd, unsigned arg)
 {
+	if (MEDEffect::stored(cmd)) {
+		if (!MEDEffect::dual(cmd-MEDEffect::Base,arg)) return false;
+		dest[0]=cmd-MEDEffect::Base;
+		dest[1]=arg;
+		return true;
+	}
 	switch (cmd)
 	{
 	case 0: case 1: case 2: case 3: case 5: case 6: case 7: case 11: break;
@@ -364,7 +371,10 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 		b[meta+4]=route.channel;
 		b[meta+5]=route.preset;
 		b[settings+2]=route.suppressOff;
-		if (!samples[i]) continue;
+		if (!samples[i]) {
+			if (route.channel) b[meta+6]=route.volume();
+			continue;
+		}
 		const TXMSample &s=*samples[i];
 		b[meta+6]=volume(s.vol);
 		const MEDProgram *prog=programs[i];

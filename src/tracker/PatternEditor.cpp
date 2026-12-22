@@ -1447,8 +1447,11 @@ bool PatternEditor::writeFT2Volume(NibbleTypes nibleType, pp_uint8 value, bool w
 
 bool PatternEditor::writeEffectNumber(pp_uint8 value, bool withUndo/* = false*/, PatternAdvanceInterface* advanceImpl/* = NULL*/)
 {
-	if (value == PatternTools::MEDWaveJump && (!module || !module->medBank))
-		return false;
+	if (value == PatternTools::MEDWaveJump && (!module || !module->medBank)) {
+		bool midi=false;
+		if (module) for (const auto &route:module->header.med.midi) if (route.channel) midi=true;
+		if (!midi) return false;
+	}
 
 	if (withUndo)
 		prepareUndo();
@@ -1475,17 +1478,18 @@ bool PatternEditor::writeEffectNumber(pp_uint8 value, bool withUndo/* = false*/,
 	patternTools.getFirstEffect(eff, op);
 	patternTools.getNextEffect(eff, op);
 	
+	const pp_int32 previous=eff;
 	patternTools.convertEffectsToFT2(eff, op);
 	
 	pp_int32 newEff = value;
-	patternTools.convertEffectsFromFT2(newEff, op);
+	patternTools.encodeEffect(module,previous,newEff,op);
 	
 	if (newEff == 0x40)
 	{
 		newEff = 0x41;
 		op &= 0x0F;
 	}
-	else if (newEff >= 0x43)
+	else if (newEff >= 0x43 && newEff <= 0x4f)
 	{
 		newEff = 0x42;
 		op &= 0x0F;
@@ -1527,6 +1531,7 @@ bool PatternEditor::writeEffectOperand(NibbleTypes nibleType, pp_uint8 value, bo
 	patternTools.getFirstEffect(eff, op);
 	patternTools.getNextEffect(eff, op);
 	
+	const pp_int32 previous=eff;
 	patternTools.convertEffectsToFT2(eff, op);
 	
 	if (nibleType == NibbleTypeHigh)
@@ -1540,11 +1545,11 @@ bool PatternEditor::writeEffectOperand(NibbleTypes nibleType, pp_uint8 value, bo
 		op |= (pp_int32)value;
 	}
 	
-	patternTools.convertEffectsFromFT2(eff, op);
+	patternTools.encodeEffect(module,previous,eff,op);
 	
 	if (eff == 0x40)
 		eff = 0x41;
-	if (eff >= 0x43)
+	if (eff >= 0x43 && eff <= 0x4f)
 		eff = 0x42;
 	
 	patternTools.setEffect(1, eff, op);

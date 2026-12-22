@@ -894,7 +894,7 @@ void testPaulaSplit()
 void testMidi()
 {
 	XIInstrument slot;
-	slot.midi={16,128,1};
+	slot.midi={16,128,1,0};
 	XIInstrument copied(slot);
 	slot=XIInstrument();
 	CHECK(!slot.midi.channel && copied.midi.channel==16);
@@ -903,7 +903,7 @@ void testMidi()
 
 	unsigned msg;
 	MidiRoute route[63]={};
-	route[0]={16,128,0};
+	route[0]={16,128,0,0};
 	MidiStream stream(true,true,2);
 	auto expect=[&](unsigned word) { CHECK(stream.pop(msg) && msg==word); };
 	stream.start();
@@ -936,7 +936,7 @@ void testMidi()
 	CHECK(!stream.pop(msg));
 
 	// With note-off suppression, ending the song still silences every key.
-	route[0]={1,0,1};
+	route[0]={1,0,1,0};
 	stream.note(0,route,1,49,255,false);
 	stream.note(0,route,0,50,255,false);
 	expect(0x903c7f00);
@@ -1003,6 +1003,132 @@ void testMidi()
 		CHECK(!midi.pop(msg));
 		player.stopPlaying();
 	}
+}
+
+void testMEDMidiEffects()
+{
+	// MMD1 at two ticks per row. Include commands whose operands are
+	// normally rescaled, discarded, or interpreted as portamento.
+	const mp_ubyte rows[][4]={
+		{1,1,5,7}, {0,0,0,0x80}, {0,0,4,0x3c}, {0,0,10,0x35},
+		{0,0,13,0x40}, {0,0,14,0x41}, {0,0,1,2}, {0,0,2,1},
+		{0,0,1,0}, {0,0,3,0x80}, {0,0,15,0xfa}, {0,0,15,0xfb},
+		{2,1,12,32}, {0,0,0,0}
+	};
+	for (bool externalOnly : {true,false}) {
+		Fixture b(1);
+		b[68]=3; b[70]=48; b[64+767]=16; b[64+769]=2;
+		if (externalOnly) b.dword(868,0);
+		b.word(962,13);
+		for (unsigned r=0;r<14;++r) std::memcpy(b.data()+968+r*16,rows[r],4);
+		XModule m;
+		CHECK(b.load(m)==MP_OK);
+		convertForEditor(m,"milkyplay-controls.xm");
+		const char *file="milkyplay-controls.med";
+		reserveOutput(file);
+		CHECK(m.saveMEDModule(file)==MP_OK);
+		CHECK(m.loadModule(file)==MP_OK);
+		std::remove(file);
+		if (externalOnly) CHECK(m.header.med.midi[0].volume()==48);
+		else {
+			const char *xm="milkyplay-vibrato.xm";
+			reserveOutput(xm);
+			CHECK(m.saveExtendedModule(xm)==MP_OK);
+			XModule pcm;
+			CHECK(pcm.loadModule(xm)==MP_OK);
+			std::remove(xm);
+			const auto *fx=pcm.phead[0].patternData+2*6*pcm.phead[0].channum+4;
+			CHECK(fx[0]==4 && fx[1]==0x3f);
+		}
+
+		struct Output : Paula {
+			BlockTiming beginBlock(const TXMHeader *,unsigned,mp_uint32 &) override { return {1,true}; }
+		} output;
+		MixerProxyHardwareOut proxy(4,&output);
+		MidiStream stream(true,true,0);
+		PlayerSTD player(22050);
+		player.setMidiStream(&stream);
+		player.setBufferSize(512);
+		CHECK(player.startPlaying(&m)==MP_OK);
+		stream.start();
+		auto tick=[&](unsigned a=0,unsigned b=0) {
+			stream.pulse();
+			CHECK(proxy.lock(512,8));
+			player.mix(&proxy);
+			proxy.unlock(NULL);
+			unsigned msg;
+			if (a) CHECK(stream.pop(msg) && msg==a);
+			if (b) CHECK(stream.pop(msg) && msg==b);
+			CHECK(!stream.pop(msg));
+		};
+		tick(0x92305f00); tick();
+		tick(0xb2070000); tick();
+		tick(0xb2013c00); tick();
+		tick(0xa2303500); tick();
+		tick(0xd2400000); tick();
+		tick(0xb20a4100); tick();
+		tick(0xe2104000); tick(0xe2204000);
+		tick(0xe2184000); tick(0xe2104000);
+		tick(0xe2004000); tick();
+		tick(0xe2000000); tick();
+		tick(0xb2407f00); tick();
+		tick(0xb2400000); tick();
+		tick(0x82300000,0x92313f00);
+		player.stopPlaying();
+	}
+
+	// Two SoundStudio pages in one cell. Selection must precede value.
+	Fixture pair(3);
+	pair[68]=1;
+	pair[970]=5; pair[971]=0x5c;
+	pair.dword(964,1000); pair.dword(1012,1040);
+	pair.word(1040,1); pair.dword(1044,1060); pair[1061]=0x80;
+	XModule pages;
+	CHECK(pair.load(pages)==MP_OK);
+	convertForEditor(pages,"milkyplay-paired.xm");
+	const char *out="milkyplay-paired.med";
+	reserveOutput(out);
+	CHECK(pages.saveMEDModule(out)==MP_OK && pages.loadModule(out)==MP_OK);
+	std::remove(out);
+	const auto *cell=pages.phead[0].patternData;
+	CHECK(pages.phead[0].effnum==2 && cell[2]==MEDEffect::Base+5 && cell[3]==0x5c);
+	CHECK(cell[4]==MEDEffect::Base && cell[5]==0x80);
+
+	MidiRoute routes[63]={};
+	routes[0]={1,0,0,0};
+	routes[1]={16,0,0,0};
+	MidiStream stream(false,true,0);
+	unsigned msg;
+	auto expect=[&](unsigned word) { CHECK(stream.pop(msg) && msg==word); };
+	stream.start();
+	stream.note(0,routes,1,0,255,false);
+	stream.note(1,routes,2,0,255,false);
+	stream.note(2,routes,1,0,255,false);
+	stream.medEffect(0,routes,5,0x5c,true);
+	stream.medEffect(1,routes,5,0x40,true);
+	stream.medEffect(2,routes,0,1,true);
+	expect(0xb05c0100);
+	stream.medEffect(1,routes,0,0x7f,true);
+	expect(0xbf407f00);
+	stream.medEffect(0,routes,3,0x7f,true);
+	expect(0xe0407f00);
+	stream.medEffect(2,routes,1,255,false);
+	expect(0xe07f7f00);
+	stream.medEffect(1,routes,0x13,0x80,true);
+	expect(0xef000000);
+	stream.medEffect(1,routes,2,1,false);
+	expect(0xef000000);
+	stream.medEffect(1,routes,0x17,92,true);
+	expect(0xbf075c00);
+	stream.medEffect(1,routes,0x0a,12,true); // no sounding key
+	stream.medEffect(1,routes,4,128,true);
+	stream.medEffect(1,routes,0x0d,255,true);
+	stream.medEffect(1,routes,0,0,true);
+	stream.stop();
+	expect(0xe0004000);
+	expect(0xbf400000);
+	expect(0xef004000);
+	CHECK(!stream.pop(msg));
 }
 
 void testClassicMeters()
@@ -1710,6 +1836,7 @@ int main(int argc, char **argv)
 	testMEDHoldDecay();
 	testClassicTempo();
 	testMidi();
+	testMEDMidiEffects();
 	testClassicMeters();
 	for (unsigned flags=0;flags<8;++flags) testMEDPlayFlags(flags&1,flags&2,flags&4);
 	testPaulaSplit();
