@@ -295,6 +295,19 @@ void testMED(unsigned v)
 	m.phead[0].patternData[2]=0x1c;
 	std::remove(output);
 
+	// FILES can export both four-channel and extended Titan modules.
+	const char *tmm="milkyplay-edit.tmm";
+	for (int extended=0;extended<2;++extended) {
+		reserveOutput(tmm);
+		CHECK(m.saveMagicalModule(tmm,extended!=0)==MP_OK);
+		CHECK(copy.loadModule(tmm)==MP_OK && copy.getType()==XModule::ModuleType_TMM);
+		CHECK(copy.header.channum==4 && copy.header.ordnum==1);
+		CHECK(copy.phead[0].patternData[1]==1 && copy.smp[0].sample);
+		// ProTracker silences the first word of non-looping samples.
+		CHECK(copy.smp[0].getSampleValue(0)==(extended ? 42 : 0));
+		std::remove(tmm);
+	}
+
 	// Exercise the XM intermediate used by the editor's openSong path.
 	const char *xm="milkyplay-edit.xm";
 	reserveOutput(xm);

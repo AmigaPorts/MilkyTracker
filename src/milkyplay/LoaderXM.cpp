@@ -81,11 +81,12 @@ mp_sint32 LoaderXM::load(XMFileBase& f, XModule* module)
 
 	fileSize = f.sizeWithBaseOffset();
 
-	if(module->type == XModule::ModuleType_TMM) {
-		f.read(&header->sig,1,7);
-	} else {
-		f.read(&header->sig,1,17);
-	}
+	// A reused module still carries the preceding song's type until this
+	// load succeeds. Read the current signature to distinguish extended TMM.
+	f.read(header->sig,1,7);
+	const bool isMagic=!memcmp(header->sig,"Magic:",6);
+	if (!isMagic)
+		f.read(header->sig+7,1,10);
 	f.read(&header->name,1,20);
 	f.read(&header->whythis1a,1,1);
 	header->whythis1a=0;
@@ -499,7 +500,7 @@ mp_sint32 LoaderXM::load(XMFileBase& f, XModule* module)
 				f.read(&instr[y].type,1,1);
 
 				// MAGIC
-				if(module->type == XModule::ModuleType_TMM && instr[y].type == 0x71) {
+				if(isMagic && instr[y].type == 0x71) {
 					f.seekWithBaseOffset(cpos);
 
 					f.read(&instr[y].tmm.extensions, sizeof(TTMMExtensions), 1);
@@ -564,7 +565,7 @@ mp_sint32 LoaderXM::load(XMFileBase& f, XModule* module)
 			memset(smpReloc, 0, sizeof(smpReloc));
 
 			// MAGIC: Our synth instruments always have exactly one sample
-			if(module->type == XModule::ModuleType_TMM && instr[y].tmm.type > 0) {
+			if(isMagic && instr[y].tmm.type > 0) {
 				instr[y].samp = 1;
 			}
 
@@ -710,7 +711,7 @@ mp_sint32 LoaderXM::load(XMFileBase& f, XModule* module)
 							smp[s].looplen>>=1;
 						}
 
-						if(module->type == XModule::ModuleType_TMM && instr[y].tmm.type > 0) {
+						if(isMagic && instr[y].tmm.type > 0) {
 							TMM* tmm = new TMM(44100, 16);
 							short* data = new short[32768];
 

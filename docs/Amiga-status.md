@@ -81,8 +81,10 @@ gadget bounds so moving it leaves the swatch borders intact.
 
 FILES now builds the upper panel from the same layout on PPUI and MUI.
 Across 11 states, the toolbar matched outside the filesystem path and
-the active field’s 8×8 cursor. PPUI saved MED, XM, XI, WAV and IFF from
-the page and reopened a MED on PLAY. Tests also covered overwrite
+the active field’s 8×8 cursor. PPUI saved and reopened MED, XM, TMM and
+MOD through FILES and exported XI, WAV and IFF. Both TMM variants now
+reload on 64-bit hosts. A regression test also loads XM immediately after
+TMM in the same editor. Tests covered overwrite
 cancellation, linked original protection and saving one or all songs.
 The lower file list still differs by platform. Desktop MIDI message and
 keymap files still use separate dialogs.
