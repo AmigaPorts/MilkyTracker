@@ -113,6 +113,7 @@ private:
 	{
 	private:
 		mp_ubyte* buffer;
+		mp_sint32 sourceSlotSize;
 		
 		PatternEditorTools::Position selectionStart, selectionEnd;
 

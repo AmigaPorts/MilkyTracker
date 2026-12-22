@@ -725,7 +725,11 @@ class Session
 					slot[1]=index;
 				} else {
 					if (!pat.effnum) return false;
-					auto *fx=slot+2*pat.effnum;
+					// Edit the same command that cell() displays, including
+					// sparse SoundStudio pages and a lone volume command.
+					auto *fx=slot+(pat.effnum==1 ? 2 : 4);
+					for (unsigned j=0;j<pat.effnum;++j)
+						if (slot[2+2*j] || slot[3+2*j]) fx=slot+2+2*j;
 					int cmd=fx[0], arg=fx[1];
 					if (cmd==XModule::MEDSynthJump) cmd=14;
 					else if (cmd==MEDEffect::Dump) cmd=0x10;

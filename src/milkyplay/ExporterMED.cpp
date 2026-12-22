@@ -175,7 +175,12 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 	{
 		const TXMPattern &p=phead[i];
 		widths[i]=p.medTracks ? std::min<unsigned>(p.medTracks,h.channum) : h.channum;
-		if (p.rows>3200 || p.effnum>MP_NUMEFFECTS) return MP_UNSUPPORTED;
+		if (p.rows>3200 || p.effnum>MP_NUMEFFECTS || (p.medPages && p.medPages>=p.effnum))
+			return MP_UNSUPPORTED;
+		if (p.medPages) {
+			studio=true;
+			pages[i]=p.medPages;
+		}
 		if (!p.patternData) continue;
 		if (!p.rows) return MP_UNSUPPORTED;
 		if (p.rows>256) studio=true;
@@ -189,7 +194,7 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 			for (unsigned e=0; e<p.effnum; ++e)
 				{
 					unsigned cmd=slot[2+2*e], arg=slot[3+2*e];
-					if (cmd || arg) ++commands;
+					if (cmd || arg) commands=p.medPages ? e+1 : commands+1;
 					if (!spd && beat!=4 && (cmd==0x16 || (cmd==15 && arg>=32))) {
 						unsigned v=tempoForRows(arg,beat);
 						if (v<7 || v>0xf0 || (v*beat+2)/4!=arg) beat=4;
@@ -344,6 +349,9 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 			{
 				Byte cmd=slot[2+e*2], arg=slot[3+e*2];
 				if (!cmd && !arg) continue;
+				// A blank page between two commands is significant for
+				// effects that remember their last operand per column.
+				if (p.medPages) page=e;
 				Byte *dest=page ? b.data()+extra[page-1]+cell*2 : out+2;
 				if (!MEDPatternEffect::encode(dest,cmd,arg)) return MP_UNSUPPORTED;
 				// Only Cxx uses packed decimal. Sample, track and master levels

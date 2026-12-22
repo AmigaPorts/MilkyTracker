@@ -166,6 +166,7 @@ inline void exchange(TXMPattern &a,TXMPattern &b)
 	using std::swap;
 	swap(a.len,b.len); swap(a.ptype,b.ptype); swap(a.rows,b.rows);
 	swap(a.effnum,b.effnum); swap(a.channum,b.channum); swap(a.medTracks,b.medTracks);
+	swap(a.medPages,b.medPages);
 	swap(a.patdata,b.patdata); swap(a.patternData,b.patternData);
 }
 
@@ -177,6 +178,7 @@ inline bool insert(XModule &m,unsigned index,const TXMPattern &model,unsigned ro
 	TXMPattern blank={};
 	blank.channum=model.channum;
 	blank.medTracks=width;
+	blank.medPages=model.medPages;
 	blank.effnum=model.effnum;
 	blank.rows=rows;
 	blank.patternData=new(std::nothrow) mp_ubyte[rows*stride(blank)]();
@@ -227,6 +229,7 @@ inline bool join(XModule &m,unsigned index)
 	if (!next.patternData || next.effnum!=p.effnum || next.channum!=p.channum ||
 	    !changeRows(p,Resize,0,p.rows+next.rows)) return false;
 	memcpy(p.patternData+offset,next.patternData,next.rows*stride(next));
+	p.medPages=std::max(p.medPages,next.medPages);
 	p.medTracks=p.medTracks && next.medTracks ? std::max(p.medTracks,next.medTracks) : 0;
 	m.clearHighlights(index);
 	return remove(m,index+1);

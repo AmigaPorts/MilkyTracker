@@ -885,12 +885,21 @@ writes a regular MMD1 or MMD3 module.
 Use the disk menu's `.med` option to export PCM, synth and hybrid instruments.
 The exporter writes MMD1 for classic songs with up to 16 columns
 per block. It uses MMD3 for wider samples, additional tracks, lower notes
-and multiple effects. Classic MED block widths, split mode and RGB4
-colours are preserved across the temporary XM conversion. A split-mode
-SPD tempo must fit one of the ten DMA rates. Four-channel SPD needs
-MMD1 output. The editor defaults to XM when opening MED. Export
-to a new file and keep the original. The editor converts through XM, so
-conversion can lose commands, sequence structure, note ranges and precision.
+and multiple effects. A split-mode SPD tempo must fit one of the ten
+DMA rates. Four-channel SPD needs MMD1 output.
+
+The editor opens MED directly in PPUI and both MUI layouts. It keeps
+the decoded notes, block widths, line marks, unused blocks, split mode,
+RGB4 colours and live synth programs in memory. It maps samples into
+16 editor slots per instrument without copying the audio. SoundStudio
+blocks retain up to four command columns, including gaps between pages.
+Whole-cell edits move those columns together. When pasting into a
+narrower block, only columns that fit the destination are copied.
+
+The editor still defaults to XM when opening MED. Choose MED to keep
+the additional commands and export to a new file. XM can lose effects,
+note range and precision. XM export rejects MED blocks longer than 256
+rows if they would be included in the output.
 Export rejects some unsupported features before opening the destination,
 including arbitrary XM envelopes, multiple mapped samples, nonzero restart
 positions and unencodable effects.
@@ -1003,8 +1012,9 @@ The following limitations still apply.
 * MilkyPlay accepts up to 64 tracks from MED. The editor limits songs
   to 32 channels. The order and pattern tables each hold 256 entries.
 * Hold extensions, unusual table commands,
-  timing and pitch can still differ from the original player. The XM
-  conversion can drop extra command pages and trailing unused blocks.
+  timing and pitch can still differ from the original player. The active
+  song uses a flattened play sequence. Command pages beyond the fourth
+  column are ignored. The editor has no dedicated command page selector.
 * **All** requires readable song records in one format. If the editor
   cannot preserve a linked song, it offers only **Current** and **Cancel**.
   If a classic song edit needs SoundStudio features such as 16-bit samples,
@@ -1091,8 +1101,8 @@ to identical 44.72-second WAVs with milkycli at 22,050 Hz. This compares
 two MilkyPlay renders. It does not establish a sample-accurate match to
 OctaMED's hardware playback.
 
-The optional `--editor` step includes the temporary XM conversion used by
-the tracker. Fairlight, Fugue and Jarre-Like.MED produced byte-identical
+The optional `--editor` step prepares the same 32-channel pattern storage
+and sample slots as the tracker. Fairlight, Fugue and Jarre-Like.MED produced byte-identical
 MilkyPlay WAVs before and after each round trip. OctaMED Professional
 v4.00 loaded and played the MMD1 exports of Fugue and Jarre-Like.MED.
 Its synth panel showed waveforms 0 through 16 for Fugue instrument 4.

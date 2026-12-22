@@ -405,6 +405,7 @@ struct TXMPattern
 	mp_uword	rows;
 	mp_ubyte	effnum;
 	mp_ubyte	channum;
+	mp_ubyte	medPages;  // extra SoundStudio command pages, including empty ones
 	mp_ubyte	medTracks; // logical MED block width before expansion in the editor
 	mp_uword	patdata;
 	mp_ubyte*   patternData;
@@ -793,13 +794,15 @@ public:
 	mp_sint32		loadModule(XMFileBase& f, bool scanForSubSongs = false, unsigned medSong = 0);
 	mp_sint32		loadModule(const SYSCHAR* fileName, bool scanForSubSongs = false, unsigned medSong = 0);
 
+	// Expand a freshly loaded MED into the tracker's instrument and pattern layout.
+	bool prepareMEDEditor(unsigned channels);
+
 	///////////////////////////////////////////////////
 	// Module exporters								 //
 	///////////////////////////////////////////////////
 	mp_sint32		saveMEDModule(const SYSCHAR* fileName, bool includeInfo=true, bool stripPaths=false,
 								  const MEDCollection* collection=NULL);
-	enum class XMUsage { Export, EditorTransfer };
-	mp_sint32		saveExtendedModule(const SYSCHAR* fileName, bool isMagic = false, const char* trackerString = NULL, XMUsage usage = XMUsage::Export);	// FT2 (.XM)
+	mp_sint32		saveExtendedModule(const SYSCHAR* fileName, bool isMagic = false, const char* trackerString = NULL);	// FT2 (.XM)
 	mp_sint32		saveProtrackerModule(const SYSCHAR* fileName, bool isMagic = false); 									// Protracker compatible (.MOD)
 	mp_sint32		saveMagicalModule(const SYSCHAR* fileName, bool isExtended = true);										// Titan's Magic Module (.TMM)
 

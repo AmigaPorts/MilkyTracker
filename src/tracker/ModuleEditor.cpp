@@ -29,7 +29,6 @@
 #include "MEDWaveBank.h"
 #include "MEDTranspose.h"
 #include "BlockEditor.h"
-#include "MEDEditorState.h"
 #include "PatternEditor.h"
 #include "SampleEditor.h"
 #include "FilterParameters.h"
@@ -686,7 +685,9 @@ void ModuleEditor::validateInstruments()
 				lastUsedInstrument = j;
 			}
 
-			module->smp[s].flags = 3;
+			// MED sets panning per track. A note must not reset it to the
+			// sample's default pan when the tracker uses FT2 playback.
+			module->smp[s].flags = (module->header.flags & XModule::MODULE_MEDTIMING) ? 1 : 3;
 		}
 
 		instruments[i].instrument->samp = 16;
@@ -839,7 +840,11 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 
 	XModule::ModuleTypes type = XModule::ModuleType_NONE;
 
-	if (!isMagicMOD && module->getType() == XModule::ModuleType_TMM) {
+	if (module->getType()==XModule::ModuleType_MED) {
+		type=module->getType();
+		res=module->prepareMEDEditor(TrackerConfig::numPlayerChannels);
+	}
+	else if (!isMagicMOD && module->getType() == XModule::ModuleType_TMM) {
 		type = module->getType();
 	}
 	else if (module->getType() != XModule::ModuleType_XM)
@@ -862,25 +867,21 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 			}
 		}
 
-		MEDEditorState medState;
 		PPSystemString tempFile(getTempFilename());
 #if !defined(__AMIGA__)
 		try
 		{
 #endif
-			res = module->saveExtendedModule(tempFile, isMagicMOD, NULL, XModule::XMUsage::EditorTransfer) == MP_OK;
+			res = module->saveExtendedModule(tempFile, isMagicMOD) == MP_OK;
 			if(!res)
 				return res;
 
-			if (type == XModule::ModuleType_MED) medState.capture(*module);
 			res = module->loadModule(tempFile) == MP_OK;
 #if !defined(__AMIGA__)
 		} catch (const std::bad_alloc &) {
 			return false;
 		}
 #endif
-		if (res && type == XModule::ModuleType_MED)
-			medState.restore(*module);
 		// restore one shot looping flag
 		if (isMagicMOD || type == XModule::ModuleType_MOD)
 		{
@@ -909,9 +910,10 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 
 		buildInstrumentTable();
 
-		// expand patterns to 32 channels width
-		for (mp_sint32 i = 0; i < module->header.patnum; i++)
-			getPattern(i);
+		// MED blocks were expanded together with their effect columns.
+		if (type!=XModule::ModuleType_MED)
+			for (mp_sint32 i = 0; i < module->header.patnum; i++)
+				getPattern(i);
 
 		PPSystemString strFileName = preferredFileName ? preferredFileName : fileName;
 
@@ -1160,6 +1162,9 @@ void ModuleEditor::cleanUnusedPatterns()
 	{
 		TXMPattern* pattern = &module->phead[i];
 
+		// Even an empty MED block outside the order list has a stored
+		// width, length and potentially line marks.
+		if (pattern->medTracks) break;
 		if (pattern->patternData == NULL)
 			continue;
 

@@ -308,6 +308,7 @@ struct MED
 		pat.rows = rows;
 		pat.channum = tracks;
 		pat.medTracks = tracks;
+		pat.medPages = extra;
 		pat.effnum = extra+1;
 		h.channum = std::max<unsigned>(h.channum,tracks);
 		unsigned stride = 2+pat.effnum*2;
@@ -972,4 +973,57 @@ mp_sint32 LoaderMED::load(XMFileBase &file, XModule *module)
 		if (!offset) return MP_LOADER_FAILED;
 	}
 	return MED(bytes.get(),size,*module,offset).read();
+}
+
+bool XModule::prepareMEDEditor(unsigned channels)
+{
+	if (getType()!=ModuleType_MED || channels<header.channum || channels>64 ||
+	    header.insnum*16>MP_MAXSAMPLES) return false;
+
+	// The MED loader packs each instrument's samples consecutively. Move
+	// descriptors backwards into the editor's 16 slots per instrument. PCM
+	// stays in the sample pool, including wave zero of live synth programs.
+	unsigned count=0;
+	for (unsigned i=0;i<header.insnum;++i) count+=instr[i].samp;
+	if (count!=header.smpnum) return false;
+	for (unsigned i=header.insnum;i-- > 0;) {
+		auto &ins=instr[i];
+		const unsigned base=i*16;
+		count-=ins.samp;
+		for (unsigned j=ins.samp;j-- > 0;) smp[base+j]=smp[count+j];
+		for (unsigned j=ins.samp;j<16;++j) smp[base+j]=TXMSample();
+		for (auto &index : ins.snum)
+			index=ins.samp ? base+(index-count) : base;
+	}
+	header.smpnum=header.insnum*16;
+
+	// Widen tracks and single-command cells together. The tracker expects
+	// a volume pair followed by an effect pair. A block with command pages
+	// already has at least two pairs and their execution order matters.
+	for (unsigned i=0;i<header.patnum;++i) {
+		auto &p=phead[i];
+		if (p.channum==channels && p.effnum>=2) continue;
+		const unsigned in=2+2*p.effnum, out=std::max(6u,in);
+		auto *data=new(std::nothrow) Byte[p.rows*channels*out]();
+		if (!data) return false;
+		const Byte *src=p.patternData;
+		for (unsigned row=0;row<p.rows;++row) {
+			Byte *dst=data+row*channels*out;
+			if (in==out) {
+				memcpy(dst,src,p.channum*in);
+				src+=p.channum*in;
+				continue;
+			}
+			for (unsigned c=0;c<p.channum;++c,src+=in,dst+=out) {
+				dst[0]=src[0]; dst[1]=src[1];
+				Byte *fx=dst+(src[2]==0x0c ? 2 : 4);
+				fx[0]=src[2]; fx[1]=src[3];
+			}
+		}
+		delete[] p.patternData;
+		p.patternData=data;
+		p.channum=channels;
+		p.effnum=(out-2)/2;
+	}
+	return true;
 }

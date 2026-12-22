@@ -421,7 +421,10 @@ set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT t
 option(MILKYPLAY_TESTS "Build MilkyPlay regression tests" OFF)
 if(MILKYPLAY_TESTS)
     enable_testing()
-    add_executable(milkyplay_tests tests/MEDAndMixer.cpp)
+    add_executable(milkyplay_tests tests/MEDAndMixer.cpp
+        src/tracker/PatternEditorTools.cpp src/tracker/PatternTools.cpp)
+    target_include_directories(milkyplay_tests PRIVATE src/ppui
+        src/ppui/osinterface/posix src/ppui/osinterface/win32)
     target_link_libraries(milkyplay_tests PRIVATE milkyplay)
     add_test(NAME med_and_mixer COMMAND milkyplay_tests)
     add_executable(tracker_layout_tests tests/TrackerLayout.cpp src/tracker/TrackerLayout.cpp)

@@ -3,6 +3,7 @@
 #include "MEDSongList.h"
 #include "XIInstrument.h"
 #include "../src/tracker/BlockEditor.h"
+#include "../src/tracker/PatternEditorTools.h"
 #include "../src/tracker/MEDTranspose.h"
 #include "../src/tracker/MEDRange.h"
 #include "../src/tracker/MEDPaths.h"
@@ -17,7 +18,6 @@
 #include "../src/tracker/MEDKeyEditor.h"
 #include "../src/tracker/amiga/MEDShortcuts.h"
 #include "../src/tracker/amiga/ClassicPreferences.h"
-#include "MEDEditorState.h"
 #include "ChannelMixer.h"
 #include "PlayerSTD.h"
 #include "MidiStream.h"
@@ -403,15 +403,107 @@ void testWaveSwitch(XModule &m)
 	player.stopPlaying();
 }
 
-void convertForEditor(XModule &m, const char *path)
+void testMEDNativeEditor()
 {
-	reserveOutput(path);
-	CHECK(m.saveExtendedModule(path,false,NULL,XModule::XMUsage::EditorTransfer)==MP_OK);
-	MEDEditorState state;
-	state.capture(m);
-	CHECK(m.loadModule(path)==MP_OK);
-	state.restore(m);
-	std::remove(path);
+	// An odd number of tracks, four command columns, a gap in one row,
+	// notes outside XM's range and an unsequenced block with a line mark.
+	Fixture f(3);
+	f.resize(14000);
+	f.dword(4,f.size());
+	f.word(64+520,5);
+	f.word(64+504,2);
+	f.dword(16,944); f.dword(944,960); f.dword(948,1300);
+	f.dword(964,1000); f.dword(1012,1040);
+	f.word(1040,3);
+	for (int i=0;i<3;++i) f.dword(1044+4*i,1060+16*i);
+	f[968]=108;
+	f[1060]=12; f[1061]=0x20;
+	f[1076]=15; f[1077]=140;
+	f[1092]=0x19; f[1093]=1;
+	f[972]=1; f[973]=1;
+	f[1094]=9; f[1095]=3;
+	f.word(1300,1); f.word(1302,2999);
+	f.dword(1304,13400); f.dword(13400,13500);
+	f.dword(13500+4*93,1<<23);
+	XModule m;
+	CHECK(f.load(m)==MP_OK);
+	CHECK(!m.prepareMEDEditor(4));
+	CHECK(m.prepareMEDEditor(32));
+	auto &p=m.phead[0];
+	CHECK(m.header.channum==5 && p.channum==32 && p.medTracks==4 && p.effnum==4);
+	CHECK(m.header.patnum==2 && m.header.ordnum==1 && m.highlighted(1,2999));
+	CHECK(m.phead[1].rows==3000 && m.phead[1].medTracks==1 && m.phead[1].effnum==2);
+	const auto *cell=p.patternData;
+	CHECK(cell[0]==120 && cell[10]==13 && cell[18]==0x1c && cell[19]==3);
+	for (unsigned i=20;i<32*10;++i) CHECK(!cell[i]);
+	const char *out="milkyplay-pages.med";
+	reserveOutput(out);
+	XModule saved;
+	CHECK(m.saveMEDModule(out)==MP_OK && saved.loadModule(out)==MP_OK);
+	std::remove(out);
+	CHECK(saved.header.channum==5 && saved.phead[0].effnum==4);
+	CHECK(saved.phead[0].channum==4 && !memcmp(saved.phead[0].patternData,cell,40));
+	CHECK(saved.phead[1].rows==3000 && saved.highlighted(1,2999));
+
+	const char *xm="milkyplay-pages.xm";
+	reserveOutput(xm);
+	m.header.ord[0]=1;
+	CHECK(m.saveExtendedModule(xm)==MP_UNSUPPORTED);
+	m.header.ord[0]=0;
+	CHECK(m.saveExtendedModule(xm)==MP_OK);
+	std::remove(xm);
+	CHECK(!memcmp(cell,saved.phead[0].patternData,40));
+
+	// Whole-cell movement includes all pages. Partial selections leave
+	// the hidden columns alone, even at a nonzero selection origin.
+	PatternEditorTools tools(&p);
+	CHECK(tools.moveSelection({0,0,0},{1,0,7},2,0,true));
+	CHECK(!memcmp(cell+20,saved.phead[0].patternData,20));
+	for (int i=0;i<20;++i) CHECK(!cell[i]);
+	tools.clearSelection({2,0,5},{3,0,2});
+	CHECK(cell[20]==120 && !cell[24] && cell[28]==9 && !cell[30] && cell[39]==3);
+	mp_ubyte narrow[6]={}, wide[10]={};
+	PatternEditorTools::slotCopy(narrow,p.patternData+20,0,7,6,10);
+	PatternEditorTools::slotCopy(wide,p.patternData+20,0,7,10,10);
+	PatternEditorTools::slotCopy(wide,narrow,0,7,10,6,true);
+	CHECK(wide[8]==9 && wide[9]==1);
+	PatternEditorTools::slotCopy(wide,narrow,0,7,10,6);
+	CHECK(!wide[8] && !wide[9]);
+
+	// There is no room in this row for three extra speed commands
+	// per track. XM export must never push them to the next row.
+	Fixture dense(3);
+	dense.word(962,1);
+	dense.dword(964,1000); dense.dword(1012,1040);
+	dense.word(1040,3);
+	for (int page=0;page<3;++page) {
+		dense.dword(1044+4*page,1060+16*page);
+		for (int c=0;c<4;++c) {
+			dense[970+4*c]=9; dense[971+4*c]=6;
+			dense[1060+16*page+2*c]=9;
+			dense[1061+16*page+2*c]=page+1;
+		}
+	}
+	CHECK(dense.load(m)==MP_OK && m.prepareMEDEditor(32));
+	reserveOutput(xm);
+	CHECK(m.saveExtendedModule(xm)==MP_OK && saved.loadModule(xm)==MP_OK);
+	std::remove(xm);
+	CHECK(saved.phead[0].rows==2 && saved.phead[0].channum==4);
+	for (unsigned i=24;i<48;++i) CHECK(!saved.phead[0].patternData[i]);
+
+	// The second instrument is empty. The third maps different octaves
+	// to two waveforms. The PCM addresses and all 120 mappings survive.
+	Fixture bank(1);
+	bank[64+787]=3;
+	bank.dword(876,1230); bank.dword(1230,24); bank.word(1234,3);
+	bank[1236]=12; bank[1244]=34;
+	CHECK(bank.load(m)==MP_OK && m.header.smpnum==3);
+	const auto *first=m.smp[1].sample, *second=m.smp[2].sample;
+	CHECK(m.prepareMEDEditor(32) && m.header.smpnum==48);
+	CHECK(!m.smp[1].sample && !m.smp[2].sample && !m.smp[16].sample);
+	CHECK(m.smp[32].sample==first && m.smp[33].sample==second);
+	CHECK(m.instr[2].snum[0]==33 && m.instr[2].snum[119]==32);
+	CHECK(m.instr[1].snum[0]==16 && m.smp[0].sample[0]==42);
 }
 
 void testMMDC()
@@ -430,7 +522,7 @@ void testMMDC()
 	CHECK(m.phead[0].rows==2 && m.phead[0].channum==4);
 	CHECK(!memcmp(m.phead[0].patternData,reference.phead[0].patternData,32));
 	CHECK(m.smp[0].samplen==16 && m.smp[0].getSampleValue(0)==42);
-	convertForEditor(m,"milkyplay-mmdc.xm");
+	CHECK(m.prepareMEDEditor(m.header.channum));
 	const char *out="milkyplay-mmdc.med";
 	reserveOutput(out);
 	CHECK(m.saveMEDModule(out)==MP_OK && m.loadModule(out)==MP_OK);
@@ -505,7 +597,7 @@ void testMEDVolumes()
 		if (version<2) b[64+785]=54; // Track 15, unused by this four-track block
 		XModule m;
 		CHECK(b.load(m)==MP_OK);
-		convertForEditor(m,"milkyplay-volumes.xm");
+		CHECK(m.prepareMEDEditor(m.header.channum));
 		CHECK(m.header.mainvol==XModule::vol64to255(37));
 		CHECK(m.header.trackVolume(0)==32 && m.header.trackVolume(1)==0);
 		CHECK(m.header.trackVolume(15)==(version<2 ? 54 : 64));
@@ -573,7 +665,7 @@ void testMEDRange()
 	b.word(962,9);
 	XModule m;
 	CHECK(b.load(m)==MP_OK);
-	convertForEditor(m,"milkyplay-range.xm");
+	CHECK(m.prepareMEDEditor(m.header.channum));
 	auto &p=m.phead[0];
 	CHECK(p.channum>=4 && p.rows==10 && p.effnum>=2);
 	auto at=[&](int x,int y){return cell(p,x,y);};
@@ -635,7 +727,7 @@ void testBlockEditor()
 	b.dword(1096,1);
 	XModule m;
 	CHECK(b.load(m)==MP_OK && m.highlighted(0,0));
-	convertForEditor(m,"milkyplay-block.xm");
+	CHECK(m.prepareMEDEditor(m.header.channum));
 	CHECK(m.highlighted(0,0));
 	auto &p=m.phead[0];
 	CHECK(changeRows(p,Resize,0,64));
@@ -688,7 +780,10 @@ void testBlockEditor()
 	CHECK(!join(m,0) && !changeRows(p,Resize,0,257));
 	CHECK(insert(m,1,p,37,4));
 	highlight(m,1,36,37);
-	convertForEditor(m,"milkyplay-empty-block.xm");
+	reserveOutput(out);
+	CHECK(m.saveMEDModule(out)==MP_OK && m.loadModule(out)==MP_OK);
+	std::remove(out);
+	CHECK(m.prepareMEDEditor(m.header.channum));
 	CHECK(m.header.patnum==2 && m.phead[1].rows==37 && m.highlighted(1,36));
 }
 
@@ -749,7 +844,7 @@ void testMEDHoldDecay()
 		b[1121]=decay;
 		XModule m;
 		CHECK(b.load(m)==MP_OK && m.smp[0].venvnum);
-		convertForEditor(m,"milkyplay-gate.xm");
+		CHECK(m.prepareMEDEditor(m.header.channum));
 		CHECK(m.smp[0].venvnum);
 		auto &env=m.venvs[m.smp[0].venvnum-1];
 		CHECK(m.header.med.sampleGate[0].matches(env));
@@ -789,7 +884,7 @@ void testClassicTempo()
 		CHECK(m.header.speed==(beat ? 33*beat/4 : 125));
 		CHECK(m.header.med.spd==!beat);
 		if (!beat) CHECK(m.header.med.savedBeat==8);
-		convertForEditor(m,"milkyplay-rate.xm");
+		CHECK(m.prepareMEDEditor(m.header.channum));
 		const char *out="milkyplay-rate.med";
 		reserveOutput(out);
 		CHECK(m.saveMEDModule(out)==MP_OK);
@@ -890,7 +985,7 @@ void testScore()
 	b.word(962,11);
 	XModule m;
 	CHECK(b.load(m)==MP_OK);
-	convertForEditor(m,"milkyplay-score.xm");
+	CHECK(m.prepareMEDEditor(m.header.channum));
 	auto &p=m.phead[0];
 	auto cell=[&](int row,int ch){return p.patternData+row*BlockEditor::stride(p)+ch*BlockEditor::slotSize(p);};
 	const unsigned baseNote=cell(0,0)[0];
@@ -992,7 +1087,7 @@ void testNotation()
 		b[1407]=0x5a;
 		XModule m;
 		CHECK(b.load(m)==MP_OK);
-		convertForEditor(m,"milkyplay-notation.xm");
+		CHECK(m.prepareMEDEditor(m.header.channum));
 		auto &score=m.header.med.notation;
 		CHECK(score.save && score.signature()==6 && score.flag(MEDNotation::Flats) && score.rows()==12);
 		CHECK(score.selected(0)==15 && score.selected(1)==-1);
@@ -1031,7 +1126,7 @@ void testClassicSettings()
 		CHECK(b.load(m)==MP_OK);
 		CHECK(m.header.med.channels==n && m.phead[0].medTracks==12);
 		CHECK(m.header.speed==178 && m.phead[0].patternData[2]==XModule::MEDTempo && m.phead[0].patternData[3]==2);
-		convertForEditor(m,"milkyplay-colors.xm");
+		CHECK(m.prepareMEDEditor(m.header.channum));
 		CHECK(m.header.med.hasPalette && m.header.med.channels==n);
 		CHECK(m.phead[0].medTracks==12);
 		const char *out="milkyplay-colors.med";
@@ -1214,7 +1309,7 @@ void testMidi()
 		CHECK(b.load(m)==MP_OK);
 		CHECK(m.header.med.midi[0].channel==3 && m.header.med.midi[0].preset==8);
 		m.header.med.midi[0].suppressOff=1;
-		convertForEditor(m,"milkyplay-midi.xm");
+		CHECK(m.prepareMEDEditor(m.header.channum));
 		const char *out="milkyplay-midi.med";
 		reserveOutput(out);
 		CHECK(m.saveMEDModule(out)==MP_OK);
@@ -1270,7 +1365,7 @@ void testMEDMidiEffects()
 		for (unsigned r=0;r<14;++r) std::memcpy(b.data()+968+r*16,rows[r],4);
 		XModule m;
 		CHECK(b.load(m)==MP_OK);
-		convertForEditor(m,"milkyplay-controls.xm");
+		CHECK(m.prepareMEDEditor(m.header.channum));
 		const char *file="milkyplay-controls.med";
 		reserveOutput(file);
 		CHECK(m.saveMEDModule(file)==MP_OK);
@@ -1332,7 +1427,7 @@ void testMEDMidiEffects()
 	pair.word(1040,1); pair.dword(1044,1060); pair[1061]=0x80;
 	XModule pages;
 	CHECK(pair.load(pages)==MP_OK);
-	convertForEditor(pages,"milkyplay-paired.xm");
+	CHECK(pages.prepareMEDEditor(pages.header.channum));
 	const char *out="milkyplay-paired.med";
 	reserveOutput(out);
 	CHECK(pages.saveMEDModule(out)==MP_OK && pages.loadModule(out)==MP_OK);
@@ -1757,7 +1852,7 @@ void testMEDMidiMessages()
 	XModule m;
 	CHECK(b.load(m)==MP_OK && m.medDumps.size()==2 && !m.sendMEDDumps);
 	CHECK(m.medDumps[0].data.empty() && m.medDumps[1].data==payload);
-	convertForEditor(m,"milkyplay-dumps.xm");
+	CHECK(m.prepareMEDEditor(m.header.channum));
 	CHECK(m.medDumps.size()==2 && m.medDumps[1].data==payload);
 	const char *out="milkyplay-dumps.med";
 	reserveOutput(out);
@@ -1915,7 +2010,7 @@ void testClassicMeters()
 		b[64+766]=0xfe; // -2 semitones, before instrument transposition
 		XModule m;
 		CHECK(b.load(m)==MP_OK);
-		convertForEditor(m,"milkyplay-pitches.xm");
+		CHECK(m.prepareMEDEditor(m.header.channum));
 		CHECK(m.header.med.noteOffset==(v==3 ? 12 : 36));
 		CHECK(m.header.med.playTranspose==-2);
 		CHECK(m.header.med.playbackNote(m.phead[0].patternData[0])==(v==3 ? 11 : 35));
@@ -1973,7 +2068,7 @@ void testMEDPlayFlags(bool sts, bool decimal, bool initialFilter)
 
 	XModule m;
 	CHECK(b.load(m)==MP_OK);
-	convertForEditor(m,"milkyplay-playflags.xm");
+	CHECK(m.prepareMEDEditor(m.header.channum));
 	const char *out="milkyplay-playflags.med";
 	reserveOutput(out);
 	CHECK(m.saveMEDModule(out,false)==MP_OK);
@@ -2231,7 +2326,7 @@ void testSynth()
 		CHECK(b.load(m)==MP_OK);
 		CHECK(m.phead[0].patternData[2]==XModule::MEDSynthJump);
 		testWaveSwitch(m);
-		convertForEditor(m,"milkyplay-synth.xm");
+		CHECK(m.prepareMEDEditor(m.header.channum));
 		CHECK(m.header.trackGain[0]==33 && (m.header.flags & XModule::MODULE_MEDTIMING));
 		CHECK(m.phead[0].patternData[4]==XModule::MEDSynthJump && m.phead[0].patternData[5]==1);
 		CHECK(m.medBank && m.medBank->find(1,m.smp[0]));
@@ -2297,7 +2392,7 @@ void testManyWaves()
 	}
 	XModule m;
 	CHECK(b.load(m)==MP_OK);
-	convertForEditor(m,"milkyplay-17.xm");
+	CHECK(m.prepareMEDEditor(m.header.channum));
 	const char *out="milkyplay-17.med";
 	reserveOutput(out);
 	CHECK(m.saveMEDModule(out)==MP_OK);
@@ -2550,7 +2645,7 @@ int main(int argc, char **argv)
 	if (argc==3 || (argc==4 && !std::strcmp(argv[3],"--editor"))) {
 		XModule m;
 		CHECK(m.loadModule(argv[1])==MP_OK);
-		if (argc==4) convertForEditor(m,"milkyplay-editor-temp.xm");
+		if (argc==4) CHECK(m.prepareMEDEditor(32));
 		reserveOutput(argv[2]);
 		CHECK(m.saveMEDModule(argv[2])==MP_OK);
 		XModule copy;
@@ -2566,6 +2661,7 @@ int main(int argc, char **argv)
 	testSynchronousMixer();
 	testMEDTiming();
 	testMMDC();
+	testMEDNativeEditor();
 	testMEDVolumes();
 	testMEDTranspose();
 	testMEDRange();

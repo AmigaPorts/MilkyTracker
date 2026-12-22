@@ -57,7 +57,6 @@
 
 struct TWorkBuffers
 {
-	bool editorTransfer=false;
 	mp_sint32 noteRangeRemapper[256];
 	mp_ubyte lastArpeggio[256];
 	mp_ubyte lastVolSlide[256];
@@ -103,11 +102,7 @@ static void convertEffect(mp_ubyte effIn, mp_ubyte opIn, mp_ubyte& effOut, mp_ub
 
 	effOut = opOut = 0;
 
-	// The editor restores the original dual command from MEDEditorState.
-	if (MEDEffect::stored(effIn)) {
-		if (workBuffers.editorTransfer) return;
-		MEDEffect::sample(effIn,opIn);
-	}
+	if (MEDEffect::stored(effIn)) MEDEffect::sample(effIn,opIn);
 
 	// Only the exported XM has to fit an absolute tempo in F20..FFF.
 	if (effIn==XModule::MEDTempo && module)
@@ -1099,12 +1094,15 @@ static mp_sint32 convertPattern(const XModule* module, const TXMPattern* srcPatt
 	newInsPTFlag = false;
 #endif
 
-	mp_ubyte* effectBuffer = new mp_ubyte[srcPattern->rows * numChannels * srcPattern->effnum];
-	mp_ubyte* swapBuffer = new mp_ubyte[srcPattern->rows * numChannels * srcPattern->effnum];
-	mp_sint32 numEffectsInBuffer = 0;
+	// Each queued command needs both bytes and may only move to a
+	// different channel on the same row.
+	const unsigned bytes = 2 * numChannels * srcPattern->effnum;
+	mp_ubyte* effectBuffer = new mp_ubyte[bytes];
+	mp_ubyte* swapBuffer = new mp_ubyte[bytes];
 
 	for (mp_sint32 rows = 0; rows < srcPattern->rows; rows++)
 	{
+		mp_sint32 numEffectsInBuffer = 0;
 		bool correctPLMFarJump				= false;
 		mp_uint32 correctPLMFarJumpChannel	= 0;
 		mp_sint32 PLMFarJumpPos				= 0;
@@ -1499,26 +1497,28 @@ public:
 };
 }
 
-mp_sint32 XModule::saveExtendedModule(const SYSCHAR* fileName, bool isMagic, const char* trackerString, XMUsage usage)
+mp_sint32 XModule::saveExtendedModule(const SYSCHAR* fileName, bool isMagic, const char* trackerString)
 {
 	mp_sint32 i,j,k,l;
 
 	MEDRender render;
-	if (medBank && usage==XMUsage::Export && !isMagic && !render.allocate()) return MP_OUT_OF_MEMORY;
+	if (medBank && !isMagic && !render.allocate()) return MP_OUT_OF_MEMORY;
 
 	TWorkBuffers workBuffers;
-	workBuffers.editorTransfer=usage==XMUsage::EditorTransfer;
 	workBuffers.bpm = header.speed;
 	workBuffers.speed = header.tempo;
 
 	// ------ prerequisites ---------------------------------
 
-	// Empty MED blocks outside the sequence can have their own dimensions
-	// and line marks. They must survive the editor's temporary XM file.
-	mp_sint32 patNum = usage==XMUsage::EditorTransfer && (header.flags & MODULE_MEDTIMING)
-		? header.patnum : getNumUsedPatterns();
+	mp_sint32 patNum = getNumUsedPatterns();
 	if (!patNum)
 		patNum++;
+
+	// A MED block can be 3200 rows long. Refuse an incompatible XM
+	// before opening the destination or overflowing the packed length.
+	if (type==ModuleType_MED)
+		for (i=0;i<patNum;++i)
+			if (phead[i].rows>256) return MP_UNSUPPORTED;
 
 	// step two, find last used instrument
 	mp_sint32 insNum = getNumUsedInstruments();
@@ -1688,7 +1688,7 @@ mp_sint32 XModule::saveExtendedModule(const SYSCHAR* fileName, bool isMagic, con
 				mp_sint32 numUsedSamples = 0;
 
 #ifdef MILKYTRACKER
-				if ((type == ModuleType_XM || type == ModuleType_TMM) && header.smpnum == header.insnum*16)
+				if ((type == ModuleType_XM || type == ModuleType_TMM || type == ModuleType_MED) && header.smpnum == header.insnum*16)
 				{
 					// save all samples within an instrument rather than the
 					// used ones (referenced by note mapping)
@@ -1933,7 +1933,7 @@ mp_sint32 XModule::saveExtendedModule(const SYSCHAR* fileName, bool isMagic, con
 					f.writeDword((sample.type&16) ? sample.looplen << 1 : sample.looplen);
 
 					mp_sint32 relnote = sample.relnote - workBuffers.noteRangeRemapper[i] + header.relnote;
-					if (usage==XMUsage::Export) relnote+=header.med.playTranspose;
+					relnote+=header.med.playTranspose;
 					if (relnote<-96) relnote = -96;
 					if (relnote>95) relnote = 95;
 
@@ -2499,6 +2499,7 @@ bool TXMPattern::loadExtendedPattern(const SYSCHAR* fileName)
 	this->rows = rows;
 	this->channum = 32;
 	this->effnum = 2;
+	this->medPages = 0;
 
 	patternData = new mp_ubyte[rows*channum*(effnum*2+2)];
 
