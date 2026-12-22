@@ -52,7 +52,7 @@ the instrument and sample editors use FILES in this layout. Save and Save As
 use the format highlighted in FILES. Check it before confirming the filename.
 
 To leave FILES without loading, pick an upper tool to restore the previous
-lower editor, or pick **====**, **NOTES**, **SYNTH** or **SLIST** to restore
+lower editor, or pick **====**, **NOTES**, **SYNTH**, **SMPED** or **SLIST** to restore
 the previous upper tool. Clicking FILES again keeps the current selection.
 Use **SCAN** to refresh the directory.
 **HELP** has a separate button.
@@ -83,6 +83,29 @@ Select another upper tool to restore the score or **====** for the pattern.
 **SLIST** opens the sample library under the current tools. Choose a directory
 in FILES, then select SLIST and click ADD under DIR. **>CD** saves the
 index in the current directory. **>CFG** saves it beside the tracker settings.
+
+**SMPED** opens the shared sample page in PPUI and native MUI. Select a
+sample or a hybrid instrument. Use **SYNTH** for pure synth waveforms.
+Drag across the trace or enter the first and last sample numbers, starting
+at zero. Both endpoints are included. **RANGE ALL** selects the visible
+part. **SHOW RANGE** zooms to the selection and moves the cursor to its
+start. **SHOW ALL** restores the whole waveform. **FREEHAND** limits the
+view to 640 samples and draws a straight segment on release.
+
+* **CLEAR** silences the range. **DEL** removes it and keeps the clipboard.
+  **CUT** copies and removes the range. **PASTE** inserts at its start.
+  **MIX** averages the selection with the clipboard. **DEL CB** empties it.
+* **CH.VOL.** applies the starting and ending gain percentages. Set them
+  equal for constant gain. **FILT** and **BOOST** use depth and phase.
+  **ECHO** uses a delay in samples, a gain decrement in 256ths and a
+  repeat count. A decrement of zero spaces the gain steps evenly.
+* **SET LOOP** uses the selection. **GET LOOP** selects the loop.
+  Select **S** or **E** to adjust one endpoint. The single arrows move
+  two sample positions. **<0** and **0>** search in that direction
+  for a zero-valued sample in two-position steps.
+* **LOAD** and **SAVE** open FILES for samples. **Shift+SMPED** and
+  **SAMPLE EDITOR** open the platform’s existing sample tools.
+  **====** returns to the pattern.
 
 **SYNTH** replaces the pattern with the live MED waveform and command
 tables in both PPUI and native MUI. Select a synth instrument, choose
@@ -341,6 +364,7 @@ first or last page.
 | INSTR → VOL | Set sample volume from 0 to 64. The display shows decimal and hexadecimal values |
 | INSTR → SAMPLE | Open the sample editor for the selected slot |
 | INSTR → SYNTH, HYBRID | Edit a live MED program. SYNTH requires a fully looped even-length 8-bit waveform. HYBRID accepts PCM as wave zero. Apply commits the change |
+| SMPED in the right menu | Open the [shared sample page](#octamed-controls-in-desktop-ppui) below the tools. Shift-click opens the existing sample editor |
 | SYNTH in the right menu | Show the live MED waveform and command tables below the tools. Shift-click opens the shared MilkySynth and MED editor |
 
 The classic pattern shows 15 rows with the cursor on the eighth. On the

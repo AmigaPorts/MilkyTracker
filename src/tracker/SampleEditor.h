@@ -64,6 +64,7 @@ public:
 		
 	public:
 		~ClipBoard();
+		void clear();
 		
 		void makeCopy(TXMSample& sample, XModule& module, pp_int32 selectionStart, pp_int32 selectionEnd, bool cut = false);
 		void paste(TXMSample& sample, XModule& module, pp_int32 pos);
@@ -91,7 +92,7 @@ public:
 			if (numBits == 16)
 				return *((mp_sword*)buffer + i);
 			else if (numBits == 8)
-				return *(buffer + i) << 8;
+				return *(buffer + i) * 256;
 			else ASSERT(false);
 			return 0;
 		}
@@ -287,9 +288,22 @@ public:
 	void convertSampleResolution(bool convert);
 
 	// remember to stop playing before using this
-	void cut();
+	void cut(bool copySelection=true);
 	void copy();
-	void paste();
+	void paste(bool insert=false);
+
+	// One undo record and one notification for a bounded PCM operation.
+	template<class Transform> void transformSelection(Transform transform)
+	{
+		if (!isEditableSample() || !hasValidSelection()) return;
+		const int start=getLogicalSelectionStart(),end=getLogicalSelectionEnd();
+		if (start>=end) return;
+		preFilter(NULL,NULL);
+		prepareUndo();
+		transform(*sample,start,end);
+		finishUndo();
+		postFilter();
+	}
 
 	class WorkSample
 	{

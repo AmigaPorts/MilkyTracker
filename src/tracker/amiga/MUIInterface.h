@@ -9,6 +9,7 @@
 #include "MEDLibrary.h"
 #include "MEDStaff.h"
 #include "MEDLiveSynth.h"
+#include "MEDSampleEditor.h"
 #endif
 
 class ModuleEditor;
@@ -33,6 +34,7 @@ namespace MUIInterface
 	struct View : MEDStatusView {
 #ifdef MILKY_MUI_OCTAMED
 		SynthView live;
+		MEDSampleView pcm;
 		MEDScore::Settings score;
 		MEDScore::Bar bar;
 #endif
@@ -86,6 +88,7 @@ namespace MUIInterface
 	void sampleListDiskCommand(Action action);
 	const char *sampleListEntry();
 	bool liveSynthActive();
+	bool sampleActive();
 	bool notationActive();
 	bool patternVisible();
 #endif

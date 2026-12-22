@@ -50,7 +50,14 @@ SampleEditor::ClipBoard::ClipBoard() :
 
 SampleEditor::ClipBoard::~ClipBoard()
 {
+	clear();
+}
+
+void SampleEditor::ClipBoard::clear()
+{
 	delete[] buffer;
+	buffer = NULL;
+	selectionWidth = 0;
 }
 		
 void SampleEditor::ClipBoard::makeCopy(TXMSample& sample, XModule& module, pp_int32 selectionStart, pp_int32 selectionEnd, bool cut/* = false*/)
@@ -995,7 +1002,7 @@ bool SampleEditor::cutSampleInternal()
 	return true;
 }
 
-void SampleEditor::cut()
+void SampleEditor::cut(bool copySelection)
 {
 	if (sample == NULL)
 		return;
@@ -1008,8 +1015,8 @@ void SampleEditor::cut()
 	// undo stuff going on
 	prepareUndo();
 
-	// store selection into clipboard
-	ClipBoard::getInstance()->makeCopy(*sample, *module, getSelectionStart(), getSelectionEnd());
+	if (copySelection)
+		ClipBoard::getInstance()->makeCopy(*sample, *module, getSelectionStart(), getSelectionEnd());
 
 	// just make clear what kind of an operation this is
 	if (cutSampleInternal())
@@ -1040,7 +1047,7 @@ void SampleEditor::copy()
 	notifyListener(NotificationUpdateNoChanges);
 }
 
-void SampleEditor::paste()
+void SampleEditor::paste(bool insert)
 {
 	if (sample == NULL)
 		return;
@@ -1049,7 +1056,7 @@ void SampleEditor::paste()
 
 	prepareUndo();
 
-	if (hasValidSelection())
+	if (!insert && hasValidSelection())
 	{
 		mp_uint32 loopstart = sample->loopstart;
 		mp_uint32 looplen = sample->looplen;
@@ -1062,8 +1069,10 @@ void SampleEditor::paste()
 	ClipBoard::getInstance()->paste(*sample, *module, getSelectionStart());
 
 	setSelectionEnd(getSelectionStart() + ClipBoard::getInstance()->getWidth());
-	sample->relnote = lastRelNote;
-	sample->finetune = lastFineTune;
+	if (!insert) {
+		sample->relnote = lastRelNote;
+		sample->finetune = lastFineTune;
+	}
 	validate();	
 	finishUndo();
 

@@ -510,6 +510,9 @@ static bool handleKey(const IntuiMessage *event)
 	static MEDKeys::PTKeyboard pt;
 	if (event && event->Class==IDCMP_MOUSEBUTTONS && event->Code==SELECTDOWN) {
 		pt.reset();
+#ifdef MILKY_MUI_OCTAMED
+		if (classic && ui.shows(SamplePage)) samplePanel.press();
+#endif
 		shiftClick=(event->Qualifier & (IEQUALIFIER_LSHIFT|IEQUALIFIER_RSHIFT))!=0;
 	}
 	if (!event || event->Class!=IDCMP_RAWKEY || !acceptsNotes()) return false;
@@ -670,7 +673,7 @@ Action poll()
 			if (!shortcut && key==EnterNote && med && (ui.last.editing.column || ui.last.editing.alpha))
 				return None;
 			if (!med && !shortcut && !ui.last.entry && !ui.shows(EditPage)) return None;
-			if ((ui.shows(SampleList) || ui.shows(FilePage) || ui.shows(LiveSynthPage)) && key==EnterNote) return None;
+			if ((ui.shows(SampleList) || ui.shows(FilePage) || ui.shows(LiveSynthPage) || ui.shows(SamplePage)) && key==EnterNote) return None;
 			return classicAction(key);
 		}
 #endif
@@ -756,6 +759,7 @@ static void renderArea(Object *obj,const View &v,bool all)
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) {
 		if (obj==ui.scope) paintScope(rp,v,all);
+		else if (obj==samplePanel.graph) samplePanel.paint(rp,v.pcm);
 		else if (obj==livePanel.graph[0] || obj==livePanel.graph[1])
 			livePanel.paint(rp,v.live,obj==livePanel.graph[1]);
 		else if (obj==notationPanel.staff) notationPanel.paint(rp,v,ui.last,all);
@@ -889,6 +893,7 @@ void selectPage(Action page)
 MEDPaths::Directory *listDirectory() { return sampleList.current(); }
 void refreshSampleList() { sampleList.refresh(); }
 void sampleListDiskCommand(Action action) { sampleList.diskCommand(action); }
+bool sampleActive() { return classic && ui.shows(SamplePage); }
 bool liveSynthActive() { return classic && ui.shows(LiveSynthPage); }
 bool notationActive() { return classic && ui.shows(NotationPage); }
 bool patternVisible() { return !classic || ui.shows(PatternPage); }

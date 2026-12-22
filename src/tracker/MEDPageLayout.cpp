@@ -915,3 +915,74 @@ void buildMEDSynthLayout(TrackerUI &ui)
 	key(WaveEndDown,"-",571,185,20);
 	key(WaveEndUp,"+",591,185,20);
 }
+
+// SMPED. The v4 hunk 9+$134c records describe inclusive button interiors.
+// The bevel adds two columns and one row on each side. The numeric
+// Intuition gadgets start at +$147c. Keep the 64-line trace independent.
+void buildMEDSampleLayout(TrackerUI &ui)
+{
+	using U=TrackerUI;
+	auto key=[&](Action a,int x,int y,int width,const char *label) {
+		ui.create({U::Button,a,x-2,y-1,width+4,11,label,U::ClassicBevel|U::Compact|U::Proportional});
+	};
+	auto text=[&](int x,int y,int w,const char *label) {
+		ui.create({U::Label,None,x,y,w,9,label,U::ClassicCaption|U::Proportional});
+	};
+	auto number=[&](Action a,int x,int y,int width) {
+		ui.create({U::Entry,a,x-2,y-1,width+4,10,"",U::ClassicBevel|U::RaisedFrame});
+	};
+	ui.create({U::Waveform,PCMGraph,0,77,640,64,"",0});
+	text(6,143,68,"BUFF SIZE:");
+	ui.create({U::Label,PCMLength,76,144,56,8,"0",U::ClassicDigits});
+	text(6,154,68,"RNG START:");
+	number(PCMStart,76,155,56);
+	text(6,165,68,"RNG END:");
+	number(PCMEnd,76,166,56);
+	key(PCMPlayDisplay,136,143,88,"PLAY DISPLAY");
+	key(PCMPlayRange,228,143,88,"PLAY RANGE");
+	key(PCMShowRange,136,154,88,"SHOW RANGE");
+	key(PCMShowAll,228,154,88,"SHOW ALL");
+	key(PCMZoomIn,136,165,88,"ZOOM IN");
+	key(PCMZoomOut,228,165,88,"ZOOM OUT");
+	key(PCMClear,8,176,60,"CLEAR");
+	key(PCMDelete,72,176,60,"DEL");
+	key(PCMRangeAll,136,176,60,"RANGE ALL");
+	key(PCMCut,8,187,60,"CUT");
+	key(PCMCopy,72,187,60,"COPY");
+	key(PCMPaste,136,187,60,"PASTE");
+	key(PCMFilter,200,176,26,"FILT");
+	key(PCMBoost,230,176,38,"BOOST");
+	number(PCMDepth,272,177,32);
+	number(PCMPhase,308,177,32);
+	key(PCMFreehand,320,165,58,"FREEHAND");
+	key(PCMVolume,382,165,50,"CH.VOL.");
+	number(PCMGain,433,166,32);
+	text(468,165,16,">");
+	number(PCMGainEnd,486,166,32);
+	key(PCMDiscard,419,154,39,"DEL CB");
+	key(PCMMix,492,154,26,"MIX");
+	key(PCMEcho,290,187,40,"ECHO");
+	text(334,187,30,"RATE:");
+	number(PCMDelay,367,188,40);
+	text(410,187,32,"DECR:");
+	number(PCMDecay,444,188,32);
+	text(478,187,14,"N:");
+	number(PCMEchoCount,494,188,24);
+	key(PCMReverse,462,154,26,"REV");
+	key(PCMLoop,344,176,64,"LOOP ON");
+	key(PCMLoopStart,412,176,12,"S");
+	key(PCMLoopEnd,428,176,10,"E");
+	key(PCMLoopDec,442,176,10,"<");
+	key(PCMLoopInc,456,176,10,">");
+	key(PCMPrevZero,470,176,22,"<0");
+	key(PCMNextZero,496,176,22,"0>");
+	key(PCMLoopRange,524,176,54,"SET LOOP");
+	key(PCMFromLoop,582,176,54,"GET LOOP");
+	key(PCMDots,582,187,54,"D.PIXELS");
+	// Tracker file commands and undo occupy the recorder and conversion slots.
+	key(PCMUndo,320,143,58,"UNDO");
+	key(PCMRedo,320,154,58,"REDO");
+	key(PCMLoad,382,143,66,"LOAD");
+	key(PCMSave,452,143,66,"SAVE");
+	key(PCMMore,524,165,112,"SAMPLE EDITOR");
+}

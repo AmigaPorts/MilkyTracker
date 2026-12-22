@@ -5,6 +5,7 @@
 #include "PPUIMEDKeys.h"
 #include "PPUIMEDScore.h"
 #include "PPUIMEDSynth.h"
+#include "PPUIMEDSample.h"
 #include "PPUIMEDGrid.h"
 #include "Graphics.h"
 #include "Screen.h"
@@ -59,6 +60,7 @@ struct Commands : EventListenerInterface {
 		}
 		if (event->getID()!=eCommand && event->getID()!=eValueChanged) return 0;
 		if (event->getID()==eValueChanged) value=static_cast<PPSlider *>(control)->getCurrentValue();
+		if (control->getID()==base+PCMGraph) value=*static_cast<const int *>(event->getDataPtr());
 		action=options.resolve(Action(control->getID()-base),value,view);
 		return 0;
 	}
@@ -685,6 +687,32 @@ int main()
 	}
 	synth.show(&grid,false);
 	CHECK(!synth.find(WaveDraw)->isVisible());
+
+	commands.base=0x70000;
+	PPUIMEDSample samples(&screen,&commands,commands.base,&grid,{theme,paper,ink,theme,ink});
+	screen.paint();
+	CHECK(samples.find(PCMGraph)->getLocation().y==120);
+	const struct { int x,y; Action action; } sampleHits[]={
+		{164,146,PCMPlayDisplay},{234,146,PCMPlayRange},{178,158,PCMShowRange},{266,158,PCMShowAll},
+		{22,181,PCMClear},{80,181,PCMDelete},{144,181,PCMRangeAll},
+		{12,191,PCMCut},{92,191,PCMCopy},{180,191,PCMPaste},
+		{207,180,PCMFilter},{249,180,PCMBoost},{305,191,PCMEcho},{479,158,PCMReverse},
+		{332,146,PCMUndo},{335,157,PCMRedo},{391,146,PCMLoad},{482,146,PCMSave},
+		{510,157,PCMMix},{437,157,PCMDiscard},{335,170,PCMFreehand},{392,170,PCMVolume},
+		{474,181,PCMPrevZero},{501,181,PCMNextZero},{625,191,PCMDots},{541,170,PCMMore}
+	};
+	for (const auto &hit:sampleHits) {
+		click(hit.x,43+hit.y);
+		CHECK(commands.action==hit.action);
+	}
+	PPPoint anchor(639,183),finish(31,120);
+	PPEvent begin(eLMouseDown,&anchor,sizeof(anchor)),end(eLMouseUp,&finish,sizeof(finish));
+	screen.raiseEvent(&begin);
+	screen.raiseEvent(&end);
+	CHECK(commands.action==PCMGraph);
+	CHECK(commands.value==MEDSampleView::stroke(MEDSampleView::point(639,63),MEDSampleView::point(31,0)));
+	samples.show(&grid,false);
+	CHECK(!samples.find(PCMGraph)->isVisible());
 
 	// The scaled pattern and history band share one control. Verify the
 	// same cell is hit at each boundary regardless of the viewport size.

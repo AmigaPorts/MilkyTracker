@@ -48,16 +48,17 @@ struct ClassicUI : MEDPlayOptions, MEDNavigation {
 		case SampleList: return 2;
 		case NotationPage: return 3;
 		case LiveSynthPage: return 4;
+		case SamplePage: return 5;
 		default: return 0;
 		}
 	}
-	Object *synthKey, *notationKey, *patternKey, *slistKey, *body, *pages, *clock;
+	Object *sampleKey, *synthKey, *notationKey, *patternKey, *slistKey, *body, *pages, *clock;
 	Object *memory, *title, *scope;
 	Object *switches[16], *pageKeys[RangePage-PlayPage+1];
 	Object *info, *warning, *headingText, *colorValues[3], *widths[4], *swatches[8], *rgb[3];
 	MEDMiscView palette;
 	char backgrounds[8][16];
-	Binding bindings[640];
+	Binding bindings[680];
 	unsigned count;
 	View last;
 } ui;
@@ -376,6 +377,7 @@ static Object *nativeMEDPage(ClassicPanel<N> &panel,Action page,Factory factory,
 #include "MUISampleList.inc"
 #include "MUINotation.inc"
 #include "MUILiveSynth.inc"
+#include "MUISample.inc"
 #include "MUIInstrument.inc"
 #include "MUIBlock.inc"
 #include "MUIEdit.inc"
@@ -435,6 +437,7 @@ static Object *classicRoot()
 		if (action==PatternPage) ui.patternKey=obj;
 		if (action==NotationPage) ui.notationKey=obj;
 		if (action==LiveSynthPage) ui.synthKey=obj;
+		if (action==SamplePage) ui.sampleKey=obj;
 		if (action==SampleList) ui.slistKey=obj;
 		topItems.push_back({obj,WORD(item.x),WORD(item.y),WORD(item.width),WORD(item.height)});
 	}
@@ -444,7 +447,7 @@ static Object *classicRoot()
 	// on Workbench. Both the grid and the history supply their own backgrounds.
 	pattern=bindControl((Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_FillArea,FALSE,MUIA_InputMode,MUIV_InputMode_RelVerify,
 		MUIA_ShowSelState,FALSE,MUIA_Background,MUII_SHADOW,MUIA_FixHeight,ClassicGrid::Height,TAG_DONE),GridSelect);
-	ui.body=group(Pages,{pattern,browser.body(),sampleList.body(),notationPanel.body(),livePanel.body()},ClassicGrid::Width,ClassicGrid::Height);
+	ui.body=group(Pages,{pattern,browser.body(),sampleList.body(),notationPanel.body(),livePanel.body(),samplePanel.body()},ClassicGrid::Width,ClassicGrid::Height);
 	Object *bottom=info.make(0,197,640,11,{
 		{ui.memory=field("",0,true,true),0,197,176,11},{ui.warning=banner("",0,true),176,197,228,11},
 		{ui.title=banner("",0,true),404,197,202,11},{field("NRM"),606,197,34,11}
@@ -629,6 +632,7 @@ static bool classicEditing(ULONG focus)
 	return instrumentPanel.editing(focus) || blockPanel.editing(focus) || editPanel.editing(focus) ||
 	       volumePanel.editing(focus) || transposePanel.editing(focus) || rangePanel.editing(focus) ||
 	       (ui.shows(NotationPage) && notationPanel.editing(focus)) ||
+	       (ui.shows(SamplePage) && samplePanel.editing(focus)) ||
 	       (ui.shows(LiveSynthPage) && livePanel.editing(focus));
 }
 
@@ -651,6 +655,13 @@ static Action classicAction(Action action,Action fileAction=None)
 	// lower panels are independent, with ==== selecting the pattern.
 	if (action>=StaffClick && action<=ScoreLast)
 		return ui.shows(NotationPage) ? notationPanel.handle(action) : None;
+	if (action==SamplePage && shiftClick) return Samples;
+	if (action>=PCMGraph && action<PCMLength) {
+		if (!ui.shows(SamplePage)) return None;
+		if (action==PCMLoad || action==PCMSave) return classicAction(FilePage,action==PCMLoad ? LoadSample : SaveSample);
+		if (action==PCMMore) return Samples;
+		return samplePanel.handle(action);
+	}
 	if (action>=SynthRow && action<=WaveDrawRight)
 		return ui.shows(LiveSynthPage) ? livePanel.handle(action) : None;
 	if (action==LiveSynthPage && (shiftClick || !traceMasks)) return SynthEditor;
@@ -746,6 +757,7 @@ static void syncControls(const View &v,bool all)
 		highlight(ui.info,v.options.includeInfo);
 		highlight(ui.slistKey,ui.shows(SampleList));
 		highlight(ui.synthKey,ui.shows(LiveSynthPage));
+		highlight(ui.sampleKey,ui.shows(SamplePage));
 		highlight(ui.notationKey,ui.shows(NotationPage));
 		highlight(ui.patternKey,ui.shows(PatternPage));
 	}
@@ -983,6 +995,7 @@ static void paintClassic(const View &v,bool all)
 		SetAttrs(ui.body,MUIA_Group_ActivePage,ui.bodyIndex(),TAG_DONE);
 	syncControls(v,all);
 	ULONG flags=all ? MADF_DRAWOBJECT : MADF_DRAWUPDATE;
+	if (ui.shows(SamplePage)) samplePanel.update(v.pcm,ui.last.pcm,all);
 	if (ui.shows(LiveSynthPage)) livePanel.update(v,ui.last,all);
 	if (ui.shows(NotationPage)) notationPanel.update(v,ui.last,all);
 	if (ui.shows(PatternPage) || (ui.welcome && all))

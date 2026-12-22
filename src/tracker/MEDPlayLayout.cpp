@@ -165,7 +165,7 @@ TrackerUI::Item medPageKey(int i)
 		{FilePage,"FILES"},{MiscPage,"MISC"},{PatternPage,"===="},
 		{PlayPage,"PLAY"},{VolumePage,"VOL"},{NotationPage,"NOTES"},
 		{InstrumentPage,"INSTR"},{MidiSettings,"MIDI"},{LiveSynthPage,"SYNTH"},
-		{BlockPage,"BLOCK"},{TransposePage,"TRANS"},{Samples,"SMPED"},
+		{BlockPage,"BLOCK"},{TransposePage,"TRANS"},{SamplePage,"SMPED"},
 		{EditPage,"EDIT"},{RangePage,"RANGE"},{SampleList,"SLIST"}
 	};
 	return {TrackerUI::Button,pages[i].action,462+58*(i%3),15+10*(i/3),58,10,pages[i].text,

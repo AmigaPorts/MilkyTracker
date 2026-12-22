@@ -179,6 +179,8 @@ class Session : private MEDPageState
 	bool muted[TrackerConfig::MAXCHANNELS]={};
 #ifdef MILKY_MUI_OCTAMED
 	LiveSynthController liveSynth;
+	MEDSampleEditor pcm;
+	bool sampleVisible=false;
 	bool notationReady=false;
 #endif
 	Preferences prefs;
@@ -220,6 +222,10 @@ class Session : private MEDPageState
 
 	void resetPlayback()
 	{
+#ifdef MILKY_MUI_OCTAMED
+		pcm.reset();
+		sampleVisible=false;
+#endif
 		memset(muted,0,sizeof(muted));
 		editor->setCurrentOrderIndex(0);
 		editor->setCurrentPatternIndex(editor->getOrderPosition(0));
@@ -627,6 +633,10 @@ class Session : private MEDPageState
 			return;
 		}
 #ifdef MILKY_MUI_OCTAMED
+		if (action>=PCMGraph && action<PCMLength) {
+			pcm.command(doc,*player,action,inputValue());
+			return;
+		}
 		if (action>=SynthRow && action<=WaveDrawRight) {
 			auto result=liveSynth.command(doc,view.live,entry,action,inputValue());
 			if (result.question && confirm(result.question))
@@ -1193,6 +1203,8 @@ class Session : private MEDPageState
 		editor->getTitle(view.title,20);
 		view.ins=editor->getCurrentInstrumentIndex()+1;
 #ifdef MILKY_MUI_OCTAMED
+		if (sampleActive() && (!sampleVisible || edited)) pcm.refresh(*editor,view.pcm);
+		sampleVisible=sampleActive();
 		if (liveSynthActive()) liveSynth.refresh(*editor,view.live,edited);
 		else liveSynth.leave();
 #endif
@@ -1293,7 +1305,10 @@ public:
 			// this thread. Stop both clocks before leaving the audio loop.
 			const bool transform=(action>=TransposeUp && action<=DeleteInstrumentNotes) ||
 				action==ReplaceInstrument || action==SwapInstruments || action==ReplaceNote || action==SwapNotes;
-			const bool bankEdit=action>=WaveLength && action<=WaveReset;
+			bool bankEdit=action>=WaveLength && action<=WaveReset;
+#ifdef MILKY_MUI_OCTAMED
+			bankEdit|=pcm.changesAudio(action);
+#endif
 			const bool blocking=bankEdit || transform || (action>=ListAddDir && action<=SavePathsSystem) || (action==SetAnnotation && editor->getModule()->message &&
 				strlen(editor->getModule()->message)>70) || action==Open || action==Save || action==LoadInstrument ||
 				action==SaveInstrument || action==LoadSample || action==SaveSample || action==MessageFile ||

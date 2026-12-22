@@ -28,6 +28,7 @@
 #include "PPUIMEDPage.h"
 #include "PPUIMEDScore.h"
 #include "PPUIMEDSynth.h"
+#include "PPUIMEDSample.h"
 #include "PPUIMEDGrid.h"
 #include "PPUIMEDLibrary.h"
 #include "PPUIMEDBrowser.h"
@@ -76,6 +77,10 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 	std::unique_ptr<PPUIMEDLibrary> library;
 	std::unique_ptr<PPUIMEDScore> score;
 	ModuleEditor *scoreOwner=nullptr;
+	static constexpr int sampleBase=0x70000;
+	std::unique_ptr<PPUIMEDSample> samples;
+	MEDSampleEditor pcm;
+	bool refreshSample=false;
 	static constexpr int synthBase=0x50000;
 	std::unique_ptr<PPUIMEDSynth> synth;
 	LiveSynthController liveSynth;
@@ -649,6 +654,8 @@ public:
 		meterOwner=nullptr;
 		scoreOwner=nullptr;
 		synthOwner=nullptr;
+		pcm.reset();
+		refreshSample=true;
 		paletteOwner=nullptr;
 		pending=None;
 		palette.armed=None;
@@ -658,6 +665,7 @@ public:
 	{
 		if (!root->isVisible()) return false;
 		if (shows(NotationPage) && score && score->editing()) return true;
+		if (shows(SamplePage) && samples && samples->editing()) return true;
 		if (shows(LiveSynthPage) && synth && synth->editing()) return true;
 		if (!page()) return false;
 		if (active==FilePage && browser.focused()) return true;
@@ -727,6 +735,7 @@ public:
 	void showBody(bool on)
 	{
 		auto *grid=tracker.getPatternEditorControl();
+		if (samples) samples->show(grid,on && shows(SamplePage));
 		if (synth) synth->show(grid,on && shows(LiveSynthPage));
 		if (score) score->show(grid,on && shows(NotationPage));
 		if (library) library->show(grid,on && shows(SampleList));
@@ -739,6 +748,11 @@ public:
 	}
 	void prepareBody(Action next)
 	{
+		if (next==SamplePage && !samples)
+			samples.reset(new PPUIMEDSample(tracker.screen,this,sampleBase,tracker.getPatternEditorControl(),
+				{TrackerConfig::colorThemeMain,TrackerConfig::colorPatternEditorBackground,
+				 TrackerConfig::colorPatternEditorNote,TrackerConfig::colorPatternEditorCursorLine,
+				 TrackerConfig::colorSampleEditorWaveform}));
 		if (next==LiveSynthPage && !synth)
 			synth.reset(new PPUIMEDSynth(tracker.screen,this,synthBase,tracker.getPatternEditorControl(),
 				{TrackerConfig::colorThemeMain,TrackerConfig::colorPatternEditorBackground,
@@ -927,6 +941,11 @@ public:
 			force=true;
 			refreshFields=false;
 		}
+		if (shows(SamplePage) && samples && !tracker.screen->getModalControl() &&
+		    (force || view.ins!=next.ins || refreshSample)) {
+			refreshSample=samples->editing();
+			samples->update(doc,pcm);
+		}
 		if (shows(LiveSynthPage) && synth && !tracker.screen->getModalControl() &&
 		    (force || view.ins!=next.ins || synthOwner!=&doc || refreshSynth)) {
 			if (synthOwner!=&doc) {
@@ -976,7 +995,7 @@ public:
 		std::strcpy(title,song);
 		ui.setLabel(SongTitleValue,active==MiscPage && palette.armed!=None ? palette.warning() : title);
 		for (int i=PlayPage;i<=RangePage;++i) ui.select(i,shows(Action(i)));
-		for (auto key:{SampleList,LiveSynthPage,NotationPage,PatternPage}) ui.select(key,shows(key));
+		for (auto key:{SampleList,SamplePage,LiveSynthPage,NotationPage,PatternPage}) ui.select(key,shows(key));
 		muted=mask;
 		for (int i=0;i<16;++i) {
 			auto *key=tracker.screen->getControlByID(base+Mute0+i);
@@ -1033,6 +1052,28 @@ public:
 			return 0;
 		}
 		if (welcome && id!=base+About) open(PlayPage);
+		if (id>=sampleBase && id<sampleBase+ActionCount) {
+			if (!shows(SamplePage) || !samples) return 0;
+			const auto a=Action(id-sampleBase);
+			if (a==PCMLoad || a==PCMSave) open(FilePage,a==PCMLoad ? LoadSample : SaveSample);
+			else if (a==PCMMore) {
+				open(PatternPage);
+				tracker.medAction(Samples);
+			} else {
+				int input=0;
+				if (a>=PCMStart && a<=PCMPhase) {
+					if (event->getID()!=eValueChanged) return 0;
+					const char *str=static_cast<PPListBox *>(control)->getItem(0).getStrBuffer();
+					refreshSample=true;
+					if (!MEDSampleEditor::number(str,input)) return 0;
+				} else if (a==PCMGraph) input=*static_cast<const int *>(event->getDataPtr());
+				if (pcm.changesAudio(a)) tracker.ensureSongStopped(true,false);
+				pcm.command(*tracker.moduleEditor,*tracker.playerController,a,input);
+				update(true);
+				tracker.updateWindowTitle();
+			}
+			return 0;
+		}
 		if (id>=synthBase && id<synthBase+ActionCount) {
 			if (shows(LiveSynthPage) && synth)
 				synthEvent(Action(id-synthBase),control,event);
@@ -1293,6 +1334,13 @@ bool Tracker::medAction(Action action,int value)
 		applyMEDPlayAction(doc,playerController,medPanel->current(),action,value,true);
 		updateSpeed();
 		break;
+	case SamplePage:
+		if (!medLayout || !medPanel || (getKeyModifier()&KeyModifierSHIFT)) {
+			if (medLayout && medPanel) medPanel->open(PatternPage);
+			eventKeyDownBinding_InvokeSectionSamples();
+			break;
+		}
+		// Fall through to the shared lower page selector.
 	case SampleList: case NotationPage: case PatternPage:
 		if (medPanel && medLayout) medPanel->open(action);
 		else eventKeyDownBinding_InvokeMainScreen();

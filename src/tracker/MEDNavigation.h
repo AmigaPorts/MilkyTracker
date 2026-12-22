@@ -18,7 +18,7 @@ public:
 	static bool isLower(Action target)
 	{
 		using namespace TrackerActions;
-		return target==PatternPage || target==SampleList || target==NotationPage || target==LiveSynthPage;
+		return target==PatternPage || target==SampleList || target==SamplePage || target==NotationPage || target==LiveSynthPage;
 	}
 	static bool isPage(Action target)
 	{

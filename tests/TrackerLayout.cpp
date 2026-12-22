@@ -174,10 +174,38 @@ static bool checkPlayLayout()
 	       page.seen[Stop] && page.seen[Play] && page.seen[ContinueBlock] && page.seen[OrderBelow2];
 }
 
+static bool checkMEDSamplePage()
+{
+	using namespace TrackerActions;
+	struct Layout : TrackerUI {
+		bool seen[ActionCount]={};
+		bool valid=true;
+		void endPanel() override {}
+		void create(const Item &item) override
+		{
+			if (item.x<0 || item.y<77 || item.x+item.width>640 || item.y+item.height>197) valid=false;
+			if (item.id==None) return;
+			if (item.id<PCMGraph || item.id>PCMLength || seen[item.id]) { valid=false; return; }
+			seen[item.id]=true;
+			if (item.id==PCMGraph) {
+				if (item.kind!=Waveform || item.width!=640 || item.height!=64) valid=false;
+			} else if (item.y<141) valid=false;
+			else if (item.id>=PCMStart && item.id<=PCMPhase) {
+				const int digits=item.id==PCMStart || item.id==PCMEnd ? 7 :
+				                 item.id==PCMDelay ? 5 : item.id==PCMEchoCount ? 3 : 4;
+				if (item.kind!=Entry || MEDNumberField(item).digits!=digits) valid=false;
+			} else if (item.kind!=(item.id==PCMLength ? Label : Button)) valid=false;
+		}
+	} layout;
+	buildMEDSampleLayout(layout);
+	for (int i=PCMGraph;i<=PCMLength;++i) if (!layout.seen[i]) return false;
+	return layout.valid && medPageKey(11).id==SamplePage;
+}
+
 static bool checkMEDNavigation()
 {
 	using namespace TrackerActions;
-	const Action bodies[]={PatternPage,NotationPage,SampleList,LiveSynthPage};
+	const Action bodies[]={PatternPage,NotationPage,SampleList,LiveSynthPage,SamplePage};
 	for (int top=PlayPage;top<=RangePage;++top) {
 		const auto panel=Action(top);
 		if (panel==FilePage) continue;
@@ -209,6 +237,7 @@ static bool checkMEDNavigation()
 
 int main()
 {
+	if (!checkMEDSamplePage()) return 1;
 	if (!checkMEDNavigation()) {
 		std::fprintf(stderr,"Invalid OctaMED page transition\n");
 		return 1;

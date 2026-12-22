@@ -6,6 +6,7 @@
 #include "../src/tracker/PatternEditorTools.h"
 #include "../src/tracker/MEDTranspose.h"
 #include "../src/tracker/MEDRange.h"
+#include "../src/tracker/MEDSampleTools.h"
 #include "../src/tracker/MEDLibrary.h"
 #include "../src/tracker/MEDScore.h"
 #include "../src/tracker/MEDTableEditor.h"
@@ -3059,6 +3060,35 @@ static void checkMEDPaths()
 	CHECK(!library.current() && library.choose(SelectName,0)==None);
 }
 
+static void testMEDSampleTools()
+{
+	using namespace MEDSampleTools;
+	mp_sbyte values[]={22,0,64,0,0,0,0,22};
+	TXMSample s={};
+	s.sample=values;
+	s.samplen=8;
+	filter(s,1,7,16,1,false);
+	CHECK(values[0]==22 && values[2]==32 && values[3]==8 && values[4]==2 && values[7]==22);
+	filter(s,1,7,16,2,true);
+	CHECK(values[2]==32 && values[3]==16 && values[4]==-12 && values[5]==0);
+	for (int i=1;i<7;++i) values[i]=80;
+	volume(s,1,5,50,150,false);
+	CHECK(values[1]==40 && values[2]==60 && values[3]==80 && values[4]==100 && values[5]==80);
+	volume(s,1,7,200,200,true);
+	CHECK(values[0]==22 && values[1]==63 && values[6]==63 && values[7]==22);
+	values[2]=values[4]=0;
+	CHECK(loopPoint(s,0,0,8,2,true)==2 && loopPoint(s,8,0,8,-2,true)==4);
+	CHECK(loopPoint(s,4,0,8,2,true)==8 && loopPoint(s,4,0,8,2,false)==6);
+	mp_sword wide[]={17,24000,0,0,0,0,0,18};
+	s.type=16;
+	s.sample=reinterpret_cast<mp_sbyte *>(wide);
+	echo(s,1,7,2,64,2);
+	CHECK(wide[0]==17 && wide[1]==24000 && wide[3]==18000 && wide[5]==9000 && wide[7]==18);
+	wide[2]=-24000;
+	volume(s,1,3,200,200,false);
+	CHECK(wide[1]==32767 && wide[2]==-32768);
+}
+
 int main(int argc, char **argv)
 {
 	checkMEDPaths();
@@ -3083,6 +3113,7 @@ int main(int argc, char **argv)
 	testMEDTiming();
 	testMMDC();
 	testMEDNativeEditor();
+	testMEDSampleTools();
 	testMEDVolumes();
 	testMEDTranspose();
 	testMEDRange();

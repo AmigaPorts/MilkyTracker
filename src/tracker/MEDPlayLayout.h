@@ -61,7 +61,8 @@ struct MEDNumberField {
 		left=item.style&TrackerUI::Padded ? 4 : 2;
 		top=item.height-9;
 		width=item.width-2*left;
-		digits=item.id>=TrackerActions::LoopStart && item.id<=TrackerActions::SampleDecay ? int(MEDInstrumentView::NumericLength) :
+		digits=item.id>=TrackerActions::PCMStart && item.id<=TrackerActions::PCMPhase ? width/8 :
+		       item.id>=TrackerActions::LoopStart && item.id<=TrackerActions::SampleDecay ? int(MEDInstrumentView::NumericLength) :
 		       item.id==TrackerActions::SetBlockRows ? 4 :
 		       item.id==TrackerActions::EchoDistance || item.id==TrackerActions::EchoMinimum ? 3 : 2;
 	}
@@ -122,6 +123,7 @@ struct MEDPlayOptions {
 
 void buildMEDWelcomeLayout(TrackerUI &ui);
 void buildMEDSynthEmpty(TrackerUI &ui);
+void buildMEDSampleLayout(TrackerUI &ui);
 void buildMEDSynthLayout(TrackerUI &ui);
 void buildMEDLibraryLayout(TrackerUI &ui,bool scrollGadgets,bool amigaPaths);
 void buildMEDBrowserLayout(TrackerUI &ui,int x,int y,int width,int height);
