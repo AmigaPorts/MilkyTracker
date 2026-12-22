@@ -910,6 +910,7 @@ void PatternEditorControl::eventKeyDownBinding_RIGHT()
 
 void PatternEditorControl::eventKeyDownBinding_UP()
 {
+	if (navigation && !::getKeyModifier() && !startSelection) navigation->beforeRowMove();
 	PatternEditorTools::Position& cursor = patternEditor->getCursor();
 
 	pp_int32 res = 0;
@@ -939,6 +940,7 @@ void PatternEditorControl::eventKeyDownBinding_UP()
 
 void PatternEditorControl::eventKeyDownBinding_DOWN()
 {
+	if (navigation && !::getKeyModifier() && !startSelection) navigation->beforeRowMove();
 	PatternEditorTools::Position& cursor = patternEditor->getCursor();
 
 	pp_int32 res = 0;

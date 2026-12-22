@@ -45,7 +45,8 @@ wide, click the right arrow next to Layout to show Global. A [PPUI test](../test
 checks the toolbar, all 16 channel switches and commands on all eight
 [additional upper panels](../src/tracker/MEDPageLayout.cpp). Linux desktop
 testing covered staff entry, SLIST sample loading and XI round trips,
-index edits, disk deletion and cancellation, page transitions, number entry,
+index edits, disk deletion and cancellation, all seven EDIT advance controls,
+INFO, both PATHS switches, H>B, page transitions, number entry,
 palette restoration, loading
 from FILES, MIDI routing and restart. Native Mac testing is pending.
 
@@ -60,7 +61,7 @@ and actions behind the shared interface.
 | Config, Help, Instr and Sample | Separate native actions. Synth opens explicitly from the editors | Configuration, sample and instrument editors cover a subset of desktop controls |
 | Classic MUI | 640×256 layout, MilkyTracker title and version, low-colour in-app welcome page, native controls, in-app FILES browser and saved MED palettes | Typography, remaining control details and complete parity across screens |
 | Classic transport and display | PLAY and transport highlights, order controls, BPM/SPD sliders, channel mutes, track borders, activity bars and waveforms | The vertical meters approximate the original copper gradient using eight dithered pens |
-| Classic PPUI | Nine shared top panels, [staff notation](../src/tracker/MEDStaff.h), [SLIST](../src/tracker/MEDLibrary.h), in-app file browsing, palette editing, programmable keys and the shared synth dialog | Classic grid, scopes, welcome, in-place waveform editing and parts of EDIT and MISC |
+| Classic PPUI | Nine shared top panels, [staff notation](../src/tracker/MEDStaff.h), [SLIST](../src/tracker/MEDLibrary.h), in-app file browsing, palette editing, programmable keys and the shared synth dialog | Classic grid, scopes, welcome, in-place waveform editing and parts of MISC |
 | Classic editing | INSTR, BLOCK, EDIT, MISC, VOL, TRANS, RANGE, SLIST, SYNTH and staff entry | Staff ties across bars and printing are missing. Normal layouts still need equivalents for tools such as the staff and SLIST |
 | Keyboard | Optional [MEDKEYS](Amiga.md#optional-octamed-shortcuts) in both MUI layouts, plus programmable input maps | PPUI offers OctaMED v4 in Config → Misc. → Edit mode. Full shortcut coverage remains open |
 
@@ -233,7 +234,7 @@ OS3, OS4 and MorphOS use CMakeAmigaCommon. CAMD bindings use SFD.
 1. Verify native macOS startup and the new desktop MIDI ports. Investigate intermittent Jenkins failures if they recur.
 2. Finish MIDI input and output, MIDI sync in both directions and Ableton Link across platforms. Keep CAMD specific to Amiga and expose the same controls on Linux and macOS. Address remaining clock jitter, polyphonic MUI audition and Continue within a row. Check clock division with physical gear and Link with a DAW on a LAN.
 3. Put layout and actions in tracker code. Route every control through the shared UI interface to the selected backend. Close the gaps between layouts.
-4. Complete the PPUI OctaMED layout on Linux and macOS. Finish the lower panels, EDIT and MISC options, classic grid, visualizers and welcome screen through the shared UI.
+4. Complete the PPUI OctaMED layout on Linux and macOS. Finish the lower panels and MISC options, classic grid, visualizers and welcome screen through the shared UI.
 5. Preserve more SoundStudio data and complete command-page editing, effects and synth playback.
 6. Finish classic control and font details against the original routines and native screen data.
 7. Measure 68k latency and hybrid balance on physical hardware.

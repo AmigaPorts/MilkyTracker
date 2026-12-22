@@ -367,7 +367,7 @@ class Session : private MEDPageState
 				scope=chooseMEDSaveScope(editor->canSaveAllMEDSongs());
 				if (scope==MEDSaveScope::Cancel) return;
 			}
-			ok=editor->saveSong(name,songFormat.type,saveInfo(),options.removePaths,scope);
+			ok=editor->saveSong(name,songFormat.type,options.includeInfo,options.removePaths,scope);
 			if (!ok && scope==MEDSaveScope::AllSongs) {
 				message("Cannot save all songs.\nTry Current for this edit.");
 				return;
@@ -481,15 +481,7 @@ class Session : private MEDPageState
 		const auto &e=editState;
 		if (!isClassic()) { moveRow(edit,prefs.step); return; }
 		if (view.tracks<1) return;
-		if (e.column && e.field) {
-			moveField(e.field);
-		} else {
-			if (e.track) {
-				pos.channel=(pos.channel+e.track+view.tracks)%view.tracks;
-				editState.column=0;
-			}
-			pos.row=MEDKeyEditor::advanceRow(pos.row,edit.getNumRows(),e.vertical,prefs.step,prefs.wrap);
-		}
+		e.step(pos,editState.column,7,view.tracks,edit.getNumRows(),prefs.step,prefs.wrap);
 		firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(pos.channel);
 	}
 
@@ -514,7 +506,7 @@ class Session : private MEDPageState
 			selectInstrument(i);
 			return;
 		}
-		auto toggle=[](int &value,int dir) { value=value==dir?0:dir; };
+		if (e.toggle(action)) return;
 		switch (action) {
 		case TracksOn: case TracksOff:
 			for (int i=firstTrack&~15;i<view.tracks && i<(firstTrack&~15)+16;++i) {
@@ -543,11 +535,6 @@ class Session : private MEDPageState
 				if (prefs.step) prefs.step=savedStep;
 			}
 			return;
-		case AuditionRow: e.audition=!e.audition; return;
-		case AdvanceUp: case AdvanceDown: case ToggleAdvance:
-			toggle(e.vertical,action==AdvanceUp?-1:1); return;
-		case AdvanceTrackLeft: case AdvanceTrackRight: toggle(e.track,action==AdvanceTrackLeft?-1:1); return;
-		case AdvanceFieldLeft: case AdvanceFieldRight: toggle(e.field,action==AdvanceFieldLeft?-1:1); return;
 		default: break;
 		}
 		if (programCommand(edit,action)) return;
@@ -678,6 +665,11 @@ class Session : private MEDPageState
 			noteKey=action-(alt==10?LeftAltNote:RightAltNote);
 			action=EnterNote;
 		}
+		if (options.toggle(action)) {
+			if (action==EightColumns)
+				firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(edit.getCursor().channel);
+			return;
+		}
 		int index=order+int(afterLast);
 		switch (action) {
 		case MessageFile:
@@ -692,16 +684,6 @@ class Session : private MEDPageState
 			doc.setChanged();
 			return;
 
-		case AddPaths: options.addPaths=!options.addPaths; return;
-		case RemovePaths: options.removePaths=!options.removePaths; return;
-		case NoteB: options.noteB=!options.noteB; return;
-		case PTKeys: options.ptKeys=!options.ptKeys; return;
-		case MouseCursor: options.mouseCursor=!options.mouseCursor; return;
-		case DepthTwo: options.depthTwo=!options.depthTwo; return;
-		case EightColumns:
-			options.eightColumns=!options.eightColumns;
-			firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(edit.getCursor().channel);
-			return;
 		case WorkbenchOpen: case WorkbenchClose: workbench(action==WorkbenchOpen); return;
 		case SaveClassicPrefs:
 			readEffects(effects);
@@ -806,14 +788,7 @@ class Session : private MEDPageState
 		}
 		case CursorUp: case CursorDown:
 			if (!player->isPlaying() && edit.getNumRows()) {
-				if (isClassic() && editState.audition) {
-					const auto &p=*edit.getPattern();
-					if (p.patternData) for (int c=0;c<view.tracks && c<p.channum;++c) {
-						const auto *slot=p.patternData+(row*p.channum+c)*BlockEditor::slotSize(p);
-						if (!muted[c] && slot[0] && slot[0]<PatternTools::getNoteOffNote())
-							player->playNote(c,slot[0],slot[1]?slot[1]:ins+1);
-					}
-				}
+				if (isClassic() && editState.audition) auditionRow(doc,*player,view.tracks,muted);
 				moveRow(edit,action==CursorDown?1:-1);
 			}
 			return;

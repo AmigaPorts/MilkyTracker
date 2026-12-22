@@ -38,7 +38,18 @@ the previous panel and pattern. **HELP** has a separate button.
 
 On EDIT, choose the keypad mapping, mute tracks or pick a note, range or
 block buffer into a numbered key. With OctaMED shortcuts, Ctrl+Shift+digit
-picks a cell and Shift+digit writes it while editing. On MISC, **UNDO**
+picks a cell and Shift+digit writes it while editing. **ROW** auditions the
+current row before moving up or down. The three pairs of advance buttons
+control the row, track and field after entry. Row and track movement can
+run together. A field arrow takes priority in data columns. PPUI retains
+both volume digits in its eight-field grid. MUI uses seven fields.
+
+On FILES, **INFO** controls whether a MED save includes notation, colours
+and other expansion data. It starts enabled. On MISC, **PATHS ADD** uses
+the sample or instrument path as its name if it fits. **REM** strips
+paths when exporting MED. **H>B** switches the grid between H and B.
+
+On MISC, **UNDO**
 restores the palette from when you entered the panel. Clearing and quitting
 require a separate **CONFIRM** click. Leaving the panel cancels the choice.
 
@@ -53,7 +64,8 @@ index in the current directory. **>CFG** saves it beside the tracker settings.
 The desktop editor retains its PPUI pattern, scopes and tabs. SYNTH opens
 the shared synth editor. The in-place waveform editor,
 E1–E3 displays, classic grid and welcome screen still need desktop
-support. Some EDIT advance and MISC options are disabled.
+support. PTKEY, NO16, MOUSE2, DEP2, Workbench controls and SAVE PREFS
+remain disabled in desktop MISC.
 
 Two independent choices work in either desktop layout.
 
@@ -175,8 +187,7 @@ the same undo history.
   A rest stops sound until the next note. INS shifts the track down
   before writing. DEL removes the event and closes the gap.
 * Enable SAVE on the notation panel to include the
-  notation settings in a MED. On MUI, also enable INFO on FILES.
-  Desktop saves include INFO automatically. Loading a MED with notation data enables
+  notation settings in a MED. Keep INFO enabled on FILES. Loading a MED with notation data enables
   SAVE automatically. Other file formats omit these settings.
 
 The score display is still in development. It does not show ties over bar

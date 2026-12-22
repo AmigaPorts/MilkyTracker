@@ -831,6 +831,29 @@ void testProgramKeys()
 	CHECK(MEDKeyEditor::advanceRow(63,64,1,4,true)==0);
 	CHECK(MEDKeyEditor::advanceRow(63,64,1,4,false)==63);
 	CHECK(MEDKeyEditor::advanceRow(7,8,0,2,true)==7);
+	for (int columns:{7,8}) {
+		using namespace TrackerActions;
+		MEDAdvance advance;
+		CHECK(advance.selected(2) && !advance.selected(1));
+		CHECK(advance.toggle(AuditionRow) && advance.audition);
+		CHECK(advance.toggle(AdvanceUp) && advance.vertical==-1);
+		CHECK(advance.toggle(AdvanceTrackRight) && advance.track==1);
+		CHECK(advance.toggle(AdvanceFieldRight) && advance.field==1);
+		struct Cursor { int channel,row,column; } pos={3,5,columns-1};
+		advance.step(pos,pos.column,columns,4,64,4,true);
+		CHECK(pos.channel==0 && pos.column==0 && pos.row==5);
+		advance.step(pos,pos.column,columns,4,64,4,true);
+		CHECK(pos.channel==1 && pos.row==4 && pos.column==0);
+		CHECK(advance.toggle(AdvanceTrackLeft) && advance.track==-1);
+		CHECK(advance.toggle(AdvanceFieldLeft) && advance.field==-1);
+		CHECK(advance.toggle(AdvanceUp) && !advance.vertical);
+		pos.column=1;
+		advance.step(pos,pos.column,columns,4,64,4,true);
+		CHECK(pos.channel==1 && !pos.column && pos.row==4);
+		advance.step(pos,pos.column,columns,4,64,4,true);
+		CHECK(pos.channel==0 && !pos.column && pos.row==4);
+	}
+
 }
 
 void testMEDHoldDecay()

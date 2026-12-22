@@ -105,6 +105,26 @@ namespace TrackerActions
 		ScoreControls, LibraryStatus, ActionCount
 	};
 
+	struct ClassicOptions {
+		bool includeInfo=true,addPaths=false,removePaths=false,noteB=true,ptKeys=false;
+		bool eightColumns=false,mouseCursor=true,depthTwo=false;
+		bool toggle(Action a)
+		{
+			switch (a) {
+			case FileInfo: includeInfo=!includeInfo; break;
+			case AddPaths: addPaths=!addPaths; break;
+			case RemovePaths: removePaths=!removePaths; break;
+			case NoteB: noteB=!noteB; break;
+			case PTKeys: ptKeys=!ptKeys; break;
+			case EightColumns: eightColumns=!eightColumns; break;
+			case MouseCursor: mouseCursor=!mouseCursor; break;
+			case DepthTwo: depthTwo=!depthTwo; break;
+			default: return false;
+			}
+			return true;
+		}
+	};
+
 	// Only the next confirmation can execute an armed MISC command.
 	inline Action miscCommand(Action &armed,Action action)
 	{

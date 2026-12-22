@@ -69,7 +69,20 @@ public:
 		PPButton *button     = NULL;
 	};
 
+	// An alternate editor layout may supply navigation rules without
+	// changing the pattern editor's input bindings or undo transactions.
+	struct Navigation {
+		virtual void beforeRowMove()=0;
+		virtual void afterEntry()=0;
+	protected:
+		~Navigation()=default;
+	};
+	void setNavigation(Navigation *policy) { navigation=policy; }
+	void setNoteB(bool useB) { noteB=useB; }
+
 private:
+	Navigation *navigation=nullptr;
+	bool noteB=true;
 	struct SongPos
 	{
 		pp_int32 orderListIndex, row;

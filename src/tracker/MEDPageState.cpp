@@ -645,3 +645,16 @@ const char *MEDPageState::libraryLoad(ModuleEditor &doc,Action action,const char
 	}
 	return nullptr;
 }
+
+void MEDPageState::auditionRow(ModuleEditor &doc,PlayerController &player,int tracks,const bool *muted)
+{
+	auto &edit=*doc.getPatternEditor();
+	const auto *pattern=edit.getPattern();
+	const int row=edit.getCursor().row;
+	if (!pattern || !pattern->patternData || row<0 || row>=pattern->rows || player.isPlaying()) return;
+	const auto *slot=pattern->patternData+row*BlockEditor::stride(*pattern);
+	for (int c=0;c<tracks && c<pattern->channum;++c,slot+=BlockEditor::slotSize(*pattern)) {
+		if (!muted[c] && slot[0] && slot[0]<PatternTools::getNoteOffNote())
+			player.playNote(c,slot[0],slot[1] ? slot[1] : doc.getCurrentInstrumentIndex()+1);
+	}
+}

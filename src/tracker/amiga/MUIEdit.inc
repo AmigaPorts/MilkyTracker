@@ -151,15 +151,8 @@ public:
 			quiet(spacing,MUIA_String_Contents,(ULONG)s);
 			refreshSpacing=false;
 		}
-		if (all || e.audition!=last.audition) highlight(advance[0],e.audition);
-		auto pair=[&](int i,int dir,int before) {
-			if (!all && dir==before) return;
-			highlight(advance[i],dir<0);
-			highlight(advance[i+1],dir>0);
-		};
-		pair(1,e.vertical,last.vertical);
-		pair(3,-e.track,-last.track);
-		pair(5,-e.field,-last.field);
+		for (int i=0;i<7;++i)
+			if (all || e.selected(i)!=last.selected(i)) highlight(advance[i],e.selected(i));
 		if (all || e.program!=last.program) {
 			char label[]={e.program<10?char('0'+e.program):e.program==10?'L':'R',0};
 			textField(program,label);

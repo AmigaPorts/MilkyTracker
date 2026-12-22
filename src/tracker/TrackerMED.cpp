@@ -42,7 +42,7 @@
 
 using namespace TrackerActions;
 
-class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
+class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder, private PatternEditorControl::Navigation
 {
 	// Conventional tracker IDs and action IDs occupy separate ranges.
 	static constexpr int base=0x10000;
@@ -69,6 +69,20 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 	std::unique_ptr<PPUIMEDScore> score;
 	ModuleEditor *scoreOwner=nullptr;
 	MEDPageState state;
+	MEDAdvance advance;
+	void beforeRowMove() override
+	{
+		if (advance.audition)
+			state.auditionRow(*tracker.moduleEditor,*tracker.playerController,tracks(),tracker.muteChannels);
+	}
+	void afterEntry() override
+	{
+		auto &edit=*tracker.moduleEditor->getPatternEditor();
+		auto &pos=edit.getCursor();
+		auto *grid=tracker.getPatternEditorControl();
+		// The PPUI grid exposes both volume digits alongside the effect.
+		advance.step(pos,pos.inner,8,tracks(),edit.getNumRows(),grid->getRowInsertAdd(),grid->getWrapAround());
+	}
 	Action pending=None;
 	ModuleEditor *pendingDoc=nullptr;
 	int pendingBlock=0,pendingValue=0;
@@ -238,8 +252,14 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 		const int bank=state.firstTrack=edit.getCursor().channel&~15;
 		char buf[48];
 		switch (active) {
-		case FilePage: browser.refresh(p); break;
+		case FilePage:
+			browser.refresh(p);
+			p.select(FileInfo,tracker.medOptions.includeInfo);
+			break;
 		case MiscPage: {
+			p.select(AddPaths,tracker.medOptions.addPaths);
+			p.select(RemovePaths,tracker.medOptions.removePaths);
+			p.select(NoteB,tracker.medOptions.noteB);
 			if (paletteOwner!=&doc) beginPalette();
 			const auto *colors=h.med.hasPalette ? h.med.colors : MEDPalette::defaults;
 			for (int i=0;i<8;++i) {
@@ -357,6 +377,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 			p.select(PadInstrument,instrumentPad);
 			p.select(PadMap2,map2);
 			p.select(SpaceDelete,spaceDelete);
+			for (int i=0;i<7;++i) p.select(AuditionRow+i,advance.selected(i));
 			for (int i=0;i<16;++i) {
 				p.find(Mute0+i)->enable(bank+i<h.channum);
 				p.select(Mute0+i,!(muted&(1u<<i)));
@@ -429,7 +450,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 		case None: break;
 		case LoadInstrument: case LoadSample:
 			tracker.playerController->suspendPlayer();
-			result.notice=state.libraryLoad(doc,action,library->path(),library->entry(),false);
+			result.notice=state.libraryLoad(doc,action,library->path(),library->entry(),tracker.medOptions.addPaths);
 			tracker.playerController->resumePlayer(true);
 			if (!result.notice) {
 				tracker.updateInstrumentsListBox(false);
@@ -492,6 +513,7 @@ public:
 	bool editKey(Action action)
 	{
 		auto &edit=*tracker.moduleEditor->getPatternEditor();
+		if (advance.toggle(action)) { update(true); return true; }
 		if (action==PadTracks || action==PadInstrument) instrumentPad=action==PadInstrument;
 		else if (action==PadMap2) map2=!map2;
 		else if (action==SpaceDelete) spaceDelete=!spaceDelete;
@@ -644,6 +666,8 @@ public:
 	void show(bool on)
 	{
 		if (!on) armed=None;
+		tracker.getPatternEditorControl()->setNavigation(on ? this : nullptr);
+		tracker.getPatternEditorControl()->setNoteB(!on || tracker.medOptions.noteB);
 		showBody(on);
 		root->show(on);
 		if (on) update(true);
@@ -809,6 +833,16 @@ public:
 			}
 		} else if (action==PitchUp || action==PitchDown) value=1;
 		if (!child) action=options.resolve(action,value,view);
+		if (child && (action==FileInfo || action==AddPaths || action==RemovePaths || action==NoteB)) {
+			tracker.medOptions.toggle(action);
+			if (action==NoteB) {
+				auto *grid=tracker.getPatternEditorControl();
+				grid->setNoteB(tracker.medOptions.noteB);
+				if (grid->isVisible()) tracker.screen->paintControl(grid);
+			}
+			update(true);
+			return 0;
+		}
 		if (child && active==FilePage && browser.handle(action,text)) {
 			update(true);
 			tracker.screen->paintControl(browser.list);
@@ -887,7 +921,8 @@ bool Tracker::medAction(Action action,int value)
 	}
 	if (medPanel && medLayout && ((action>=PadTracks && action<=SpaceDelete) ||
 	    (action>=ClearProgram && action<=PickBuffer) || (action>=PadInstrument0 && action<=WriteKey9) ||
-	    action==PadBank)) return medPanel->editKey(action);
+	    action==PadBank || action==ToggleAdvance || (action>=AuditionRow && action<=AdvanceFieldLeft)))
+		return medPanel->editKey(action);
 	if (action>=EditOctave1 && action<=EditOctave9) {
 		setOctave(1+action-EditOctave1);
 		return true;

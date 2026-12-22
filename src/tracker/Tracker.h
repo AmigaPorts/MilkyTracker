@@ -297,6 +297,7 @@ private:
 	bool pickMEDNote(PPEvent *event);
 	TrackerActions::Action medPad(unsigned raw) const;
 	bool medLayout = false;
+	TrackerActions::ClassicOptions medOptions;
 	void showMidiPage(bool instrument);
 	void showMEDPanel(bool show);
 	void updateMEDPanel();

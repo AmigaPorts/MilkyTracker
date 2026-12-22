@@ -49,7 +49,6 @@ struct ClassicUI : MEDPlayOptions {
 	UWORD colors[8], original[8];
 	char backgrounds[8][16];
 	int selected;
-	bool includeInfo;
 	Binding bindings[640];
 	unsigned count;
 	View last;
@@ -599,7 +598,6 @@ static bool openClassic(bool welcome,const bool *effects)
 	if (!frameGroupClass || !frameTextClass || !frameSwitchClass || !frameSliderClass) return false;
 	ui=ClassicUI();
 	ui.visible=ClassicUI::Grid;
-	ui.includeInfo=true;
 	memcpy(ui.effects,effects,sizeof(ui.effects));
 	ui.welcome=welcome;
 	ui.page=welcome ? RangePage-PlayPage+1 : 0;
@@ -686,11 +684,6 @@ static Action classicAction(Action action,Action fileAction=Open)
 	if (action==SetSpacing) return editPanel.acknowledge();
 	if (action==SetBlockRows || action==SetFactor) return blockPanel.handle(action);
 	if (action>=InstrumentName && action<=LevelUp) return instrumentPanel.handle(action);
-	if (action==FileInfo) {
-		ui.includeInfo=!ui.includeInfo;
-		highlight(ui.info,ui.includeInfo);
-		return None;
-	}
 	if (action==MiscPage && ui.page!=MiscPage-PlayPage)
 		memcpy(ui.original,ui.colors,sizeof(ui.colors));
 	if (action>=Color0 && action<=Color7) {
@@ -858,7 +851,7 @@ static void syncControls(const View &v,bool all)
 				(v.firstTrack&~15)+i>=v.tracks ? MUII_SHADOW : v.muted[i] ? MUII_BACKGROUND : MUII_FILL,TAG_DONE);
 	}
 	if (all) {
-		highlight(ui.info,ui.includeInfo);
+		highlight(ui.info,v.options.includeInfo);
 		highlight(ui.slistKey,ui.visible==ClassicUI::Library);
 		highlight(ui.synthKey,ui.visible==ClassicUI::LiveSynth);
 		highlight(ui.notationKey,ui.visible==ClassicUI::Notation);

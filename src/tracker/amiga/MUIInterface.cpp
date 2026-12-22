@@ -854,14 +854,6 @@ void readColors(unsigned short *rgb)
 #endif
 }
 
-bool saveInfo()
-{
-#ifdef MILKY_MUI_OCTAMED
-	if (classic) return ui.includeInfo;
-#endif
-	return true;
-}
-
 bool saveSampleAsIFF()
 {
 #ifdef MILKY_MUI_OCTAMED

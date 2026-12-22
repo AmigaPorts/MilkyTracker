@@ -24,17 +24,11 @@ struct PPUIMEDPage : PPUIControlPanel {
 		container=panel;
 		buildMEDPageLayout(*this,page);
 		endPanel();
-		if (page==FilePage) {
-			find(FileInfo)->enable(false);
 #ifndef SYNTH
-			find(MessageEditor)->enable(false);
+		if (page==FilePage) find(MessageEditor)->enable(false);
 #endif
-		}
 		if (page==MiscPage) {
-			for (int i=AddPaths;i<=WorkbenchClose;++i) find(i)->enable(false);
-		}
-		if (page==EditPage) {
-			for (int i=AuditionRow;i<=AdvanceFieldLeft;++i) find(i)->enable(false);
+			for (int i=PTKeys;i<=WorkbenchClose;++i) find(i)->enable(false);
 		}
 #ifndef SYNTH
 		if (page==InstrumentPage) {

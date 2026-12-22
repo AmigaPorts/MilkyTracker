@@ -725,6 +725,7 @@ void PatternEditorControl::paint(PPGraphicsAbstract* g)
 
 			g->setColor(noteCol);
 			patternTools->getNoteName(name, patternTools->getNote());
+			if (!noteB && name[0]=='B') name[0]='H';
 			g->drawString(name,px, py);
 
 			px += fontCharWidth3x + properties.spacing;
@@ -1274,28 +1275,14 @@ void PatternEditorControl::advanceRow(bool assureCursor/* = true*/, bool repaint
 	if (!properties.rowAdvance)
 		return;
 
-	/*if (cursor.row + rowInsertAdd < pattern->rows - 1)
-	{
-		cursor.row+=rowInsertAdd;
-	}
-	else
-		cursor.row = pattern->rows - 1;*/
-	
-	PatternEditorTools::Position& cursor = patternEditor->getCursor();
-										
-	cursor.row = (cursor.row + properties.rowInsertAdd)/* % pattern->rows*/;
-
-	pp_int32 res = 0;
-	if (cursor.row > pattern->rows-1)
-	{
-		res = notifyUpdate(PatternEditorControl::AdvanceCodeWrappedEnd);
+	if (navigation) navigation->afterEntry();
+	else {
+		auto &cursor=patternEditor->getCursor();
+		cursor.row+=properties.rowInsertAdd;
+		if (cursor.row>=pattern->rows && !notifyUpdate(AdvanceCodeWrappedEnd) && cursor.row>=pattern->rows)
+			cursor.row%=pattern->rows;
 	}
 
-	if (!res && cursor.row > pattern->rows-1)
-	{
-		cursor.row %= pattern->rows;
-	}
-	
 	if (assureCursor)
 		assureCursorVisible();	
 		

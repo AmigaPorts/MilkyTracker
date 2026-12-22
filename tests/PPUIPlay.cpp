@@ -125,7 +125,11 @@ int main()
 	screen.getControlByID(toolbar+PlayPanel)->show(false);
 	struct Hit { Action page,command; int x,y; };
 	const Hit hits[]={
-		{FilePage,FormatXM,43,38},{FilePage,LoadSample,398,23},
+		{FilePage,FormatXM,43,38},{FilePage,LoadSample,398,23},{FilePage,FileInfo,116,23},
+		{MiscPage,AddPaths,285,22},{MiscPage,RemovePaths,317,22},{MiscPage,NoteB,208,33},
+		{EditPage,AuditionRow,54,58},{EditPage,AdvanceUp,78,57},{EditPage,AdvanceDown,101,57},
+		{EditPage,AdvanceTrackRight,122,57},{EditPage,AdvanceTrackLeft,146,57},
+		{EditPage,AdvanceFieldRight,173,57},{EditPage,AdvanceFieldLeft,197,57},
 		{BlockPage,MoreLines,407,34},{EditPage,PickNote,264,57},
 		{InstrumentPage,InstrumentMidi,330,23},{InstrumentPage,FineUp,301,41},
 		{MiscPage,ResetColors,180,28},{VolumePage,TrackDown1,107,56},
