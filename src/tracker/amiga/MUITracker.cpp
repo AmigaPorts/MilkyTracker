@@ -12,6 +12,7 @@
 #endif
 #include "TrackerUI.h"
 #include "ModuleEditor.h"
+#include "MEDSongList.h"
 #include "BlockEditor.h"
 #include "MEDKeyEditor.h"
 #include "MEDMappedCell.h"
@@ -355,13 +356,21 @@ class Session
 				name=path.getStrBuffer();
 			}
 		}
-		if (save && XMFile::exists(name) && !confirm("Replace the existing file?")) return;
+		if (save && XMFile::exists(name)) {
+			if (action==Save && MEDSongList(name).multiple()) {
+				message("This file contains several songs. Choose a new filename.");
+				return;
+			}
+			if (!confirm("Replace the existing file?")) return;
+		}
 		if (action==Open && editor->hasChanged() && !confirm("Discard unsaved changes?")) return;
 		bool ok;
 		if (action==Open) {
 			// A failed load must leave the current document and its player intact.
+			int index;
+			if (!selectMEDSong(MEDSongList(name),index)) return;
 			std::unique_ptr<ModuleEditor> song(new ModuleEditor);
-			ok=song->openSong(name);
+			ok=song->openSong(name,NULL,index);
 			if (ok) {
 				attach(std::move(song));
 				if (isClassic()) {
@@ -1935,8 +1944,10 @@ public:
 		settings.setAudioDriverName(PlayerMaster::getPreferredAudioDriverID());
 		if (isClassic()) player->setNoteEvents(&notes);
 		if (!master.applyNewMixerSettings(settings,false)) return -1;
+		int index=-1;
+		if (file && !selectMEDSong(MEDSongList(file),index)) file=NULL;
 		auto song=file ? std::unique_ptr<ModuleEditor>(new ModuleEditor) : emptySong();
-		if (file && !song->openSong(file)) {
+		if (file && !song->openSong(file,NULL,index)) {
 			message("Could not load the requested module.");
 			return -1;
 		}

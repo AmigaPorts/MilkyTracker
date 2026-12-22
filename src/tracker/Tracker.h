@@ -412,7 +412,7 @@ private:
 	void prepareLoadSaveUI();
 	void finishLoadSaveUI();
 
-	bool loadGenericFileType(const PPSystemString& fileName);
+	bool loadGenericFileType(const PPSystemString& fileName, bool autoplay = false);
 
 	bool prepareLoading(FileTypes eType,
 						const PPSystemString& fileName,
@@ -420,13 +420,16 @@ private:
 						bool repaint, bool
 						saveCheck);
 
+	class MEDSongDialog;
+	bool loadSelectedSong(int index, bool autoplay);
 	bool finishLoading();
 
 	bool loadTypeFromFile(FileTypes eType,
 						  const PPSystemString& fileName,
 						  bool suspendPlayer = true,
 						  bool repaint = true,
-						  bool saveCheck = true);
+						  bool saveCheck = true,
+						  bool autoplay = false);
 
 	bool loadTypeWithDialog(FileTypes eType,
 							bool suspendPlayer = true,

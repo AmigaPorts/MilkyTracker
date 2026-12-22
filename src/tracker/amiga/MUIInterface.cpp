@@ -5,6 +5,7 @@
 #include "TrackerUI.h"
 #include "ControlIDs.h"
 #include "ModuleEditor.h"
+#include "MEDSongList.h"
 #include "SampleEditor.h"
 extern unsigned char milkytracker_help[];
 extern unsigned int milkytracker_help_len;
@@ -328,6 +329,54 @@ static struct Window *nativeWindow()
 }
 
 bool isClassic() { return classic; }
+bool selectMEDSong(const MEDSongList &songs,int &index)
+{
+	index=-1;
+	if (!songs.multiple()) return true;
+	Object *list=MUI_NewObject(MUIC_List,InputListFrame,MUIA_Font,(ULONG)font,
+		MUIA_List_ConstructHook,MUIV_List_ConstructHook_String,
+		MUIA_List_DestructHook,MUIV_List_DestructHook_String,TAG_DONE);
+	Object *view=MUI_NewObject(MUIC_Listview,MUIA_Listview_List,(ULONG)list,
+		MUIA_FixWidth,smallLayout?264:304,MUIA_FixHeight,100,TAG_DONE);
+	Object *accept=button("_Import"), *cancel=button("_Cancel");
+	Object *root=MUI_NewObject(MUIC_Group,Child,(ULONG)view,
+		Child,(ULONG)MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
+			Child,(ULONG)accept,Child,(ULONG)cancel,TAG_DONE),TAG_DONE);
+	if (!root) { message("Cannot create song list."); return false; }
+	Object *dialog=MUI_NewObject(MUIC_Window,MUIA_Window_Screen,(ULONG)classicScreen,
+		MUIA_Window_Title,(ULONG)"Import one MED song",MUIA_Window_SizeGadget,FALSE,
+		MUIA_Window_RootObject,(ULONG)root,TAG_DONE);
+	if (!dialog) { MUI_DisposeObject(root); message("Cannot create song window."); return false; }
+	DoMethod(application,OM_ADDMEMBER,(ULONG)dialog);
+	notify(dialog,MUIA_Window_CloseRequest,TRUE,Quit);
+	notify(accept,MUIA_Pressed,FALSE,Run);
+	notify(cancel,MUIA_Pressed,FALSE,Quit);
+	notify(view,MUIA_Listview_DoubleClick,TRUE,Run);
+	for (const auto &label : songs.labels)
+		DoMethod(list,MUIM_List_InsertSingle,(ULONG)label.c_str(),MUIV_List_Insert_Bottom);
+	SetAttrs(list,MUIA_List_Active,0,TAG_DONE);
+	SetAttrs(window,MUIA_Window_Sleep,TRUE,TAG_DONE);
+	SetAttrs(dialog,MUIA_Window_Open,TRUE,TAG_DONE);
+	const bool opened=value(dialog,MUIA_Window_Open);
+	while (opened) {
+		ULONG signals=0;
+		ULONG id=DoMethod(application,MUIM_Application_NewInput,&signals);
+		if (id==Run) {
+			ULONG active=value(list,MUIA_List_Active);
+			if (active<songs.labels.size()) { index=active; break; }
+		}
+		if (id==Quit || id==MUIV_Application_ReturnID_Quit) break;
+		if (signals && (Wait(signals|SIGBREAKF_CTRL_C)&SIGBREAKF_CTRL_C)) break;
+	}
+	SetAttrs(dialog,MUIA_Window_Open,FALSE,TAG_DONE);
+	DoMethod(application,OM_REMMEMBER,(ULONG)dialog);
+	MUI_DisposeObject(dialog);
+	SetAttrs(window,MUIA_Window_Sleep,FALSE,MUIA_Window_Activate,TRUE,TAG_DONE);
+	redraw=true;
+	if (!opened) message("Cannot open song list.");
+	return index>=0;
+}
+
 bool confirm(const char *message)
 {
 	return MUI_RequestA(application,window,0,"MilkyTracker","_Yes|_No",(STRPTR)message,NULL)==1;

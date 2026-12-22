@@ -23,6 +23,8 @@
 #include <new>
 #include <math.h>
 #include "ModuleEditor.h"
+#include "MEDSongList.h"
+#include <cstdio>
 #include "MEDMessageEditor.h"
 #include "MEDWaveEditor.h"
 #include "MEDWaveBank.h"
@@ -815,12 +817,12 @@ bool ModuleEditor::isEmpty() const
 	return true;
 }
 
-bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFileName/* = NULL*/)
+bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFileName, int medSong)
 {
 	if (!XMFile::exists(fileName))
 		return false;
 
-	mp_sint32 nRes = module->loadModule(fileName);
+	mp_sint32 nRes = module->loadModule(fileName,false,medSong<0 ? 0 : medSong);
 
 	// unknown format
 	if (nRes != MP_OK)
@@ -912,6 +914,12 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 		PPSystemString strFileName = preferredFileName ? preferredFileName : fileName;
 
 		moduleFileName = strFileName.stripExtension();
+		if (medSong>=0)
+		{
+			char suffix[20];
+			std::snprintf(suffix,sizeof(suffix),"-song-%u",unsigned(medSong)+1);
+			moduleFileName.append(suffix);
+		}
 
 		if (type == XModule::ModuleType_MOD)
 			eSaveType = ModSaveTypeMOD;
@@ -935,9 +943,9 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 
 bool ModuleEditor::saveSong(const SYSCHAR* fileName, ModSaveTypes saveType, bool includeInfo, bool stripPaths)
 {
-	// too risky
-	//cleanUnusedPatterns();
-
+	// All current writers emit a single song. Do not lose sibling songs
+	// even if the original path was entered manually in a save requester.
+	if (XMFile::exists(fileName) && MEDSongList(fileName).multiple()) return false;
 	bool res = false;
 
 	switch (saveType)

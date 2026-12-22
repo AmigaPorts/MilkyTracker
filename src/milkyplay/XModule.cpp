@@ -1202,13 +1202,18 @@ const TXMPattern& TXMPattern::operator=(const TXMPattern& src)
 #endif
 
 // Constructor for loader manager (private)
-XModule::LoaderManager::LoaderManager() :
+XModule::LoaderManager::LoaderManager(unsigned medSong) :
 		loaders(NULL),
 		numLoaders(0),
 		numAllocatedLoaders(0),
 		iteratorCounter(-1)
 {
 #ifndef MP_XMONLY
+	if (medSong)
+	{
+		registerLoader(new LoaderMED(medSong), ModuleType_MED);
+		return;
+	}
 	registerLoader(new Loader669(), ModuleType_669);
 	registerLoader(new LoaderAMF_1(), ModuleType_AMF);
 	registerLoader(new LoaderAMF_2(), ModuleType_AMF);
@@ -1248,7 +1253,7 @@ XModule::LoaderManager::LoaderManager() :
 	// Last loader is MOD because there is a slight chance that other formats will be misinterpreted as 15 ins. MODs
 	registerLoader(new LoaderMOD(), ModuleType_MOD);
 #else
-	registerLoader(new LoaderXM(), ModuleType_XM);
+	if (!medSong) registerLoader(new LoaderXM(), ModuleType_XM);
 #endif
 }
 
@@ -2021,13 +2026,13 @@ const char* XModule::identifyModule(const mp_ubyte* buffer)
 	return NULL;
 }
 
-mp_sint32 XModule::loadModule(const SYSCHAR* fileName, bool scanForSubSongs/* = false*/)
+mp_sint32 XModule::loadModule(const SYSCHAR* fileName, bool scanForSubSongs, unsigned medSong)
 {
 	XMFile f(fileName);
-	return f.isOpen() ? loadModule(f, scanForSubSongs) : -8;
+	return f.isOpen() ? loadModule(f, scanForSubSongs, medSong) : -8;
 }
 
-mp_sint32 XModule::loadModule(XMFileBase& f, bool scanForSubSongs/* = false*/)
+mp_sint32 XModule::loadModule(XMFileBase& f, bool scanForSubSongs, unsigned medSong)
 {
 	mp_ubyte buffer[IdentificationBufferSize];
 	memset(buffer, 0, sizeof(buffer));
@@ -2035,8 +2040,8 @@ mp_sint32 XModule::loadModule(XMFileBase& f, bool scanForSubSongs/* = false*/)
 	f.setBaseOffset(f.pos());
 	f.read(buffer, 1, sizeof(buffer));
 
-	// browse through all available loaders and find suitable
-	LoaderManager loaderManager;
+	// An explicit MED song cannot come from another format.
+	LoaderManager loaderManager(medSong);
 	TLoaderInfo* loaderInfo;
 	loaderInfo = loaderManager.getFirstLoaderInfo();
 	while (loaderInfo)

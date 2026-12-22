@@ -57,8 +57,10 @@ int WAVExporter::performExport() {
 
 	// Load the module
 	XModule module;
-	if (module.loadModule(params.inputFile) != MP_OK) {
-		errorMessage = "Failed to load module: ";
+	const unsigned index = params.medSong ? params.medSong - 1 : 0;
+	if (module.loadModule(params.inputFile, false, index) != MP_OK ||
+	    (params.medSong && module.getType() != XModule::ModuleType_MED)) {
+		errorMessage = params.medSong ? "Failed to load requested MED song from " : "Failed to load module: ";
 		errorMessage += params.inputFile;
 		return 1;
 	}

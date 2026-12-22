@@ -5,6 +5,8 @@
  * (84ca94216d4b). See docs/OpenMPT-LICENSE.txt for copyright and BSD terms.
  */
 #include "Loaders.h"
+#include "MEDSongList.h"
+#include <cstdio>
 #include "MEDPatternEffect.h"
 #include <algorithm>
 #include <memory>
@@ -48,6 +50,34 @@ struct MMDCReader
 	}
 };
 
+// The chooser reads only headers, expansion records and names. Repeat the
+// walk on the actual module bytes at load time, without trusting UI offsets.
+// All links are file-relative and must advance within the primary modlen.
+template<class Read, class Visit>
+void walkSongs(const Byte *first, Offset size, Read read, Visit visit)
+{
+	if (memcmp(first,"MMD",3) || first[3]<'0' || first[3]>'3' || !first[51]) return;
+	Byte continuation[52], exp[52];
+	const Byte *header=first;
+	Offset offset=0;
+	for (unsigned i=0; i<=first[51]; ++i) {
+		const Offset song=dword(header+8), expansion=dword(header+32);
+		if (!song || song>size || size-song<788) return;
+		if (expansion && (expansion>size || size-expansion<52 || !read(expansion,exp,52))) return;
+		if (!visit(i,offset,expansion ? exp : NULL) || !expansion || i==first[51]) return;
+
+		const Offset next=dword(exp);
+		if (next<offset+52 || next>size || size-next<52 || !read(next,continuation,52)) return;
+		header=continuation;
+		// OctaMED v4 writes MCNT for MMD0, MCN1 for MMD1. Some
+		// writers repeat the regular MMD signature for every song.
+		if (memcmp(header,"MCNT",4) &&
+		    ((memcmp(header,"MCN",3) && memcmp(header,"MMD",3)) || header[3]<'0' || header[3]>'3'))
+			return;
+		offset=next;
+	}
+}
+
 struct MED
 {
 	const Byte *data;
@@ -56,15 +86,17 @@ struct MED
 	TXMHeader &h;
 	const bool packed;
 	const int version;
-	const Byte *song, *expansion;
+	const Byte *header, *primarySong, *song, *expansion, *songExpansion;
 	bool eight, mixed, bpm, hexVolume, midi=false;
 	int rowsPerBeat;
 	Offset waveBytes = 0;
 
-	MED(const Byte *bytes, Offset length, XModule &module)
+	MED(const Byte *bytes, Offset length, XModule &module, Offset selected)
 		: data(bytes), size(length), mod(module), h(module.header),
-		  packed(bytes[3]=='C'), version(packed ? 0 : bytes[3]-'0'),
-		  song(at(dword(bytes+8), 788)), expansion(at(dword(bytes+32), 52)) {}
+		  packed(bytes[3]=='C'), version(packed || bytes[selected+3]=='T' ? 0 : bytes[selected+3]-'0'),
+		  header(bytes+selected), primarySong(at(dword(bytes+8),788)),
+		  song(at(dword(header+8),788)), expansion(at(dword(bytes+32),52)),
+		  songExpansion(at(dword(header+32),52)) {}
 
 	// MMD uses file-relative pointers. Zero denotes an absent structure.
 	const Byte *at(Offset off, Offset count) const
@@ -472,7 +504,7 @@ struct MED
 	mp_sint32 instrument(unsigned index, Offset offset)
 	{
 		TXMInstrument &ins = mod.instr[index];
-		const Byte *meta = song + index*8;
+		const Byte *meta = primarySong + index*8;
 		const Byte *name = entry(20,index,1);
 		if (name) memcpy(ins.name,name,std::min<unsigned>(MP_MAXTEXT-1,word(expansion+26)));
 		const Byte *ext=entry(4,index,3);
@@ -604,15 +636,15 @@ struct MED
 
 	mp_sint32 read()
 	{
-		if (!song || (dword(data+32) && !expansion) || !readDumps()) return MP_LOADER_FAILED;
+		if (!primarySong || !song || (dword(data+32) && !expansion) || !readDumps()) return MP_LOADER_FAILED;
 		h.patnum = word(song+504);
-		h.insnum = song[787];
+		h.insnum = primarySong[787];
 		if (!h.patnum || h.patnum > MP_MAXPATTERNS || h.insnum > 63 || !orders())
 			return MP_LOADER_FAILED;
-		const Byte *blocks = at(dword(data+16),h.patnum*4);
+		const Byte *blocks = at(dword(header+16),h.patnum*4);
 		// A block can inherit a MIDI instrument from a previous block.
 		for (unsigned i=0;i<h.insnum;++i)
-			if (song[8*i+4] && song[8*i+4]<=16) midi=true;
+			if (primarySong[8*i+4] && primarySong[8*i+4]<=16) midi=true;
 		const Byte *samples = at(dword(data+24),h.insnum*4);
 		if (!blocks || (!samples && h.insnum)) return MP_LOADER_FAILED;
 		eight = song[767]&64;
@@ -655,11 +687,15 @@ struct MED
 		h.mainvol = song[786] ? XModule::vol64to255(song[786]) : 255;
 		strcpy(h.tracker, version < 2 ? "OctaMED" : "MED SoundStudio");
 		memcpy(h.sig,data,4);
+		// FileFormat.doc shares the first expansion except nextmod and songname.
+		if (songExpansion)
+		{
+			Offset len = std::min<Offset>(MP_MAXTEXT-1,dword(songExpansion+48));
+			const Byte *name = at(dword(songExpansion+44),len);
+			if (name) memcpy(h.name,name,len);
+		}
 		if (expansion)
 		{
-			Offset len = std::min<Offset>(MP_MAXTEXT-1,dword(expansion+48));
-			const Byte *name = at(dword(expansion+44),len);
-			if (name) memcpy(h.name,name,len);
 			const Offset length=dword(expansion+16);
 			const Byte *annotation=at(dword(expansion+12),length);
 			if (annotation && length) {
@@ -697,6 +733,32 @@ struct MED
 };
 }
 
+MEDSongList::MEDSongList(const SYSCHAR *path)
+{
+	XMFile file(path);
+	Byte first[52];
+	if (!file.isOpen() || file.read(first,1,52)!=52 || !first[51]) return;
+	const Offset size=dword(first+4);
+	if (size<52 || size>0x7fffffff || size>file.sizeWithBaseOffset()) return;
+	auto read=[&](Offset pos,void *out,Offset count) {
+		file.seekWithBaseOffset(pos);
+		return file.read(out,1,count)==mp_sint32(count);
+	};
+	walkSongs(first,size,read,[&](unsigned i,Offset,const Byte *exp) {
+		char prefix[8], title[MP_MAXTEXT]={};
+		std::snprintf(prefix,sizeof(prefix),"%u. ",i+1);
+		if (exp) {
+			const Offset name=dword(exp+44), length=std::min<Offset>(sizeof(title)-1,dword(exp+48));
+			if (name && name<=size && length && length<=size-name && read(name,title,length)) {
+				// Keep file data out of MUI's escape sequences.
+				for (char *p=title; *p; ++p) if (Byte(*p)<32) *p=' ';
+			} else title[0]=0;
+		}
+		labels.push_back(std::string(prefix)+(title[0]?title:"Untitled"));
+		return true;
+	});
+}
+
 const char *LoaderMED::identifyModule(const mp_ubyte *bytes)
 {
 	return !memcmp(bytes,"MMD",3) && (bytes[3]=='C' || (bytes[3]>='0' && bytes[3]<='3')) ? "MED" : NULL;
@@ -715,5 +777,17 @@ mp_sint32 LoaderMED::load(XMFileBase &file, XModule *module)
 	if (!bytes) return MP_OUT_OF_MEMORY;
 	memcpy(bytes.get(),header,52);
 	if (file.read(bytes.get()+52,1,size-52)!=mp_sint32(size-52)) return MP_LOADER_FAILED;
-	return MED(bytes.get(),size,*module).read();
+	Offset offset=0;
+	if (songIndex) {
+		walkSongs(header,size,[&](Offset pos,void *out,Offset count) {
+			memcpy(out,bytes.get()+pos,count);
+			return true;
+		},[&](unsigned i,Offset pos,const Byte *) {
+			if (i!=songIndex) return true;
+			offset=pos;
+			return false;
+		});
+		if (!offset) return MP_LOADER_FAILED;
+	}
+	return MED(bytes.get(),size,*module,offset).read();
 }

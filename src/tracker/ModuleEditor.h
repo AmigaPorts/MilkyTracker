@@ -272,7 +272,8 @@ public:
 	void createEmptySong(bool clearPatterns = true, bool clearInstruments = true, mp_sint32 numChannels = 8);
 	bool isEmpty() const;
 
-	bool openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFileName = NULL);
+	// A nonnegative index imports one song from a linked MED collection.
+	bool openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFileName = NULL, int medSong = -1);
 	bool saveSong(const SYSCHAR* fileName, ModSaveTypes saveType = ModSaveTypeXM, bool includeInfo=true, bool stripPaths=false);
 	mp_sint32 saveBackup(const SYSCHAR* fileName);
 

@@ -848,6 +848,23 @@ track volumes and stereo positions. Signed 8- and 16-bit PCM, delta data,
 loops, IFFOCT mappings and planar stereo are handled. Stereo samples are
 mixed down to mono for the editor.
 
+When you open a linked multi-song MED, choose a song by number and
+title in **Import one MED song**. Both native MUI layouts and PPUI
+offer the same choices. The editor loads that song's blocks, order,
+tempo and mix settings with the collection's shared instruments and
+annotation. Open the collection again to import a different song.
+
+The editor adds a suffix such as `-song-2` to the suggested filename.
+Saving writes only the imported song. Choose a separate file because
+the editor refuses to replace a linked collection with one song.
+
+For WAV export, `milkycli` defaults to the first song. Numbering starts
+at 1, just as in the chooser.
+
+```sh
+milkycli collection.med -med-song 2 -output second.wav
+```
+
 MED Packer files (`.mmdc`) use compressed MMD0 patterns. The loader
 decodes one cell at a time without allocating an unpacked pattern copy.
 Keep the original file if you need the packed version. Saving as MED
@@ -976,9 +993,10 @@ The following limitations still apply.
 * Hold extensions, unusual table commands,
   timing and pitch can still differ from the original player. The XM
   conversion can drop extra command pages and trailing unused blocks.
-* The loader does not implement linked subsongs,
-  SoundStudio echo or all extended effects. MED export
-  cannot reconstruct stereo sample pairs.
+* Linked songs can be imported individually. Editing and saving the
+  whole collection together is still unsupported.
+* The loader does not implement SoundStudio echo or all extended
+  effects. MED export cannot reconstruct stereo sample pairs.
 
 ### Sources and verification
 

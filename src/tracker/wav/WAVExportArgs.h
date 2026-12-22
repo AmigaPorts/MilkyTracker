@@ -23,6 +23,7 @@ public:
 		// Only declare fields we add beyond WAVWriterParameters
 		const char* inputFile;
 		const char* outputFile;
+		unsigned medSong;  // 1-based when supplied, zero for automatic loading
 		bool verbose;  // Flag for verbose output
 		pp_uint32 channelCount;	 // Number of channels in the module
 

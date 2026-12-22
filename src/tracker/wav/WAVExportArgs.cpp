@@ -2,11 +2,13 @@
 #include "CLIParser.h"
 #include <cstring>
 #include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
 
 WAVExportArgs::Arguments::Arguments()
 	: inputFile(nullptr)
 	, outputFile(nullptr)
+	, medSong(0)
 	, verbose(false)
 	, channelCount(0)
 {
@@ -36,6 +38,7 @@ WAVExportArgs::Arguments::Arguments(const Arguments& other)
 	: ModuleServices::WAVWriterParameters(other)  // Copy base class
 	, inputFile(nullptr)
 	, outputFile(nullptr)
+	, medSong(other.medSong)
 	, verbose(other.verbose)
 	, channelCount(other.channelCount)
 {
@@ -58,6 +61,7 @@ WAVExportArgs::Arguments& WAVExportArgs::Arguments::operator=(const Arguments& o
 		inputFile = nullptr;
 		outputFile = nullptr;
 		muting = nullptr;
+		medSong = other.medSong;
 		verbose = other.verbose;
 		channelCount = other.channelCount;
 		copyStrings(other);
@@ -90,6 +94,7 @@ void WAVExportArgs::Arguments::copyStrings(const Arguments& other)
 
 void WAVExportArgs::registerOptions(CLIParser& parser) {
 	parser.addOption("-output", true, "Output file name");
+	parser.addOption("-med-song", true, "Song number in a linked MED module (1-256)");
 	parser.addOption("-sample-rate", true, "Sample rate in Hz (default: from settings or 44100)");
 	parser.addOption("-volume", true, "Mixer volume (default: from settings or 256)");
 	parser.addOption("-shift", true, "Mixer shift (default: from settings or 1)");
@@ -98,7 +103,7 @@ void WAVExportArgs::registerOptions(CLIParser& parser) {
 	parser.addOption("-verbose", false, "Enable verbose output");
 
 	if (!parser.hasPositionalArg("input")) {
-		parser.addPositionalArg("input", "Input module file (.xm)", true);
+		parser.addPositionalArg("input", "Input module file", true);
 	}
 	
 	parser.setAdditionalHelpText(
@@ -143,6 +148,14 @@ WAVExportArgs::Arguments WAVExportArgs::initFromParser(CLIParser& parser, Tracke
 	params.inputFile = inputCopy;
 
 	// Override defaults with command line arguments if provided
+	if (parser.hasOption("-med-song")) {
+		const char* text = parser.getOptionValue("-med-song");
+		char* end = nullptr;
+		long number = text ? std::strtol(text, &end, 10) : 0;
+		if (number < 1 || number > 256 || *end)
+			throw std::runtime_error("Expected a song number from 1 to 256 for -med-song");
+		params.medSong = static_cast<unsigned>(number);
+	}
 	if (parser.hasOption("-sample-rate")) {
 		params.sampleRate = parser.getIntOptionValue("-sample-rate", params.sampleRate);
 	}

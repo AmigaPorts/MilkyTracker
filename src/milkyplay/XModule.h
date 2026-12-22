@@ -639,7 +639,7 @@ private:
 		void registerLoader(LoaderInterface* loader, ModuleTypes type);
 
 	public:
-		LoaderManager();
+		explicit LoaderManager(unsigned medSong = 0);
 		~LoaderManager();
 
 		TLoaderInfo* getFirstLoaderInfo();
@@ -788,8 +788,8 @@ public:
 	///////////////////////////////////////////////////
 	// generic module loader						 //
 	///////////////////////////////////////////////////
-	mp_sint32		loadModule(XMFileBase& f, bool scanForSubSongs = false);
-	mp_sint32		loadModule(const SYSCHAR* fileName, bool scanForSubSongs = false);
+	mp_sint32		loadModule(XMFileBase& f, bool scanForSubSongs = false, unsigned medSong = 0);
+	mp_sint32		loadModule(const SYSCHAR* fileName, bool scanForSubSongs = false, unsigned medSong = 0);
 
 	///////////////////////////////////////////////////
 	// Module exporters								 //

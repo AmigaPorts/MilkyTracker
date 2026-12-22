@@ -11,6 +11,7 @@
 #endif
 
 class ModuleEditor;
+struct MEDSongList;
 class PlayerMaster;
 enum class TrackerSection;
 
@@ -170,6 +171,7 @@ namespace MUIInterface
 	void readEffects(bool *effects);
 	void workbench(bool open);
 	bool isClassic();
+	bool selectMEDSong(const MEDSongList &songs,int &index);
 	bool confirm(const char *message);
 	void message(const char *message);
 	const char *fileName(Action action);

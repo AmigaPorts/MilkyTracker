@@ -88,6 +88,7 @@ add_library(milkyplay STATIC
     ChannelMixer.h
     LittleEndian.h
     Loaders.h
+    MEDSongList.h
     MasterMixer.h
     MilkyPlay.h
     MilkyPlayCommon.h

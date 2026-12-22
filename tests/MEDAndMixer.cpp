@@ -1,5 +1,6 @@
 // Self-contained fixtures. No copyrighted modules or Amiga runtime required.
 #include "XModule.h"
+#include "MEDSongList.h"
 #include "XIInstrument.h"
 #include "../src/tracker/BlockEditor.h"
 #include "../src/tracker/MEDTranspose.h"
@@ -89,17 +90,74 @@ struct Fixture : std::vector<mp_ubyte>
 		b[1206] = 42;
 	}
 
-	int load(XModule &module)
+	int load(XModule &module, unsigned index=0)
 	{
 		const char *file = "milkyplay-test.med";
 		FILE *f = std::fopen(file,"wbx");
 		CHECK(f && std::fwrite(data(),1,size(),f) == size());
 		CHECK(!std::fclose(f));
-		int result = module.loadModule(file);
+		int result = module.loadModule(file,false,index);
 		std::remove(file);
 		return result;
 	}
 };
+
+void testMEDCollection(unsigned v)
+{
+	Fixture b(v);
+	b.resize(2560);
+	b.dword(4,b.size());
+	b[51]=1;
+	b.dword(32,1280);
+	b.dword(1280,1400);
+	b.dword(1280+44,1370); b.dword(1280+48,6);
+	memcpy(b.data()+1370,"First",6);
+	b.dword(1280+12,1380); b.dword(1280+16,6);
+	memcpy(b.data()+1380,"Notes",6);
+	memcpy(b.data()+1400,"MCNT",4);
+	if (v) b[1403]='0'+v;
+	b.dword(1408,1460);
+	memcpy(b.data()+1460,b.data()+64,788);
+	b.word(1460+764,140);
+	b[1460+769]=4;
+	// Deliberately omit the duplicate instrument table and smplarr.
+	memset(b.data()+1460,0,504);
+	b[1460+787]=0;
+	b.dword(1416,2250); b.dword(2250,2260);
+	memcpy(b.data()+2260,b.data()+960,24);
+	b[2260+(v?8:2)]=3;
+	b.dword(1432,2300);
+	b.dword(2300+44,2400); b.dword(2300+48,7);
+	memcpy(b.data()+2400,"Second",7);
+
+	const char *file="milkyplay-collection.med";
+	FILE *f=std::fopen(file,"wbx");
+	CHECK(f && std::fwrite(b.data(),1,b.size(),f)==b.size() && !std::fclose(f));
+	MEDSongList songs(file);
+	CHECK(songs.multiple() && songs.labels.size()==2);
+	CHECK(songs.labels[0]=="1. First" && songs.labels[1]=="2. Second");
+	std::remove(file);
+
+	XModule m;
+	CHECK(b.load(m)==MP_OK && m.header.speed==125 && !strcmp(m.header.name,"First"));
+	CHECK(b.load(m,1)==MP_OK && m.header.speed==140 && m.header.tempo==4);
+	CHECK(!strcmp(m.header.name,"Second") && m.message && !strcmp(m.message,"Notes"));
+	CHECK(m.header.smpnum==1 && m.smp[0].relnote==-1 && m.smp[0].sample[0]==42);
+	CHECK(m.phead[0].patternData[0]==(v==3?15:39));
+	reserveOutput(file);
+	CHECK(m.saveMEDModule(file)==MP_OK && !MEDSongList(file).multiple());
+	CHECK(m.loadModule(file)==MP_OK && m.header.speed==140 && !strcmp(m.header.name,"Second"));
+	std::remove(file);
+	CHECK(b.load(m,2)!=MP_OK);
+	b[51]=255;
+	b.dword(2300,1400);
+	CHECK(b.load(m,2)!=MP_OK);
+	b.dword(1280,0xfffffff0);
+	CHECK(b.load(m,1)!=MP_OK && b.load(m)==MP_OK);
+	b.dword(1280,1400);
+	b.dword(1432,b.size()-1);
+	CHECK(b.load(m,1)!=MP_OK);
+}
 
 void testMED(unsigned v)
 {
@@ -2399,7 +2457,7 @@ int main(int argc, char **argv)
 		CHECK(copy.header.speed==m.header.speed && copy.header.tempo==m.header.tempo);
 		return 0;
 	}
-	for (unsigned i=0; i<4; ++i) testMED(i);
+	for (unsigned i=0; i<4; ++i) { testMED(i); testMEDCollection(i); }
 	testBlockEditor();
 	testProgramKeys();
 	testSamplePool();

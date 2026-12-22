@@ -177,18 +177,12 @@ int AmigaApplication::load(char * loadFile)
     // Change to old path
     path.change(oldCwd);
 
-    // "Drop" file to load onto MilkyTracker @todo
-    PPSystemString finalFile(loadFile);
-	PPSystemString* strPtr = &finalFile;
-	PPEvent eventDrop(eFileDragDropped, &strPtr, sizeof(PPSystemString*));
-	raiseEventSynchronized(&eventDrop);
-
-    // Return also starts playback. With external sync, wait for the external transport.
-    if (!tracker->playerController->followsExternalClock() || trackerScreen->getModalControl()) {
-        pp_uint16 chr[3] = {VK_RETURN, 0, 0};
-        PPEvent eventConfirm(eKeyDown, &chr, sizeof(chr));
-        raiseEventSynchronized(&eventConfirm);
-    }
+    // A linked MED may leave an import dialog open. Defer playback to
+    // successful completion instead of sending Return to the front window.
+    globalMutex->lock();
+    if (!trackerScreen->getModalControl())
+        tracker->loadGenericFileType(PPSystemString(loadFile), true);
+    globalMutex->unlock();
 
     // Restore path
     path.change(newCwd);

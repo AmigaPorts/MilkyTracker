@@ -68,6 +68,8 @@
 // Some helper messageboxes & button handlers
 #include "DialogHandlers.h"
 #include "DialogChannelSelector.h"
+#include "MessageBoxContainer.h"
+#include "MEDSongList.h"
 #include "DialogZap.h"
 #include "DialogSliders.h"
 // Helper class to invoke tools which need parameters
@@ -2541,7 +2543,7 @@ void Tracker::finishLoadSaveUI()
 		}
 }
 
-bool Tracker::loadGenericFileType(const PPSystemString& fileName)
+bool Tracker::loadGenericFileType(const PPSystemString& fileName, bool autoplay)
 {
 	// we need to find out what file type this is
 	// so we can do appropriate loading
@@ -2572,7 +2574,7 @@ bool Tracker::loadGenericFileType(const PPSystemString& fileName)
 	switch (type)
 	{
 		case FileIdentificator::FileTypeModule:
-			return loadTypeFromFile(FileTypes::FileTypeSongAllModules, fileName);
+			return loadTypeFromFile(FileTypes::FileTypeSongAllModules, fileName, true, true, true, autoplay);
 		case FileIdentificator::FileTypeInstrument:
 			return loadTypeFromFile(FileTypes::FileTypeSongAllInstruments, fileName);
 		case FileIdentificator::FileTypeSample:
@@ -2588,6 +2590,7 @@ bool Tracker::loadGenericFileType(const PPSystemString& fileName)
 
 bool Tracker::prepareLoading(FileTypes eType, const PPSystemString& fileName, bool suspendPlayer, bool repaint, bool saveCheck)
 {
+	loadingParameters.abortLoading = false;
 	loadingParameters.deleteFile = false;
 	loadingParameters.didOpenTab = false;
 	loadingParameters.eType = eType;
@@ -2686,7 +2689,50 @@ bool Tracker::finishLoading()
 	return loadingParameters.abortLoading ? true : loadingParameters.res;
 }
 
-bool Tracker::loadTypeFromFile(FileTypes eType, const PPSystemString& fileName, bool suspendPlayer/* = true*/, bool repaint/* = true*/, bool saveCheck/* = true*/)
+class Tracker::MEDSongDialog : public PPDialogBase, private DialogResponder
+{
+	Tracker &tracker;
+	PPListBox *list;
+	bool autoplay;
+
+public:
+	MEDSongDialog(Tracker &owner, const MEDSongList &songs, bool play) : tracker(owner), autoplay(play)
+	{
+		initDialog(owner.screen,this,PP_DEFAULT_ID,"Import one MED song",290,142,26,"Import","Cancel");
+		PPPoint pos=getMessageBoxContainer()->getLocation();
+		list=new PPListBox(MESSAGEBOX_LISTBOX_USER1,owner.screen,this,
+			PPPoint(pos.x+10,pos.y+30),PPSize(270,76),true,false,true,true);
+		for (const auto &label : songs.labels) list->addItem(label.c_str());
+		list->setSelectedIndex(0);
+		messageBoxContainerGeneric->addControl(list);
+	}
+
+	pp_int32 ActionOkay(PPObject*) override
+	{
+		tracker.signalWaitState(true);
+		return !tracker.loadSelectedSong(list->getSelectedIndex(),autoplay);
+	}
+
+	pp_int32 ActionCancel(PPObject*) override
+	{
+		tracker.loadingParameters.abortLoading=true;
+		tracker.loadingParameters.res=false;
+		tracker.finishLoading();
+		return 0;
+	}
+};
+
+bool Tracker::loadSelectedSong(int index, bool autoplay)
+{
+	loadingParameters.res=moduleEditor->openSong(loadingParameters.filename,
+		loadingParameters.preferredFilename.length() ? loadingParameters.preferredFilename.getStrBuffer() : NULL,index);
+	updateAfterLoad(loadingParameters.res,loadingParameters.wasPlaying,loadingParameters.wasPlayingPattern);
+	bool loaded=finishLoading();
+	if (loaded && autoplay && !playerController->followsExternalClock()) playerLogic->playSong();
+	return loaded;
+}
+
+bool Tracker::loadTypeFromFile(FileTypes eType, const PPSystemString& fileName, bool suspendPlayer/* = true*/, bool repaint/* = true*/, bool saveCheck/* = true*/, bool autoplay)
 {
 	bool res = prepareLoading(eType, fileName, suspendPlayer, repaint, saveCheck);
 	if (!res)
@@ -2696,15 +2742,16 @@ bool Tracker::loadTypeFromFile(FileTypes eType, const PPSystemString& fileName, 
 	{
 		case FileTypes::FileTypeSongAllModules:
 		{
-			if (loadingParameters.preferredFilename.length())
-				loadingParameters.res = moduleEditor->openSong(loadingParameters.filename,
-				loadingParameters.preferredFilename);
-			else
-				loadingParameters.res = moduleEditor->openSong(loadingParameters.filename,
-				NULL);
-
-			updateAfterLoad(loadingParameters.res, loadingParameters.wasPlaying, loadingParameters.wasPlayingPattern);
-			break;
+			MEDSongList songs(loadingParameters.filename);
+			if (songs.multiple())
+			{
+				delete dialog;
+				dialog=new MEDSongDialog(*this,songs,autoplay);
+				signalWaitState(false);
+				dialog->show();
+				return true;
+			}
+			return loadSelectedSong(-1,autoplay);
 		}
 
 		case FileTypes::FileTypePatternXP:
@@ -3087,6 +3134,9 @@ bool Tracker::saveTypeWithDialog(FileTypes eSaveType, EventListenerInterface* fi
 												   listBoxSamples->getSelectedIndex(), ModuleEditor::SampleFormatTypeIFF);
 					break;
 			}
+
+			if (!res && XMFile::exists(file) && MEDSongList(file).multiple())
+				loadingParameters.lastError="Linked MED. Choose another filename.";
 
 			if (res && fileSystemChangedListener)
 			{
