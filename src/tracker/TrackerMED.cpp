@@ -18,6 +18,11 @@
 #include <algorithm>
 #include "MEDPlayCommands.h"
 #include "MEDShortcuts.h"
+#include "MEDPreferences.h"
+#include "PPUIMEDKeys.h"
+#include "TrackerSettingsDatabase.h"
+#include "PPSystem.h"
+#include "Tools.h"
 #include "MEDMappedCell.h"
 #include "PPUIMEDPage.h"
 #include "PPUIMEDScore.h"
@@ -81,7 +86,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 	ModuleEditor *synthOwner=nullptr;
 	bool refreshSynth=false;
 	MEDPageState state;
-	MEDAdvance advance;
+	PPUIProTrackerKeys pt;
 	ClassicMeters meters;
 	unsigned lastDecay=0,lastPaint=0;
 	bool metersChanged=false;
@@ -333,10 +338,32 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 		if (embedded) std::memcpy(original,med.colors,sizeof(original));
 		else GlobalColorConfig::getInstance()->getMEDColors(original);
 	}
+	void preferences(bool save)
+	{
+		auto &db=*tracker.settingsDatabase;
+		const char *key="MEDPANEL1";
+		unsigned char data[1+MEDPreferences::EditorSize];
+		if (!save) {
+			auto *item=db.restore(key);
+			if (!item) return;
+			const auto &encoded=item->getStringValue();
+			if (encoded.length()==8+2*sizeof(data) && PPTools::decodeByteArray(data,sizeof(data),encoded))
+				MEDPreferences::decode(data[0],data+1,tracker.medOptions,advance,tracker.mapSpacing,options.effects);
+			return;
+		}
+		int step=tracker.getPatternEditorControl()->getRowInsertAdd();
+		int spacing=step>=1 && step<=16 ? step : tracker.mapSpacing;
+		MEDPreferences::encode(data[0],data+1,tracker.medOptions,advance,spacing,options.effects);
+		db.store(key,PPTools::encodeByteArray(data,sizeof(data)));
+		db.store("ROWINSERTADD",step);
+		if (!db.save(System::getConfigFileName()))
+			tracker.showMessageBox(MESSAGEBOX_UNIVERSAL,"Could not save settings",Tracker::MessageBox_OK);
+	}
 	bool misc(Action action,int value)
 	{
 		if (paletteOwner!=tracker.moduleEditor) beginPalette();
-		if (action>=Color0 && action<=Color7) color=action-Color0;
+		if (action==SaveClassicPrefs) preferences(true);
+		else if (action>=Color0 && action<=Color7) color=action-Color0;
 		else if (action>=RedLevel && action<=UndoColors) {
 			auto &med=paletteOwner->getModule()->header.med;
 			if (action==UndoColors || action==ResetColors)
@@ -387,6 +414,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 			p.select(AddPaths,tracker.medOptions.addPaths);
 			p.select(RemovePaths,tracker.medOptions.removePaths);
 			p.select(NoteB,tracker.medOptions.noteB);
+			p.select(PTKeys,tracker.medOptions.ptKeys);
 			p.select(EightColumns,tracker.medOptions.eightColumns);
 			p.select(MouseCursor,tracker.medOptions.mouseCursor);
 			if (paletteOwner!=&doc) beginPalette();
@@ -503,10 +531,10 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 				if (key>=10) std::memset(buf,'-',5);
 			} else std::strcpy(buf,program.key().empty() ? "--- 00000" : "  Range  ");
 			p.setLabel(ProgramContents,buf);
-			p.select(PadTracks,!instrumentPad);
-			p.select(PadInstrument,instrumentPad);
-			p.select(PadMap2,map2);
-			p.select(SpaceDelete,spaceDelete);
+			p.select(PadTracks,!advance.instrumentPad);
+			p.select(PadInstrument,advance.instrumentPad);
+			p.select(PadMap2,advance.map2);
+			p.select(SpaceDelete,advance.spaceDelete);
 			for (int i=0;i<7;++i) p.select(AuditionRow+i,advance.selected(i));
 			for (int i=0;i<16;++i) {
 				p.find(Mute0+i)->enable(bank+i<h.channum);
@@ -686,19 +714,19 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 		return 0;
 	}
 public:
-	bool instrumentPad=false,map2=true,spaceDelete=false;
+	MEDKeySettings advance;
 	bool editKey(Action action)
 	{
 		auto &edit=*tracker.moduleEditor->getPatternEditor();
 		if (advance.toggle(action)) { update(true); return true; }
-		if (action==PadTracks || action==PadInstrument) instrumentPad=action==PadInstrument;
-		else if (action==PadMap2) map2=!map2;
-		else if (action==SpaceDelete) spaceDelete=!spaceDelete;
+		if (action==PadTracks || action==PadInstrument) advance.instrumentPad=action==PadInstrument;
+		else if (action==PadMap2) advance.map2=!advance.map2;
+		else if (action==SpaceDelete) advance.spaceDelete=!advance.spaceDelete;
 		else if (action==PadBank || (action>=PadInstrument0 && action<=PadInstrument15)) {
 			const int current=tracker.moduleEditor->getCurrentInstrumentIndex();
 			int index=action-PadInstrument0;
 			if (action==PadBank) index=current^32;
-			else if (map2) {
+			else if (advance.map2) {
 				if (!index) return true;
 				index=(current&32)+index-1;
 			}
@@ -737,10 +765,26 @@ public:
 		for (auto *field:page()->fields) if (field->isEditing()) return true;
 		return false;
 	}
-	bool handleKey(PPEvent *event)
+	bool handleInput(PPEvent *event)
 	{
-		if (!root->isVisible() || event->getID()!=eKeyDown || event->getDataSize()<4) return false;
+		if (event->getID()==eLMouseDown) { pt.reset(); return false; }
+		bool release=event->getID()==eKeyUp;
+		if (!root->isVisible() || (!release && event->getID()!=eKeyDown) || event->getDataSize()<4) return false;
 		const auto *keys=static_cast<const pp_uint16 *>(event->getDataPtr());
+		if (tracker.medOptions.ptKeys && !tracker.forwardingMidi && !tracker.isActiveEditing() &&
+		    active!=FilePage && lower==PatternPage && !welcome) {
+			Action action=None;
+			if (pt.handle(keys[0],keys[1],getKeyModifier(),release,tracker.playerController->isPlaying(),action)) {
+				if (action==None) return true;
+				if (MEDPageState::handles(action)) run(action,0);
+				else {
+					tracker.medAction(action);
+					update(true);
+				}
+				return true;
+			}
+		}
+		if (release) return false;
 		if (welcome) {
 			open(PlayPage);
 			if (keys[0]==VK_RETURN || keys[0]==VK_ESCAPE) return true;
@@ -889,6 +933,8 @@ public:
 	}
 	explicit MEDPanel(Tracker &t):tracker(t),ui(t.screen,this,base,&TrackerConfig::colorThemeMain),browser(t.screen,this)
 	{
+		advance.map2=true;
+		preferences(false);
 		buildMEDEditorLayout(ui,t.screen->getWidth(),MILKYTRACKER_VERSION_STRING);
 		root=t.screen->getControlByID(base+EditorPanel);
 #ifndef SYNTH
@@ -897,7 +943,7 @@ public:
 	}
 	void show(bool on)
 	{
-		if (!on) armed=None;
+		if (!on) { armed=None; pt.reset(); }
 		tracker.getPatternEditorControl()->setNavigation(on ? this : nullptr);
 		tracker.getPatternEditorControl()->setPresentation(on ? this : nullptr);
 		tracker.getPatternEditorControl()->setNoteB(!on || tracker.medOptions.noteB);
@@ -1095,7 +1141,7 @@ public:
 		} else if (action==PitchUp || action==PitchDown) value=1;
 		if (!child) action=options.resolve(action,value,view);
 		if (child && (action==FileInfo || action==AddPaths || action==RemovePaths || action==NoteB ||
-		              action==EightColumns || action==MouseCursor)) {
+		              action==EightColumns || action==MouseCursor || action==PTKeys)) {
 			tracker.medOptions.toggle(action);
 			if (action==NoteB) {
 				auto *grid=tracker.getPatternEditorControl();
@@ -1128,13 +1174,13 @@ public:
 Action Tracker::medPad(unsigned raw) const
 {
 	if (!medPanel || !medLayout) return MEDKeys::keypad(raw,false,true);
-	if (raw==0x40) return medPanel->spaceDelete && !playerController->isPlaying() ? EraseNote : None;
-	return MEDKeys::keypad(raw,medPanel->instrumentPad,medPanel->map2);
+	if (raw==0x40) return medPanel->advance.spaceDelete && !playerController->isPlaying() ? EraseNote : None;
+	return MEDKeys::keypad(raw,medPanel->advance.instrumentPad,medPanel->advance.map2);
 }
 
 void Tracker::resetMEDDocument() { if (medPanel) medPanel->resetDocument(); }
 bool Tracker::editingMEDField() const { return medPanel && medPanel->editing(); }
-bool Tracker::handleMEDPanelKey(PPEvent *event) { return medPanel && medPanel->handleKey(event); }
+bool Tracker::handleMEDPanelInput(PPEvent *event) { return medPanel && medPanel->handleInput(event); }
 
 void Tracker::showMEDPanel(bool show)
 {
@@ -1221,6 +1267,16 @@ bool Tracker::medAction(Action action,int value)
 	case LoadSample: loadType(FileTypes::FileTypeSongAllSamples); break;
 	case Play: playerLogic->playSong(0,0); break;
 	case Stop: eventKeyDownBinding_Stop(); break;
+	case RecordBlock:
+		if (editMode==EditModeMilkyTracker) screen->setFocus(grid);
+		else if (!recorderLogic->getRecordMode()) eventKeyDownBinding_ToggleFT2Edit();
+		grid->setChannel(pos.channel,0);
+		eventKeyDownBinding_PlayPattern();
+		break;
+	case CursorLeft: case CursorRight:
+		grid->setChannel(pos.channel+(action==CursorLeft ? -1 : 1),0);
+		screen->paintControl(grid);
+		break;
 	case PlayBlock: eventKeyDownBinding_PlayPattern(); break;
 	case ContinueSong: playerLogic->playSong(pos.row); break;
 	case ContinueBlock: playerLogic->playPosition(); break;

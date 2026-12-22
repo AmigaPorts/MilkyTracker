@@ -2859,6 +2859,8 @@ static void checkMEDShortcuts()
 	prefs.step=0;
 	prefs.playback=4;
 	ClassicPreferences::encode(data,o,prefs,edit,spacing,effects);
+	const unsigned char native[]={'M','T','C',1,0x7c,0x23,4,0,8,2,0,1,1,0,1,1,0};
+	CHECK(sizeof(data)==sizeof(native) && !memcmp(data,native,sizeof(native)));
 	o=ClassicOptions();
 	edit=EditView();
 	prefs=Preferences();

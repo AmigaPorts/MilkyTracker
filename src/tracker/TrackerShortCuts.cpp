@@ -43,6 +43,7 @@
 #include "ModuleEditor.h"
 #include "MEDMappedCell.h"
 #include "MEDShortcuts.h"
+#include "PPUIMEDKeys.h"
 #include "PatternTools.h"
 #include "TrackerConfig.h"
 
@@ -184,7 +185,7 @@ bool Tracker::mappedKey(int source,int key,int pitch,int volume,bool pressed)
 void Tracker::processShortcuts(PPEvent* event)
 {
 	if (editingMEDField()) return;
-	if (!screen->getModalControl() && handleMEDPanelKey(event)) {
+	if (!screen->getModalControl() && handleMEDPanelInput(event)) {
 		event->cancel();
 		return;
 	}
@@ -993,23 +994,8 @@ bool Tracker::processMEDShortcut(PPEvent *event)
 		const auto first=(mod&KeyModifierCTRL) ? TrackerActions::PickKey0 : TrackerActions::WriteKey0;
 		return medAction(TrackerActions::Action(first+key-'0'));
 	}
-	if (key>=VK_F1 && key<=VK_F10) raw=0x50+key-VK_F1;
-	else if (key>=VK_NUMPAD0 && key<=VK_NUMPAD9) {
-		static const unsigned pad[]={0x0f,0x1d,0x1e,0x1f,0x2d,0x2e,0x2f,0x3d,0x3e,0x3f};
-		raw=pad[key-VK_NUMPAD0];
-	} else switch (key) {
-		case VK_SPACE: raw=0x40; break;
-		case VK_ESCAPE: raw=0x45; break;
-		case VK_OEM_3: raw=0; break;
-		case VK_BACK: raw=0x41; break;
-		case VK_DELETE: raw=0x46; break;
-		case VK_UP: raw=0x4c; break;
-		case VK_DOWN: raw=0x4d; break;
-		case VK_LEFT: raw=0x4f; break;
-		case VK_RIGHT: raw=0x4e; break;
-		case VK_DECIMAL: raw=0x3c; break;
-		default: return false;
-	}
+	raw=medRawKey(key,0);
+	if (raw==0x7f || key==VK_TAB) return false;
 	const unsigned qualifier=(mod&KeyModifierSHIFT ? 1:0) | (mod&KeyModifierALT ? 16:0) |
 		(mod&KeyModifierCTRL ? (key==VK_SPACE ? 64:8):0);
 	auto action=TrackerActions::MEDKeys::lookup(raw,qualifier,medLayout);

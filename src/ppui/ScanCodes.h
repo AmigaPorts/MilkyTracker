@@ -80,6 +80,9 @@
 #define SC_PERIOD 0x34
 #define SC_MINUS 0x35
 
+#define SC_RSHIFT 0x36
+#define SC_RALT 0xb8
+#define SC_RGUI 0xdc
 #define SC_CAPSLOCK	0x100
 
 #endif

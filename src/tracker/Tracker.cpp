@@ -583,6 +583,7 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 	}
 	else if (!smallLayout && event->getID() == eLMouseDown)
 	{
+		if (medLayout) handleMEDPanelInput(event);
 		PPPoint* p = (PPPoint*)event->getDataPtr();
 		caughtMouseInUpperLeftCorner = (p->x <= TrackerConfig::trackerExitBounds.x && p->y <= TrackerConfig::trackerExitBounds.y) ? true : false;
 		if (caughtMouseInUpperLeftCorner)

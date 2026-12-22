@@ -86,8 +86,11 @@ The four-colour MilkyTracker welcome page opens inside the editor.
 Click the grid or Continue to dismiss it. About reopens it. The splash
 preference and SDL's `-nosplash` option also apply to this page.
 
-PTKEY, DEP2, Workbench controls
-and SAVE PREFS remain disabled in desktop MISC.
+**MISC → PTKEY** enables the [ProTracker keys](#protracker-keys) on the
+pattern grid. **SAVE PREFS** stores the MISC switches, keypad settings,
+spacing, edit directions, row audition and PLAY effects in the tracker
+config. Config saves the layout and edit mode independently.
+DEP2 and Workbench controls apply only to native Amiga screens.
 
 Two independent choices work in either desktop layout.
 
@@ -371,6 +374,8 @@ For a four-colour private screen, enable DEP2, save preferences and restart
 in fullscreen. The default private screen uses four bitplanes for the
 eight song colours and meter gradients. Windowed mode uses Workbench pens.
 
+### ProTracker keys
+
 PTKEY enables a ProTracker keyboard overlay. Space stops playback or toggles
 editing while stopped. Tab and Shift-Tab move between tracks. Shift-Left
 and Shift-Right go to the next and previous order. Left Alt with Left or
@@ -378,6 +383,9 @@ Right changes blocks. Shift-F3 through F5 cut, copy and paste tracks.
 Alt-F3 through F5 do the same for blocks. Tap right Alt to continue the
 song, right Amiga to play the block or right Shift to record in the block.
 Transport taps act on release so modifier chords remain usable.
+On Linux, use the right Super key for right Amiga. On macOS, use right
+Command for right Amiga and right Option for right Alt. Desktop or window
+manager shortcuts may intercept these keys, especially Alt-F4.
 
 ### Optional OctaMED shortcuts
 
@@ -422,8 +430,7 @@ The normal keypad map uses the 16 keys from the upper left to the lower
 right of the main four-by-four pad. MAP2 uses the digit keys. In track mode
 decimal mutes the bank and Enter enables it. In instrument mode decimal
 switches banks and Enter selects an instrument by letter A through V.
-The original MIDI keyboard shortcuts, slide generators and separate PTKEY
-map are absent.
+The original MIDI keyboard shortcuts and slide generators are absent.
 
 ### Default shortcuts
 

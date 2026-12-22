@@ -294,7 +294,7 @@ private:
 	MEDPanel *medPanel = nullptr;
 	bool editingMEDField() const;
 	void resetMEDDocument();
-	bool handleMEDPanelKey(PPEvent *event);
+	bool handleMEDPanelInput(PPEvent *event);
 	TrackerActions::Action medPad(unsigned raw) const;
 	bool medLayout = false;
 	TrackerActions::ClassicOptions medOptions;

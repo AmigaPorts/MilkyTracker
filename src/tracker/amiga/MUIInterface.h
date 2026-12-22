@@ -2,7 +2,7 @@
 #define MILKYTRACKER_MUI_INTERFACE_H
 
 #include "../MEDPlayLayout.h"
-#include "../MEDKeyEditor.h"
+#include "../MEDPreferences.h"
 #include "../ClassicGrid.h"
 #include "../ClassicMeters.h"
 #ifdef MILKY_MUI_OCTAMED
@@ -24,8 +24,8 @@ namespace MUIInterface
 	// Standard grid columns use 11 cells per channel after the row number.
 	enum { GridTracks=7, GridRows=35, GridLeft=3, GridStride=11 };
 	using TrackerActions::InstrumentView;
-	struct EditView : MEDAdvance {
-		bool instrumentPad, map2, spaceDelete, alpha;
+	struct EditView : MEDKeySettings {
+		bool alpha;
 		int spacing, program, column;
 		int firstRow, lastRow, firstTrack, lastTrack;
 		char contents[10];

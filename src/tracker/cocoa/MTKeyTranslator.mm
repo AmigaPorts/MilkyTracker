@@ -147,6 +147,9 @@
 {
 	switch (keyCode)
 	{
+		case kVK_RightShift: return SC_RSHIFT;
+		case kVK_RightOption: return SC_RALT;
+		case kVK_RightCommand: return SC_RGUI;
 		// Letters
 		case kVK_ANSI_A:	return SC_A;
 		case kVK_ANSI_B:	return SC_B;

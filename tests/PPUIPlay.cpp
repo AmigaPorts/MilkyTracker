@@ -1,6 +1,7 @@
 // Exercise the shared PLAY page using the real PPUI controls and event loop.
 #include "MEDPlayLayout.h"
 #include "PPUIMEDPage.h"
+#include "PPUIMEDKeys.h"
 #include "PPUIMEDScore.h"
 #include "PPUIMEDSynth.h"
 #include "PPUIMEDGrid.h"
@@ -158,6 +159,7 @@ int main()
 	struct Hit { Action page,command; int x,y; };
 	const Hit hits[]={
 		{FilePage,FormatXM,43,38},{FilePage,LoadSample,398,23},{FilePage,FileInfo,116,23},
+		{MiscPage,PTKeys,199,23},{MiscPage,SaveClassicPrefs,211,55},
 		{MiscPage,AddPaths,285,22},{MiscPage,RemovePaths,317,22},{MiscPage,NoteB,208,33},
 		{EditPage,AuditionRow,54,58},{EditPage,AdvanceUp,78,57},{EditPage,AdvanceDown,101,57},
 		{EditPage,AdvanceTrackRight,122,57},{EditPage,AdvanceTrackLeft,146,57},
@@ -344,6 +346,24 @@ int main()
 		inkPixels+=length;
 	});
 	CHECK(inkPixels>0);
+
+	PPUIProTrackerKeys pt;
+	Action result=None;
+	CHECK(pt.handle(VK_SHIFT,SC_RSHIFT,KeyModifierSHIFT,false,false,result) && result==None);
+	CHECK(pt.handle(VK_F3,0,KeyModifierSHIFT,false,false,result) && result==CutTrack);
+	CHECK(pt.handle(VK_F3,0,KeyModifierSHIFT,false,false,result) && result==None);
+	CHECK(pt.handle(VK_F3,0,KeyModifierSHIFT,true,false,result) && result==None);
+	CHECK(pt.handle(VK_SHIFT,SC_RSHIFT,0,true,false,result) && result==None);
+	CHECK(pt.handle(VK_RMENU,SC_RALT,KeyModifierALT,false,false,result) && result==None);
+	CHECK(pt.handle(VK_RMENU,SC_RALT,0,true,false,result) && result==ContinueSong);
+	CHECK(pt.handle(0,SC_RGUI,0,false,false,result) && result==None);
+	pt.reset();
+	CHECK(pt.handle(0,SC_RGUI,0,true,false,result) && result==None);
+	CHECK(pt.handle(VK_SPACE,0,0,false,true,result) && result==Stop);
+	CHECK(pt.handle(VK_SPACE,0,0,false,false,result) && result==None);
+	CHECK(pt.handle(VK_SPACE,0,0,true,false,result) && result==None);
+	CHECK(pt.handle(VK_TAB,0,KeyModifierSHIFT,false,false,result) && result==CursorLeft);
+	CHECK(pt.handle(VK_F4,0,KeyModifierALT,false,false,result) && result==CopyBlock);
 
 	Action armed=None;
 	CHECK(miscCommand(armed,ConfirmMisc)==None);
