@@ -4,6 +4,7 @@
 #include "TrackerUI.h"
 #include "MEDPlayLayout.h"
 #include "ClassicGlyphs.h"
+#include "ClassicGrid.h"
 #include "MEDScoreSymbols.h"
 #include "Container.h"
 #include "Font.h"
@@ -284,14 +285,14 @@ public:
 class Entry final : public PPListBox
 {
 	MEDNumberField field;
-	bool inset,numeric,signedNumber,fileName;
+	bool inset,numeric,signedNumber,fileName,narrow;
 public:
 	Entry(int id,PPScreen *screen,EventListenerInterface *events,const U::Item &item)
 		:PPListBox(id,screen,events,PPPoint(item.x,item.y),PPSize(item.width,item.height),true,true,false),
 		 field(item),inset(item.style&U::InsetFrame),numeric(false),
 		 signedNumber(item.id==TrackerActions::SamplePitch || item.id==TrackerActions::SampleFine ||
 		              item.id==TrackerActions::ScoreTranspose),
-		 fileName(item.id==TrackerActions::AcceptFile)
+		 fileName(item.id==TrackerActions::AcceptFile),narrow(item.style&U::NarrowFigures)
 	{
 		switch (item.id) {
 		case TrackerActions::Directory: setMaxEditSize(MEDFileView::DirectorySize-1); break;
@@ -343,6 +344,17 @@ public:
 		if (getNumItems()) {
 			const int x=location.x+field.left,y=location.y+field.top;
 			g->setRect(x,y,x+field.width,y+8);
+			// While editing, PPListBox owns the scroll position and
+			// caret. Show all three block digits after it commits.
+			if (narrow && !isEditing()) {
+				const auto &text=getItem(0);
+				for (int i=0;i<int(text.length());++i)
+					for (int j=0;j<7;++j) {
+						const unsigned bits=TrackerActions::ClassicGrid::thin(text[i],j);
+						for (int k=0;k<3;++k) if (bits&(4>>k)) g->setPixel(x+4*i+k,y+j);
+					}
+				return;
+			}
 			const int width=getFont()->getCharWidth();
 			const int first=isEditing() ? getFirstVisibleColumn() : 0;
 			if (isEditing()) {

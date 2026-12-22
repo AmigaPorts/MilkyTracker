@@ -4,11 +4,11 @@ class NotationPanel : private TrackerUIUpdates
 {
 	ClassicPanel<64> panel;
 	ClassicPanel<16> parts[3];
-	ClassicPanel<1> transposeBox;
+	ClassicPanel<1> entryBox[3];
 	ClassicPanel<5> noteBox,restBox;
 	TextFont labels, letters;
 	WORD labelWidths[96],letterWidths[96];
-	Object *objects[ScoreLast-ScoreInsert+1], *amount,*signs,*length,*note;
+	Object *objects[ScoreLast-ScoreInsert+1], *entries[3],*signs,*length,*note;
 	TextFont symbols, ghostSymbols, music;
 	ULONG locations[MEDScore::GlyphCount+1], musicLoc[5];
 	WORD advances[MEDScore::GlyphCount+1], kern[MEDScore::GlyphCount+1];
@@ -81,13 +81,6 @@ class NotationPanel : private TrackerUIUpdates
 			MUIA_Text_SetMin,FALSE,MUIA_Text_SetVMax,FALSE,MUIA_Text_PreParse,(ULONG)"\33c",
 			MUIA_Text_Contents,(ULONG)label,MUIA_Background,MUII_SHINE,TAG_DONE),Action(ScoreValue+i));
 	}
-	Object *printer(const char *text)
-	{
-		// No Amiga printer driver is connected to the tracker yet.
-		Object *obj=key(None,text,0,0,&panelKeyFont);
-		if (obj) SetAttrs(obj,MUIA_Disabled,TRUE,TAG_DONE);
-		return obj;
-	}
 public:
 	Object *staff;
 	Object *keyButton()
@@ -110,11 +103,14 @@ public:
 		if (id==StaffClick)
 			return staff=bindControl((Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_FillArea,FALSE,
 				MUIA_InputMode,MUIV_InputMode_RelVerify,MUIA_ShowSelState,FALSE,MUIA_FixHeight,item.height,TAG_DONE),StaffClick);
-		if (id==ScoreTranspose) {
-			amount=bindControl(MUI_NewObject(MUIC_String,NoFrame,InnerSpacing(0,0),MUIA_Font,(ULONG)font,
-				MUIA_String_MaxLen,4,MUIA_String_Accept,(ULONG)"-0123456789",MUIA_CycleChain,TRUE,TAG_DONE),
-				ScoreTranspose,MUIA_String_Acknowledge,MUIV_EveryTime);
-			return transposeBox.make(item.x+2,item.y+1,item.width-4,item.height-2,
+		if (item.kind==U::Entry) {
+			const int index=id-ScoreTranspose;
+			TextFont *face=item.style&U::NarrowFigures ? &compactGridFont : font;
+			Object *amount=entries[index]=bindControl(MUI_NewObject(MUIC_String,NoFrame,InnerSpacing(0,0),MUIA_Font,(ULONG)face,
+				MUIA_String_MaxLen,4,MUIA_String_AdvanceOnCR,FALSE,MUIA_CycleChain,TRUE,
+				MUIA_String_Accept,(ULONG)(id==ScoreTranspose ? "-0123456789" : "0123456789"),TAG_DONE),
+				id,MUIA_String_Acknowledge,MUIV_EveryTime);
+			return entryBox[index].make(item.x+2,item.y+1,item.width-4,item.height-2,
 				{{amount,WORD(item.x+2),WORD(item.y+2),WORD(item.width-4),8}},Recessed);
 		}
 		if (item.kind==U::Label) {
@@ -127,7 +123,6 @@ public:
 			}
 			return field(label,0,false,true,item.style&U::Bold ? &labels : item.style&U::Compact ? &panelKeyFont : &letters);
 		}
-		if (id==None) return printer(label);
 		Object *obj=nullptr;
 		if (id>=ScoreValue && id<=ScoreValueLast) obj=duration(id-ScoreValue);
 		else if (id>=ScorePreset && id<=ScorePresetLast) obj=selector(id,id-ScorePreset+1);
@@ -154,7 +149,10 @@ public:
 		buildMEDPageLayout(body,NotationPage);
 		return group(Vertical,{staff,body.controls},640,120);
 	}
-	bool editing(ULONG active) const { return active==(ULONG)amount; }
+	bool editing(ULONG active) const {
+		for (auto *obj:entries) if (active && active==(ULONG)obj) return true;
+		return false;
+	}
 	Action handle(Action a)
 	{
 		if (a==StaffClick) {
@@ -163,8 +161,8 @@ public:
 			int y=w->MouseY-WORD(value(staff,MUIA_TopEdge));
 			if (x<0 || x>=640 || y<0 || y>=76) return None;
 			input=x+((y+77)<<10);
-		} else if (a==ScoreTranspose) {
-			input=atoi((const char *)value(amount,MUIA_String_Contents));
+		} else if (a>=ScoreTranspose && a<=ScoreEnd) {
+			input=atoi((const char *)value(entries[a-ScoreTranspose],MUIA_String_Contents));
 			SetAttrs(window,MUIA_Window_ActiveObject,MUIV_Window_ActiveObject_None,TAG_DONE);
 		} else if (a>=ScoreValue && a<=ScoreValueLast) input=shiftClick;
 		return a;
@@ -178,7 +176,11 @@ public:
 	void select(int id,bool on) override { highlight(objects[id-ScoreInsert],on); }
 	void setLabel(int id,const char *label) override
 	{
-		if (id==ScoreTranspose) quiet(amount,MUIA_String_Contents,(ULONG)label);
+		if (id>=ScoreTranspose && id<=ScoreEnd) {
+			Object *obj=entries[id-ScoreTranspose];
+			if (value(window,MUIA_Window_ActiveObject)!=(ULONG)obj)
+				quiet(obj,MUIA_String_Contents,(ULONG)label);
+		}
 		else textField(id==ScoreNote ? note : id==ScoreLength ? length : signs,label);
 	}
 	void setValue(int,int,int) override {}

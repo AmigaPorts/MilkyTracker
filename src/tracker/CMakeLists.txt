@@ -144,6 +144,7 @@ add_executable(tracker
     MEDPlayLayout.cpp
     MEDPageLayout.cpp
     MEDPageState.cpp
+    MEDScorePrint.cpp
     MEDLiveSynth.cpp
     MEDSampleEditor.cpp
     MEDSampleView.cpp

@@ -84,7 +84,7 @@ private:
 		}
 	};
 	StaffView *staff=nullptr;
-	PPListBox *transpose=nullptr;
+	PPListBox *entries[3]={};
 	Palette palette;
 public:
 	PPUIMEDScore(PPScreen *s,EventListenerInterface *listener,int id,PPControl *grid,Palette colors)
@@ -104,11 +104,6 @@ public:
 		if (item.kind==Staff) {
 			staff=new StaffView(base+item.id,screen,owner,pos,size,palette);
 			panel->addControl(staff);
-		} else if (item.kind==Button && item.id==None) {
-			auto *button=new PPUIClassic::Button(PP_DEFAULT_ID,screen,nullptr,moved);
-			button->setText(item.text);
-			button->enable(false);
-			panel->addControl(button);
 		} else {
 			// Both duration banks share one ink frame around all five buttons.
 			const bool bank=item.id==ScoreNotes || item.id==ScoreRests;
@@ -128,11 +123,16 @@ public:
 	}
 	void setLabel(int id,const char *label) override
 	{
-		if (id!=TrackerActions::ScoreTranspose) return PPUIControlPanel::setLabel(id,label);
-		if (!transpose) transpose=static_cast<PPListBox *>(find(id));
-		if (!editing()) transpose->updateItem(0,label);
+		using namespace TrackerActions;
+		if (id<ScoreTranspose || id>ScoreEnd) return PPUIControlPanel::setLabel(id,label);
+		auto &entry=entries[id-ScoreTranspose];
+		if (!entry) entry=static_cast<PPListBox *>(find(id));
+		if (!entry->isEditing()) entry->updateItem(0,label);
 	}
-	bool editing() const { return transpose && transpose->isEditing(); }
+	bool editing() const {
+		for (auto *entry:entries) if (entry && entry->isEditing()) return true;
+		return false;
+	}
 	const MEDScore::Bar &bar() const { return staff->bar; }
 	void update(const MEDScore::Settings &settings,const TXMPattern &pattern,int tracks,const XModule &module,
 	            int instrument,int row,bool force)

@@ -375,6 +375,7 @@ static Object *nativeMEDPage(ClassicPanel<N> &panel,Action page,Factory factory,
 
 #include "MUIFiles.inc"
 #include "MUISampleList.inc"
+static TextFont compactGridFont;
 #include "MUINotation.inc"
 #include "MUILiveSynth.inc"
 #include "MUISample.inc"
@@ -463,7 +464,6 @@ static Object *classicRoot()
 // tracker row with a single Text() operation, including the highlight.
 // A four-pixel fixed strike for the 12 and 16 column block layouts.
 // Each octal digit is one row of three pixels plus a blank separator.
-static TextFont compactGridFont;
 static UWORD thinStrike[8][24];
 static ULONG thinLoc[96];
 static void prepareThinFont()

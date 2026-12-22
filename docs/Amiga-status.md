@@ -180,7 +180,7 @@ transposition, cuts and short final bars. In a separate four-bar MED
 test, Linux PPUI and native MUI in 68040 FS-UAE agreed on ink positions
 in the 516×76 note area after accounting for the cursor. All 48 track
 switches, five presets and ten note and rest selectors matched by colour
-role on the first bar. Some captions and disabled printer controls differ.
+role on the first bar. Some captions still differ.
 
 The multitrack comparison covered 642 bars with 2, 4, 8 and 16 tracks.
 All 30,763 symbol records matched the original 68k routine, including
@@ -189,6 +189,12 @@ Linux PPUI and native MUI agreed on the ink positions in the note and
 key signature areas across 18 states, including overlapping ghost parts.
 The comparison accounts for the two cursor styles. It checks placement
 against v4 and compares the rendered pixels between the two backends.
+
+The [print controls](Amiga.md#printing-from-the-staff) use the same
+commands in PPUI and MUI. On a four-track MED, Linux and 68040 FS-UAE
+produced identical HTML scores and pattern listings. Chrome printed
+the HTML header and four bars to a two-page PDF. Direct Amiga text
+printing through `PRT:` has not been tested with a physical printer.
 
 **The shared interface is incomplete.** Many dialogs still construct PPUI
 controls directly. Some tools are available only in the classic layout.
@@ -202,7 +208,7 @@ and actions behind the shared interface.
 | Classic MUI | 640×256 layout, MilkyTracker title and version, low-colour in-app welcome page, native controls, in-app FILES browser and saved MED palettes | Typography, remaining control details and complete parity across screens |
 | Classic transport and display | PLAY and transport highlights, order controls, BPM/SPD sliders, channel mutes, track borders, activity bars and waveforms | The vertical meters approximate the original copper gradient using eight dithered pens |
 | Classic PPUI | Nine shared top panels, [staff notation](../src/tracker/MEDStaff.h), [SLIST](../src/tracker/MEDLibrary.h), in-app file browsing, shared PPUI theme and MED palettes, programmable keys, [live SYNTH](../src/tracker/MEDLiveSynth.cpp), [classic grid](../src/tracker/ClassicGrid.h), NO16, MOUSE2, E1–E3, PTKEY, SAVE PREFS and the in-app welcome page | Exact desktop spacing and native-only Workbench and depth controls. PPUI retains its tabs, scopes and volume-digit navigation |
-| Classic editing | INSTR, BLOCK, EDIT, MISC, VOL, TRANS, RANGE, SLIST, SYNTH, SMPED and staff entry with ties | Staff printing is missing. Normal layouts still need equivalents for tools such as the staff and SLIST |
+| Classic editing | INSTR, BLOCK, EDIT, MISC, VOL, TRANS, RANGE, SLIST, SYNTH, SMPED, staff entry, printable scores and text listings | Direct graphical printing to printer.device is missing. Normal layouts still need equivalents for tools such as the staff and SLIST |
 | Keyboard | Optional [MEDKEYS](Amiga.md#optional-octamed-shortcuts) in both MUI layouts, plus programmable input maps | PPUI offers OctaMED v4 in Config → Misc. → Edit mode. Full shortcut coverage remains open |
 
 Custom drawing remains for the pattern, scopes, meters, notation and waveform

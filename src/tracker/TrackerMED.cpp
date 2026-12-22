@@ -457,8 +457,8 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 		update(true);
 		tracker.screen->update();
 	}
-	struct LibraryConfirm : PPDialogBase {
-		LibraryConfirm(PPScreen *screen,DialogResponder *owner,const char *question,const std::string &path)
+	struct FileConfirm : PPDialogBase {
+		FileConfirm(PPScreen *screen,DialogResponder *owner,const char *question,const std::string &path)
 		{
 			const int lines=(path.size()+63)/64;
 			initDialog(screen,owner,PP_DEFAULT_ID,question,552,54+lines*10,26,"Yes","No");
@@ -470,7 +470,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 			}
 		}
 	};
-	const char *libraryNotice=nullptr;
+	const char *deferredNotice=nullptr;
 	void libraryCommand(Action action,bool approved=false)
 	{
 		auto &doc=*tracker.moduleEditor;
@@ -519,10 +519,10 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 			pendingValue=doc.getCurrentInstrumentIndex();
 			pendingText=target;
 			delete tracker.dialog;
-			tracker.dialog=new LibraryConfirm(tracker.screen,this,result.question,target);
+			tracker.dialog=new FileConfirm(tracker.screen,this,result.question,target);
 			tracker.dialog->show();
 		}
-		libraryNotice=result.notice;
+		deferredNotice=result.notice;
 		update(true);
 		library->repaint();
 	}
@@ -573,7 +573,9 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 	pp_int32 ActionOkay(PPObject *) override
 	{
 		if (pending!=None && pendingDoc==tracker.moduleEditor) {
-			if (pending==WaveReset) {
+			if (pending==ScorePrint) {
+				if (shows(NotationPage)) scorePrint(pendingText,true);
+			} else if (pending==WaveReset) {
 				if (synth && lower==LiveSynthPage && pendingValue==pendingDoc->getCurrentInstrumentIndex())
 					synthCommand(pending,0,true);
 			} else if (pending>=ListAddName && pending<=SavePathsSystem) {
@@ -809,7 +811,7 @@ public:
 		if (next==SampleList) {
 			if (!library) library.reset(new PPUIMEDLibrary(tracker.screen,this,libraryBase,
 				tracker.getPatternEditorControl(),&TrackerConfig::colorThemeMain));
-			if (!library->begin()) libraryNotice="Could not read the MED_paths index.";
+			if (!library->begin()) deferredNotice="Could not read the MED_paths index.";
 		}
 	}
 
@@ -870,14 +872,41 @@ public:
 		const int count=tracker.moduleEditor->getNumChannels();
 		return pattern ? BlockEditor::trackCount(*pattern,count) : count;
 	}
+	void scorePrint(const std::string &name,bool approved=false)
+	{
+		if (!approved && tracker.screen->getModalControl()) return;
+		auto result=state.printScore(*tracker.moduleEditor,name,approved);
+		if (result.question) {
+			pending=ScorePrint;
+			pendingDoc=tracker.moduleEditor;
+			pendingText=name;
+			delete tracker.dialog;
+			tracker.dialog=new FileConfirm(tracker.screen,this,result.question,state.score.print.destination(name));
+			tracker.dialog->show();
+		}
+		deferredNotice=result.notice;
+		update(true);
+	}
 	void scoreEvent(Action action,PPControl *control,PPEvent *event)
 	{
 		if (!shows(NotationPage) || !score) return;
 		int value=0;
+		if (action==ScorePrint) {
+			std::string name;
+			if (state.score.print.toFile && browser.list && !browser.name.empty()) {
+				auto path=browser.list->getCurrentPathAsString();
+				path.append(PPSystemString(browser.name.c_str()));
+				std::unique_ptr<char[]> file(path.toASCIIZ());
+				name=file.get();
+			}
+			scorePrint(name);
+			return;
+		}
 		if (action==StaffClick) {
 			if (event->getDataSize()!=sizeof(int)) return;
 			std::memcpy(&value,event->getDataPtr(),sizeof(value));
-		} else if (action==ScoreTranspose) {
+		} else if (action>=ScoreTranspose && action<=ScoreEnd) {
+			if (event->getID()!=eValueChanged) return;
 			const auto text=static_cast<PPListBox *>(control)->getItem(0);
 			value=std::atoi(text.getStrBuffer());
 		} else if (action>=ScoreValue && action<=ScoreValueLast) value=getKeyModifier()&KeyModifierSHIFT;
@@ -926,10 +955,10 @@ public:
 	void update(bool force=false)
 	{
 		if (!root->isVisible()) return;
-		if (libraryNotice && !tracker.screen->getModalControl()) {
+		if (deferredNotice && !tracker.screen->getModalControl()) {
 			delete tracker.dialog;
-			tracker.dialog=new PPDialogBase(tracker.screen,this,PP_DEFAULT_ID,libraryNotice,PPDialogBase::MessageBox_OK);
-			libraryNotice=nullptr;
+			tracker.dialog=new PPDialogBase(tracker.screen,this,PP_DEFAULT_ID,deferredNotice,PPDialogBase::MessageBox_OK);
+			deferredNotice=nullptr;
 			pending=None;
 			tracker.dialog->show();
 		}

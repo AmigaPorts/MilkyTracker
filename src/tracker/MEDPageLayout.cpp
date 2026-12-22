@@ -428,12 +428,16 @@ void buildMEDPageLayout(TrackerUI &ui,Action page)
 		const unsigned label=U::ClassicCaption|U::Proportional;
 		const unsigned field=U::InsetFrame|U::CenterText;
 		static const char *const print[]={"PRINT","HEADER","NOTES","TEXT",">FILE","FFEED"};
-		for (int i=0;i<6;++i) key(None,11+50*(i%2),153+11*(i/2),50,11,print[i],button|U::ClassicDigits);
+		// Hunk 9+$de8, +$ff0 and +$1078. Only PRINT is momentary.
+		for (int i=0;i<6;++i) key(Action(ScorePrint+i),11+50*(i%2),153+11*(i/2),50,11,print[i],button);
 		text(None,9,189,29,5,"BLKS:",label|U::Compact);
-		text(None,38,186,20,11,"",field);
+		// V4 has two 16-pixel interiors. MilkyTracker block indices
+		// can reach 255, so keep the frames and use the narrow digits.
+		const unsigned rangeField=U::ClassicBevel|U::InsetFrame|U::NarrowFigures;
+		ui.create({U::Entry,ScoreFirst,38,186,20,11,"0",rangeField});
 		text(None,58,189,5,5,">",label);
-		text(None,63,186,20,11,"",field);
-		key(None,83,186,28,11,"ALL",button|U::ClassicDigits);
+		ui.create({U::Entry,ScoreEnd,63,186,20,11,"0",rangeField});
+		key(ScoreAll,83,186,28,11,"ALL",button);
 		ui.create({U::Panel,ScoreNotes,115,154,76,18,"",U::InsetFrame});
 		ui.create({U::Panel,ScoreRests,194,154,63,18,"",U::InsetFrame});
 		key(ScoreInsert,115,172,28,11,"INS",button);

@@ -591,6 +591,8 @@ void MEDPageState::resetScore(const MEDNotation &n)
 	score.notation=n;
 	if (!score.notation.initialized) score.notation.reset();
 	score.duration=2;
+	// Hunk 9+$de8. Default to file output even on machines with a printer.
+	score.print={true,true,false,true,true,true,0,0};
 }
 
 const char *MEDPageState::scoreCommand(ModuleEditor &editor,Action action,int value,
@@ -652,6 +654,22 @@ const char *MEDPageState::scoreCommand(ModuleEditor &editor,Action action,int va
 			n.setVisibility(score.preset,ch,n.visibility(score.preset,ch)==state ? MEDNotation::Hidden : state);
 		}
 	} else switch (action) {
+	// Hunk 36+$2272 and +$2282 turn off the other block format.
+	// These are session settings. Printing must never dirty the module.
+	case ScoreNotesOut: score.print.notes=!score.print.notes; score.print.text=false; return nullptr;
+	case ScoreTextOut: score.print.text=!score.print.text; score.print.notes=false; return nullptr;
+	case ScoreHeader: score.print.header=!score.print.header; return nullptr;
+	case ScoreFeed: score.print.feed=!score.print.feed; return nullptr;
+	case ScoreAll: score.print.all=!score.print.all; return nullptr;
+	case ScoreFirst: score.print.first=value; return nullptr;
+	case ScoreEnd: score.print.last=value; return nullptr;
+	case ScoreToFile:
+#if defined(AMIGA_ARCH) || defined(MILKY_AMIGA_PPC)
+		score.print.toFile=!score.print.toFile;
+		return nullptr;
+#else
+		return "Print the exported file from your browser or text editor.";
+#endif
 	case ScoreInsert: score.tool=score.tool==MEDScore::Insert?MEDScore::Replace:MEDScore::Insert; return nullptr;
 	case ScoreDelete: score.tool=score.tool==MEDScore::Delete?MEDScore::Replace:MEDScore::Delete; return nullptr;
 	case ScoreNumbers: score.numbers=!score.numbers; return nullptr;

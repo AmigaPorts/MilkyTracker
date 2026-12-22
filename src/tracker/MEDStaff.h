@@ -34,6 +34,17 @@ inline void update(TrackerUIUpdates &ui,const Settings &s,const Bar &bar,int ins
 		ui.select(ScoreInsert,s.tool==MEDScore::Insert);
 		ui.select(ScoreDelete,s.tool==MEDScore::Delete);
 		char str[12];
+		const auto &print=s.print;
+		ui.select(ScoreHeader,print.header);
+		ui.select(ScoreNotesOut,print.notes);
+		ui.select(ScoreTextOut,print.text);
+		ui.select(ScoreToFile,print.toFile);
+		ui.select(ScoreFeed,print.feed);
+		ui.select(ScoreAll,print.all);
+		snprintf(str,sizeof(str),"%d",print.first);
+		ui.setLabel(ScoreFirst,str);
+		snprintf(str,sizeof(str),"%d",print.last);
+		ui.setLabel(ScoreEnd,str);
 		snprintf(str,sizeof(str),"%d",n.signature());
 		ui.setLabel(ScoreSigns,str);
 		snprintf(str,sizeof(str),"%d",s.duration);

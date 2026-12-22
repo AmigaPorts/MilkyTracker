@@ -344,7 +344,27 @@ the same undo history.
   notation settings in a MED. Keep INFO enabled on FILES. Loading a MED with notation data enables
   SAVE automatically. Other file formats omit these settings.
 
-The printer and print-range controls at the left are disabled.
+#### Printing from the staff
+
+1. In FILES, choose a drawer and type an output name. Click PLAY to
+   leave FILES without opening the file. Open NOTES if needed.
+2. Select **NOTES** for printable staff notation or **TEXT** for pattern
+   rows. **HEADER** adds the song title, instruments, tempo, levels and
+   sequence. You can also print the header by itself.
+3. Keep **ALL** selected for every block, or turn it off and enter the
+   first and last block numbers under **BLKS**. Both ends are included.
+   The listing follows block numbers, so repeated orders print only once.
+   **FFEED** separates the header and blocks onto new pages.
+4. Leave **>FILE** selected and click **PRINT**. NOTES adds `.html` to
+   the filename and uses the same staff settings as the editor. Open it
+   in a browser to print or save a PDF. TEXT and header-only exports
+   use `.txt`. The tracker asks before replacing an existing file.
+
+On Amiga, turn off **>FILE** to send text to `PRT:` after confirmation.
+Graphical scores currently require file output. In native MUI, PRINT
+stops playback before writing. Use CONT. SONG to resume.
+
+#### Sample library
 
 SLIST opens the sample library below the current tools. Switch upper panels
 without leaving the list. Click ==== to return to the pattern. With MEDKEYS,

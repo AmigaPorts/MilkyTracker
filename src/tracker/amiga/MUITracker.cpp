@@ -584,6 +584,13 @@ class Session : private MEDPageState
 #ifdef MILKY_MUI_OCTAMED
 	void scoreCommand(Action action)
 	{
+		if (action==ScorePrint) {
+			const std::string name=score.print.toFile ? fileName(action) : "";
+			auto result=printScore(*editor,name);
+			if (result.question && confirm(result.question)) result=printScore(*editor,name,true);
+			if (result.notice) message(result.notice);
+			return;
+		}
 		auto &cursor=editor->getPatternEditor()->getCursor();
 		const int before=cursor.channel;
 		if (const char *error=MEDPageState::scoreCommand(*editor,action,inputValue(),view.bar,
@@ -1323,7 +1330,7 @@ public:
 				strlen(editor->getModule()->message)>70) || action==Open || action==Save || action==LoadInstrument ||
 				action==SaveInstrument || action==LoadSample || action==SaveSample || action==MessageFile ||
 				action==ClearAllConfirmed || action==ClearSequence || action==SaveClassicPrefs ||
-				action==WorkbenchOpen || action==WorkbenchClose ||
+				action==WorkbenchOpen || action==WorkbenchClose || action==ScorePrint ||
 				action==ClearSong || action==ClearInstrument || action==ClearSample ||
 				action==RemoveInstrument || action==ApplyPatternEdit || action==EstimateTime ||
 				(!player->isPlaying() && ((action>=AppendBlock && action<=JoinBlock) ||

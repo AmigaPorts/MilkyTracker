@@ -10,6 +10,7 @@
 #include "../src/tracker/MEDRecorder.h"
 #include "../src/tracker/MEDLibrary.h"
 #include "../src/tracker/MEDStaff.h"
+#include "../src/tracker/MEDStaffPrint.h"
 #include "../src/tracker/MEDTableEditor.h"
 #include "../src/tracker/MEDMessageEditor.h"
 #include "../src/tracker/MEDMapEditor.h"
@@ -1025,6 +1026,60 @@ void testSynthEditor()
 	CHECK(a.points[0]==-100 && a.points[1]==-50 && a.points[3]==50);
 	a.doubleCycle(0,7);
 	CHECK(a.points[0]==-100 && a.points[4]==-100 && a.points[2]==100 && a.points[6]==100);
+}
+
+void testScorePrinting()
+{
+	using namespace MEDScore;
+	Settings s={};
+	s.notation.reset();
+	auto &p=s.print;
+	p.toFile=true;
+	CHECK(!p.valid(2));
+	p.header=true;
+	CHECK(p.valid(0));
+	CHECK(p.destination("song.med")=="song.med.txt");
+	CHECK(p.destination("song.TXT")=="song.TXT");
+	p.notes=true;
+	CHECK(p.destination("song.med")=="song.med.html");
+	CHECK(p.destination("").empty());
+	p.first=1;
+	p.last=0;
+	CHECK(!p.valid(2));
+	p.last=1;
+	CHECK(p.valid(2) && !p.valid(1));
+	p.all=true;
+	CHECK(p.valid(1) && !p.valid(0));
+	char cell[10]="OFF 00000";
+	const mp_ubyte cut[]={XModule::NOTE_CUT,0,0,0};
+	printEffect(cell,cut,1,false);
+	CHECK(!strcmp(cell,"--- 00FFF"));
+	const mp_ubyte level[]={0,0,0x0c,255,0,0};
+	printEffect(cell,level,2,false);
+	CHECK(!strcmp(cell+5,"0C40"));
+	printEffect(cell,level,2,true);
+	CHECK(!strcmp(cell+5,"0C64"));
+
+	Fixture song(1);
+	XModule module;
+	CHECK(song.load(module)==MP_OK);
+	s.notation.setVisibility(0,0,MEDNotation::Ghost);
+	FILE *out=std::tmpfile();
+	CHECK(out);
+	StaffPrint printer(out);
+	printer.begin(true);
+	printer.block(s,module,0);
+	CHECK(!ferror(out));
+	std::rewind(out);
+	std::string html;
+	char line[256];
+	while (fgets(line,sizeof(line),out)) html+=line;
+	CHECK(!fclose(out));
+	CHECK(html.find("section+section{break-before:page}")!=std::string::npos);
+	CHECK(html.find("<section><h2>Block #0</h2>")!=std::string::npos);
+	CHECK(html.find("viewBox=\"0 77 640 76\"")!=std::string::npos);
+	// The one-row note uses the masked sixteenth strike.
+	CHECK(html.find("<use href=\"#g"+std::to_string(GlyphCount+4)+"\"")!=std::string::npos);
 }
 
 void testScoreVoices()
@@ -3457,6 +3512,7 @@ int main(int argc, char **argv)
 	testScore();
 	testScoreTies();
 	testScoreVoices();
+	testScorePrinting();
 	testNotation();
 	testClassicSettings();
 	testCommands();

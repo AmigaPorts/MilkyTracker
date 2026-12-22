@@ -4,10 +4,31 @@
 #define MILKYTRACKER_MEDSCORE_H
 
 #include "BlockEditor.h"
+#include <string>
 
 namespace MEDScore {
 enum Tool { Replace, Insert, Delete };
+struct PrintOptions {
+	bool header,notes,text,toFile,feed,all;
+	int first,last;
+	bool valid(int blocks) const {
+		if (!notes && !text) return header;
+		return blocks>0 && (all || (first>=0 && first<=last && last<blocks));
+	}
+	std::string destination(const std::string &name) const {
+		if (!toFile) return "PRT:";
+		if (name.empty()) return {};
+		const std::string suffix=notes ? ".html" : ".txt";
+		if (name.size()>=suffix.size()) {
+			std::string end=name.substr(name.size()-suffix.size());
+			for (char &c:end) if (c>='A' && c<='Z') c+='a'-'A';
+			if (end==suffix) return name;
+		}
+		return name+suffix;
+	}
+};
 struct Settings {
+	PrintOptions print;
 	MEDNotation notation;
 	int preset, duration;
 	bool numbers, rest;

@@ -618,6 +618,7 @@ int main()
 	PPUIMEDScore score(&screen,&commands,commands.base,&grid,{theme,paper,ink,theme});
 	MEDScore::Settings settings={};
 	settings.notation.reset();
+	settings.print={true,true,false,true,true,true,0,0};
 	settings.duration=2;
 	TXMPattern pattern={};
 	mp_ubyte data[16*4]={37,1};
@@ -637,6 +638,24 @@ int main()
 	CHECK(key(commands.base+ScoreShow)->isPressed());
 	CHECK(key(commands.base+FourFour)->isPressed());
 	CHECK(key(commands.base+ScoreValue+3)->isPressed());
+	for (int i=0;i<6;++i) {
+		CHECK(key(commands.base+ScorePrint+i)->isPressed()==(i!=0 && i!=3));
+		click(35+50*(i%2),43+158+11*(i/2));
+		CHECK(commands.action==ScorePrint+i);
+	}
+	click(93,43+191);
+	CHECK(commands.action==ScoreAll);
+	CHECK(score.find(ScoreFirst) && score.find(ScoreEnd));
+	settings.print.last=255;
+	score.update(settings,pattern,1,scoreModule,1,0,true);
+	screen.paint();
+	const auto digitColor=PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText);
+	for (int i=0;i<3;++i)
+		for (int y=0;y<7;++y)
+			for (int x=0;x<3;++x) {
+				const unsigned mask=ClassicGrid::thin("255"[i],y);
+				CHECK((display.pixel(65+4*i+x,43+188+y)==digitColor)==bool(mask&(4>>x)));
+			}
 	for (int i=0;i<48;++i) {
 		click(384+16*(i%16),43+158+11*(i/16));
 		CHECK(commands.action==ScoreShow+i);
