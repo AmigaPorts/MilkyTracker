@@ -120,6 +120,10 @@ Two independent choices work in either desktop layout.
   Escape toggles entry. F1–F5 select octave pairs, F6–F10 jump to positions
   in the block. Shift+Up/Down selects blocks and Shift+Left/Right changes
   instruments. Unassigned keys retain the FastTracker editing bindings.
+  In the OctaMED layout, F1–F5 select the same lower octaves as EDIT 1–5
+  for samples. With a MIDI output channel assigned, F1 steps through
+  3 → 2 → 1, F2–F4 select 4–6 and F5 steps through 7 → 8 → 9.
+  Incoming MIDI notes and on-screen piano keys keep their own pitch.
 * **Quick Options → Playback mode → OctaMED v4** selects the PAL period
   table. Use **PLAY MODE** on the OctaMED toolbar. Classic MED songs select
   this mode automatically unless **Keep settings** is on. The song still
@@ -304,7 +308,7 @@ first or last page.
 | BLOCK → SPLIT, JOIN | Split before the cursor row, or append the following block and remove it. Sequence references follow the original block on split |
 | EDIT → TRK ON | Toggle individual tracks or use SET and CLR for the visible bank. The channel switches in the status strip follow these changes |
 | EDIT → KEYPAD | In MEDKEYS mode select track toggling or instrument selection. MAP2 switches to numeric keypad order |
-| EDIT → OCTAVE | Choose the lower octave of a two-octave keyboard. High MED pitches fold down by octaves to fit the replayer |
+| EDIT → OCTAVE | Choose the lower octave (1–9). The pair in the status strip cycles through the same values. High MED notes fold down by octaves to fit the replayer |
 | EDIT → ADV. | The speaker auditions the row before moving up or down. Vertical arrows control row advance, double arrows change tracks and single arrows move between fields |
 | EDIT → EDIT ON, SPC | Toggle note entry and automatic spacing. Enter a spacing of 1–16 and press Return. With SPC off, vertical advance moves one row |
 | EDIT → SPACE=DEL | In MEDKEYS mode use Space to erase a note when stopped. During playback Space still stops |

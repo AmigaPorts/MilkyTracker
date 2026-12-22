@@ -73,7 +73,6 @@ void InputControlListener::sendNote(pp_int32 v, pp_int32 volume/* = -1*/)
 
 	pp_int32 note = v & 0xFFFF;				
 				
-	pp_int32 octave = (note / 12) + 1;
 	pp_int32 realNote = note % 12;
 				
 	// virtual keys are actually not relevant for note input
@@ -84,9 +83,8 @@ void InputControlListener::sendNote(pp_int32 v, pp_int32 volume/* = -1*/)
 				
 	pp_uint16 vk[3];
 
-	// Save current octave
-	pp_int32 currentOctave = tracker.getPatternEditor()->getCurrentOctave();	
-	tracker.getPatternEditor()->setCurrentOctave(octave);
+	PatternEditorControl *grid=tracker.getPatternEditorControl();
+	const pp_int32 previous=grid->setInputNote(note+1);
 	tracker.recorderLogic->setKeyVolume(volume);
 	
 	vk[0] = noteKeys[realNote];
@@ -98,8 +96,7 @@ void InputControlListener::sendNote(pp_int32 v, pp_int32 volume/* = -1*/)
 	screen->raiseEvent(&event);	
 
 	tracker.recorderLogic->setKeyVolume(-1);
-	// restore octave
-	tracker.getPatternEditor()->setCurrentOctave(currentOctave);
+	grid->setInputNote(previous);
 }
 
 pp_int32 InputControlListener::handleEvent(PPObject* sender, PPEvent* event)

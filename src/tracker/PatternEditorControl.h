@@ -74,6 +74,8 @@ public:
 	struct Navigation {
 		virtual void beforeRowMove()=0;
 		virtual void afterEntry()=0;
+		virtual void setKeyboardOctave(pp_int32 octave)=0;
+		virtual pp_int32 keyboardPitch(pp_int32 semitones) const=0;
 	protected:
 		~Navigation()=default;
 	};
@@ -91,6 +93,7 @@ public:
 
 private:
 	Navigation *navigation=nullptr;
+	pp_int32 inputNote=0;
 	Presentation *presentation=nullptr;
 	bool noteB=true;
 	struct SongPos
@@ -298,6 +301,18 @@ public:
 	pp_int32 getCurrentRow() const { return patternEditor->getCursor().row; }
 	pp_int32 getCursorPosInner() const { return patternEditor->getCursor().inner; }
 
+	void setKeyboardOctave(pp_int32 octave)
+	{
+		if (navigation) navigation->setKeyboardOctave(octave);
+		else patternEditor->setCurrentOctave(octave);
+	}
+	// The virtual piano and MIDI input supply absolute one-based notes.
+	pp_int32 setInputNote(pp_int32 note)
+	{
+		const pp_int32 previous=inputNote;
+		inputNote=note;
+		return previous;
+	}
 	pp_int32 ScanCodeToNote(pp_int16 keyCode);
 
 	void setCurrentInstrument(pp_int32 ins) { patternEditor->setCurrentInstrument(ins); }

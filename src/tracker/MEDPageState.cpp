@@ -1,4 +1,5 @@
 #include "MEDPageState.h"
+#include "MEDShortcuts.h"
 #include "PatternTools.h"
 #include "MEDEffect.h"
 #include <cstdio>
@@ -13,6 +14,13 @@
 #include <cstring>
 
 using namespace TrackerActions;
+
+int MEDPageState::octaveCommand(ModuleEditor &doc,Action action,int current,bool classic)
+{
+	const int ins=doc.getCurrentInstrumentIndex();
+	const bool midi=classic && ins>=0 && ins<63 && doc.getModule()->header.med.midi[ins].channel;
+	return MEDKeys::selectOctave(action,current,midi);
+}
 
 // The v4 sequence cursor can sit on the blank line past the last order.
 // Keep that state out of the player and independent of the block being edited.

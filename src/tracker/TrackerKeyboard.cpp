@@ -327,7 +327,7 @@ void Tracker::eventKeyDownBinding_SwitchToPreviousTab()
 
 void Tracker::setOctave(pp_uint32 octave)
 {
-	getPatternEditor()->setCurrentOctave(octave);
+	getPatternEditorControl()->setKeyboardOctave(octave);
 	updatePatternAddAndOctave();
 }
 

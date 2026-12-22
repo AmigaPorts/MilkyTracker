@@ -29,6 +29,7 @@ struct MEDPageState
 	BlockEditor::Clipboard blockBuffer;
 	MEDKeyEditor program;
 	bool programCommand(PatternEditor &edit,TrackerActions::Action action);
+	static int octaveCommand(ModuleEditor &doc,TrackerActions::Action action,int current,bool classic);
 	static void auditionRow(ModuleEditor &doc,PlayerController &player,int tracks,const bool *muted);
 	static void cell(char *out,const mp_ubyte *slot,unsigned effects,bool classic,bool med,bool decimal);
 	TrackerActions::TransposeView trans={};

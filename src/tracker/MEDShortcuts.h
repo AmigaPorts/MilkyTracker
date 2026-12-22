@@ -55,6 +55,31 @@ inline int noteOffset(unsigned code)
 	return -1;
 }
 
+// OctaMED v4 hunk 16+$112e and +$2582. The status strip names the
+// lower keyboard row first. MIDI splits nine octaves across five F-keys.
+inline int selectOctave(Action action,int current,bool midi)
+{
+	if (action>=EditOctave1 && action<=EditOctave9) return 1+action-EditOctave1;
+	if (action==CycleOctave) return current>=9 ? 1 : current+1;
+	if (action<Octave12 || action>Octave56) return 0;
+	if (!midi) return 1+action-Octave12;
+	if (action==Octave12) return current==2 || current==3 ? current-1 : 3;
+	if (action==Octave56) return current==7 || current==8 ? current+1 : 7;
+	return 3+action-Octave12;
+}
+
+// One-based internal notes. MED patterns put displayed C-1 at note 37.
+// Fold high notes just as the loader does, before checking for note-off.
+inline int notePitch(int octave,int semitones,bool med)
+{
+	int pitch=octave*12+semitones+1;
+	if (med) {
+		pitch+=24;
+		while (pitch>120) pitch-=12;
+	}
+	return pitch;
+}
+
 // Optional ProTracker overlay. A right-hand modifier used in a chord
 // must not fire a second transport command on release.
 class PTKeyboard {

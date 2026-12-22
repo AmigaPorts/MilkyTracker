@@ -406,149 +406,156 @@ static pp_int32 asciiToHexExtended(pp_uint8 ascii)
 
 pp_int32 PatternEditorControl::ScanCodeToNote(pp_int16 scanCode)
 {
+	// The scan-code rows start one octave below, at and above the
+	// tracker's selected octave. Resolve them before applying any limits.
+	auto pitch=[&](pp_int32 semitones) -> pp_int32 {
+		if (inputNote) return inputNote;
+		if (navigation) return navigation->keyboardPitch(semitones);
+		return TONOTE(patternEditor->getCurrentOctave()-1,semitones);
+	};
 	switch (scanCode)
 	{
 		// 2,L: C#
 		case 0x03:
 		case 0x26:
-			return TONOTE(patternEditor->getCurrentOctave(),1);
+			return pitch(13);
 
 		// 3,÷: D#
 		case 0x04:
 		case 0x27:
-			return TONOTE(patternEditor->getCurrentOctave(),3);
+			return pitch(15);
 
 		// 5,': F#
 		case 0x06:
 		case 0x2B:
-			return TONOTE(patternEditor->getCurrentOctave(),6);
+			return pitch(18);
 
 		// 6: G#
 		case 0x07:
-			return TONOTE(patternEditor->getCurrentOctave(),8);
+			return pitch(20);
 
 		// 7: A#
 		case 0x08:
-			return TONOTE(patternEditor->getCurrentOctave(),10);
+			return pitch(22);
 
 		// 9: C# + 1
 		case 0x0A:
-			return TONOTE(patternEditor->getCurrentOctave() + 1,1);
+			return pitch(25);
 
 		// 0: D# + 1
 		case 0x0B:
-			return TONOTE(patternEditor->getCurrentOctave() + 1,3);
+			return pitch(27);
 
 		// ¥: F# + 1
 		case 0x0D:
-			return TONOTE(patternEditor->getCurrentOctave() + 1,6);
+			return pitch(30);
 
 		// S: C# - 1
 		case 0x1F:
-			return TONOTE(patternEditor->getCurrentOctave() - 1,1);
+			return pitch(1);
 
 		// D: D# - 1
 		case 0x20:
-			return TONOTE(patternEditor->getCurrentOctave() - 1,3);
+			return pitch(3);
 
 		// G: F# - 1
 		case 0x22:
-			return TONOTE(patternEditor->getCurrentOctave() - 1,6);
+			return pitch(6);
 
 		// H: G# - 1
 		case 0x23:
-			return TONOTE(patternEditor->getCurrentOctave() - 1,8);
+			return pitch(8);
 
 		// J: A# - 1
 		case 0x24:
-			return TONOTE(patternEditor->getCurrentOctave() - 1,10);
+			return pitch(10);
 
 		// Q: C
 		case 0x10:
-			return TONOTE(patternEditor->getCurrentOctave(),0);
+			return pitch(12);
 
 		// W: D
 		case 0x11:
-			return TONOTE(patternEditor->getCurrentOctave(),2);
+			return pitch(14);
 
 		// E: E
 		case 0x12:
-			return TONOTE(patternEditor->getCurrentOctave(),4);
+			return pitch(16);
 
 		// R: F
 		case 0x13:
-			return TONOTE(patternEditor->getCurrentOctave(),5);
+			return pitch(17);
 
 		// T: G
 		case 0x14:
-			return TONOTE(patternEditor->getCurrentOctave(),7);
+			return pitch(19);
 
 		// Z: A
 		case 0x15:
-			return TONOTE(patternEditor->getCurrentOctave(),9);
+			return pitch(21);
 
 		// U: B
 		case 0x16:
-			return TONOTE(patternEditor->getCurrentOctave(),11);
+			return pitch(23);
 
 		// Y: C - 1
 		case 0x2C:
-			return TONOTE(patternEditor->getCurrentOctave() - 1,0);
+			return pitch(0);
 
 		// X: D - 1
 		case 0x2D:
-			return TONOTE(patternEditor->getCurrentOctave() - 1,2);
+			return pitch(2);
 
 		// C: E - 1
 		case 0x2E:
-			return TONOTE(patternEditor->getCurrentOctave() - 1,4);
+			return pitch(4);
 
 		// R: F - 1
 		case 0x2F:
-			return TONOTE(patternEditor->getCurrentOctave() - 1,5);
+			return pitch(5);
 
 		// B: G - 1
 		case 0x30:
-			return TONOTE(patternEditor->getCurrentOctave() - 1,7);
+			return pitch(7);
 
 		// N: A - 1
 		case 0x31:
-			return TONOTE(patternEditor->getCurrentOctave() - 1,9);
+			return pitch(9);
 		// M: B - 1
 		case 0x32:
-			return TONOTE(patternEditor->getCurrentOctave() - 1,11);
+			return pitch(11);
 
 		// ,: C
 		case 0x33:
-			return TONOTE(patternEditor->getCurrentOctave(),0);
+			return pitch(12);
 
 		// .: D
 		case 0x34:
-			return TONOTE(patternEditor->getCurrentOctave(),2);
+			return pitch(14);
 
 		// -: E
 		case 0x35:
-			return TONOTE(patternEditor->getCurrentOctave(),4);
+			return pitch(16);
 
 		// I
 		case 0x17:
-			return TONOTE(patternEditor->getCurrentOctave()+1,0);
+			return pitch(24);
 
 		// O
 		case 0x18:
-			return TONOTE(patternEditor->getCurrentOctave()+1,2);
+			return pitch(26);
 
 		// P
 		case 0x19:
-			return TONOTE(patternEditor->getCurrentOctave()+1,4);
+			return pitch(28);
 
 		// ‹
 		case 0x1A:
-			return TONOTE(patternEditor->getCurrentOctave()+1,5);
+			return pitch(29);
 
 		// +
 		case 0x1B:
-			return TONOTE(patternEditor->getCurrentOctave()+1,7);
+			return pitch(31);
 
 		// ^: Key off
 		case SC_WTF:
@@ -601,51 +608,9 @@ void PatternEditorControl::handleKeyDown(pp_uint16 keyCode, pp_uint16 scanCode, 
 	{
 		switch (keyCode)
 		{
-			// F1
-			case VK_F1:
-				patternEditor->setCurrentOctave(1);
-				assureCursor = false;
-				notifyUpdate();
-				return;
-			// F2
-			case VK_F2:
-				patternEditor->setCurrentOctave(2);
-				assureCursor = false;
-				notifyUpdate();
-				return;
-			// F3
-			case VK_F3:
-				patternEditor->setCurrentOctave(3);
-				assureCursor = false;
-				notifyUpdate();
-				return;
-			// F4
-			case VK_F4:
-				patternEditor->setCurrentOctave(4);
-				assureCursor = false;
-				notifyUpdate();
-				return;
-			// F5
-			case VK_F5:
-				patternEditor->setCurrentOctave(5);
-				assureCursor = false;
-				notifyUpdate();
-				return;
-			// F6
-			case VK_F6:
-				patternEditor->setCurrentOctave(6);
-				assureCursor = false;
-				notifyUpdate();
-				return;
-			// F7
-			case VK_F7:
-				patternEditor->setCurrentOctave(7);
-				assureCursor = false;
-				notifyUpdate();
-				return;
-			// F8
-			case VK_F8:
-				patternEditor->setCurrentOctave(8);
+			case VK_F1: case VK_F2: case VK_F3: case VK_F4:
+			case VK_F5: case VK_F6: case VK_F7: case VK_F8:
+				setKeyboardOctave(keyCode-VK_F1+1);
 				assureCursor = false;
 				notifyUpdate();
 				return;

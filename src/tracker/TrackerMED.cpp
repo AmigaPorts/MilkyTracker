@@ -62,6 +62,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 	bool welcome=false;
 	MEDPlayOptions options={{true,true,true,false}};
 	MEDStatusView view={};
+	int octave=1;
 	char title[64]={};
 	unsigned muted=0;
 	int shownBank=-1;
@@ -196,6 +197,18 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 		if (control->isVisible() && !tracker.screen->getModalControl() &&
 		    (force || (now-lastPaint>=16 && (metersChanged || trace))))
 			tracker.screen->paintControl(control);
+	}
+	void setKeyboardOctave(pp_int32 selected) override
+	{
+		// The regular tracker bindings number the upper keyboard row.
+		octave=selected-1;
+		update();
+	}
+	pp_int32 keyboardPitch(pp_int32 semitones) const override
+	{
+		const bool med=tracker.moduleEditor->getModule()->header.flags&XModule::MODULE_MEDTIMING;
+		const int note=MEDKeys::notePitch(octave,semitones,med);
+		return note<PatternTools::getNoteOffNote() ? note : -1;
 	}
 	void beforeRowMove() override
 	{
@@ -538,7 +551,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 				p.find(Mute0+i)->enable(bank+i<h.channum);
 				p.select(Mute0+i,!(muted&(1u<<i)));
 			}
-			for (int i=0;i<9;++i) p.select(EditOctave1+i,view.octave==i);
+			for (int i=0;i<9;++i) p.select(EditOctave1+i,view.octave==i+1);
 			p.select(ToggleEntry,view.entry);
 			p.select(AutoSpace,view.step!=0);
 			p.number(SetSpacing,view.step ? view.step : tracker.mapSpacing);
@@ -713,6 +726,14 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 	}
 public:
 	MEDKeySettings advance;
+	bool octaveCommand(Action action)
+	{
+		const int selected=MEDPageState::octaveCommand(*tracker.moduleEditor,action,octave,true);
+		if (!selected) return false;
+		octave=selected;
+		update();
+		return true;
+	}
 	bool sequenceCommand(Action action,int value)
 	{
 		auto &doc=*tracker.moduleEditor;
@@ -1014,7 +1035,7 @@ public:
 		next.ins=instrument+1;
 		next.block=doc.getCurrentPatternIndex();
 		next.blockCount=h.patnum;
-		next.octave=doc.getPatternEditor()->getCurrentOctave()-1;
+		next.octave=octave;
 		next.entry=tracker.recorderLogic->getRecordMode();
 		next.step=tracker.getPatternEditorControl()->getRowInsertAdd();
 		next.chord=tracker.mapChord;
@@ -1212,7 +1233,7 @@ bool Tracker::medAction(Action action,int value)
 	auto pos=edit.getCursor();
 	auto *grid=getPatternEditorControl();
 	const bool stopped=!playerController->isPlaying();
-	if (medLayout && medPanel && medPanel->sequenceCommand(action,value)) return true;
+	if (medLayout && medPanel && (medPanel->octaveCommand(action) || medPanel->sequenceCommand(action,value))) return true;
 	int order=getOrderListBoxIndex();
 	const int bank=medLayout ? pos.channel&~15 : 0;
 	if (action>=Mute0 && action<=Mute15) {
@@ -1238,10 +1259,6 @@ bool Tracker::medAction(Action action,int value)
 	    (action>=ClearProgram && action<=PickBuffer) || (action>=PadInstrument0 && action<=WriteKey9) ||
 	    action==PadBank || action==ToggleAdvance || (action>=AuditionRow && action<=AdvanceFieldLeft)))
 		return medPanel->editKey(action);
-	if (action>=EditOctave1 && action<=EditOctave9) {
-		setOctave(1+action-EditOctave1);
-		return true;
-	}
 	switch (action) {
 	case TracksOn: case TracksOff:
 		for (int i=0;i<16 && bank+i<int(doc.getNumChannels());++i)
@@ -1301,7 +1318,7 @@ bool Tracker::medAction(Action action,int value)
 		updatePatternAddAndOctave();
 		break;
 	case Octave12: case Octave23: case Octave34: case Octave45: case Octave56:
-		setOctave(2+action-Octave12+((medLayout && (doc.getModule()->header.flags&XModule::MODULE_MEDTIMING)) ? 2:0));
+		setOctave(2+action-Octave12);
 		break;
 	case RowStart: case RowQuarter: case RowMiddle: case RowThreeQuarters: case RowLast:
 		if (stopped && edit.getNumRows()) grid->setRow(MEDKeys::destination(action,edit.getNumRows()));

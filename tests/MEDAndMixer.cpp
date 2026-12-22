@@ -2916,6 +2916,24 @@ static void checkMEDShortcuts()
 	CHECK(lookup(0x56,8,true)==VolumePage && lookup(0x56,8,false)==Volume);
 	CHECK(lookup(0x50,8,true)==FilePage && lookup(0x50,8,false)==Open);
 	CHECK(lookup(0x50,0,true)==Octave12 && lookup(0x54,0,true)==Octave56);
+	for (int octave=1;octave<=9;++octave) {
+		const Action button=Action(EditOctave1+octave-1);
+		CHECK(MEDKeys::selectOctave(button,4,false)==octave);
+		CHECK(MEDKeys::selectOctave(button,4,true)==octave);
+		CHECK(MEDKeys::selectOctave(CycleOctave,octave,false)==octave%9+1);
+		if (octave<=5) CHECK(MEDKeys::selectOctave(lookup(0x4f+octave,0,true),3,false)==octave);
+	}
+	const int low[]={3,1,2,3,3,3,3,3,3},high[]={7,7,7,7,7,7,8,9,7};
+	for (int octave=1;octave<=9;++octave) {
+		CHECK(MEDKeys::selectOctave(Octave12,octave,true)==low[octave-1]);
+		CHECK(MEDKeys::selectOctave(Octave56,octave,true)==high[octave-1]);
+	}
+	for (int i=1;i<=3;++i) CHECK(MEDKeys::selectOctave(lookup(0x50+i,0,true),1,true)==3+i);
+	CHECK(!MEDKeys::selectOctave(RowStart,1,true));
+	CHECK(MEDKeys::notePitch(1,0,false)==13 && MEDKeys::notePitch(1,12,false)==25);
+	CHECK(MEDKeys::notePitch(1,0,true)==37 && MEDKeys::notePitch(1,12,true)==49);
+	CHECK(MEDKeys::notePitch(7,11,true)==120 && MEDKeys::notePitch(7,12,true)==109);
+	CHECK(MEDKeys::notePitch(9,23,true)==120);
 	CHECK(lookup(0x33,128,true)==CopyTrack && lookup(0x33,65,true)==CopyBlock);
 	CHECK(lookup(0x2e,8,true)==InsertAdvance && lookup(0x05,8,true)==None);
 	CHECK(lookup(0x2e,4,true)==InsertAdvance && lookup(0x2e,0,true)==None);

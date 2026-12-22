@@ -487,10 +487,6 @@ class Session : private MEDPageState
 		const int track=pos.channel, row=pos.row;
 		const int ins=editor->getCurrentInstrumentIndex();
 		auto &p=*edit.getPattern();
-		if (action>=EditOctave1 && action<=EditOctave9) {
-			prefs.octave=1+action-EditOctave1;
-			return;
-		}
 		if (action>=PadInstrument0 && action<=PadInstrument15) {
 			int i=action-PadInstrument0;
 			if (e.map2) {
@@ -627,6 +623,10 @@ class Session : private MEDPageState
 		PatternEditor &edit=*doc.getPatternEditor();
 		const int order=doc.getCurrentOrderIndex(), block=doc.getCurrentPatternIndex();
 		const int row=edit.getCursor().row, ins=doc.getCurrentInstrumentIndex();
+		if (int selected=octaveCommand(doc,action,prefs.octave,isClassic())) {
+			prefs.octave=selected;
+			return;
+		}
 #ifdef MILKY_MUI_OCTAMED
 		if (action>=SynthRow && action<=WaveDrawRight) {
 			auto result=liveSynth.command(doc,view.live,entry,action,inputValue());
@@ -747,10 +747,6 @@ class Session : private MEDPageState
 		case SetFirstTrack:
 			if (inputValue()>=0 && inputValue()<int(doc.getNumChannels())) firstTrack=inputValue();
 			return;
-		case Octave12: case Octave23: case Octave34: case Octave45: case Octave56:
-			prefs.octave=1+(action-Octave12);
-			return;
-		case CycleOctave: prefs.octave=prefs.octave>=9 ? 1 : prefs.octave+1; return;
 		case AutoSpace:
 			if (prefs.step) { savedStep=prefs.step; prefs.step=0; }
 			else prefs.step=savedStep;
@@ -810,11 +806,8 @@ class Session : private MEDPageState
 			else edit.deleteNote(edit.getCursor().channel,edit.getCursor().row);
 			return;
 		case PreviewNote: case NoteOff: case EraseNote: case EnterNote: {
-			const int transpose=isClassic() && (doc.getModule()->header.flags&XModule::MODULE_MEDTIMING) ? 24 : 0;
-			int pitch=prefs.octave*12+noteKey+1+transpose;
-			// Align high MED notes with the loader's octave folding. XM
-			// entries outside the note range retain the normal editor guard.
-			if (transpose) while (pitch>=PatternTools::getNoteOffNote()) pitch-=12;
+			const bool med=isClassic() && (doc.getModule()->header.flags&XModule::MODULE_MEDTIMING);
+			const int pitch=MEDKeys::notePitch(prefs.octave,noteKey,med);
 			if (trans.picking && (action==EnterNote || action==PreviewNote)) {
 				if (pitch>0 && pitch<PatternTools::getNoteOffNote()) {
 					trans.note[trans.picking-1]=pitch;
