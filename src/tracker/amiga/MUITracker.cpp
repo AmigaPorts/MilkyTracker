@@ -109,6 +109,10 @@ class Session
 	PlayerController *player;
 	bool muted[TrackerConfig::MAXCHANNELS]={};
 	int firstTrack=0, volumeTrack=0;
+#ifdef MILKY_MUI_OCTAMED
+	MEDScore::Settings score={};
+	bool notationReady=false;
+#endif
 	Preferences prefs;
 	ClassicOptions options;
 	bool effects[4]={true,true,true,false};
@@ -124,7 +128,7 @@ class Session
 	MEDKeyEditor program;
 	EditView editState={};
 	TransposeView trans={};
-	bool wasPlaying=false;
+	bool wasPlaying=false, gridReady=false;
 	// Only the classic sequence view has a selectable blank row. The
 	// document and replayer must always hold an actual order index.
 	bool afterLast=false, entry=false, recording=false;
@@ -162,6 +166,12 @@ class Session
 			view.meters=ClassicMeters();
 			lastDecay=PPGetTickCount();
 			auto &med=editor->getModule()->header.med;
+#ifdef MILKY_MUI_OCTAMED
+			if (!med.notation.initialized) med.notation.reset();
+			score={};
+			score.notation=med.notation;
+			score.duration=2;
+#endif
 			loadColors(med.hasPalette ? med.colors : NULL);
 			readColors(med.colors);
 			med.hasPalette=true;
@@ -822,6 +832,83 @@ class Session
 	}
 
 #ifdef MILKY_MUI_OCTAMED
+	void scoreCommand(Action action)
+	{
+		auto &m=*editor->getModule();
+		auto &n=score.notation;
+		int instrument=editor->getCurrentInstrumentIndex()+1;
+		if (action==StaffClick) {
+			auto &edit=*editor->getPatternEditor();
+			const int x=inputValue()&1023,y=inputValue()>>10;
+			int column=MEDScore::column(n.rows(),x);
+			if (column<0 || column>=view.bar.count || player->isPlaying()) return;
+			const int row=view.bar.first+column;
+			int ch=n.selected(score.preset);
+			if (!entry) {
+				edit.getCursor().row=row;
+				return;
+			}
+			if (ch<0 || ch>=view.tracks) {
+				message(ch<0 ? "No track selected." : "Selected track does not exist.");
+				return;
+			}
+			const int note=MEDScore::pitch(y)-n.transpose(instrument);
+			const int key=score.rest ? int(XModule::NOTE_CUT) : note+MEDScore::base(m.header);
+			if (score.tool!=MEDScore::Delete && !score.rest &&
+			    (!MEDScore::pitch(y) || note<1 || note>63 || key>=XModule::NOTE_OFF ||
+			     instrument<1 || instrument>m.header.insnum)) return;
+			if (edit.editPattern([&](TXMPattern &p) {
+				return MEDScore::write(p,row,ch,key,instrument,score.duration,score.tool);
+			})) {
+				edit.getCursor().channel=ch;
+				firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(ch);
+				edit.getCursor().row=std::min(int(edit.getNumRows())-1,row+(score.tool==MEDScore::Delete?0:score.duration));
+				editor->setChanged();
+			}
+			return;
+		}
+		if (action>=ScoreValue && action<=ScoreValueLast) {
+			int index=action-ScoreValue;
+			score.rest=index>=5;
+			int length=16>>(index%5);
+			score.duration=inputValue() ? score.duration^length : length;
+			if (!score.duration) score.duration=length;
+			if (score.tool==MEDScore::Delete) score.tool=MEDScore::Replace;
+			return;
+		}
+		if (action>=ScorePreset && action<=ScorePresetLast) {
+			score.preset=action-ScorePreset;
+			return;
+		}
+		if (action>=ScoreShow && action<=ScoreLast) {
+			int ch=(action-ScoreShow)%16;
+			if (action>=ScoreSelect) {
+				n.select(score.preset,ch);
+				if (ch<view.tracks) {
+					editor->getPatternEditor()->getCursor().channel=ch;
+					firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(ch);
+				}
+			} else {
+				auto state=action>=ScoreGhost ? MEDNotation::Ghost : MEDNotation::Shown;
+				n.setVisibility(score.preset,ch,n.visibility(score.preset,ch)==state ? MEDNotation::Hidden : state);
+			}
+		} else switch (action) {
+		case ScoreInsert: score.tool=score.tool==MEDScore::Insert?MEDScore::Replace:MEDScore::Insert; return;
+		case ScoreDelete: score.tool=score.tool==MEDScore::Delete?MEDScore::Replace:MEDScore::Delete; return;
+		case ScoreNumbers: score.numbers=!score.numbers; return;
+		case ScoreClear: n.clear(score.preset); break;
+		case ScoreSave: n.save=!n.save; break;
+		case ScoreHide: n.setInstrument(instrument,n.transpose(instrument),!n.hidden(instrument)); break;
+		case ScoreTranspose: n.setInstrument(instrument,inputValue(),n.hidden(instrument)); break;
+		case Sharps: case Flats: n.setFlag(MEDNotation::Flats,action==Flats); break;
+		case ThreeFour: case FourFour: n.setFlag(MEDNotation::ThreeFour,action==ThreeFour); break;
+		case FewerSigns: case MoreSigns: n.setSignature(n.signature()+(action==MoreSigns?1:-1)); break;
+		default: return;
+		}
+		m.header.med.notation=n;
+		if (n.save || action==ScoreSave) editor->setChanged();
+	}
+
 	void sampleListCommand(Action action)
 	{
 		if (action==ListAddDir || action>=ListDeleteFile) {
@@ -884,6 +971,7 @@ class Session
 		const int order=doc.getCurrentOrderIndex(), block=doc.getCurrentPatternIndex();
 		const int row=edit.getCursor().row, ins=doc.getCurrentInstrumentIndex();
 #ifdef MILKY_MUI_OCTAMED
+		if (action>=StaffClick && action<=ScoreLast) { scoreCommand(action); return; }
 		if (action>=ListAddName && action<=SavePathsSystem) { sampleListCommand(action); return; }
 #endif
 		if (action>=RangeTrack0 && action<=ChordReleased) { rangeCommand(action); return; }
@@ -1462,7 +1550,16 @@ class Session
 		// the viewport need conversion until an edit or pattern change.
 		int advance=edit.getCursor().row-view.row;
 		const int visibleRows=classic ? ClassicGrid::Rows : gridRows();
-		const bool reuse=!edited && playing && view.playing && advance>=0 && advance<visibleRows &&
+#ifdef MILKY_MUI_OCTAMED
+		const bool notation=notationActive();
+		const bool gridVisible=patternVisible();
+		const bool sameBar=!edited && notationReady && playing && view.playing &&
+			view.block==editor->getCurrentPatternIndex() && view.tracks==tracks && view.rowCount==edit.getNumRows();
+		notationReady=notation;
+#else
+		const bool gridVisible=true;
+#endif
+		const bool reuse=gridVisible && gridReady && !edited && playing && view.playing && advance>=0 && advance<visibleRows &&
 			view.block==editor->getCurrentPatternIndex() && view.firstTrack==firstTrack &&
 			view.tracks==tracks && view.rowCount==edit.getNumRows();
 		const int retained=reuse ? visibleRows-advance : 0;
@@ -1481,7 +1578,7 @@ class Session
 			memset(view.trace,0,sizeof(view.trace));
 		}
 		memset(view.muted,0,sizeof(view.muted));
-		if (classic && retained<visibleRows)
+		if (gridVisible && classic && retained<visibleRows)
 			memset(view.rows+retained,0,(visibleRows-retained)*sizeof(view.rows[0]));
 		view.block=editor->getCurrentPatternIndex();
 		view.tracks=tracks;
@@ -1515,6 +1612,12 @@ class Session
 		view.orderCount=m.header.ordnum;
 		view.blockCount=m.header.patnum;
 		view.row=edit.getCursor().row;
+#ifdef MILKY_MUI_OCTAMED
+		if (notation && (!sameBar || view.bar.first!=view.row/score.notation.rows()*score.notation.rows())) {
+			view.score=score;
+			MEDScore::read(view.bar,score,p,view.row,tracks,MEDScore::base(m.header));
+		}
+#endif
 		view.bpm=bpm;
 		view.ticks=ticks;
 		view.soundMode=m.header.med.channels ? m.header.med.channels : m.header.channum<4 ? 4 : m.header.channum;
@@ -1611,7 +1714,7 @@ class Session
 		if (classic) view.details=instrumentDetails();
 		for (char *name : {view.title,view.instrument})
 			for (; *name; ++name) if ((unsigned char)*name<32) *name=' ';
-		for (int i=retained;i<visibleRows;++i) {
+		for (int i=retained;gridVisible && i<visibleRows;++i) {
 			int r=view.row+i-(classic?ClassicGrid::Center:gridRows()/2);
 			char *line=view.lines[i];
 			if (!classic) memset(line,' ',80);
@@ -1630,6 +1733,7 @@ class Session
 				else memcpy(line+GridLeft+1+c*GridStride,buf,10);
 			}
 		}
+		gridReady=gridVisible;
 		draw(view);
 	}
 

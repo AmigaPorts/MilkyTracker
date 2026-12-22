@@ -5,37 +5,18 @@ class RangePanel
 	ClassicPanel<2> chordBox;
 	ClassicPanel<1> entryBox[2];
 	Object *tracks[16], *ends[4], *entries[2], *chord, *reset;
-	TextFont numbers,letters,labels;
+	TextFont letters,labels;
 	WORD letterWidths[96];
-	UWORD bits[5][96];
-	WORD advances[96];
-	ULONG glyphs[96];
 
 	void prepareLabels()
 	{
-		numbers=panelFont;
-		letters=panelFont;
-		memcpy(bits,panelFont.tf_CharData,sizeof(bits));
-		memcpy(advances,panelFont.tf_CharSpace,sizeof(advances));
-		memcpy(glyphs,panelFont.tf_CharLoc,sizeof(glyphs));
-		letters.tf_CharData=bits;
-		labels=letters;
+		labels=panelFont;
+		labels.tf_CharData=panelNumbers.tf_CharData;
+		letters=labels;
 		memcpy(letterWidths,panelFont.tf_CharSpace,sizeof(letterWidths));
 		letterWidths['S'-32]=8;
 		letterWidths[0]=6;
 		letters.tf_CharSpace=letterWidths;
-		numbers.tf_CharData=bits;
-		numbers.tf_CharSpace=advances;
-		numbers.tf_CharLoc=glyphs;
-		static const UBYTE digits[][5]={{30,3,14,24,31},{30,3,14,3,30},{27,27,31,3,3}};
-		for (int c=0;c<3;++c) {
-			int k='2'-32+c;
-			for (int y=0;y<5;++y) bits[y][k]=digits[c][y]<<11;
-			glyphs[k]=(ULONG(k*16)<<16)|5;
-			advances[k]=5;
-		}
-		advances['1'-32]=4;
-		bits[0]['G'-32]=30<<10;
 	}
 
 	ClassicSlot track(int i)
@@ -89,12 +70,12 @@ public:
 			{key(RangeClear,"CLEAR",0,0,&letters),114,40,58,11},
 			{key(RangeCancel,"CANCEL",0,0,&letters),172,40,58,11},
 			{field("SPREAD",0,false,true,&letters),238,43,46,5},{colon(),284,43,4,5},
-			{key(RangeSpread2,"2",0,0,&numbers),288,40,14,11},
-			{key(RangeSpread3,"3",0,0,&numbers),302,40,14,11},
-			{key(RangeSpread4,"4",0,0,&numbers),316,40,14,11},
+			{key(RangeSpread2,"2",0,0,&panelNumbers),288,40,14,11},
+			{key(RangeSpread3,"3",0,0,&panelNumbers),302,40,14,11},
+			{key(RangeSpread4,"4",0,0,&panelNumbers),316,40,14,11},
 			{field("SLIDE",0,false,true,&letters),349,43,33,5},{colon(),382,43,4,5},
-			{key(RangeSlide1,"1",0,0,&numbers),386,40,18,11},
-			{key(RangeSlide2,"2",0,0,&numbers),404,40,18,11},
+			{key(RangeSlide1,"1",0,0,&panelNumbers),386,40,18,11},
+			{key(RangeSlide2,"2",0,0,&panelNumbers),404,40,18,11},
 			{key(RangeSlideVolume,"VOL",0,0,&letters),422,40,36,11},
 			{key(RangeEcho,"NOTE ECHO",0,0,&letters),10,52,76,11},
 			{caption("DIST"),90,55,27,5},entry(0,117),

@@ -54,7 +54,7 @@ def volume_letters():
             x += w + 2
 
 
-def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False, ranges=False, slist=False):
+def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False, ranges=False, slist=False, notation=False):
     # Keep these independent of the MUI layout. Text, switch state and
     # dynamic values inside a control can change without moving its frame.
     expected = dict.fromkeys(rectangle(0, 13, 640, 64), 3)
@@ -293,10 +293,38 @@ def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=
             row(290, y, 11, [30, 30])
         for y in (134, 145, 156):
             row(290, y, 11, [60])
+    if notation:
+        # The staff is dynamic. The control image begins independently
+        # at y=153. Each duration bank has one continuous black frame.
+        expected.update(dict.fromkeys(rectangle(0, 153, 640, 44), 3))
+        for y in (153, 164, 175):
+            row(11, y, 11, [50, 50])
+            row(376, y, 11, [16] * 16)
+            omit(276, y + 3, 100, 5)
+        for x, w in ((115, 76), (194, 63)):
+            expected.update(dict.fromkeys(rectangle(x, 154, w, 18), 0))
+            omit(x + 2, 155, w - 4, 16)
+        row(115, 172, 11, [28, 29])
+        for x, w in ((194, 30), (235, 22)):
+            bevel(x, 172, w, 11, recessed=True)
+            omit(x + 2, 173, w - 4, 9)
+        omit(172, 175, 22, 5)
+        omit(224, 175, 11, 5)
+        for x, w in ((38, 20), (63, 20), (192, 36), (472, 16)):
+            bevel(x, 186, w, 11, recessed=True)
+            omit(x + 2, 187, w - 4, 9)
+        for x, w in ((9, 29), (58, 5), (112, 29), (178, 14), (265, 37), (440, 32), (552, 24)):
+            omit(x, 189, w, 5)
+        row(83, 186, 11, [28])
+        row(141, 186, 11, [37])
+        row(231, 186, 11, [34])
+        row(302, 186, 11, [16] * 5 + [26, 32])
+        row(488, 186, 11, [16] * 4)
+        row(576, 186, 11, [28, 28])
     return expected
 
 
-def check(path, files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False, ranges=False, slist=False):
+def check(path, files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False, ranges=False, slist=False, notation=False):
     data = path.read_bytes()
     size = 80 * 256
     if len(data) not in (2 * size, 4 * size):
@@ -308,11 +336,16 @@ def check(path, files=False, instr=False, block=False, edit=False, misc=False, v
         mask = 128 >> (x % 8)
         return sum(1 << p for p in range(depth) if data[p * size + offset] & mask)
 
-    expected = panel(files, instr, block, edit, misc, volume, trans, ranges, slist)
+    expected = panel(files, instr, block, edit, misc, volume, trans, ranges, slist, notation)
     errors = [(x, y, value, pen(x, y)) for (x, y), value in expected.items()
               if value != pen(x, y)]
     if errors:
         raise ValueError(f"{path} has {len(errors)} mismatches (x, y, expected, actual) {errors[:5]}")
+    if notation:
+        for y in (95, 99, 103, 107, 111, 119, 123, 127, 131, 135):
+            line = [pen(x, y) for x in range(12, 628)]
+            if line.count(0) < 560 or max(line) > 3:
+                raise ValueError(f"{path} missing staff or bad cursor palette at y={y}")
     if files or slist:
         for x in ((434, 618) if files else (270, 610)):
             y = 174 if files else 176
@@ -385,6 +418,7 @@ def check(path, files=False, instr=False, block=False, edit=False, misc=False, v
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     page = parser.add_mutually_exclusive_group()
+    page.add_argument("--notation", action="store_true", help="check the notation panel below PLAY")
     page.add_argument("--slist", action="store_true", help="check SLIST below PLAY")
     page.add_argument("--range", dest="ranges", action="store_true", help="check the RANGE page instead of PLAY")
     page.add_argument("--trans", action="store_true", help="check the TRANS page instead of PLAY")
@@ -398,6 +432,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     for path in args.planes:
         try:
-            check(path, args.files, args.instr, args.block, args.edit, args.misc, args.volume, args.trans, args.ranges, args.slist)
+            check(path, args.files, args.instr, args.block, args.edit, args.misc, args.volume, args.trans, args.ranges, args.slist, args.notation)
         except ValueError as error:
             sys.exit(str(error))

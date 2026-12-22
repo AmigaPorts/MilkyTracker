@@ -6,7 +6,7 @@ static const UWORD defaults[]={0x000,0xccc,0x667,0x99a,0xf00,0xf88,0xfaa,0xfcc};
 // meet one-pixel horizontal edges a pixel short of opposite corners.
 // Keep the MUI superclass responsible for the complete gadget, including
 // selection, text and focus. Only the surrounding Intuition bevel differs.
-enum Relief { Flat, Raised, Recessed, RaisedNumber };
+enum Relief { Flat, Raised, Recessed, RaisedNumber, InkFrame };
 
 static void drawClassicBorder(Object *obj)
 {
@@ -18,8 +18,8 @@ static void drawClassicBorder(Object *obj)
 	const WORD corner=relief==RaisedNumber ? 2 : 1;
 	WORD upper[]={corner,0, r,0, r,b, WORD(r-1),WORD(b-1), WORD(r-1),1};
 	WORD lower[]={WORD(r-1),b, 0,b, 0,0, 1,WORD(2-corner), 1,WORD(b-1)};
-	Border shadow={0,0,UBYTE(pen(inset ? White : Shadow)),0,JAM1,5,lower,NULL};
-	Border shine={0,0,UBYTE(pen(inset ? Shadow : White)),0,JAM1,5,upper,&shadow};
+	Border shadow={0,0,UBYTE(pen(relief==InkFrame ? Ink : inset ? White : Shadow)),0,JAM1,5,lower,NULL};
+	Border shine={0,0,UBYTE(pen(relief==InkFrame ? Ink : inset ? Shadow : White)),0,JAM1,5,upper,&shadow};
 	DrawBorder(_rp(obj),&shine,WORD(value(obj,MUIA_LeftEdge)),WORD(value(obj,MUIA_TopEdge)));
 }
 
@@ -40,9 +40,9 @@ static ULONG narrowLoc[96];
 #include "ClassicLogo.inc"
 struct Binding { Object *object; ULONG attr, trigger; Action action; };
 struct ClassicUI {
-	bool slist,previousList;
+	enum Body { Grid, Files, Library, Notation } visible, previousBody;
 	int previousPage;
-	Object *patternKey, *slistKey, *body, *pages, *orders[5], *entry, *space, *chord, *octave, *bpm, *ticks, *clock, *playSong, *playBlock, *hex, *dec;
+	Object *notationKey, *patternKey, *slistKey, *body, *pages, *orders[5], *entry, *space, *chord, *octave, *bpm, *ticks, *clock, *playSong, *playBlock, *hex, *dec;
 	Object *position, *positions, *block, *blocks, *speed, *length, *name, *number, *memory, *title, *scope;
 	Object *quality, *tempoMode, *filter, *stSlides, *effectKeys[4];
 	bool effects[4];
@@ -52,7 +52,7 @@ struct ClassicUI {
 	char backgrounds[8][16];
 	int selected;
 	bool includeInfo;
-	Binding bindings[432];
+	Binding bindings[544];
 	unsigned count;
 	View last;
 	int page;
@@ -299,6 +299,7 @@ static void quiet(Object *obj,ULONG attr,ULONG n);
 static void textField(Object *obj,const char *s);
 #include "MUIFiles.inc"
 #include "MUISampleList.inc"
+#include "MUINotation.inc"
 #include "MUIInstrument.inc"
 #include "MUIBlock.inc"
 #include "MUIEdit.inc"
@@ -380,7 +381,7 @@ static Object *classicRoot()
 	Object *top=toolbar.make(2,14,636,62,{
 		{ui.pages,8,17,452,47},{strip,2,64,636,12},
 		{key(FilePage,"FILES"),462,15,58,10},{key(MiscPage,"MISC"),520,15,58,10},{ui.patternKey=key(PatternPage,"===="),578,15,58,10},
-		{key(PlayPage,"PLAY"),462,25,58,10},{key(VolumePage,"VOL"),520,25,58,10},{key(Instruments,"NOTES"),578,25,58,10},
+		{key(PlayPage,"PLAY"),462,25,58,10},{key(VolumePage,"VOL"),520,25,58,10},{ui.notationKey=notationPanel.keyButton(),578,25,58,10},
 		{key(InstrumentPage,"INSTR"),462,35,58,10},{key(Settings,"CONFIG"),520,35,58,10},{key(SynthEditor,"SYNTH"),578,35,58,10},
 		{key(BlockPage,"BLOCK"),462,45,58,10},{key(TransposePage,"TRANS"),520,45,58,10},{key(Samples,"SMPED"),578,45,58,10},
 		{key(EditPage,"EDIT"),462,55,58,10},{key(RangePage,"RANGE"),520,55,58,10},{ui.slistKey=key(SampleList,"SLIST"),578,55,58,10}
@@ -389,7 +390,7 @@ static Object *classicRoot()
 	// on Workbench. Both the grid and the history supply their own backgrounds.
 	pattern=bindControl((Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_FillArea,FALSE,MUIA_InputMode,MUIV_InputMode_RelVerify,
 		MUIA_ShowSelState,FALSE,MUIA_Background,MUII_SHADOW,MUIA_FixHeight,ClassicGrid::Height,TAG_DONE),GridSelect);
-	ui.body=group(Pages,{pattern,browser.body(),sampleList.body()},ClassicGrid::Width,ClassicGrid::Height);
+	ui.body=group(Pages,{pattern,browser.body(),sampleList.body(),notationPanel.body()},ClassicGrid::Width,ClassicGrid::Height);
 	Object *bottom=info.make(0,197,640,11,{
 		{ui.memory=field("",0,true,true),0,197,176,11},{ui.warning=banner("",0,true),176,197,228,11},
 		{ui.title=banner("",0,true),404,197,202,11},{field("NRM"),606,197,34,11}
@@ -522,7 +523,7 @@ static bool openClassic(bool welcome,const bool *effects)
 	frameSliderClass=createAreaClass(MUIC_Slider);
 	if (!frameGroupClass || !frameTextClass || !frameSwitchClass || !frameSliderClass) return false;
 	ui=ClassicUI();
-	ui.slist=false;
+	ui.visible=ClassicUI::Grid;
 	ui.includeInfo=true;
 	memcpy(ui.effects,effects,sizeof(ui.effects));
 	ui.welcome=welcome;
@@ -634,21 +635,25 @@ static Action classicAction(Action action,Action fileAction=Open)
 	}
 	// FILES temporarily owns both areas. The remaining top tools and
 	// lower panels are independent, with ==== selecting the pattern.
-	if (action==SampleList || action==PatternPage) {
+	if (action>=StaffClick && action<=ScoreLast)
+		return ui.visible==ClassicUI::Notation ? notationPanel.handle(action) : None;
+	if (action==SampleList || action==PatternPage || action==NotationPage) {
 		const bool files=ui.page==FilePage-PlayPage;
 		if (ui.welcome || files) {
 			ui.welcome=false;
 			ui.page=files ? ui.previousPage : 0;
 			SetAttrs(ui.pages,MUIA_Group_ActivePage,ui.page,TAG_DONE);
 		}
-		if (ui.slist==(action==SampleList) && !files) return None;
-		ui.slist=action==SampleList;
-		SetAttrs(ui.body,MUIA_Group_ActivePage,ui.slist?2:0,TAG_DONE);
-		if (ui.slist) sampleList.begin();
+		const auto next=action==SampleList ? ClassicUI::Library :
+			action==NotationPage ? ClassicUI::Notation : ClassicUI::Grid;
+		if (ui.visible==next) return None;
+		ui.visible=next;
+		SetAttrs(ui.body,MUIA_Group_ActivePage,ui.visible,TAG_DONE);
+		if (ui.visible==ClassicUI::Library) sampleList.begin();
 		return None;
 	}
 	if (action>=ScrollNames && action<=SavePathsSystem)
-		return ui.slist ? sampleList.handle(action) : None;
+		return ui.visible==ClassicUI::Library ? sampleList.handle(action) : None;
 	if (action>=Directory && action<=FormatMOD) return browser.handle(action);
 	if (action==LoadInstrument && ui.page!=FilePage-PlayPage) return classicAction(FilePage,action);
 	if (action==Disk) action=FilePage;
@@ -658,15 +663,15 @@ static Action classicAction(Action action,Action fileAction=Open)
 		if (action==FilePage) {
 			if (ui.page!=FilePage-PlayPage) {
 				ui.previousPage=ui.welcome ? 0 : ui.page;
-				ui.previousList=ui.slist;
+				ui.previousBody=ui.visible;
 			}
-			ui.slist=false;
+			ui.visible=ClassicUI::Files;
 			SetAttrs(ui.body,MUIA_Group_ActivePage,1,TAG_DONE);
 			browser.begin(fileAction);
 		} else if (action==About || ui.page==FilePage-PlayPage) {
-			ui.slist=action!=About && ui.previousList;
-			SetAttrs(ui.body,MUIA_Group_ActivePage,ui.slist?2:0,TAG_DONE);
-			if (ui.slist) sampleList.begin();
+			ui.visible=action==About ? ClassicUI::Grid : ui.previousBody;
+			SetAttrs(ui.body,MUIA_Group_ActivePage,ui.visible,TAG_DONE);
+			if (ui.visible==ClassicUI::Library) sampleList.begin();
 		}
 	}
 	if (action==About) {
@@ -809,8 +814,9 @@ static void syncControls(const View &v,bool all)
 	}
 	if (all) {
 		highlight(ui.info,ui.includeInfo);
-		highlight(ui.slistKey,ui.slist);
-		highlight(ui.patternKey,!ui.slist && ui.page!=FilePage-PlayPage);
+		highlight(ui.slistKey,ui.visible==ClassicUI::Library);
+		highlight(ui.notationKey,ui.visible==ClassicUI::Notation);
+		highlight(ui.patternKey,ui.visible==ClassicUI::Grid);
 	}
 	if (all || v.tracks!=old.tracks)
 		for (int i=0;i<4;++i) highlight(ui.widths[i],v.tracks==4*(i+1));
@@ -1057,7 +1063,8 @@ static void paintClassic(const View &v,bool all)
 	if (!w) return;
 	syncControls(v,all);
 	ULONG flags=all ? MADF_DRAWOBJECT : MADF_DRAWUPDATE;
-	if (!ui.slist && ui.page!=FilePage-PlayPage && (!ui.welcome || all))
+	if (ui.visible==ClassicUI::Notation) notationPanel.update(v,ui.last,all);
+	if (ui.visible==ClassicUI::Grid && (!ui.welcome || all))
 		MUI_Redraw(pattern,flags);
 	if (all || (ui.effects[0] && (memcmp(v.meters.instruments,ui.last.meters.instruments,ClassicMeters::Instruments) ||
 	                             memcmp(v.meters.pitches,ui.last.meters.pitches,ClassicMeters::Pitches))))

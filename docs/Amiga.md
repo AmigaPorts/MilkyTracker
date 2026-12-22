@@ -105,6 +105,30 @@ pressing SAVE. An explicit .wav, .iff or .8svx extension takes precedence.
 Existing files require confirmation. UP opens the parent directory and SCAN
 refreshes the file and volume lists. Hold a scrollbar arrow to repeat.
 
+The music-symbol button below ==== opens the notation editor. Click ====
+to return to the tracker grid. Both views edit the same pattern and use
+the same undo history.
+
+* Select a PSET (1–5). SHOW and GHOST control the parts visible on the
+  staff. SEL. TRACK selects the part to edit and ghosts the other visible
+  parts. CLR clears this preset. These controls cover tracks 0–15.
+* Choose 3/4 or 4/4 for bars of 12 or 16 rows. SIG changes the number
+  of sharps or flats. T changes the current instrument's written pitch
+  by up to 24 semitones. HIDE hides it from the score. NUM shows changes
+  of instrument on the selected track. These settings leave playback alone.
+* Stop playback, select a track and enable E to write notes on the staff.
+  Without E, a click moves the row cursor. Choose a note or rest length
+  from whole to sixteenth. Shift-click combines lengths. A note replaces
+  notes within its duration on the selected track, keeping other effects.
+  A rest stops sound until the next note. INS shifts the track down
+  before writing. DEL removes the event and closes the gap.
+* Enable SAVE on the notation panel and INFO on FILES to include the
+  notation settings in a MED. Loading a MED with notation data enables
+  SAVE automatically. Other file formats omit these settings.
+
+The score display is still in development. It does not show ties over bar
+lines. The printer and print-range controls at the left are disabled.
+
 SLIST opens the sample library below the current tools. Switch upper panels
 without leaving the list. Click ==== to return to the pattern. With MEDKEYS,
 Alt and keypad 8/2 scroll by one entry, 9/3 by a page and 7/1 jump to the
@@ -597,7 +621,9 @@ timer frame and both slider tracks. For a dump taken on the FILES page, run
 `python3 tests/ClassicPanel.py --files FILES.planes` to check the toolbar,
 path fields, lists and scrollbar frames. For SLIST below PLAY, use
 `python3 tests/ClassicPanel.py --slist SLIST.planes` to check both lists,
-the status line, command bank and scrollbars. Use `python3 tests/ClassicPanel.py
+the status line, command bank and scrollbars. Use
+`python3 tests/ClassicPanel.py --notation SCORE.planes` with the notation
+panel below PLAY for the staff, duration selectors and preset frames. Use `python3 tests/ClassicPanel.py
 --instr INSTR.planes` to check the instrument fields, frames and volume
 slider. Use `python3 tests/ClassicPanel.py --block BLOCK.planes` to check the
 BLOCK controls, margins, number fields and single and double length arrows.

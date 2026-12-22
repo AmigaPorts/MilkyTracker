@@ -4,6 +4,7 @@
 #include "../src/tracker/MEDTranspose.h"
 #include "../src/tracker/MEDRange.h"
 #include "../src/tracker/MEDPaths.h"
+#include "../src/tracker/MEDScore.h"
 #include "../src/tracker/MEDKeyEditor.h"
 #include "../src/tracker/amiga/MEDShortcuts.h"
 #include "../src/tracker/amiga/ClassicPreferences.h"
@@ -576,6 +577,78 @@ void testClassicTempo()
 		CHECK(m.header.speed==125 && m.header.tempo==7 && m.header.med.savedBeat==8);
 		CHECK(m.header.medTempo(row[7])==367);
 	}
+}
+
+void testScore()
+{
+	using namespace MEDScore;
+	CHECK(pitch(143)==1 && pitch(142)==2 && pitch(115)==25 && !pitch(84));
+	CHECK(column(12,151)==-1 && column(12,152)==0 && column(12,535)==11 && column(12,536)==-1);
+	CHECK(column(16,119)==-1 && column(16,631)==15 && column(16,632)==-1);
+	for (int y=85;y<=143;y+=2) CHECK(ordinate(pitch(y),false)==y && ordinate(pitch(y),true)==y);
+	CHECK(ordinate(2,false)==143 && ordinate(2,true)==141);
+	Fixture b(1);
+	b.word(962,11);
+	XModule m;
+	CHECK(b.load(m)==MP_OK);
+	convertForEditor(m,"milkyplay-score.xm");
+	auto &p=m.phead[0];
+	auto cell=[&](int row,int ch){return p.patternData+row*BlockEditor::stride(p)+ch*BlockEditor::slotSize(p);};
+	const unsigned baseNote=cell(0,0)[0];
+	CHECK(write(p,2,1,61,1,4,Replace));
+	CHECK(cell(2,1)[0]==61 && cell(2,1)[1]==1 && cell(6,1)[0]==XModule::NOTE_CUT);
+	CHECK(write(p,1,1,60,1,2,Insert));
+	CHECK(cell(3,1)[0]==XModule::NOTE_CUT && cell(4,1)[0]==61 && cell(8,1)[0]==XModule::NOTE_CUT);
+	CHECK(write(p,1,1,60,1,2,Delete));
+	CHECK(cell(2,1)[0]==61 && cell(6,1)[0]==XModule::NOTE_CUT);
+	CHECK(!write(p,12,1,61,1,1,Replace) && !write(p,2,p.channum,61,1,2,Insert));
+	CHECK(write(p,11,2,49,1,4,Replace));
+	CHECK(write(p,3,2,51,1,2,Replace));
+	cell(3,2)[2]=0x0c;
+	cell(3,2)[3]=32;
+	CHECK(write(p,2,2,53,1,5,Replace));
+	CHECK(!cell(3,2)[0] && !cell(3,2)[1] && !cell(5,2)[0]);
+	CHECK(cell(3,2)[2]==0x0c && cell(3,2)[3]==32 && cell(7,2)[0]==XModule::NOTE_CUT);
+	CHECK(write(p,4,2,XModule::NOTE_CUT,0,1,Replace));
+	CHECK(cell(4,2)[0]==XModule::NOTE_CUT && !cell(7,2)[0] && cell(11,2)[0]==49);
+	CHECK(write(p,4,2,XModule::NOTE_CUT,0,1,Replace) && cell(4,2)[0]==XModule::NOTE_CUT);
+	CHECK(write(p,6,2,XModule::NOTE_CUT,0,1,Replace));
+	CHECK(!cell(6,2)[0] && cell(11,2)[0]==49);
+	CHECK(write(p,11,2,49,1,1,Delete) && cell(11,2)[0]==XModule::NOTE_CUT);
+	Settings settings={};
+	auto &n=settings.notation;
+	n.reset();
+	n.setFlag(MEDNotation::ThreeFour,true);
+	n.setSignature(1);
+	Accidentals sharps(n);
+	CHECK(sharps.apply(7)==Accidentals::None && sharps.apply(6)==Accidentals::Natural);
+	CHECK(sharps.apply(6)==Accidentals::None && sharps.apply(7)==Accidentals::Sharp);
+	CHECK(sharps.apply(19)==Accidentals::None);
+	n.setFlag(MEDNotation::Flats,true);
+	Accidentals flats(n);
+	CHECK(flats.apply(11)==Accidentals::None && flats.apply(12)==Accidentals::Natural);
+	CHECK(flats.apply(11)==Accidentals::Flat && flats.apply(11)==Accidentals::None);
+	n.setInstrument(1,-12,false);
+	Bar bar;
+	read(bar,settings,p,2,4,36);
+	CHECK(bar.count==12 && bar.notes[1][2].note==13 && bar.notes[1][2].length==4);
+	n.setInstrument(1,-12,true);
+	read(bar,settings,p,2,4,36);
+	CHECK(!bar.notes[1][2].note && cell(2,1)[0]==61 && cell(0,0)[0]==baseNote);
+	const char *out="milkyplay-score.med";
+	reserveOutput(out);
+	CHECK(m.saveMEDModule(out)==MP_OK);
+	FILE *f=std::fopen(out,"rb");
+	CHECK(f);
+	auto dword=[&](unsigned pos) {
+		mp_ubyte data[4];
+		CHECK(std::fseek(f,pos,SEEK_SET)==0 && std::fread(data,1,4,f)==4);
+		return (unsigned(data[0])<<24)|(data[1]<<16)|(data[2]<<8)|data[3];
+	};
+	CHECK(dword(dword(dword(16))+8+(6*4+1)*4)==0xfff);
+	std::fclose(f);
+	CHECK(m.loadModule(out)==MP_OK && m.phead[0].patternData[(6*4+1)*4]==XModule::NOTE_CUT);
+	std::remove(out);
 }
 
 void testNotation()
@@ -1412,6 +1485,7 @@ int main(int argc, char **argv)
 	testPaulaSplit();
 	testSplitClock(false);
 	testSplitClock(true);
+	testScore();
 	testNotation();
 	testClassicSettings();
 	testCommands();

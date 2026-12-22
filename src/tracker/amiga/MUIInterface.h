@@ -5,6 +5,7 @@
 #include "ClassicMeters.h"
 #ifdef MILKY_MUI_OCTAMED
 #include "MEDPaths.h"
+#include "MEDScore.h"
 #endif
 
 class ModuleEditor;
@@ -69,6 +70,11 @@ namespace MUIInterface
 		RangePasteSelected, RangeClear, RangeSpread2, RangeSpread3, RangeSpread4,
 		RangeSlide1, RangeSlide2, RangeSlideVolume, RangeEcho, EchoDistance, EchoMinimum,
 		ChordMode, ChordReset, ChordReleased,
+		NotationPage, StaffClick, ScoreInsert, ScoreDelete, ScoreHide, ScoreNumbers, ScoreSave,
+		ScoreTranspose, ScoreClear, FewerSigns, MoreSigns, Sharps, Flats, ThreeFour, FourFour,
+		ScorePreset, ScorePresetLast=ScorePreset+4,
+		ScoreValue, ScoreValueLast=ScoreValue+9,
+		ScoreShow, ScoreGhost=ScoreShow+16, ScoreSelect=ScoreGhost+16, ScoreLast=ScoreSelect+15,
 		PatternPage, SampleList, ScrollNames, ScrollDirs, SelectName, SelectDir,
 		ForgetName, ForgetDir, ArmDelete, ListAddName, ListAddDir,
 		ListSaveInstrument, ListSaveAll, ListDeleteFile, SavePathsHere, SavePathsSystem,
@@ -96,6 +102,10 @@ namespace MUIInterface
 		bool current;
 	};
 	struct View {
+#ifdef MILKY_MUI_OCTAMED
+		MEDScore::Settings score;
+		MEDScore::Bar bar;
+#endif
 		TransposeView trans;
 		bool selectedTracks[16], chordReset;
 		int echoDistance, echoMinimum;
@@ -149,6 +159,8 @@ namespace MUIInterface
 	void refreshSampleList();
 	void sampleListDiskCommand(Action action);
 	const char *sampleListEntry();
+	bool notationActive();
+	bool patternVisible();
 #endif
 	void selectPage(Action page);
 	struct Preferences {

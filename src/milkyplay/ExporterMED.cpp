@@ -336,6 +336,13 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 				}
 				++page;
 			}
+			// V4 notation rests use the stop command. Retain the note-column
+			// encoding when another command already occupies this cell.
+			if (!studio && !page && slot[0]==XModule::NOTE_CUT) {
+				out[0]=0;
+				out[2]=0x0f;
+				out[3]=0xff;
+			}
 		}
 	}
 
