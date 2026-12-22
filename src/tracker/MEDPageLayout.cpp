@@ -20,7 +20,7 @@ void buildMEDBrowserLayout(TrackerUI &ui,int x,int y,int width,int height,bool v
 	ui.create({U::Slider,ScrollRoots,split+164,y+10,20,height-12,"",U::Vertical});
 }
 
-void buildMEDLibraryLayout(TrackerUI &ui,bool scrollGadgets,bool amiga)
+void buildMEDLibraryLayout(TrackerUI &ui,bool scrollGadgets,bool amigaPaths)
 {
 	using U=TrackerUI;
 	auto key=[&](Action id,int x,int y,int width,const char *label) {
@@ -47,7 +47,7 @@ void buildMEDLibraryLayout(TrackerUI &ui,bool scrollGadgets,bool amiga)
 	key(ArmDelete,290,156,60,"DELETE");
 	text(293,169,57,"SAVE LIST");
 	key(SavePathsHere,290,175,30,">CD");
-	key(SavePathsSystem,320,175,30,amiga ? ">S:" : ">CFG");
+	key(SavePathsSystem,320,175,30,amigaPaths ? ">S:" : ">CFG");
 }
 
 // Coordinates refer to the unscaled 640-wide editor. The backends supply
