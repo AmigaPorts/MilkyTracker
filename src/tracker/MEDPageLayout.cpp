@@ -1,6 +1,7 @@
 #include "MEDPlayLayout.h"
 #include "TrackerUI.h"
 #include "MEDWelcome.h"
+#include <cstdio>
 
 namespace MEDWelcome {
 #include "ClassicLogo.inc"
@@ -23,6 +24,34 @@ void buildMEDWelcomeLayout(TrackerUI &ui)
 }
 
 using namespace TrackerActions;
+
+void MEDRangeView::update(TrackerUIUpdates &ui,const MEDRangeView *old) const
+{
+	char text[16];
+	for (int i=0;i<16;++i) {
+		if (!old || bank!=old->bank) {
+			std::snprintf(text,sizeof(text),"%X",bank+i);
+			ui.setButtonText(RangeTrack0+i,text);
+		}
+		if (!old || ((old->selected^selected)&(1u<<i)))
+			ui.select(RangeTrack0+i,selected&(1u<<i));
+	}
+	if (!old || chord!=old->chord) ui.select(ChordMode,chord);
+	if (!old || reset!=old->reset) ui.select(ChordReset,reset);
+	if (!old || distance!=old->distance) ui.setValue(EchoDistance,distance,echoLimit(EchoDistance));
+	if (!old || minimum!=old->minimum) ui.setValue(EchoMinimum,minimum,echoLimit(EchoMinimum));
+	auto endpoint=[&](int i,int n) {
+		if (n<0) ui.setLabel(RangeEndpoint0+i,i<2 ? "-" : "---");
+		else {
+			std::snprintf(text,sizeof(text),i<2 ? "%X" : "%03d",i<2 ? n%16 : n);
+			ui.setLabel(RangeEndpoint0+i,text);
+		}
+	};
+	if (!old || firstTrack!=old->firstTrack) endpoint(0,firstTrack);
+	if (!old || lastTrack!=old->lastTrack) endpoint(1,lastTrack);
+	if (!old || firstRow!=old->firstRow) endpoint(2,firstRow);
+	if (!old || lastRow!=old->lastRow) endpoint(3,lastRow);
+}
 
 // Backends with a volume list expose two native list views with their own
 // scroll gadgets. A single filesystem tree uses the full available area.
@@ -234,45 +263,56 @@ void buildMEDPageLayout(TrackerUI &ui,Action page)
 		ui.create({U::Panel,VolumeLogo,282,18,176,45,"",0});
 		ui.endPanel();
 		break;
-	case RangePage:
-		text(None,14,21,39,5,"SELECT",U::Compact);
-		text(None,53,21,5,5,":");
-		for (int i=0;i<16;++i) key(RangeTrack0+i,58+22*i,18,22,11,hex[i]);
-		key(RangeSet,410,18,24,11,"SET");
-		key(RangeClearTracks,434,18,24,11,"CLR");
-		key(RangeSelectTrack,10,29,104,11,"SELECT TRACK");
-		key(RangeCut,114,29,58,11,"CUT");
-		key(RangeCopy,172,29,58,11,"COPY");
-		key(RangePaste,230,29,58,11,"PASTE");
-		key(RangePasteSelected,288,29,80,11,"PASTE SELECT");
-		key(ChordMode,368,29,90,11,"CHORD");
-		key(RangeSelectBlock,10,40,104,11,"SELECT BLOCK");
-		key(RangeClear,114,40,58,11,"CLEAR");
-		key(RangeCancel,172,40,58,11,"CANCEL");
-		text(None,238,43,46,5,"SPREAD",U::Tiny);
-		text(None,284,43,4,5,":");
-		key(RangeSpread2,288,40,14,11,"2");
-		key(RangeSpread3,302,40,14,11,"3");
-		key(RangeSpread4,316,40,14,11,"4");
-		text(None,349,43,33,5,"SLIDE",U::Tiny);
-		text(None,382,43,4,5,":");
-		key(RangeSlide1,386,40,18,11,"1");
-		key(RangeSlide2,404,40,18,11,"2");
-		key(RangeSlideVolume,422,40,36,11,"VOL");
-		key(RangeEcho,10,52,76,11,"NOTE ECHO");
-		text(None,90,55,27,5,"DIST");
-		entry(EchoDistance,117,52,28,11);
-		text(None,150,55,22,5,"MIN");
-		entry(EchoMinimum,172,52,28,11);
-		text(None,305,55,39,5,"RANGE");
-		text(None,344,55,4,5,":");
-		text(RangeEndpoint0,348,52,12,11,"");
-		text(None,362,55,8,5,">");
-		text(RangeEndpoint1,370,52,12,11,"");
-		text(RangeEndpoint2,386,52,28,11,"");
-		text(None,416,55,8,5,">");
-		text(RangeEndpoint3,424,52,28,11,"");
+	case ChordPanel:
+		key(ChordMode,370,30,61,9,"CHORD",U::ClassicBevel|U::Flat|U::Toggle);
+		key(ChordReset,431,30,25,9,"RST",U::ClassicBevel|U::Compact|U::Proportional);
 		break;
+	case RangePage: {
+		const unsigned tight=U::ClassicBevel|U::Compact|U::Proportional;
+		const unsigned letters=tight|U::SpacedCaption;
+		const unsigned figures=tight|U::NarrowFigures;
+		const unsigned label=U::ClassicCaption|U::Proportional;
+		const unsigned endpoint=U::InsetFrame|U::CenterText;
+		text(None,14,21,39,5,"SELECT",label|U::Compact);
+		text(None,53,21,5,5,":",label|U::Caption);
+		for (int i=0;i<16;++i) key(RangeTrack0+i,58+22*i,18,22,11,hex[i],U::ClassicBevel|U::ClassicDigits|U::WideDigit);
+		key(RangeSet,410,18,24,11,"SET",tight);
+		key(RangeClearTracks,434,18,24,11,"CLR",tight);
+		key(RangeSelectTrack,10,29,104,11,"SELECT TRACK",letters);
+		key(RangeCut,114,29,58,11,"CUT",letters);
+		key(RangeCopy,172,29,58,11,"COPY",letters);
+		key(RangePaste,230,29,58,11,"PASTE",letters);
+		key(RangePasteSelected,288,29,80,11,"PASTE SELECT",tight);
+		ui.create({U::Panel,ChordPanel,368,29,90,11,"",U::ClassicBevel|U::RaisedFrame});
+		ui.endPanel();
+		key(RangeSelectBlock,10,40,104,11,"SELECT BLOCK",letters);
+		key(RangeClear,114,40,58,11,"CLEAR",letters);
+		key(RangeCancel,172,40,58,11,"CANCEL",letters);
+		text(None,238,43,46,5,"SPREAD",label|U::SpacedCaption);
+		text(None,284,43,4,5,":",label|U::Caption);
+		key(RangeSpread2,288,40,14,11,"2",figures);
+		key(RangeSpread3,302,40,14,11,"3",figures);
+		key(RangeSpread4,316,40,14,11,"4",figures);
+		text(None,349,43,33,5,"SLIDE",label|U::SpacedCaption);
+		text(None,382,43,4,5,":",label|U::Caption);
+		key(RangeSlide1,386,40,18,11,"1",figures);
+		key(RangeSlide2,404,40,18,11,"2",figures);
+		key(RangeSlideVolume,422,40,36,11,"VOL",letters);
+		key(RangeEcho,10,52,76,11,"NOTE ECHO",letters);
+		text(None,90,55,27,5,"DIST",label|U::Caption);
+		ui.create({U::Entry,EchoDistance,117,52,28,11,"",U::ClassicBevel|U::InsetFrame});
+		text(None,150,55,22,5,"MIN",label|U::Caption);
+		ui.create({U::Entry,EchoMinimum,172,52,28,11,"",U::ClassicBevel|U::InsetFrame});
+		text(None,305,55,39,5,"RANGE",label|U::Caption);
+		text(None,344,55,4,5,":",label|U::Caption);
+		text(RangeEndpoint0,348,52,12,11,"",endpoint);
+		text(None,362,55,8,5,">",label|U::Caption);
+		text(RangeEndpoint1,370,52,12,11,"",endpoint);
+		text(RangeEndpoint2,386,52,28,11,"",endpoint);
+		text(None,416,55,8,5,">",label|U::Caption);
+		text(RangeEndpoint3,424,52,28,11,"",endpoint);
+		break;
+	}
 	case EditPage: {
 		const unsigned button=U::ClassicBevel|U::Compact;
 		const unsigned caption=U::Proportional|U::ClassicCaption;

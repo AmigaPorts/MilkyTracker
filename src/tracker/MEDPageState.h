@@ -6,10 +6,12 @@
 #include "MEDScore.h"
 #include "MEDPaths.h"
 #include "MEDRange.h"
+#include "MEDChordEntry.h"
 
 class ModuleEditor;
 class PlayerController;
 class PatternEditor;
+struct MEDRangeView;
 
 // Page edits target the current document. Confirmations are returned before
 // any destructive operation so either toolkit can display its own requester.
@@ -25,6 +27,19 @@ struct MEDPageState
 	enum class SequenceResult { Unhandled, Ignored, Moved, Edited };
 	SequenceResult sequenceCommand(ModuleEditor &doc,TrackerActions::Action action,int value,bool playing,bool classic=true);
 	MEDTrackMask selectedTracks;
+	MEDRangeView rangeView(PatternEditor &edit,int firstVisible,bool chordEnabled) const;
+	// Hunk 6+$820 walks the selection up to the starting track. At
+	// +$59c only the first participating release completes this row.
+	int nextChordTrack(MEDChordEntry &keys,int source,int current,int tracks) const
+	{
+		return MEDRange::nextTrack(selectedTracks,tracks,current,keys.press(source,current));
+	}
+	int finishChordTrack(MEDChordEntry &keys,int source,int current,int tracks) const
+	{
+		const int first=keys.release(source);
+		if (first<0 || first>=tracks) return -1;
+		return chordReset ? first : current;
+	}
 	int echoDistance=4,echoMinimum=1;
 	BlockEditor::Clipboard blockBuffer;
 	MEDKeyEditor program;

@@ -293,6 +293,7 @@ private:
 	class MEDPanel;
 	MEDPanel *medPanel = nullptr;
 	bool editingMEDField() const;
+	int chordTrack(int source,bool pressed);
 	void resetMEDDocument();
 	bool handleMEDPanelInput(PPEvent *event);
 	TrackerActions::Action medPad(unsigned raw) const;
@@ -334,7 +335,8 @@ private:
 	void setNumChannels(pp_int32 numChannels, bool repaint = true);
 
 	bool isActiveEditing();
-	bool mappedKey(int source,int key,int pitch,int volume,bool pressed);
+	bool pressMappedKey(int source,int key,int pitch,int volume);
+	bool releaseMappedKey(int source);
 	bool forwardingMidi=false;
 	bool mapChord=false;
 	int mapSpacing=1;

@@ -27,7 +27,6 @@ namespace MUIInterface
 	struct EditView : MEDKeySettings {
 		bool alpha;
 		int spacing, program, column;
-		int firstRow, lastRow, firstTrack, lastTrack;
 		char contents[10];
 	};
 	using TrackerActions::ClassicOptions;
@@ -39,8 +38,7 @@ namespace MUIInterface
 		MEDScore::Bar bar;
 #endif
 		TransposeView trans;
-		bool selectedTracks[16], chordReset;
-		int echoDistance, echoMinimum;
+		MEDRangeView range;
 		int playTranspose;
 		char annotation[71], transposeNotes[2][4];
 		ClassicOptions options;

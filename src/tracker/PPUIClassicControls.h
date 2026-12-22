@@ -153,11 +153,17 @@ inline void caption(PPGraphicsAbstract &g,const PPString &text,PPPoint p,PPSize 
 	const bool button=style&U::ClassicBevel;
 	const bool proportional=style&U::Proportional;
 	const bool vertical=style&U::Vertical;
+	const bool figures=style&U::NarrowFigures;
+	auto spacing=[&](char c) {
+		if (figures) return ClassicGlyphs::figureWidth(c-'0');
+		if (style&U::SpacedCaption) return ClassicGlyphs::spacedAdvance(c);
+		return ClassicGlyphs::panelAdvance(c,button || (style&U::Compact));
+	};
 	const int advance=(style&U::Tiny) ? 5 : style&U::Caption ? 6 : 8;
 	const char *label=text;
 	int width=0;
 	for (int k=0;label[k];++k)
-		width+=proportional ? ClassicGlyphs::panelAdvance(capital(label[k]),button) : advance;
+		width+=proportional ? spacing(capital(label[k])) : advance;
 	if (vertical) width=advance;
 	// Narrow modifier labels advance five pixels with a six-pixel strike.
 	if (style&U::Tiny) ++width;
@@ -165,15 +171,17 @@ inline void caption(PPGraphicsAbstract &g,const PPString &text,PPPoint p,PPSize 
 	int top=p.y+((style&U::AlignTop) ? 1 : (size.height-(vertical ? 5*int(text.length()) : 5))/2);
 	for (int k=0;label[k];++k) {
 		const char ch=(style&U::ClassicCaption) && label[k]=='v' ? 'v' : capital(label[k]);
-		const int ink=proportional ? ClassicGlyphs::panelWidth(ch) : advance;
+		const int ink=figures ? spacing(ch) : proportional ? ClassicGlyphs::panelWidth(ch) : advance;
 		for (int j=0;j<5;++j) {
-			const auto bits=proportional ? ClassicGlyphs::panelRow(ch,j) :
+			const auto bits=figures ? ClassicGlyphs::figureRow(ch-'0',j) :
+			                (style&(U::SpacedCaption|U::Caption)) && proportional && ch=='G' && !j ? 30<<10 :
+			                proportional ? ClassicGlyphs::panelRow(ch,j) :
 			                advance<=6 ? ClassicGlyphs::narrowRow(ch,j) : ClassicGlyphs::captionRow(ch,j)<<9;
 			for (int i=0;i<ink;++i)
 				if (bits&(0x8000>>i)) g.setPixel(left+i,top+j);
 		}
 		if (vertical) top+=5;
-		else left+=proportional ? ClassicGlyphs::panelAdvance(ch,button) : advance;
+		else left+=proportional ? spacing(ch) : advance;
 	}
 }
 
@@ -189,7 +197,7 @@ public:
 	{
 		if (!isVisible()) return;
 		g->setRect(location.x,location.y,location.x+bounds.width,location.y+bounds.height);
-		if (style&U::RaisedFrame) bevel(*g,location,bounds,false);
+		if (style&(U::RaisedFrame|U::InsetFrame)) bevel(*g,location,bounds,style&U::InsetFrame);
 		g->setColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
 		if (style&U::CenterText) {
 			auto *face=PPFont::getFixedFace8x8("IDC-Topaz2.0");
@@ -257,7 +265,7 @@ public:
 	void paint(PPGraphicsAbstract *g) override
 	{
 		if (!isVisible()) return;
-		const bool row=style&U::Flat;
+		const bool row=(style&U::Flat) && !(style&U::Toggle);
 		const bool active=row ? (style&U::Selected)!=0 : isPressed();
 		const int x=location.x,y=location.y,w=size.width,h=size.height;
 		g->setRect(x,y,x+w,y+h);
@@ -275,7 +283,7 @@ public:
 		else g->setColor(active ? TrackerConfig::colorPatternEditorBackground : face);
 		g->fill();
 		if (style&U::Padded) bevel(*g,PPPoint(x+2,y+1),PPSize(w-4,h-2),false);
-		else if (!row) bevel(*g,location,size,style&U::InsetFrame);
+		else if (!(style&U::Flat)) bevel(*g,location,size,style&U::InsetFrame);
 		g->setColor(row || active ? TrackerConfig::colorPatternEditorNote : *getTextColor());
 		if (style&(U::AdvanceIcon|U::LengthIcon)) {
 			const bool length=style&U::LengthIcon;
@@ -298,12 +306,20 @@ public:
 			for (int j=0;j<6;++j)
 				for (int i=0;i<12;++i)
 					if (glyph[j]&(0x8000>>i)) g->setPixel(left+i,top+j);
+		} else if ((style&U::WideDigit) && getText().length()==1) {
+			const char ch=capital(getText()[0]);
+			unsigned short rows[8]={};
+			for (int j=0;j<8;++j) for (int i=0;i<8;++i)
+				if (getFont()->getPixelBit(ch,i,j)) rows[j]|=0xc000>>(2*i);
+			ClassicGlyphs::centerWide(ch,rows);
+			for (int j=0;j<8;++j) for (int i=0;i<16;++i)
+				if (rows[j]&(0x8000>>i)) g->setPixel(x+(w-16)/2+i,y+(h-8)/2+j);
 		} else if (style&(U::Compact|U::Caption)) {
 			caption(*g,getText(),location,size,style);
 		} else if (getText().length()) {
 			int width=getFont()->getStrWidth(getText());
 			int left=x+((style&U::AlignRight) ? w-width : (w-width)/2);
-			int top=y+((style&U::InsetFrame) ? 1 : std::max(row ? 0 : 1,(h-int(getFont()->getCharHeight()))/2));
+			int top=y+((style&U::InsetFrame) ? 1 : std::max((style&U::Flat) ? 0 : 1,(h-int(getFont()->getCharHeight()))/2));
 			g->setFont(getFont());
 			const char *label=getText();
 			for (int i=0;label[i];++i,left+=getFont()->getCharWidth()) {

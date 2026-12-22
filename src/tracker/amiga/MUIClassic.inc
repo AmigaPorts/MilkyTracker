@@ -357,9 +357,10 @@ static Object *nativeMEDPage(ClassicPanel<N> &panel,Action page,Factory factory,
 	buildMEDPageLayout(ui,page);
 	if (bounds) {
 		const bool inset=bounds->style&TrackerUI::InsetFrame;
-		const int dx=inset ? 2 : 0,dy=inset ? 1 : 0;
+		const bool raised=bounds->style&TrackerUI::RaisedFrame;
+		const int dx=inset || raised ? 2 : 0,dy=inset || raised ? 1 : 0;
 		return panel.makeGroup(bounds->x+dx,bounds->y+dy,bounds->width-2*dx,bounds->height-2*dy,
-		                       ui.children,inset ? InkFrame : Flat);
+		                       ui.children,inset ? InkFrame : raised ? Raised : Flat);
 	}
 	return panel.makeGroup(10,18,448,45,ui.children,Recessed);
 }
@@ -514,25 +515,10 @@ static void prepareFont()
 			strike[row][c]=mask;
 			for (int y=row*3/2;y<(row+1)*3/2;++y) titleStrike[y][c]=bits;
 		}
-		// Centre the ROM glyph in the v4 16-pixel cell. The normal face
-		// leaves two pixels on each side, with narrower 1 and dash.
-		int ch=c+32;
-		int bearing=(ch=='4' || ch=='#') ? 1 : ch=='1' ? 4 : ch=='-' ? 3 : 2;
-		unsigned ink=0;
-		for (int r=0;r<8;++r) ink|=strike[r][c];
-		if (!ink) continue;
-		int first=0,last=15;
-		while (!(ink&(0x8000>>first))) ++first;
-		while (!(ink&(0x8000>>last))) --last;
-		int width=16-2*bearing;
-		for (int r=0;r<8;++r) {
-			UWORD original=strike[r][c], adjusted=0;
-			for (int i=0;i<width;++i) {
-				int src=first+((2*i+1)*(last-first+1))/(2*width);
-				if (original&(0x8000>>src)) adjusted|=0x8000>>(i+bearing+(ch=='D'));
-			}
-			strike[r][c]=adjusted;
-		}
+		unsigned short rows[8];
+		for (int r=0;r<8;++r) rows[r]=strike[r][c];
+		ClassicGlyphs::centerWide(c+32,rows);
+		for (int r=0;r<8;++r) strike[r][c]=rows[r];
 	}
 }
 
@@ -830,7 +816,7 @@ static void updatePattern(RastPort &rp,const View &v,const ClassicGrid &grid,int
 		SetBPen(&rp,pen(bg));
 		Move(&rp,0,i*8+rowFont->tf_Baseline);
 		Text(&rp,line,grid.Width/grid.cell);
-		const auto &range=v.editing;
+		const auto &range=v.range;
 		const int row=v.row+i-grid.Center;
 		if (range.firstRow>=0 && row>=range.firstRow && row<=range.lastRow) {
 			int start=std::max(0,range.firstTrack-v.firstTrack);
@@ -892,8 +878,8 @@ static void paintGrid(RastPort &screen,const View &v,bool all)
 	const bool rebuild=all || v.options.eightColumns!=old.options.eightColumns || v.firstTrack!=old.firstTrack || v.tracks!=old.tracks ||
 		v.cursor!=old.cursor || v.editing.column!=old.editing.column || memcmp(v.muted,old.muted,sizeof(v.muted));
 	const bool lines=rebuild || v.row!=old.row || v.block!=old.block ||
-	                 v.editing.firstRow!=old.editing.firstRow || v.editing.lastRow!=old.editing.lastRow ||
-	                 v.editing.firstTrack!=old.editing.firstTrack || v.editing.lastTrack!=old.editing.lastTrack ||
+	                 v.range.firstRow!=old.range.firstRow || v.range.lastRow!=old.range.lastRow ||
+	                 v.range.firstTrack!=old.range.firstTrack || v.range.lastTrack!=old.range.lastTrack ||
 	                 memcmp(v.highlighted,old.highlighted,sizeof(v.highlighted)) ||
 	                 memcmp(v.rows,old.rows,sizeof(v.rows));
 	RastPort rp;

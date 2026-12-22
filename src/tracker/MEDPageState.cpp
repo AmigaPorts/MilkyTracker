@@ -1,4 +1,5 @@
 #include "MEDPageState.h"
+#include "MEDPlayLayout.h"
 #include "MEDShortcuts.h"
 #include "PatternTools.h"
 #include "MEDEffect.h"
@@ -14,6 +15,27 @@
 #include <cstring>
 
 using namespace TrackerActions;
+
+MEDRangeView MEDPageState::rangeView(PatternEditor &edit,int firstVisible,bool chordEnabled) const
+{
+	auto &s=edit.getSelection();
+	MEDRangeView v={};
+	v.bank=firstVisible&~15;
+	for (int i=0;i<16;++i)
+		if (selectedTracks[v.bank+i]) v.selected|=1u<<i;
+	v.chord=chordEnabled;
+	v.reset=chordReset;
+	v.distance=echoDistance;
+	v.minimum=echoMinimum;
+	v.firstTrack=v.lastTrack=v.firstRow=v.lastRow=-1;
+	if (s.isValid()) {
+		v.firstTrack=std::min(s.start.channel,s.end.channel);
+		v.lastTrack=std::max(s.start.channel,s.end.channel);
+		v.firstRow=std::min(s.start.row,s.end.row);
+		v.lastRow=std::max(s.start.row,s.end.row);
+	}
+	return v;
+}
 
 int MEDPageState::octaveCommand(ModuleEditor &doc,Action action,int current,bool classic)
 {
@@ -331,8 +353,8 @@ struct Command
 		case RangeSet: case RangeClearTracks:
 			for (int i=0;i<16;++i) state.selectedTracks[bank+i]=action==RangeSet;
 			return;
-		case EchoDistance: state.echoDistance=input; return;
-		case EchoMinimum: state.echoMinimum=input; return;
+		case EchoDistance: state.echoDistance=MEDRangeView::echoValue(action,input); return;
+		case EchoMinimum: state.echoMinimum=MEDRangeView::echoValue(action,input); return;
 		case ChordMode: state.chord=!state.chord; return;
 		case ChordReset: state.chordReset=!state.chordReset; return;
 		case RangeCancel: edit.resetSelection(); return;

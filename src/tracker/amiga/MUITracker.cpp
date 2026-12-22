@@ -454,16 +454,16 @@ class Session : private MEDPageState
 	{
 		if (!chord || view.tracks<1) { advanceEdit(); return; }
 		auto &c=editor->getPatternEditor()->getCursor().channel;
-		const int first=chordEntry.press(source,c);
-		c=MEDRange::nextTrack(selectedTracks,view.tracks,c,first);
+		c=nextChordTrack(chordEntry,source,c,view.tracks);
 		showTrack(c);
 	}
 
 	void finishChord(int source)
 	{
-		int first=chordEntry.release(source);
-		if (first<0 || first>=view.tracks || !entry || player->isPlaying() || !acceptsNotes()) return;
-		if (chordReset) editor->getPatternEditor()->getCursor().channel=first;
+		auto &c=editor->getPatternEditor()->getCursor().channel;
+		const int next=finishChordTrack(chordEntry,source,c,view.tracks);
+		if (next<0 || !entry || player->isPlaying() || !acceptsNotes()) return;
+		c=next;
 		advanceEdit();
 		if (!isClassic()) showTrack(editor->getPatternEditor()->getCursor().channel);
 	}
@@ -1146,10 +1146,7 @@ class Session : private MEDPageState
 		view.options=options;
 		view.medKeys=prefs.medKeys;
 		view.chord=chord;
-		view.chordReset=chordReset;
-		view.echoDistance=echoDistance;
-		view.echoMinimum=echoMinimum;
-		if (classic) for (int i=0;i<16;++i) view.selectedTracks[i]=selectedTracks[(firstTrack&~15)+i];
+		if (classic) view.range=rangeView(edit,firstTrack,chord);
 		view.instrumentEnabled=edit.isInstrumentEnabled();
 		view.repeat=editor->getRepeatPos();
 		view.octave=prefs.octave;
@@ -1170,11 +1167,6 @@ class Session : private MEDPageState
 				if (e.program>=10) memset(e.contents,'-',5);
 			} else strcpy(e.contents,program.key().empty()?"--- 00000":"  Range  ");
 			if (e.alpha) strcpy(e.contents," A - V  ");
-			const auto &s=edit.getSelection();
-			e.firstRow=std::min(s.start.row,s.end.row);
-			e.lastRow=std::max(s.start.row,s.end.row);
-			e.firstTrack=std::min(s.start.channel,s.end.channel);
-			e.lastTrack=std::max(s.start.channel,s.end.channel);
 		}
 		if (classic) for (int i=0;i<ClassicGrid::Rows;++i) {
 			int r=view.row+i-ClassicGrid::Center;

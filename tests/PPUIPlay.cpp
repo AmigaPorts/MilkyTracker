@@ -266,7 +266,10 @@ int main()
 		{BlockPage,SplitBlock,390,56},{BlockPage,JoinBlock,431,56},{EditPage,PickNote,264,57},
 		{InstrumentPage,InstrumentMidi,330,23},{InstrumentPage,FineUp,301,41},
 		{MiscPage,ResetColors,180,28},{VolumePage,TrackDown1,107,56},
-		{TransposePage,PlayTransposeUp,418,45},{RangePage,RangeCancel,201,45}
+		{TransposePage,PlayTransposeUp,418,45},{RangePage,RangeCancel,201,45},
+		{RangePage,ChordMode,370,34},{RangePage,ChordMode,430,34},
+		{RangePage,ChordReset,431,34},{RangePage,ChordReset,455,34},
+		{RangePage,RangeTrack0,67,23},{RangePage,RangeTrack15,397,23}
 	};
 	for (int i=FilePage;i<=RangePage;++i) {
 		commands.base=0x20000+(i-PlayPage)*0x1000;
@@ -302,6 +305,28 @@ int main()
 			CHECK(!std::strcmp(field->getItem(0),"125"));
 			send(VK_ESCAPE);
 			CHECK(!field->isEditing() && !std::strcmp(field->getItem(0),"256"));
+		}
+		if (i==RangePage) {
+			MEDRangeView range={0,-1,-1,-1,-1,0xffff,false,true,4,1};
+			range.update(page);
+			screen.paint();
+			CHECK(display.pixel(368,29)==shadow && display.pixel(369,29)==light);
+			CHECK(display.pixel(431,30)==shadow && display.pixel(432,30)==light);
+			CHECK(display.pixel(117,52)==light && display.pixel(118,52)==shadow);
+			CHECK(!key(commands.base+ChordMode)->isPressed() && key(commands.base+ChordReset)->isPressed());
+			CHECK(!std::strcmp(label(commands.base+RangeEndpoint2)->getText(),"---"));
+			MEDRangeView next={16,18,26,4,123,1,true,false,999,64};
+			next.update(page,&range);
+			CHECK(key(commands.base+ChordMode)->isPressed() && !key(commands.base+ChordReset)->isPressed());
+			CHECK(key(commands.base+RangeTrack0)->isPressed() && !key(commands.base+RangeTrack15)->isPressed());
+			CHECK(!std::strcmp(key(commands.base+RangeTrack0)->getText(),"10"));
+			CHECK(!std::strcmp(label(commands.base+RangeEndpoint0)->getText(),"2"));
+			CHECK(!std::strcmp(label(commands.base+RangeEndpoint1)->getText(),"A"));
+			CHECK(!std::strcmp(label(commands.base+RangeEndpoint2)->getText(),"004"));
+			CHECK(!std::strcmp(label(commands.base+RangeEndpoint3)->getText(),"123"));
+			CHECK(!std::strcmp(static_cast<PPListBox *>(page.find(EchoDistance))->getItem(0),"999"));
+			CHECK(!std::strcmp(static_cast<PPListBox *>(page.find(EchoMinimum))->getItem(0),"64"));
+			CHECK(MEDRangeView::echoValue(EchoDistance,0)==1 && MEDRangeView::echoValue(EchoMinimum,999)==64);
 		}
 		if (i==EditPage) {
 			// The nine touching octave buttons each own a 17 x 12 bevel.

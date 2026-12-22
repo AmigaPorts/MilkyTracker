@@ -376,9 +376,16 @@ occupied cell. SLIDE 1 (Amiga-T without Shift) creates a tone portamento
 between the previous note and the next note at or after the cursor.
 SLIDE 2 (Shift-Amiga-T) uses up or down commands from the cursor to the
 row before the next note. VOL (Shift-Amiga-O) interpolates between volume
-commands. These shortcuts require MEDKEYS. CHORD uses the enabled tracks
-in order. Releasing the last note advances the row. RST also returns to
-the initial track.
+commands. These shortcuts require MEDKEYS.
+
+In either OctaMED layout, turn on editing, stop playback and enable
+**CHORD** on RANGE or **CHRD** on the status strip. Enter notes with
+the computer keyboard or MIDI. No input map is required. Each note
+moves to the next selected track on the same row. The RANGE switches
+are independent of channel mutes. The first release advances the row
+by the current spacing. **RST** returns to the starting track. With
+**RST** off, the cursor stays on the next track. Releasing the remaining
+notes does not advance the row again.
 
 The sequence cursor can move one step past the last order. At this blank
 entry, + appends a zero and − removes the last order. Ctrl with numeric
@@ -661,8 +668,9 @@ column. Extra command pages and the volume column are left alone.
 With editing enabled and playback stopped, **Chord** (20) places successive
 notes on separate tracks of the same row. The first release of a note in
 that chord advances by the current spacing. Later releases only stop their
-own notes. Classic MUI's **RST** switch controls whether the cursor returns
-to the starting track. Standard MUI and PPUI return to the starting track.
+own notes. In either OctaMED layout, **RST** on RANGE controls whether
+the cursor returns to the starting track. Both standard layouts return
+to the starting track.
 **Erase** (16) clears the note and instrument. **Hold** (17) clears the
 note and sets the selected instrument. Both keep volume and effects.
 

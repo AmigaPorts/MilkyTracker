@@ -34,13 +34,9 @@ static void preparePanelFont()
 	memcpy(figures,face,sizeof(face));
 	memcpy(numberLoc,locations,sizeof(locations));
 	memcpy(numberWidths,advances,sizeof(advances));
-	static const UBYTE digits[][5]={
-		{14,27,27,27,14},{6,14,6,6,15},{30,3,14,24,31},{30,3,14,3,30},{27,27,31,3,3},
-		{31,24,30,3,30},{14,24,30,27,14},{31,3,6,12,12},{14,27,14,27,14},{14,27,15,3,14}
-	};
 	for (int c=0;c<10;++c) {
-		int k='0'-32+c, w=c==1?4:5;
-		for (int y=0;y<5;++y) figures[y][k]=digits[c][y]<<(16-w);
+		int k='0'-32+c, w=ClassicGlyphs::figureWidth(c);
+		for (int y=0;y<5;++y) figures[y][k]=ClassicGlyphs::figureRow(c,y);
 		numberLoc[k]=(ULONG(k*16)<<16)|w;
 		numberWidths[k]=w;
 	}

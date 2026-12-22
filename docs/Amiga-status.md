@@ -46,8 +46,13 @@ by colour role in 49 states, including all 32 tick settings. EDIT matched
 in 41 comparisons covering octave pairs, advance directions, keypad
 modes, program keys, track switches, entry and spacing. BLOCK matched
 in 36 comparisons including mixed track counts, row length changes,
-clipboard operations, marks and block insertion. Both backends
-use the [same octave rules](../src/tracker/MEDShortcuts.h) for samples
+clipboard operations, marks and block insertion. RANGE matched
+in 16 comparisons covering the track mask, CHORD, RST, selection
+endpoints, copying, cancelling and returning from BLOCK. The shared
+[RANGE controls](../src/tracker/MEDPageLayout.cpp) now include the
+nested RST switch. Linux PPUI tests also exercised keyboard and MIDI
+notes in the same chord, with and without an input map, and checked
+the echo limits and reversed selections. Both backends use the [same octave rules](../src/tracker/MEDShortcuts.h) for samples
 and MIDI instruments. The tests compared native bitplanes with the
 PPUI framebuffer. They cover the toolbar
 below the title, excluding the desktop shortcut rows. The [desktop preview](Amiga.md#octamed-controls-in-desktop-ppui)

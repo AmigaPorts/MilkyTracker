@@ -12,7 +12,7 @@
 #include "../src/tracker/MEDMessageEditor.h"
 #include "../src/tracker/MEDMapEditor.h"
 #include "../src/tracker/MEDMappedCell.h"
-#include "../src/tracker/MEDChordEntry.h"
+#include "../src/tracker/MEDPageState.h"
 #include "../src/tracker/MEDWaveEditor.h"
 #include "../src/tracker/MEDWaveBank.h"
 #include "../src/tracker/MEDKeyEditor.h"
@@ -1686,6 +1686,22 @@ void testMEDChordEntry()
 	chord.cancel();
 	CHECK(chord.release(midi)==-1);
 	CHECK(chord.press(255,1)==1 && chord.release(255)==1);
+
+	MEDPageState page;
+	page.selectedTracks.reset(1);
+	CHECK(page.nextChordTrack(chord,60,0,4)==2);
+	CHECK(page.nextChordTrack(chord,midi+60,2,4)==3);
+	CHECK(page.finishChordTrack(chord,61,3,4)==-1);
+	CHECK(page.finishChordTrack(chord,60,3,4)==0);
+	CHECK(page.finishChordTrack(chord,midi+60,0,4)==-1);
+	page.chordReset=false;
+	CHECK(page.nextChordTrack(chord,midi+60,3,4)==0);
+	CHECK(page.nextChordTrack(chord,60,0,4)==2);
+	CHECK(page.finishChordTrack(chord,midi+60,2,4)==2);
+	CHECK(page.finishChordTrack(chord,60,2,4)==-1);
+	page.selectedTracks.reset();
+	CHECK(page.nextChordTrack(chord,60,3,4)==3);
+	CHECK(page.finishChordTrack(chord,60,0,2)==-1);
 }
 
 void testMEDInputMap()

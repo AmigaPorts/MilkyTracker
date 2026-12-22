@@ -470,20 +470,9 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 			p.number(SetTrackVolume,h.trackVolume(bank+state.volumeTrack));
 			p.number(SetMasterVolume,XModule::vol255to64(h.mainvol));
 			break;
-		case RangePage: {
-			for (int i=0;i<16;++i) p.select(RangeTrack0+i,state.selectedTracks[bank+i]);
-			p.select(ChordMode,tracker.mapChord);
-			p.number(EchoDistance,state.echoDistance);
-			p.number(EchoMinimum,state.echoMinimum);
-			auto &s=edit.getSelection();
-			int endpoints[]={s.start.channel,s.end.channel,s.start.row,s.end.row};
-			for (int i=0;i<4;++i) {
-				if (s.isValid()) std::snprintf(buf,sizeof(buf),i<2?"%X":"%03d",i<2 ? endpoints[i]%16 : endpoints[i]);
-				else std::strcpy(buf,i<2?"-":"---");
-				p.setLabel(RangeEndpoint0+i,buf);
-			}
+		case RangePage:
+			state.rangeView(edit,bank,tracker.mapChord).update(p);
 			break;
-		}
 		case TransposePage: {
 			const auto &t=state.trans;
 			for (int i=0;i<5;++i) p.select(AffectSong+i,t.scope==i);
@@ -569,6 +558,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 		state.chord=tracker.mapChord;
 		const auto result=state.execute(doc,*tracker.playerController,action,value,
 			tracker.recorderLogic->getRecordMode(),text,approved);
+		if (tracker.mapChord!=state.chord) tracker.mapEntry.cancel();
 		tracker.mapChord=state.chord;
 		if (result.question || result.notice) {
 			if (tracker.screen->getModalControl()) return;
@@ -783,6 +773,8 @@ public:
 	{
 		dismissWelcome();
 		state.afterLast=false;
+		tracker.mapEntry.cancel();
+		state.selectedTracks.set();
 		meterOwner=nullptr;
 		scoreOwner=nullptr;
 		synthOwner=nullptr;
@@ -798,8 +790,7 @@ public:
 		if (active!=FilePage && lower==LiveSynthPage && synth && synth->editing()) return true;
 		if (!page()) return false;
 		if (active==FilePage && browser.list->gotFocus()) return true;
-		for (auto *field:page()->fields) if (field->isEditing()) return true;
-		return false;
+		return page()->editing();
 	}
 	bool handleInput(PPEvent *event)
 	{
@@ -940,6 +931,11 @@ public:
 			tracker.screen->paint();
 		}
 	}
+	int chordTrack(int source,int current,bool pressed) const
+	{
+		return pressed ? state.nextChordTrack(tracker.mapEntry,source,current,tracks()) :
+		                 state.finishChordTrack(tracker.mapEntry,source,current,tracks());
+	}
 	int tracks() const
 	{
 		const auto *pattern=tracker.moduleEditor->getPatternEditor()->getPattern();
@@ -1056,7 +1052,12 @@ public:
 		next.songCount=doc.getMEDCollection().songCount();
 		char song[64]={};
 		doc.getTitle(song,ModuleEditor::MAX_TITLETEXT);
-		if (refreshFields) { force=true; refreshFields=false; }
+		// PPListBox sends eValueChanged before it leaves edit mode. Keep
+		// the refresh pending until the field accepts the committed value.
+		if (refreshFields && (!page() || !page()->editing())) {
+			force=true;
+			refreshFields=false;
+		}
 		if (active!=FilePage && lower==LiveSynthPage && synth && !tracker.screen->getModalControl() &&
 		    (force || view.ins!=next.ins || synthOwner!=&doc || refreshSynth)) {
 			if (synthOwner!=&doc) {
@@ -1080,6 +1081,8 @@ public:
 				score->update(state.score,*edit.getPattern(),tracks(),MEDScore::base(h),
 				              instrument+1,edit.getCursor().row,force || view.ins!=next.ins || view.block!=next.block);
 		}
+		if (next.playing!=view.playing || next.entry!=view.entry || next.block!=view.block)
+			tracker.mapEntry.cancel();
 		const bool overlayChanged=view.playing!=next.playing || view.soundMode!=next.soundMode;
 		if (!force && !(view.link!=next.link) && view.block==next.block && view.ins==next.ins && !std::strcmp(view.instrument,next.instrument) &&
 		    view.octave==next.octave && view.chord==next.chord && !std::strcmp(title,song) &&
@@ -1174,8 +1177,6 @@ public:
 					const long n=std::strtol(text.c_str(),&end,10);
 					if (end==text.c_str() || *end || n< -99999999 || n>99999999) return 0;
 					value=int(n);
-					if (action==EchoDistance || action==EchoMinimum)
-						value=std::max(1,std::min(action==EchoDistance ? 999 : 64,value));
 				}
 			}
 		} else if (action==PitchUp || action==PitchDown) value=1;
@@ -1222,8 +1223,19 @@ void Tracker::resetMEDDocument() { if (medPanel) medPanel->resetDocument(); }
 bool Tracker::editingMEDField() const { return medPanel && medPanel->editing(); }
 bool Tracker::handleMEDPanelInput(PPEvent *event) { return medPanel && medPanel->handleInput(event); }
 
+int Tracker::chordTrack(int source,bool pressed)
+{
+	auto &edit=*moduleEditor->getPatternEditor();
+	const int current=edit.getCursor().channel;
+	if (medLayout && medPanel) return medPanel->chordTrack(source,current,pressed);
+	if (!pressed) return mapEntry.release(source);
+	mapEntry.press(source,current);
+	return (current+1)%edit.getNumChannels();
+}
+
 void Tracker::showMEDPanel(bool show)
 {
+	if (!show) mapEntry.cancel();
 	if (show && !medPanel) medPanel=new MEDPanel(*this);
 	if (medPanel) medPanel->show(show);
 }
@@ -1319,11 +1331,12 @@ bool Tracker::medAction(Action action,int value)
 	case ContinueSong: playerLogic->playSong(pos.row); break;
 	case ContinueBlock: playerLogic->playPosition(); break;
 	case ToggleEntry:
+		mapEntry.cancel();
 		if (editMode==EditModeMilkyTracker) eventKeyDownBinding_Edit();
 		else eventKeyDownBinding_ToggleFT2Edit();
 		break;
 	case CycleOctave: setOctave(edit.getCurrentOctave()>=8 ? 1 : edit.getCurrentOctave()+1); break;
-	case ToggleChord: mapChord=!mapChord; break;
+	case ToggleChord: mapEntry.cancel(); mapChord=!mapChord; break;
 	case AutoSpace:
 		if (grid->getRowInsertAdd()) {
 			mapSpacing=grid->getRowInsertAdd();

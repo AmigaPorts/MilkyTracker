@@ -19,7 +19,8 @@ struct MEDNumberField {
 		left=item.style&TrackerUI::Padded ? 4 : 2;
 		top=item.height-9;
 		width=item.width-2*left;
-		digits=item.id==TrackerActions::SetBlockRows ? 4 : 2;
+		digits=item.id==TrackerActions::SetBlockRows ? 4 :
+		       item.id==TrackerActions::EchoDistance || item.id==TrackerActions::EchoMinimum ? 3 : 2;
 	}
 };
 
@@ -39,6 +40,19 @@ struct MEDStatusView : MEDPlayView {
 
 void buildMEDStatusLayout(TrackerUI &ui);
 void updateMEDStatusLayout(TrackerUIUpdates &ui,const MEDStatusView &view,const MEDStatusView *previous);
+
+struct MEDRangeView {
+	int bank,firstTrack,lastTrack,firstRow,lastRow;
+	unsigned selected;
+	bool chord,reset;
+	int distance,minimum;
+	static int echoLimit(int id) { return id==TrackerActions::EchoDistance ? 999 : 64; }
+	static int echoValue(int id,int n)
+	{
+		return n<1 ? 1 : n>echoLimit(id) ? echoLimit(id) : n;
+	}
+	void update(TrackerUIUpdates &ui,const MEDRangeView *previous=nullptr) const;
+};
 
 struct MEDPlayOptions {
 	bool effects[4];

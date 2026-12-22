@@ -106,6 +106,44 @@ inline unsigned short panelRow(char ch,int y)
 	return ink<<(16-width);
 }
 
+inline int figureWidth(int n) { return n==1 ? 4 : 5; }
+
+inline unsigned short figureRow(int n,int y)
+{
+	static const unsigned char digits[][5]={
+		{14,27,27,27,14},{6,14,6,6,15},{30,3,14,24,31},{30,3,14,3,30},{27,27,31,3,3},
+		{31,24,30,3,30},{14,24,30,27,14},{31,3,6,12,12},{14,27,14,27,14},{14,27,15,3,14}
+	};
+	return digits[n][y]<<(16-figureWidth(n));
+}
+
+inline int spacedAdvance(char ch)
+{
+	return ch=='S' ? 8 : ch==' ' ? 6 : panelAdvance(ch,false);
+}
+
+inline void centerWide(char ch,unsigned short rows[8])
+{
+	// Centre the ROM glyph in the v4 16-pixel cell. The normal face
+	// leaves two pixels on each side, with narrower 1 and dash.
+	int bearing=(ch=='4' || ch=='#') ? 1 : ch=='1' ? 4 : ch=='-' ? 3 : 2;
+	unsigned ink=0;
+	for (int r=0;r<8;++r) ink|=rows[r];
+	if (!ink) return;
+	int first=0,last=15;
+	while (!(ink&(0x8000>>first))) ++first;
+	while (!(ink&(0x8000>>last))) --last;
+	int width=16-2*bearing;
+	for (int r=0;r<8;++r) {
+		unsigned short original=rows[r], adjusted=0;
+		for (int i=0;i<width;++i) {
+			int src=first+((2*i+1)*(last-first+1))/(2*width);
+			if (original&(0x8000>>src)) adjusted|=0x8000>>(i+bearing+(ch=='D'));
+		}
+		rows[r]=adjusted;
+	}
+}
+
 // BLOCK length controls use seven scanlines, with two triangles for
 // ten-row steps. The first column is the most significant bit.
 inline unsigned char lengthRow(int symbol,int y)

@@ -44,10 +44,24 @@ struct PPUIMEDPage : PPUIControlPanel {
 		if (item.kind==Entry) fields.push_back(static_cast<PPListBox *>(find(item.id)));
 		if (item.kind==Panel && item.id!=PagePanel) buildMEDPageLayout(*this,Action(item.id));
 	}
+	bool editing() const
+	{
+		for (auto *field:fields) if (field->isEditing()) return true;
+		return false;
+	}
 	void put(int id,const char *s)
 	{
 		auto *field=static_cast<PPListBox *>(find(id));
 		if (!field->isEditing() && std::strcmp(field->getItem(0),s)) field->updateItem(0,s);
+	}
+	void setValue(int id,int value,int maximum) override
+	{
+		auto *control=find(id);
+		for (auto *field:fields) if (control==field) {
+			number(id,value);
+			return;
+		}
+		PPUIControlPanel::setValue(id,value,maximum);
 	}
 	void number(int id,int value)
 	{
