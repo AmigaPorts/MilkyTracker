@@ -33,6 +33,7 @@
 
 #include "MilkyPlayCommon.h"
 #include "TrackerConfig.h"
+#include "AuditionChannels.h"
 #include "TempoReadout.h"
 #include "SongGrid.h"
 #ifdef MILKY_LINK
@@ -221,7 +222,11 @@ private:
 
 public:
 	void resetFirstPlayingChannel();
-	mp_sint32 getNextPlayingChannel(mp_sint32 currentChannel);
+	mp_sint32 getNextPlayingChannel(mp_sint32 currentChannel,const AuditionChannels::Held &held);
+#ifdef MILKY_CAMD
+	int auditionMidi(unsigned key,int track,int note,int instrument,int volume,bool live);
+	void releaseMidi(unsigned key);
+#endif
 	
 	void initRecording();
 	mp_sint32 getNextRecordingChannel(mp_sint32 currentChannel);

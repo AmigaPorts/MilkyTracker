@@ -10,7 +10,13 @@ class PaulaSplit
 {
 	typedef ChannelMixer::TMixerChannel Voice;
 public:
-	enum { Capacity=800 };
+	enum { Capacity=800, MaxVoices=64 };
+
+	static unsigned voiceCount(const TXMHeader &song)
+	{
+		unsigned n=song.med.channels ? song.med.channels : song.channum;
+		return n<4 ? 4 : n>MaxVoices ? unsigned(MaxVoices) : n;
+	}
 private:
 	mp_sint32 sum[Capacity];
 	unsigned remainder=0;
@@ -76,8 +82,7 @@ public:
 	ProxyProcessor::BlockTiming configure(const TXMHeader *song, unsigned tempo, mp_uint32 &count)
 	{
 		if (song) {
-			unsigned n=song->med.channels ? song->med.channels : song->channum;
-			if (n<4) n=4;
+			const unsigned n=voiceCount(*song);
 			if (count>n) count=n;
 		}
 		pairs=count>8 ? 4 : count>4 ? count-4 : 0;

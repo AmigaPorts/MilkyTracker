@@ -110,8 +110,12 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 			
 			// take a look if this key is already pressed
 			bool isPressed = false;
+			AuditionChannels::Held held;
 			for (i = 0; i < TrackerConfig::MAXNOTES; i++)
 			{
+				if (keys[i].note && keys[i].playerController==playerController &&
+					unsigned(keys[i].channel)<held.size())
+					held[keys[i].channel]=true;
 				if (keys[i].note == note && keys[i].source == source)
 				{
 					isPressed = true;
@@ -133,7 +137,7 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 			// use jam channels when recording/demoing notes under playback when not following song. 
 			if (!(playerController->isPlaying() && record) || !tracker.shouldFollowSong())
 			{
-				chn = playerController->getNextPlayingChannel(chn);
+				chn = playerController->getNextPlayingChannel(chn,held);
 			}
 			else
 			{
@@ -295,7 +299,11 @@ void RecorderLogic::sendNoteUpToPatternEditor(PPEvent* event, pp_int32 note, Pat
 											  PatternTools::getNoteOffNote(), 
 											  keys[i].ins);
 				
-				if (isLiveRecording && recordKeyOff)
+				// A preview held across the start of recording has no
+				// recorded row. Its virtual voice is never a pattern column.
+				if (isLiveRecording && recordKeyOff && keys[i].row>=0 &&
+					playerController==tracker.playerController &&
+					unsigned(keys[i].channel)<tracker.getModuleEditor()->getNumChannels())
 				{														
 					tracker.setChanged();
 					// update cursor to song position in case we're blocking refresh timer

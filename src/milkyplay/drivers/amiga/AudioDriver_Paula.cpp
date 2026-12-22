@@ -631,7 +631,7 @@ mp_sint32 AudioDriver_Paula_Split::allocResources()
         return MP_OUT_OF_MEMORY;
     }
     delete mixerProxy;
-    mixerProxy=new MixerProxyHardwareOut(64,&route);
+    mixerProxy=new MixerProxyHardwareOut(PaulaSplit::MaxVoices,&route);
     return 0;
 }
 

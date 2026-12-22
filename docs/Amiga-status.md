@@ -286,7 +286,12 @@ remains outstanding.
   directions, transport, output division from 1 to 24, controllers, pitch
   bend, presets, SysEx capture, message banks and keyboard/MIDI maps.
   Instruments can use MIDI alone or alongside a sample or live synth.
-  MUI auditions one incoming note at a time. Continue resumes at row precision.
+  Both MUI layouts support polyphonic MIDI preview through the channel
+  picker shared with PPUI. In FS-UAE a CAMD sender drove four Paula voices,
+  six split voices and five simultaneous notes on both AHI and Paula + AHI.
+  Replayer traces confirmed that releasing a displaced key left its
+  replacement playing. Live block recording still uses the cursor track.
+  Continue resumes at row precision.
 - [Ableton Link](Amiga.md#ableton-link-on-amigaos-3x) can join or create
   IPv4 sessions, follow beat phase, change tempo and send or receive transport.
   The shared MIDI page switches between MIDI clock and Ableton Link.
@@ -379,7 +384,7 @@ OS3, OS4 and MorphOS use CMakeAmigaCommon. CAMD bindings use SFD.
 ## Remaining work
 
 1. Verify native macOS startup and the new desktop MIDI ports. Investigate intermittent Jenkins failures if they recur.
-2. Finish MIDI input and output, MIDI sync in both directions and Ableton Link across platforms. Keep CAMD specific to Amiga and expose the same controls on Linux and macOS. Address remaining clock jitter, polyphonic MUI audition and Continue within a row. Check clock division with physical gear and Link with a DAW on a LAN.
+2. Finish MIDI input and output, MIDI sync in both directions and Ableton Link across platforms. Keep CAMD specific to Amiga and expose the same controls on Linux and macOS. Address remaining clock jitter, multitrack live MIDI recording in MUI and Continue within a row. Check clock division with physical gear and Link with a DAW on a LAN.
 3. Put layout and actions in tracker code. Route every control through the shared UI interface to the selected backend. Close the gaps between layouts.
 4. Complete the PPUI OctaMED layout on Linux and macOS. Finish spacing and verify the full keyboard and mouse workflow against MUI.
 5. Preserve more SoundStudio data and complete command-page editing, effects and synth playback.

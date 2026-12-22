@@ -114,10 +114,13 @@ class Session : private MEDPageState
 		if (binding->keep[1]!=63) ins=binding->merge(1,ins)&63;
 		if (note && ins>0 && ins<=editor->getNumInstruments()) {
 #ifdef MILKY_CAMD
-			if (midi) rememberMidiKey(key,track,ins);
+			if (midi) auditionMidi(key,track,note,ins,volume);
+			else
 #endif
-			if (!midi) previewChannel=preview ? track : -1;
-			player->playNote(track,note,ins,volume);
+			{
+				if (!midi) previewChannel=preview ? track : -1;
+				player->playNote(track,note,ins,volume);
+			}
 		}
 		const bool live=recording && player->isPlayingPattern();
 		if (entry && (!player->isPlaying() || live) && edit.getNumRows()) {
@@ -129,25 +132,11 @@ class Session : private MEDPageState
 		return true;
 	}
 #ifdef MILKY_CAMD
-	// One preview per track. A new note on the same track takes ownership
-	// so a late note-off cannot cut its replacement.
-	struct MidiPreview { unsigned char track,instrument; };
-	MidiPreview previews[MEDInputMap::Keys]={};
-
-	void releasePreview(MidiPreview &voice)
+	void auditionMidi(int key,int track,int pitch,int ins,int volume)
 	{
-		if (voice.instrument && voice.track<editor->getNumChannels())
-			player->playNote(voice.track,PatternTools::getNoteOffNote(),voice.instrument);
-		voice.instrument=0;
-	}
-	void rememberMidiKey(int key,int track,int ins)
-	{
-		for (auto &voice:previews) {
-			if (!voice.instrument) continue;
-			if (voice.track==track) voice.instrument=0;
-			else if (!chord || &voice==&previews[key]) releasePreview(voice);
-		}
-		previews[key]={static_cast<unsigned char>(track),static_cast<unsigned char>(ins)};
+		const bool live=recording && player->isPlayingPattern();
+		const int channel=player->auditionMidi(key,track,pitch,ins,volume,live);
+		if (previewChannel==channel) previewChannel=-1;
 	}
 	void midiInput(int key,int volume)
 	{
@@ -155,7 +144,7 @@ class Session : private MEDPageState
 		int source=MEDChordEntry::MidiBase+key;
 		auto &edit=*editor->getPatternEditor();
 		if (!volume) {
-			releasePreview(previews[key]);
+			player->releaseMidi(key);
 			finishChord(source);
 			return;
 		}
@@ -165,8 +154,7 @@ class Session : private MEDPageState
 		if (mappedInput(key,pitch,volume,source,false) || pitch<1 || pitch>96) return;
 		int track=edit.getCursor().channel,ins=editor->getCurrentInstrumentIndex()+1;
 		if (track<0 || track>=int(editor->getNumChannels()) || ins<1 || ins>editor->getNumInstruments()) return;
-		rememberMidiKey(key,track,ins);
-		player->playNote(track,pitch,ins,volume);
+		auditionMidi(key,track,pitch,ins,volume);
 		const bool live=recording && player->isPlayingPattern();
 		if (!entry || (player->isPlaying() && !live) || !edit.getNumRows()) return;
 		edit.setCurrentInstrument(ins);
@@ -262,9 +250,6 @@ class Session : private MEDPageState
 		trans={};
 		selectedTracks.set();
 		chordEntry.cancel();
-#ifdef MILKY_CAMD
-		memset(previews,0,sizeof(previews));
-#endif
 		previewChannel=-1;
 		elapsed=0;
 		estimate=-1;
@@ -621,10 +606,8 @@ class Session : private MEDPageState
 		if (action==Stop || action==Play || action==PlayBlock || action==RecordBlock ||
 		    action==ContinueSong || action==ContinueBlock) {
 			recording=false;
+			previewChannel=-1;
 			chordEntry.cancel();
-#ifdef MILKY_CAMD
-			memset(previews,0,sizeof(previews));
-#endif
 #ifndef MILKY_AMIGA_PPC
 			auto *driver=static_cast<AudioDriverInterface_Amiga *>(const_cast<AudioDriverInterface *>(master.getCurrentDriver()));
 			if (driver) driver->discardQueuedAudio();

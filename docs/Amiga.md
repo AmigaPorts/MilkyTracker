@@ -701,9 +701,19 @@ MilkyTracker OCTAMED MIDIIN=Keys.in MIDIOUT=Rack.out SYNCOUT
 MilkyTracker PLANAR MIDIOUT=Rack.out
 ```
 
-Incoming notes use the selected instrument. Standard and classic MUI
-audition one key at a time on the cursor track and enter notes when
-editing is enabled. PPUI uses its existing keyboard input path.
+Incoming notes use the selected instrument unless a key mapping selects
+another one. You can play chords in either MUI layout with **CHRD** off.
+**CHRD** controls how notes enter the pattern. It does not limit how many
+keys you can hear. Live block recording still writes to the cursor track.
+
+PPUI and MUI share the preview channel picker. AHI and hybrid mode use
+virtual channels, leaving the song tracks alone. In PPUI this requires
+virtual channels to be enabled. Direct Paula shares the four hardware
+voices with song playback. The split mixer can also use the extra tracks
+of a wider song. Direct Arne has sixteen hardware voices. When all preview
+voices are held, the next key replaces one in rotation. Releasing the old
+key leaves the replacement playing.
+
 Use **MIDI** in the main editor for clock input, output division and
 Ableton Link. The available controls follow the build options. In normal
 mode the button is above the sample list. In the compact layout use the

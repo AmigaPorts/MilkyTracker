@@ -69,6 +69,23 @@ public:
 		clearUpdateCommandBuff();
 	}
 
+#ifdef MILKY_CAMD
+	AuditionChannels::MidiKeys midiKeys;
+#endif
+	// Called with the player stopped or locked. Never replay a queued
+	// audition or apply an old key release across a transport restart.
+	void resetAudition()
+	{
+#ifdef MILKY_CAMD
+		midiKeys.clear();
+#endif
+		for (mp_sint32 i=rbReadIndex;i<rbWriteIndex;i++) {
+			auto &command=updateCommandBuff[i & (UPDATEBUFFSIZE-1)];
+			if (command.code==UpdateCommandCodeNote)
+				command.code=UpdateCommandCodeInvalid;
+		}
+	}
+
 	// this is being called from the player callback in a serialized fashion
 	virtual void playerTickStarted(PlayerSTD& player, XModule& module)
 	{
@@ -316,6 +333,7 @@ void PlayerController::reset()
 	if (!player)
 		return;
 
+	playerStatusTracker->resetAudition();
 	// reset internal player variables (effect memory) and looping information
 #ifdef MILKY_LINK
 	playerStatusTracker->clearLoop();
@@ -450,6 +468,7 @@ void PlayerController::attachModuleEditor(ModuleEditor* moduleEditor)
 
 	ASSERT(sizeof(muteChannels)/sizeof(bool) >= (unsigned)totalPlayerChannels);
 
+	playerStatusTracker->resetAudition();
 	player->startPlaying(module, true, 0, 0, totalPlayerChannels, panning, true);
 
 	// restore muting
@@ -800,6 +819,7 @@ void PlayerController::continuePlaying(bool assureNotSuspended)
 	for (mp_sint32 i = 0; i < numPlayerChannels; i++)
 		player->muteChannel(i, muteChannels[i]);
 
+	playerStatusTracker->resetAudition();
 	player->restart(lastPosition, lastRow, false, panning);
 	if (midi) midi->start(true);
 	player->setIdle(false);
@@ -1047,6 +1067,9 @@ void PlayerController::playNote(mp_ubyte chn, mp_sint32 note, mp_sint32 i, mp_si
 
 	assureNotSuspended();
 
+#ifdef MILKY_CAMD
+	playerStatusTracker->midiKeys.displace(chn);
+#endif
 	// note playing goes synchronized in the playback callback
 	playerStatusTracker->playNote(chn, note, i, vol);
 }
@@ -1200,22 +1223,38 @@ void PlayerController::resetFirstPlayingChannel()
 	}
 }
 
-mp_sint32 PlayerController::getNextPlayingChannel(mp_sint32 currentChannel)
+#ifdef MILKY_CAMD
+int PlayerController::auditionMidi(unsigned key,int track,int note,int instrument,int volume,bool live)
 {
-	// if we're using virtual channels for instrument playback
-	// the virtual channels are located in the range
-	// [numPlayerChannels .. numPlayerChannels + numVirtualChannels]
-	if (useVirtualChannels)
+	auto &keys=playerStatusTracker->midiKeys;
+	const auto old=keys.release(key);
+	// Recording uses the actual pattern track. A preview never changes
+	// which cell is written, even when CHRD advances the edit cursor.
+	const int channel=live ? track : getNextPlayingChannel(track,keys.occupied());
+	if (old.instrument && old.channel!=channel)
+		playNote(old.channel,XModule::NOTE_OFF,old.instrument);
+	if (channel>=0) {
+		playNote(channel,note,instrument,volume);
+		keys.assign(key,channel,instrument);
+	}
+	return channel;
+}
+
+void PlayerController::releaseMidi(unsigned key)
+{
+	const auto voice=playerStatusTracker->midiKeys.release(key);
+	if (voice.instrument) playNote(voice.channel,XModule::NOTE_OFF,voice.instrument);
+}
+#endif
+
+mp_sint32 PlayerController::getNextPlayingChannel(mp_sint32 currentChannel,const AuditionChannels::Held &held)
+{
+	if (useVirtualChannels && numVirtualChannels>0)
 	{
-		if (currentPlayingChannel < numPlayerChannels)
-			currentPlayingChannel = numPlayerChannels-1;
-
-		mp_sint32 res = currentPlayingChannel++;
-
-		if (currentPlayingChannel >= numPlayerChannels + numVirtualChannels)
-			currentPlayingChannel = numPlayerChannels;
-
-		return res;
+		const auto *driver=mixer->getAudioDriver();
+		const int limit=driver && module ? driver->auditionChannelLimit(module->header) : 0;
+		return AuditionChannels::next(numPlayerChannels,numVirtualChannels,limit,
+		                              currentChannel,currentPlayingChannel,held);
 	}
 	// if we're not using virtual channels for instrument playback
 	// just use the module channels and cut notes which are playing

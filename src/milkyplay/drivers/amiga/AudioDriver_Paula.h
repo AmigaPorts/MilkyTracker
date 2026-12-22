@@ -152,6 +152,7 @@ class AudioDriver_Paula_Split : public AudioDriver_Paula_ResampleHW
 	void disableDMA() override;
 public:
 	AudioDriver_Paula_Split() : route(*this) {}
+	mp_uint32 auditionChannelLimit(const TXMHeader &song) const override { return PaulaSplit::voiceCount(song); }
 	const char *getDriverID() override { return "Paula DMA + split mixer"; }
 };
 #endif

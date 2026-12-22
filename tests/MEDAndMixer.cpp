@@ -2,6 +2,7 @@
 #include "XModule.h"
 #include "MEDSongList.h"
 #include "XIInstrument.h"
+#include "../src/tracker/AuditionChannels.h"
 #include "../src/tracker/BlockEditor.h"
 #include "../src/tracker/PatternEditorTools.h"
 #include "../src/tracker/MEDTranspose.h"
@@ -1436,10 +1437,71 @@ void testClassicSettings()
 	CHECK(b.load(m)!=MP_OK);
 }
 
+void testAuditionChannels()
+{
+	using namespace AuditionChannels;
+	MidiKeys keys;
+	int cursor=0;
+	// Resetting to a song track must never select the final song voice.
+	CHECK(next(32,3,0,2,cursor,keys.occupied())==32);
+	keys.assign(60,32,1);
+	keys.assign(61,33,2);
+	keys.assign(62,34,3);
+	CHECK(keys.release(62).instrument==3);
+	CHECK(next(32,3,0,2,cursor,keys.occupied())==34);
+	keys.assign(63,34,4);
+	CHECK(next(32,3,0,2,cursor,keys.occupied())==32);
+	keys.assign(64,32,5);
+	CHECK(!keys.release(60).instrument && keys.occupied()[32]);
+	auto old=keys.release(64);
+	CHECK(old.channel==32 && old.instrument==5);
+	CHECK(!keys.release(64).instrument);
+	keys.clear();
+	CHECK(!keys.occupied().any() && !keys.release(61).instrument);
+
+	// Direct Paula follows the cursor first. Wrap through all four
+	// physical voices, then take the newly available slot before stealing.
+	cursor=32;
+	for (int i=0;i<4;i++) {
+		int channel=next(32,32,4,6,cursor,keys.occupied());
+		CHECK(channel==(2+i)%4);
+		keys.assign(60+i,channel,1);
+	}
+	CHECK(keys.release(62).channel==0);
+	CHECK(next(32,32,4,6,cursor,keys.occupied())==0);
+	keys.assign(64,0,2);
+	CHECK(next(32,32,4,6,cursor,keys.occupied())==1);
+	keys.assign(65,1,3);
+	CHECK(!keys.release(63).instrument && keys.occupied().count()==4);
+	keys.displace(1);
+	CHECK(!keys.release(65).instrument && keys.occupied().count()==3);
+	keys.clear();
+
+	// Arne has sixteen hardware voices. AHI and hybrid can use the
+	// virtual bank even if the song has only four channels.
+	CHECK(next(32,32,16,15,cursor,keys.occupied())==15);
+	CHECK(next(32,32,0,15,cursor,keys.occupied())==32);
+	cursor=39;
+	CHECK(next(32,4,64,0,cursor,keys.occupied())==0);
+	CHECK(next(32,4,64,39,cursor,keys.occupied())==3);
+	CHECK(next(32,0,0,0,cursor,keys.occupied())==-1);
+	CHECK(next(254,3,0,0,cursor,keys.occupied())==-1);
+	keys.assign(127,255,1);
+	keys.assign(127,32,2);
+	CHECK(!keys.occupied()[255] && keys.release(127).instrument==2);
+	CHECK(!keys.release(128).instrument && !keys.occupied().any());
+}
+
 void testPaulaSplit()
 {
 	PaulaSplit mix;
 	TXMHeader h={};
+	CHECK(PaulaSplit::voiceCount(h)==4);
+	h.channum=80;
+	CHECK(PaulaSplit::voiceCount(h)==64);
+	h.med.channels=7;
+	CHECK(PaulaSplit::voiceCount(h)==7);
+	h.med.channels=h.channum=0;
 	ChannelMixer::TMixerChannel v[16];
 	mp_sbyte wave[16][4], out[PaulaSplit::Capacity];
 	SamplePool::Entry entries[16]={};
@@ -3503,6 +3565,7 @@ int main(int argc, char **argv)
 	testMEDMidiMessages();
 	testClassicMeters();
 	for (unsigned flags=0;flags<8;++flags) testMEDPlayFlags(flags&1,flags&2,flags&4);
+	testAuditionChannels();
 	testPaulaSplit();
 	testClassicSampleClock();
 	testClassicSynthRetrigger();

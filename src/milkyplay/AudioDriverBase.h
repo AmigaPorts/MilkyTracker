@@ -46,6 +46,7 @@
 #define MP_NUMBYTES (MP_NUMBITS>>3)
 
 class MasterMixer;
+struct TXMHeader;
 
 class AudioDriverInterface
 {
@@ -110,6 +111,12 @@ public:
 	virtual     mp_sint32   getStatValue(mp_uint32 key) { return 0; }
 	virtual     mp_sint32   getChannels() const { return -1; }
 	virtual     bool        isMultiChannel() const { return false; }
+
+	// Zero means the mixer can render separate virtual preview voices.
+	virtual mp_uint32 auditionChannelLimit(const TXMHeader &) const
+	{
+		return isMultiChannel() && getChannels()>0 ? getChannels() : 0;
+	}
 };
 
 // -------------------------------------------------------------------------

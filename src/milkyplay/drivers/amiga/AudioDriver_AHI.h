@@ -90,6 +90,8 @@ class AudioDriver_Hybrid : public Hardware
 	HybridDMA dma;
 public:
 	AudioDriver_Hybrid(unsigned frames,unsigned gain) : dma(*this,frames,gain) {}
+	// AHI mixes the channels beyond the DMA bank.
+	mp_uint32 auditionChannelLimit(const TXMHeader &) const override { return 0; }
 	mp_sint32 start() override;
 	bool serviceAudioFrame() override;
 	bool mixesOnCallerThread() const override { return true; }
