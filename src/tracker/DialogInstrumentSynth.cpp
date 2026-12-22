@@ -6,8 +6,8 @@
 #include "Slider.h"
 #include <cstdio>
 
-DialogInstrumentSynth::DialogInstrumentSynth(PPScreen *screen,DialogResponder *responder,ModuleEditor &module)
-	: model(module)
+DialogInstrumentSynth::DialogInstrumentSynth(PPScreen *screen,DialogResponder *responder,ModuleEditor &module,PlayerMaster &master)
+	: model(module,master)
 {
 	initDialog(screen,responder,PP_DEFAULT_ID,"Instrument synth",320,229,26,"Apply","Cancel");
 	auto *box=getMessageBoxContainer();
@@ -45,11 +45,13 @@ void DialogInstrumentSynth::refresh()
 		auto f=model.field(i);
 		labels[i]->setText(f.name);
 		labels[i]->setFont(PPFont::getFont(strlen(f.name)>15 ? PPFont::FONT_TINY : PPFont::FONT_SYSTEM));
-		sliders[i]->show(*f.name!=0);
+		sliders[i]->show(*f.name && f.min<f.max);
 		if (*f.name) {
-			sliders[i]->setMinValue(f.min);
-			sliders[i]->setMaxValue(f.max);
-			sliders[i]->setCurrentValue(f.value);
+			if (f.min<f.max) {
+				sliders[i]->setMinValue(f.min);
+				sliders[i]->setMaxValue(f.max);
+				sliders[i]->setCurrentValue(f.value);
+			}
 			snprintf(text,sizeof(text),f.hex?"%02X":"%d",f.value);
 			values[i]->setText(text);
 		} else values[i]->setText("");

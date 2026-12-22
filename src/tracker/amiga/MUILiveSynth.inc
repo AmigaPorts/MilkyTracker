@@ -78,7 +78,7 @@ public:
 		// and conversion buttons usable for sample instruments.
 		firstBinding=ui.count;
 		unavailable=false;
-		left=group(Pages,{area(0),empty,label("HYBRID PCM"),label("WAVE EXCEEDS 128 BYTES")},256,64);
+		left=group(Pages,{area(0),empty,label("HYBRID PCM"),label("NEEDS 2-128 BYTE LOOP")},256,64);
 		index=numeric(WaveIndex);
 		length=numeric(WaveLength);
 		stretch=numeric(WaveStretch,true);

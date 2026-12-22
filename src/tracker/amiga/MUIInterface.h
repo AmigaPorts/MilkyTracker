@@ -11,6 +11,7 @@
 #endif
 
 class ModuleEditor;
+class PlayerMaster;
 enum class TrackerSection;
 
 namespace MUIInterface
@@ -197,7 +198,7 @@ namespace MUIInterface
 	};
 	const PatternEdit &patternEdit();
 	void openSection(TrackerSection section,ModuleEditor &module,Preferences &prefs,const char *driver);
-	void editSynth(ModuleEditor &module,Action action=SynthEditor);
+	void editSynth(ModuleEditor &module,PlayerMaster &master,Action action=SynthEditor);
 	const char *instrumentName();
 	void refreshLists(ModuleEditor &module);
 	void waitFrame();

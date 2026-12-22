@@ -37,7 +37,7 @@ class LiveSynthController
 		w.size=0;
 		if (s.count && (s.index || !s.hybrid)) {
 			auto &wave=s.index ? program->extra[s.index-1] : *base;
-			if (wave.sample && !(wave.type&16) && wave.samplen<=128) {
+			if (MEDWaveBank::editable(wave)) {
 				w.size=wave.samplen;
 				for (int i=0;i<w.size;++i) w.points[i]=wave.getSampleValue(i);
 			}

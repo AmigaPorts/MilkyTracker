@@ -126,6 +126,7 @@ ModuleEditor::ModuleEditor(mp_uword numChannels, ModSaveTypes format) :
 	sampleEditor(NULL),
 	envelopeEditor(NULL),
 	playerCriticalSection(NULL),
+	playerController(NULL),
 	changed(false),
 	eSaveType(ModSaveTypeXM),
 	lastRequestedPatternIndex(0),

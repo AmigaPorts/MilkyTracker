@@ -4,6 +4,8 @@
 #include "MEDSynth.h"
 class ModuleEditor;
 class SampleEditor;
+class PlayerMaster;
+struct TXMSample;
 
 // One editor for both toolkits. Parameter edits stay in this document until
 // Apply. MED table bytes never go through MilkySynth's sample-name presets.
@@ -11,17 +13,18 @@ class SynthEditorModel
 {
 public:
 	enum { Rows=10, BytesPerPage=6 };
-	enum Mode { FM, Cycle, Sonant, Unz, MEDVolume, MEDWaveform, ModeCount };
+	enum Mode { FM, Cycle, Sonant, Unz, MEDVolume, MEDWaveform, TableTools, BankTools, RangeTools, ShapeTools, InstrumentType, ModeCount };
 	struct Field {
 		char name[48];
 		int min,max,value;
 		bool hex;
 	};
-	explicit SynthEditorModel(ModuleEditor &module);
+	SynthEditorModel(ModuleEditor &module,PlayerMaster &master);
 	static const char *label(int mode);
 	int mode() const { return selected; }
 	int page() const { return current; }
 	int pages() const;
+	bool waveTools() const { return selected>=BankTools && selected<=ShapeTools; }
 	bool live() const { return selected>=MEDVolume; }
 	void select(int mode);
 	void selectMED(MEDProgram::Type type);
@@ -31,13 +34,22 @@ public:
 	const char *apply();
 	void describe(char *text,unsigned size) const;
 private:
+	const char *toolName() const;
+	const TXMSample *wave(int index) const;
+	void selectWave(int index);
+	Field toolField(int row) const;
+	const char *applyTool(TXMSample &base);
 	ModuleEditor &module;
+	PlayerMaster &master;
 	SampleEditor &editor;
 	int selected,current,instrument;
 	int values[MEDVolume][32];
 	MEDProgram::Table tables[2];
 	unsigned hold,decay,waves;
 	bool existing;
+	bool resetArmed=false;
+	int waveIndex=0,otherWave=0,waveLength=0,first=0,last=0;
+	int volume=100,stretch=0,level=0,tableRow=0;
 	MEDProgram::Type requested=MEDProgram::Type::Automatic;
 };
 #endif

@@ -16,11 +16,13 @@ class MEDWaveBank
 	TXMSample &base;
 
 	TXMSample &wave(unsigned i) { return i ? program.extra[i-1] : base; }
+public:
 	static bool editable(const TXMSample &w)
 	{
 		return w.sample && (w.type&19)==1 && !w.loopstart && w.looplen==w.samplen &&
 			w.samplen>=2 && w.samplen<=128 && !(w.samplen&1);
 	}
+private:
 	static unsigned capacity(const TXMSample &w)
 	{
 		return std::min<unsigned>(128,TXMSample::getSampleSizeInBytes(reinterpret_cast<mp_ubyte *>(w.sample)));

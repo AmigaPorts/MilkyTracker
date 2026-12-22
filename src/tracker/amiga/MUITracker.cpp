@@ -1479,7 +1479,7 @@ class Session
 			return;
 		}
 		case SynthEditor: case MEDSynth: case MEDHybrid:
-			if (ins>=0 && ins<doc.getNumInstruments()) editSynth(doc,action);
+			if (ins>=0 && ins<doc.getNumInstruments()) editSynth(doc,master,action);
 			return;
 		case SectionApplied: case SynthApplied:
 			if (!prefs.medKeys) { editState.column=0; editState.alpha=false; }

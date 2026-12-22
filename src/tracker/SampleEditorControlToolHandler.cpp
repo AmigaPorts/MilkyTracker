@@ -349,7 +349,7 @@ bool SampleEditorControl::invokeToolParameterDialog(SampleEditorControl::ToolHan
     case ToolHandlerResponder::SampleToolTypeSynth:
     {
       tracker->getPatternEditor()->getCursor().inner = 0;
-      dialog = new DialogInstrumentSynth(parentScreen,toolHandlerResponder,*tracker->getModuleEditor());
+      dialog = new DialogInstrumentSynth(parentScreen,toolHandlerResponder,*tracker->getModuleEditor(),*tracker->playerMaster);
       tracker->screen->setFocus(this);
       break;
     }

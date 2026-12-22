@@ -354,10 +354,10 @@ void openSection(TrackerSection section,ModuleEditor &module,Preferences &prefs,
 #ifdef SYNTH
 #include "MUISynth.inc"
 #endif
-void editSynth(ModuleEditor &module,Action action)
+void editSynth(ModuleEditor &module,PlayerMaster &master,Action action)
 {
 #ifdef SYNTH
-	synth.open(module,action);
+	synth.open(module,master,action);
 #else
 	message("Synth editing was disabled at build time.");
 #endif

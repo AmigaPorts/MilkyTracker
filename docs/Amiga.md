@@ -573,6 +573,25 @@ MilkySynth generates a PCM sample on Apply. MED mode edits live volume
 and waveform tables in pages of six hexadecimal bytes, plus length, speed,
 hold and decay. Use the first mapped sample as wave zero.
 
+The same instrument synth dialog is available from the PPUI sample
+editor's Synth command and **Instr → Synth** in standard MUI. Select a
+tool group using the PPUI arrows or MUI selector. **Prev** and **Next**
+choose the operation named above the parameters. **Apply** runs the
+selected operation. Apply table edits before starting a wave operation.
+
+| Group | Operations |
+| --- | --- |
+| MED instrument type | Choose live synth or hybrid. The hybrid keeps PCM as wave zero. |
+| MED table tools | Insert or delete a volume or waveform byte, or generate a transition at a hexadecimal table address. |
+| MED wave bank | Resize, insert, append, delete the selected or last wave, interpolate between endpoints, or reset the bank and tables. Reset requires a second Apply. |
+| MED wave tools | Scale volume, stretch, draw a line, reverse, double, clear, rotate, copy, mix or add from another wave. |
+| MED wave shapes | Generate a sine, falling or rising ramp, triangle, square, noise or silence. |
+
+These commands use zero-based wave numbers and inclusive range endpoints.
+In MUI, press Return after typing a wave number to refresh its parameters.
+A new MED program needs an existing sample. Choose its type and apply
+before editing its waves.
+
 In the classic MUI layout, click **SYNTH** to edit the live program in
 place. For a sample instrument, the left pane offers the shared editor
 and the SYNTH and HYBRID conversion commands. Shift-click **SYNTH** to

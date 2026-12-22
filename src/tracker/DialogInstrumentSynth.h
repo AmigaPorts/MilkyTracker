@@ -12,6 +12,6 @@ class DialogInstrumentSynth : public PPDialogBase
 	void refresh();
 	pp_int32 handleEvent(PPObject *sender,PPEvent *event) override;
 public:
-	DialogInstrumentSynth(PPScreen *screen,DialogResponder *responder,ModuleEditor &module);
+	DialogInstrumentSynth(PPScreen *screen,DialogResponder *responder,ModuleEditor &module,PlayerMaster &master);
 };
 #endif

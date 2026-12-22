@@ -432,6 +432,11 @@ void PlayerMaster::setMultiChannelRecord(bool b)
 }
 
 
+bool PlayerMaster::isRunning() const
+{
+	return mixer->isPlaying();
+}
+
 bool PlayerMaster::start()
 {
 	return mixer->start() == 0;

@@ -20,9 +20,11 @@ class NativeSynth
 	}
 	bool readFields()
 	{
+		// Changing the wave can change the bounds and defaults of the
+		// remaining fields. Do not feed stale values back into the model.
 		for (int i=0;i<SynthEditorModel::Rows;++i) {
 			auto f=model->field(i);
-			if (!*f.name) continue;
+			if (!*f.name || f.min==f.max) continue;
 			const char *text=(const char *)value(number[i],MUIA_String_Contents);
 			char *end=NULL;
 			long n=strtol(text,&end,f.hex ? 16 : 10);
@@ -31,7 +33,13 @@ class NativeSynth
 				SetAttrs(dialog,MUIA_Window_ActiveObject,(ULONG)number[i],TAG_DONE);
 				return false;
 			}
-			model->change(i,n);
+			if (n!=f.value) {
+				model->change(i,n);
+				if (!i && model->waveTools()) {
+					refresh();
+					return false;
+				}
+			}
 		}
 		return true;
 	}
@@ -45,20 +53,20 @@ class NativeSynth
 		for (int i=0;i<SynthEditorModel::Rows;++i) {
 			auto f=model->field(i);
 			SetAttrs(name[i],MUIA_Text_Contents,(ULONG)f.name,TAG_DONE);
-			SetAttrs(sliders[i],MUIA_NoNotify,TRUE,MUIA_Disabled,!*f.name,
-				MUIA_Numeric_Min,f.min,MUIA_Numeric_Max,*f.name?f.max:1,MUIA_Numeric_Value,f.value,TAG_DONE);
+			SetAttrs(sliders[i],MUIA_NoNotify,TRUE,MUIA_Disabled,!*f.name || f.min==f.max,
+				MUIA_Numeric_Min,f.min,MUIA_Numeric_Max,f.max>f.min?f.max:f.min+1,MUIA_Numeric_Value,f.value,TAG_DONE);
 			snprintf(text,sizeof(text),f.hex?"%02X":"%d",f.value);
-			SetAttrs(number[i],MUIA_NoNotify,TRUE,MUIA_Disabled,!*f.name,
+			SetAttrs(number[i],MUIA_NoNotify,TRUE,MUIA_Disabled,!*f.name || f.min==f.max,
 				MUIA_String_Accept,(ULONG)(f.hex?"0123456789ABCDEFabcdef":"0123456789-"),
 				MUIA_String_Contents,(ULONG)(*f.name?text:""),TAG_DONE);
 		}
 	}
 public:
 	bool active() const { return dialog!=NULL; }
-	void open(ModuleEditor &doc,Action action)
+	void open(ModuleEditor &doc,PlayerMaster &master,Action action)
 	{
 		if (active()) return;
-		model.reset(new SynthEditorModel(doc));
+		model.reset(new SynthEditorModel(doc,master));
 		if (action==MEDSynth) model->selectMED(MEDProgram::Type::Synth);
 		if (action==MEDHybrid) model->selectMED(MEDProgram::Type::Hybrid);
 		static const char *names[SynthEditorModel::ModeCount+1];

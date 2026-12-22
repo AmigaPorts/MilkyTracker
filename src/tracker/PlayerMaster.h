@@ -203,6 +203,7 @@ public:
 	void setMultiChannelKeyJazz(bool b);
 	void setMultiChannelRecord(bool b);
 
+	bool isRunning() const;
 	bool start();
 	bool stop(bool detachPlayers);
 
