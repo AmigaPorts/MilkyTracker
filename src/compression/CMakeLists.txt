@@ -67,118 +67,41 @@ if(APPLE OR WIN32 OR AMIGA)
     endif()
 endif()
 
-# macOS: Build submodules using their own build systems
+# macOS: build the pinned library directly so Ninja knows the archive
+# producer and CMake propagates the SDK, architectures and deployment target.
 if(APPLE)
-    include(ExternalProject)
+    # Older builds cached installation paths from in-source Autotools builds.
+    foreach(lib LHASA ZZIPLIB)
+        foreach(var FOUND INCLUDE_DIRS LIBRARIES)
+            unset(${lib}_${var} CACHE)
+        endforeach()
+    endforeach()
 
-    # Collect compiler flags to pass to the external build systems
-    set(EXTERNAL_C_FLAGS ${CMAKE_C_FLAGS})
-    set(EXTERNAL_CXX_FLAGS ${CMAKE_CXX_FLAGS})
+    if(ZLIB_FOUND AND EXISTS "${ZZIPLIB_SUBMODULE_DIR}/zzip/CMakeLists.txt")
+        function(add_bundled_zzip)
+            # Scope these defaults to zziplib's CMake 3.1 subproject.
+            set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+            set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
+            list(APPEND CMAKE_MODULE_PATH "${ZZIPLIB_SUBMODULE_DIR}/CMakeScripts")
+            set(BUILD_SHARED_LIBS OFF)
+            set(ZZIP_COMPAT OFF)
+            set(ZZIP_PKGCONFIG OFF)
+            set(ZZIPFSEEKO OFF)
+            set(ZZIPMMAPPED OFF)
+            add_subdirectory("${ZZIPLIB_SUBMODULE_DIR}/zzip" zzip EXCLUDE_FROM_ALL)
+        endfunction()
+        add_bundled_zzip()
 
-    if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-        set(EXTERNAL_C_FLAGS "${EXTERNAL_C_FLAGS} ${CMAKE_C_FLAGS_DEBUG}")
-        set(EXTERNAL_CXX_FLAGS "${EXTERNAL_CXX_FLAGS} ${CMAKE_CXX_FLAGS_DEBUG}")
-    elseif(CMAKE_BUILD_TYPE STREQUAL "Release")
-        set(EXTERNAL_C_FLAGS
-            "${EXTERNAL_C_FLAGS} ${CMAKE_C_FLAGS_RELEASE}"
-        )
-        set(EXTERNAL_CXX_FLAGS
-            "${EXTERNAL_CXX_FLAGS} ${CMAKE_CXX_FLAGS_RELEASE}"
-        )
-    elseif(CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
-        set(EXTERNAL_C_FLAGS
-            "${EXTERNAL_C_FLAGS} ${CMAKE_C_FLAGS_RELWITHDEBINFO}"
-        )
-        set(EXTERNAL_CXX_FLAGS
-            "${EXTERNAL_CXX_FLAGS} ${CMAKE_CXX_FLAGS_RELWITHDEBINFO}"
-        )
-    elseif(CMAKE_BUILD_TYPE STREQUAL "MinSizeRel")
-        set(EXTERNAL_C_FLAGS
-            "${SEXTERNAL_C_FLAGS} ${CMAKE_C_FLAGS_MINSIZEREL}"
-        )
-        set(EXTERNAL_CXX_FLAGS
-            "${EXTERNAL_CXX_FLAGS} ${CMAKE_CXX_FLAGS_MINSIZEREL}"
-        )
-    endif()
-
-    # Ensure our libraries match the deployment target of the main project
-    if(CMAKE_OSX_DEPLOYMENT_TARGET)
-        set(V_MIN_FLAG "-mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}")
-        set(EXTERNAL_C_FLAGS "${EXTERNAL_C_FLAGS} ${V_MIN_FLAG}")
-        set(EXTERNAL_CXX_FLAGS "${EXTERNAL_CXX_FLAGS} ${V_MIN_FLAG}")
-    endif()
-
-    # Trim leading/trailing whitespace
-    string(STRIP "${EXTERNAL_C_FLAGS}" EXTERNAL_C_FLAGS)
-    string(STRIP "${EXTERNAL_CXX_FLAGS}" EXTERNAL_CXX_FLAGS)
-
-    if(EXISTS ${LHASA_SUBMODULE_DIR}/lib/public/lhasa.h)
-        message(STATUS "Found LHASA as a submodule")
-        set(LHASA_DESTDIR ${CMAKE_BINARY_DIR}/src/submodules/lhasa)
-        set(LHASA_FOUND ON CACHE INTERNAL "LHASA_FOUND")
-        set(LHASA_INCLUDE_DIRS
-            ${LHASA_DESTDIR}/include/liblhasa-1.0
-            CACHE INTERNAL "LHASA_INCLUDE_DIRS"
-        )
-        set(LHASA_LIBRARIES
-            ${LHASA_DESTDIR}/lib/liblhasa.a
-            CACHE INTERNAL "LHASA_LIBRARIES"
-        )
-
-        ExternalProject_Add(lhasa
-            PREFIX ${LHASA_DESTDIR}
-            SOURCE_DIR ${LHASA_SUBMODULE_DIR}
-            CONFIGURE_COMMAND autoreconf -i &&
-            ./configure --prefix=${LHASA_DESTDIR} --host=${CMAKE_SYSTEM_PROCESSOR}-linux
-            CFLAGS=${EXTERNAL_C_FLAGS} CXXFLAGS=${EXTERNAL_CXX_FLAGS}
-            CC=${CMAKE_C_COMPILER} CXX=${CMAKE_CXX_COMPILER}
-            BUILD_COMMAND make -j
-            INSTALL_COMMAND make -j install
-            BUILD_IN_SOURCE ON
-        )
-    endif()
-
-    if(EXISTS ${ZZIPLIB_SUBMODULE_DIR}/zzip/zzip.h)
-        message(STATUS "Found ZZIPLIB as a submodule")
-
-        # zziplib relies on xmlto to build its manpages, but if not found, its
-        # build system fails at the docs target with an unhelpful error
-        find_program(XMLTO xmlto)
-        if(NOT XMLTO)
-            message(WARNING
-                "xmlto could not be found; building zziplib may fail"
-            )
-        endif()
-
-        set(ZZIPLIB_DESTDIR ${CMAKE_BINARY_DIR}/src/submodules/zziplib)
-        set(ZZIPLIB_FOUND ON CACHE INTERNAL "ZZIPLIB_FOUND")
-        set(ZZIPLIB_INCLUDE_DIRS
-            ${ZZIPLIB_DESTDIR}/include
-            CACHE INTERNAL "ZZIPLIB_INCLUDE_DIRS"
-        )
-        set(ZZIPLIB_LIBRARIES
-            ${ZZIPLIB_DESTDIR}/lib/libzzip.a
-            CACHE INTERNAL "ZZIPLIB_LIBRARIES"
-        )
-
-        ExternalProject_Add(zziplib
-            PREFIX ${ZZIPLIB_DESTDIR}
-            SOURCE_DIR ${ZZIPLIB_SUBMODULE_DIR}
-            CONFIGURE_COMMAND autoreconf -f -i
-            COMMAND ./configure --prefix=${ZZIPLIB_DESTDIR}
-            --without-debug --disable-dependency-tracking
-            CFLAGS=${EXTERNAL_C_FLAGS} CXXFLAGS=${EXTERNAL_CXX_FLAGS}
-            CC=${CMAKE_C_COMPILER} CXX=${CMAKE_CXX_COMPILER}
-            BUILD_COMMAND make -j
-            INSTALL_COMMAND make -j install
-            BUILD_IN_SOURCE ON
-        )
+        # The subproject generates zzip/_config.h in the binary tree.
+        set(ZZIPLIB_INCLUDE_DIRS "${CMAKE_CURRENT_BINARY_DIR}" "${ZZIPLIB_SUBMODULE_DIR}")
+        target_include_directories(libzzip BEFORE PRIVATE ${ZZIPLIB_INCLUDE_DIRS})
+        set(ZZIPLIB_FOUND ON)
+        set(ZZIPLIB_FOUND ON PARENT_SCOPE)
+        set(ZZIPLIB_LIBRARIES libzzip PARENT_SCOPE)
     endif()
 endif()
 
-# Windows: Build zlib using its own build system, build lhasa/zziplib by
-# rolling their sources into the compression library
-# FIXME: The latter is a bit of a hack, really
+# Windows builds zlib separately and compiles zziplib with compression.
 if(WIN32)
     include(ExternalProject)
 
@@ -220,7 +143,10 @@ if(WIN32)
         # Place target into IDE subfolder
         set_target_properties(zlib PROPERTIES FOLDER "Externals/zlib")
     endif()
+endif()
 
+# Both platforms use the same set of lhasa decoder sources.
+if(APPLE OR WIN32)
     if(EXISTS ${LHASA_SUBMODULE_DIR}/lib/public/lhasa.h)
         message(STATUS "Found LHASA as a submodule")
         set(LHASA_FOUND ON)
@@ -267,11 +193,20 @@ if(WIN32)
             ${LHASA_SUBMODULE_DIR}/lib/public/lha_reader.h
             ${LHASA_SUBMODULE_DIR}/lib/public/lhasa.h
         )
-        target_sources(compression PRIVATE ${LHASA_SOURCES} ${LHASA_HEADERS})
+        if(APPLE)
+            add_library(lhasa STATIC ${LHASA_SOURCES} ${LHASA_HEADERS})
+            target_include_directories(lhasa PRIVATE ${LHASA_INCLUDE_DIRS})
+            set(LHASA_FOUND ON PARENT_SCOPE)
+            set(LHASA_LIBRARIES lhasa PARENT_SCOPE)
+        else()
+            target_sources(compression PRIVATE ${LHASA_SOURCES} ${LHASA_HEADERS})
+        endif()
         source_group("Source Files\\lhasa" FILES ${LHASA_SOURCES})
         source_group("Header Files\\lhasa" FILES ${LHASA_HEADERS})
     endif()
+endif()
 
+if(WIN32)
     if(EXISTS ${ZZIPLIB_SUBMODULE_DIR}/zzip/zzip.h)
         message(STATUS "Found ZZIPLIB as a submodule")
         set(ZZIPLIB_FOUND ON)
@@ -378,15 +313,6 @@ else()
 endif()
 
 # Ensure dependencies are built before this library
-if(APPLE)
-    if(LHASA_FOUND)
-        add_dependencies(compression lhasa)
-    endif()
-    if(ZZIPLIB_FOUND)
-        add_dependencies(compression zziplib)
-    endif()
-endif()
-
 if(WIN32)
     if(ZLIB_FOUND)
         add_dependencies(compression zlib)
