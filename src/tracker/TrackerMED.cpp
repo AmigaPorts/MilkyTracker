@@ -61,11 +61,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 	std::unique_ptr<PPUIControlPanel> welcomePanel;
 	bool welcome=false;
 	MEDPlayOptions options={{true,true,true,false}};
-	MEDPlayView view={};
-	int block=-1,ins=-1;
-	char name[32]={};
-	bool entry=false,spacing=false,chord=false;
-	int octave=0;
+	MEDStatusView view={};
 	char title[64]={};
 	unsigned muted=0;
 	int shownBank=-1;
@@ -499,9 +495,11 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 		}
 		case InstrumentPage: {
 			auto v=state.instrumentDetails(&doc);
-			std::snprintf(buf,sizeof(buf),"%02X",ins+1);
+			buf[0]=instrumentDigit(view.ins>>5);
+			buf[1]=instrumentDigit(view.ins);
+			buf[2]=0;
 			p.setLabel(InstrumentNumber,buf);
-			p.put(InstrumentName,name);
+			p.put(InstrumentName,view.instrument);
 			std::snprintf(buf,sizeof(buf),"%u",v.length);
 			p.setLabel(InstrumentLength,buf);
 			p.number(SamplePitch,v.pitch);
@@ -540,10 +538,10 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 				p.find(Mute0+i)->enable(bank+i<h.channum);
 				p.select(Mute0+i,!(muted&(1u<<i)));
 			}
-			for (int i=0;i<9;++i) p.select(EditOctave1+i,octave==i+1);
-			p.select(ToggleEntry,entry);
-			p.select(AutoSpace,spacing);
-			p.number(SetSpacing,spacing ? tracker.getPatternEditorControl()->getRowInsertAdd() : tracker.mapSpacing);
+			for (int i=0;i<9;++i) p.select(EditOctave1+i,view.octave==i);
+			p.select(ToggleEntry,view.entry);
+			p.select(AutoSpace,view.step!=0);
+			p.number(SetSpacing,view.step ? view.step : tracker.mapSpacing);
 			break;
 		}
 		default: break;
@@ -715,6 +713,22 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 	}
 public:
 	MEDKeySettings advance;
+	bool sequenceCommand(Action action,int value)
+	{
+		auto &doc=*tracker.moduleEditor;
+		using Result=MEDPageState::SequenceResult;
+		auto result=state.sequenceCommand(doc,action,value,tracker.playerController->isPlaying());
+		if (result==Result::Unhandled) return false;
+		if (result==Result::Ignored) return true;
+		// Sync the regular order list without selecting the referenced block.
+		if (result==Result::Edited) {
+			tracker.updateSongLength(false);
+			tracker.updateWindowTitle();
+		}
+		tracker.listBoxOrderList->setSelectedIndex(doc.getCurrentOrderIndex());
+		update();
+		return true;
+	}
 	bool editKey(Action action)
 	{
 		auto &edit=*tracker.moduleEditor->getPatternEditor();
@@ -747,6 +761,7 @@ public:
 	void resetDocument()
 	{
 		dismissWelcome();
+		state.afterLast=false;
 		meterOwner=nullptr;
 		scoreOwner=nullptr;
 		synthOwner=nullptr;
@@ -943,7 +958,7 @@ public:
 	}
 	void show(bool on)
 	{
-		if (!on) { armed=None; pt.reset(); }
+		if (!on) { armed=None; pt.reset(); state.afterLast=false; }
 		tracker.getPatternEditorControl()->setNavigation(on ? this : nullptr);
 		tracker.getPatternEditorControl()->setPresentation(on ? this : nullptr);
 		tracker.getPatternEditorControl()->setNoteB(!on || tracker.medOptions.noteB);
@@ -965,13 +980,15 @@ public:
 		auto &player=*tracker.playerController;
 		const auto &module=*doc.getModule();
 		const auto &h=module.header;
-		MEDPlayView next={};
+		MEDStatusView next={};
 		mp_sint32 bpm,ticks;
 		next.link=player.linkTempo();
 		player.getSpeed(bpm,ticks);
 		readMEDTempo(next,module,bpm,ticks,true,player.externalBPM());
-		next.order=tracker.getOrderListBoxIndex();
 		next.orderCount=h.ordnum;
+		next.order=doc.getCurrentOrderIndex();
+		if (player.isPlaying() || next.order!=next.orderCount-1 || meterOwner!=&doc) state.afterLast=false;
+		if (state.afterLast) ++next.order;
 		std::memcpy(next.orders,h.ord,next.orderCount);
 		next.playing=player.isPlaying();
 		next.patternPlay=player.isPlayingPattern();
@@ -979,11 +996,9 @@ public:
 		next.stSlides=!h.med.slideFirstTick;
 		next.decimal=h.med.decimalVolume;
 		int instrument=doc.getCurrentInstrumentIndex();
-		char text[64],instrumentName[32]={};
+		char text[64];
 		if (instrument>=0 && instrument<doc.getNumInstruments())
-			doc.getInstrumentName(instrument,instrumentName,22);
-		bool recording=tracker.recorderLogic->getRecordMode();
-		bool advance=tracker.getPatternEditorControl()->getRowInsertAdd()!=0;
+			doc.getInstrumentName(instrument,next.instrument,22);
 		const int bank=doc.getPatternEditor()->getCursor().channel&~15;
 		if (bank!=shownBank) force=true;
 		shownBank=bank;
@@ -996,13 +1011,20 @@ public:
 		unsigned mask=0;
 		for (int i=0;i<16;++i)
 			if (bank+i>=h.channum || tracker.muteChannels[bank+i]) mask|=1u<<i;
-		const int pattern=doc.getCurrentPatternIndex();
-		const int currentOctave=doc.getPatternEditor()->getCurrentOctave();
+		next.ins=instrument+1;
+		next.block=doc.getCurrentPatternIndex();
+		next.blockCount=h.patnum;
+		next.octave=doc.getPatternEditor()->getCurrentOctave()-1;
+		next.entry=tracker.recorderLogic->getRecordMode();
+		next.step=tracker.getPatternEditorControl()->getRowInsertAdd();
+		next.chord=tracker.mapChord;
+		next.songNumber=doc.getMEDCollection().songNumber();
+		next.songCount=doc.getMEDCollection().songCount();
 		char song[64]={};
 		doc.getTitle(song,ModuleEditor::MAX_TITLETEXT);
 		if (refreshFields) { force=true; refreshFields=false; }
 		if (active!=FilePage && lower==LiveSynthPage && synth && !tracker.screen->getModalControl() &&
-		    (force || ins!=instrument || synthOwner!=&doc || refreshSynth)) {
+		    (force || view.ins!=next.ins || synthOwner!=&doc || refreshSynth)) {
 			if (synthOwner!=&doc) {
 				liveSynth.leave();
 				live={};
@@ -1022,12 +1044,13 @@ public:
 			}
 			if (edit.getPattern())
 				score->update(state.score,*edit.getPattern(),tracks(),MEDScore::base(h),
-				              instrument+1,edit.getCursor().row,force || ins!=instrument || block!=pattern);
+				              instrument+1,edit.getCursor().row,force || view.ins!=next.ins || view.block!=next.block);
 		}
 		const bool overlayChanged=view.playing!=next.playing || view.soundMode!=next.soundMode;
-		if (!force && !(view.link!=next.link) && block==pattern && ins==instrument && !std::strcmp(name,instrumentName) &&
-		    octave==currentOctave && chord==tracker.mapChord && !std::strcmp(title,song) &&
-		    recording==entry && advance==spacing && mask==muted && next.order==view.order &&
+		if (!force && !(view.link!=next.link) && view.block==next.block && view.ins==next.ins && !std::strcmp(view.instrument,next.instrument) &&
+		    view.octave==next.octave && view.chord==next.chord && !std::strcmp(title,song) &&
+		    view.entry==next.entry && view.step==next.step && mask==muted && next.order==view.order &&
+		    next.blockCount==view.blockCount && next.songNumber==view.songNumber && next.songCount==view.songCount &&
 		    next.orderCount==view.orderCount && next.bpm==view.bpm && next.ticks==view.ticks &&
 		    next.soundMode==view.soundMode && next.playing==view.playing && next.patternPlay==view.patternPlay &&
 		    next.spd==view.spd && next.filter==view.filter && next.splitHQ==view.splitHQ &&
@@ -1041,33 +1064,16 @@ public:
 			next.link.format(text,sizeof(text));
 			ui.setLabel(EditorTempo,text);
 		}
+		updateMEDStatusLayout(ui,next,force ? nullptr : &view);
 		view=next;
 		updateMeters(force || overlayChanged);
-		entry=recording;
-		spacing=advance;
-		block=pattern;
-		ins=instrument;
-		std::strcpy(name,instrumentName);
-		std::snprintf(text,sizeof(text),"%04d/%04d",view.order,view.orderCount);
-		ui.setLabel(OrderValue,text);
-		std::snprintf(text,sizeof(text),"%03d/%03d",block,h.patnum);
-		ui.setLabel(BlockValue,text);
-		std::snprintf(text,sizeof(text),"%02X %.22s",ins+1,name);
-		ui.setLabel(InstrumentValue,text);
 		std::strcpy(title,song);
 		ui.setLabel(SongTitleValue,title);
-		chord=tracker.mapChord;
-		octave=currentOctave;
-		std::snprintf(text,sizeof(text),"%d%d",octave-1,octave);
-		ui.setButtonText(CycleOctave,text);
-		ui.select(ToggleChord,chord);
 		for (int i=PlayPage;i<=RangePage;++i) ui.select(i,!welcome && active==i);
 		ui.select(SampleList,active!=FilePage && lower==SampleList);
 		ui.select(LiveSynthPage,active!=FilePage && lower==LiveSynthPage);
 		ui.select(NotationPage,active!=FilePage && lower==NotationPage);
 		ui.select(PatternPage,!welcome && active!=FilePage && lower==PatternPage);
-		ui.select(ToggleEntry,entry);
-		ui.select(AutoSpace,spacing);
 		muted=mask;
 		for (int i=0;i<16;++i) {
 			auto *key=tracker.screen->getControlByID(base+Mute0+i);
@@ -1206,6 +1212,7 @@ bool Tracker::medAction(Action action,int value)
 	auto pos=edit.getCursor();
 	auto *grid=getPatternEditorControl();
 	const bool stopped=!playerController->isPlaying();
+	if (medLayout && medPanel && medPanel->sequenceCommand(action,value)) return true;
 	int order=getOrderListBoxIndex();
 	const int bank=medLayout ? pos.channel&~15 : 0;
 	if (action>=Mute0 && action<=Mute15) {
@@ -1330,7 +1337,10 @@ bool Tracker::medAction(Action action,int value)
 		}
 		break;
 	case PrevBlock: eventKeyDownBinding_PreviousPattern(); break;
-	case NextBlock: eventKeyDownBinding_NextPattern(); break;
+	case NextBlock:
+		if (!medLayout || doc.getCurrentPatternIndex()+1<doc.getModule()->header.patnum)
+			eventKeyDownBinding_NextPattern();
+		break;
 	case PrevInstrument: selectPreviousInstrument(); break;
 	case NextInstrument: selectNextInstrument(); break;
 	case ToggleTempoMode: case SetBPM: case SetTicks: case Slower: case Faster: case FewerTicks: case MoreTicks:

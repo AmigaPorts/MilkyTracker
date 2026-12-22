@@ -21,6 +21,9 @@ struct MEDPageState
 	                         const MEDScore::Bar &bar,int tracks,bool playing,bool entry);
 	int firstTrack=0,volumeTrack=0,estimate=-1,factor=2;
 	bool chord=false,chordReset=true;
+	bool afterLast=false;
+	enum class SequenceResult { Unhandled, Ignored, Moved, Edited };
+	SequenceResult sequenceCommand(ModuleEditor &doc,TrackerActions::Action action,int value,bool playing,bool classic=true);
 	MEDTrackMask selectedTracks;
 	int echoDistance=4,echoMinimum=1;
 	BlockEditor::Clipboard blockBuffer;

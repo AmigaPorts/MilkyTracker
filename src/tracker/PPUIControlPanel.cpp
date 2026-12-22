@@ -1,4 +1,5 @@
 #include "PPUIControlPanel.h"
+#include "PPUIClassicControls.h"
 #include "Screen.h"
 #include "Container.h"
 #include "ListBox.h"
@@ -20,10 +21,14 @@ void PPUIControlPanel::create(const Item &item)
 	const int id=item.id+idBase;
 	const PPPoint p(item.x,item.y);
 	const PPSize size(item.width,item.height);
+	PPFont *font=nullptr;
+	if (item.style&ClassicDigits) font=PPFont::getFixedFace8x8("IDC-Topaz2.0");
+	else if (item.style&(Compact|Caption|Tiny)) font=PPFont::getFont(PPFont::FONT_TINY);
 	PPControl *control=nullptr;
 	switch (item.kind) {
 	case Panel: {
-		auto *group=new PPContainer(id,screen,listener,p,size,item.style&RaisedFrame);
+		PPContainer *group=item.style&ClassicBevel ? new PPUIClassic::Panel(id,screen,listener,item) :
+			new PPContainer(id,screen,listener,p,size,item.style&RaisedFrame);
 		if (panelColor) group->setColor(*panelColor);
 		if (panel) panel->addControl(group);
 		else root=group;
@@ -42,14 +47,15 @@ void PPUIControlPanel::create(const Item &item)
 	}
 	case Label: {
 		auto *label=new PPStaticText(id,screen,nullptr,p,item.text);
-		if (item.style&(Compact|Caption|Tiny)) label->setFont(PPFont::getFont(PPFont::FONT_TINY));
+		if (font) label->setFont(font);
 		control=label;
 		break;
 	}
 	case Button: {
-		auto *key=new PPButton(id,screen,listener,p,size,!(item.style&Flat));
+		PPButton *key=item.style&ClassicBevel ? new PPUIClassic::Button(id,screen,listener,item) :
+			new PPButton(id,screen,listener,p,size,!(item.style&Flat));
 		const char *text=item.text;
-		switch (item.style&ArrowMask) {
+		if (!(item.style&ClassicBevel)) switch (item.style&ArrowMask) {
 		case First: text="|\x18"; break;
 		case Up: text="\x18"; break;
 		case Down: text="\x19"; break;
@@ -57,7 +63,7 @@ void PPUIControlPanel::create(const Item &item)
 		case Left: text="\x1b"; break;
 		case Right: text="\x1a"; break;
 		}
-		if (item.style&(Compact|Caption|Tiny)) key->setFont(PPFont::getFont(PPFont::FONT_TINY));
+		if (font) key->setFont(font);
 		key->setText(text);
 		key->setPressed(item.style&Selected);
 		key->setFlat(item.style&Flat);
@@ -65,6 +71,12 @@ void PPUIControlPanel::create(const Item &item)
 		break;
 	}
 	case Divider:
+		if (item.style&ClassicBevel) {
+			auto *line=new PPUIClassic::Panel(id,screen,nullptr,item);
+			line->setColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorDefaultButtonText));
+			control=line;
+			break;
+		}
 		control=new PPSeperator(id,screen,p,item.width,
 		                         PPUIConfig::getInstance()->getColor(PPUIConfig::ColorContainer));
 		break;

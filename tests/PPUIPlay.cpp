@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #define CHECK(test) do { if (!(test)) { std::fprintf(stderr,"line %d: %s\n",__LINE__,#test); std::abort(); } } while (0)
@@ -42,7 +43,7 @@ public:
 };
 
 struct Commands : EventListenerInterface {
-	MEDPlayView view={};
+	MEDStatusView view={};
 	MEDPlayOptions options={};
 	int base=0;
 	Action action=None;
@@ -86,7 +87,9 @@ int main()
 	Commands commands;
 	PPScreen screen(&display,&commands);
 	PPUIControlPanel backend(&screen,&commands);
+	const std::string systemFace=PPFont::getCurrentFontFace(PPFont::FONT_SYSTEM);
 	buildMEDPlayLayout(backend);
+	CHECK(systemFace==PPFont::getCurrentFontFace(PPFont::FONT_SYSTEM));
 	auto &v=commands.view;
 	v.orderCount=3;
 	v.orders[1]=7;
@@ -108,6 +111,26 @@ int main()
 	CHECK(!std::strcmp(label(TempoValue)->getText(),"125"));
 	CHECK(!std::strcmp(key(OrderBelow)->getText(),"07"));
 	CHECK(!std::strcmp(key(OrderAbove)->getText(),""));
+	// The v4 sequence is a single list. Its five hit targets share a
+	// background, except for the fixed selection bar at y=37..44.
+	const auto &light=TrackerConfig::colorPatternEditorNote;
+	const auto &shadow=TrackerConfig::colorPatternEditorCursorLine;
+	const auto &face=TrackerConfig::colorThemeMain;
+	for (int y=21;y<61;++y)
+		for (int x=14;x<30;++x)
+			CHECK(display.pixel(x,y)==(y>=37 && y<45 ? shadow : face));
+	CHECK(display.pixel(8,17)==light && display.pixel(9,17)==shadow);
+	CHECK(display.pixel(12,19)==shadow && display.pixel(13,19)==light);
+	CHECK(display.pixel(12,61)==shadow && display.pixel(47,61)==light);
+	CHECK(display.pixel(30,37)==shadow && display.pixel(32,37)==light);
+	CHECK(display.pixel(45,40)==shadow && display.pixel(44,40)==light);
+	const auto &arrowInk=*key(FirstOrder)->getTextColor();
+	for (int x=52;x<64;++x) {
+		CHECK(display.pixel(x,21)==arrowInk && display.pixel(x,58)==arrowInk);
+		CHECK(display.pixel(x,32)==(x==57 || x==58 ? arrowInk : *key(PrevOrder)->getColor()));
+		CHECK(display.pixel(x,48)==(x==57 || x==58 ? arrowInk : *key(NextOrder)->getColor()));
+	}
+	for (int x=48;x<68;++x) CHECK(display.pixel(x,40)==arrowInk);
 	const auto before=v;
 	v.patternPlay=v.spd=true;
 	v.bpm=260;
@@ -137,6 +160,26 @@ int main()
 	PPUIControlPanel full(&screen,&commands,commands.base);
 	buildMEDEditorLayout(full,640,"MilkyTracker");
 	updateMEDPlayLayout(full,commands.options,v,nullptr);
+	v.ins=32;
+	v.blockCount=4;
+	v.songNumber=2;
+	v.songCount=3;
+	updateMEDStatusLayout(full,v,nullptr);
+	CHECK(!std::strcmp(label(commands.base+OrderValue)->getText(),"0001"));
+	CHECK(!std::strcmp(label(commands.base+OrderCountValue)->getText(),"0003"));
+	CHECK(!std::strcmp(label(commands.base+BlockValue)->getText(),"000"));
+	CHECK(!std::strcmp(label(commands.base+BlockCountValue)->getText(),"003"));
+	CHECK(!std::strcmp(label(commands.base+InstrumentValue)->getText(),"10"));
+	CHECK(!std::strcmp(label(commands.base+SongNumberValue)->getText(),"02/03"));
+	const auto populated=v;
+	v.order=v.orderCount;
+	updateMEDPlayLayout(full,commands.options,v,&populated);
+	updateMEDStatusLayout(full,v,&populated);
+	CHECK(!std::strcmp(key(commands.base+OrderCenter)->getText(),""));
+	CHECK(!std::strcmp(label(commands.base+OrderValue)->getText(),"0004"));
+	v=populated;
+	updateMEDPlayLayout(full,commands.options,v,nullptr);
+	updateMEDStatusLayout(full,v,nullptr);
 	screen.paint();
 	CHECK(!key(Play)->isVisible() && key(commands.base+Play)->isVisible());
 	click(548,39);
@@ -149,6 +192,10 @@ int main()
 		click(251+7*(i%8),67+6*(i/8));
 		CHECK(commands.action==Mute0+i);
 	}
+	click(550,106);
+	CHECK(commands.action==NextBlock);
+	click(520,106);
+	CHECK(commands.action==PrevBlock);
 	click(580,70);
 	CHECK(commands.action==NextInstrument);
 

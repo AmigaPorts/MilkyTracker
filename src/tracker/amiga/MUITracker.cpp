@@ -191,9 +191,7 @@ class Session : private MEDPageState
 	unsigned lastPeak=0;
 	EditView editState={};
 	bool wasPlaying=false, gridReady=false;
-	// Only the classic sequence view has a selectable blank row. The
-	// document and replayer must always hold an actual order index.
-	bool afterLast=false, entry=false, recording=false;
+	bool entry=false, recording=false;
 	View view;
 
 	static std::unique_ptr<ModuleEditor> emptySong()
@@ -669,6 +667,12 @@ class Session : private MEDPageState
 				firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(edit.getCursor().channel);
 			return;
 		}
+		auto sequence=sequenceCommand(doc,action,inputValue(),player->isPlaying(),isClassic());
+		if (sequence!=SequenceResult::Unhandled) {
+			if (!isClassic() && sequence!=SequenceResult::Ignored)
+				selectBlock(doc.getOrderPosition(doc.getCurrentOrderIndex()));
+			return;
+		}
 		int index=order+int(afterLast);
 		switch (action) {
 		case MessageFile:
@@ -960,37 +964,6 @@ class Session : private MEDPageState
 			if (player->isPlaying()) return;
 			if (doc.seqCurrentOrderPosition(order,action==CloneOrder)) ++index;
 			break;
-		case SetOrder:
-			if (inputValue()<0) return;
-			index=inputValue();
-			break;
-		case PrevOrder: --index; break;
-		case NextOrder: ++index; break;
-		case FirstOrder: index=0; break;
-		case LastOrder: index=doc.getNumOrders()-1; break;
-		case InsertOrder: case InsertAdvance:
-			if (player->isPlaying()) return;
-			if (doc.insertNewOrderPosition(order) && isClassic())
-				doc.getModule()->header.ord[index]=action==InsertOrder ? 0 : block;
-			break;
-		case DeleteOrder:
-			if (afterLast || player->isPlaying()) return;
-			doc.deleteOrderPosition(order);
-			break;
-		case IncBlock:
-			if (player->isPlaying()) return;
-			if (afterLast) {
-				if (doc.insertNewOrderPosition(order)) doc.getModule()->header.ord[index]=0;
-			} else if (!isClassic() || doc.getOrderPosition(order)+1<view.blockCount)
-				doc.increaseOrderPosition(order);
-			break;
-		case DecBlock:
-			if (player->isPlaying()) return;
-			if (afterLast) {
-				doc.decreaseSongLength();
-				index=doc.getNumOrders();
-			} else doc.decreaseOrderPosition(order);
-			break;
 		case Undo: if (edit.canUndo()) edit.undo(); return;
 		case Redo: if (edit.canRedo()) edit.redo(); return;
 		case CopyTrack: case CopyBlock: case CutTrack: case CutBlock: case PasteTrack: case PasteBlock: {
@@ -1051,9 +1024,7 @@ class Session : private MEDPageState
 			}
 			return;
 		}
-		if (action==Longer || action==Shorter || action==SeqOrder || action==CloneOrder ||
-		    action==InsertOrder || action==InsertAdvance || action==DeleteOrder ||
-		    action==IncBlock || action==DecBlock) estimate=-1;
+		if (action==Longer || action==Shorter || action==SeqOrder || action==CloneOrder) estimate=-1;
 		afterLast=isClassic() && index>=doc.getNumOrders();
 		if (index<0) index=0;
 		if (index>=doc.getNumOrders()) index=doc.getNumOrders()-1;
@@ -1162,6 +1133,8 @@ class Session : private MEDPageState
 		view.order=order+int(afterLast);
 		view.orderCount=m.header.ordnum;
 		view.blockCount=m.header.patnum;
+		view.songNumber=editor->getMEDCollection().songNumber();
+		view.songCount=editor->getMEDCollection().songCount();
 		view.row=edit.getCursor().row;
 #ifdef MILKY_MUI_OCTAMED
 		if (notation && (!sameBar || view.bar.first!=view.row/score.notation.rows()*score.notation.rows())) {

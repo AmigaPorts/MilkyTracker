@@ -41,8 +41,8 @@ struct Binding { Object *object; ULONG attr, trigger; Action action; };
 struct ClassicUI : MEDPlayOptions {
 	enum Body { Grid, Files, Library, Notation, LiveSynth } visible, previousBody;
 	int previousPage;
-	Object *synthKey, *notationKey, *patternKey, *slistKey, *body, *pages, *entry, *space, *chord, *octave, *clock;
-	Object *position, *positions, *block, *blocks, *name, *number, *memory, *title, *scope;
+	Object *synthKey, *notationKey, *patternKey, *slistKey, *body, *pages, *clock;
+	Object *memory, *title, *scope;
 	Object *switches[16], *pageKeys[RangePage-PlayPage+1];
 	Object *info, *warning, *headingText, *colorValues[3], *widths[4], *swatches[8], *rgb[3];
 	UWORD colors[8], original[8];
@@ -255,7 +255,7 @@ class MUIControlPanel : public TrackerUI, public TrackerUIUpdates
 		TextFont *face=item.style&Caption ? &captionFont : item.style&Compact ? &small : font;
 		switch (item.kind) {
 		case Label:
-			return field(item.text,0,false,false,face);
+			return field(item.text,0,false,action==InstrumentNameValue,face);
 		case Divider:
 			return MUI_NewObject(MUIC_Rectangle,NoFrame,InnerSpacing(0,0),MUIA_Background,MUII_FILL,TAG_DONE);
 		case Slider: {
@@ -263,13 +263,14 @@ class MUIControlPanel : public TrackerUI, public TrackerUIUpdates
 			return slider(action,range.min,range.max,range.initial,item.text);
 		}
 		case Button:
+			if (action>=Mute0 && action<=Mute15) return muteKey(action-Mute0);
 			switch (item.style&ArrowMask) {
 			case First: return arrow(action,MUII_TapeUp);
 			case Up: return arrow(action,MUII_ArrowUp);
 			case Down: return arrow(action,MUII_ArrowDown);
 			case Last: return arrow(action,MUII_TapeDown);
-			case Left: return arrow(action,MUII_ArrowLeft);
-			case Right: return arrow(action,MUII_ArrowRight);
+			case Left: return arrow(action,MUII_ArrowLeft,item.width);
+			case Right: return arrow(action,MUII_ArrowRight,item.width);
 			}
 			if (item.style&Flat) {
 				Object *row=MUI_NewObject(MUIC_Text,InnerSpacing(0,0),MUIA_Font,(ULONG)face,
@@ -316,8 +317,9 @@ public:
 		Group &group=*parents.back();
 		parents.pop_back();
 		const auto &r=group.bounds;
-		const Relief frame=r.style&InsetFrame ? Recessed : Raised;
-		add(r,group.panel.makeGroup(r.x+2,r.y+1,r.width-4,r.height-2,group.children,frame));
+		if (r.style&Flat) add(r,group.panel.makeGroup(r.x,r.y,r.width,r.height,group.children,Relief::Flat));
+		else add(r,group.panel.makeGroup(r.x+2,r.y+1,r.width-4,r.height-2,group.children,
+		                                  r.style&InsetFrame ? Recessed : Raised));
 		std::vector<ClassicSlot>().swap(group.children);
 	}
 	void setLabel(int id,const char *text) override { textField(controls[id],text); }
@@ -330,7 +332,7 @@ public:
 	}
 	int readValue(int id) const { return value(controls[id],MUIA_Numeric_Value); }
 };
-static MUIControlPanel playControls;
+static MUIControlPanel playControls,statusControls;
 
 // The shared page owns placement and commands. The native factory provides
 // gadgets and keeps the references needed for live updates and notifications.
@@ -403,7 +405,6 @@ static Object *classicRoot()
 {
 	static ClassicPanel<5> root;
 	static ClassicPanel<17> toolbar;
-	static ClassicPanel<28> status;
 	static ClassicPanel<4> info;
 	// The timer has a double bevel around the 40 by 8 counter.
 	static ClassicPanel<5> header;
@@ -417,35 +418,7 @@ static Object *classicRoot()
 	});
 	ui.pages=toolPages();
 	if (ui.pages) SetAttrs(ui.pages,MUIA_Group_ActivePage,ui.page,TAG_DONE);
-	// These counters have independent number origins, with more room
-	// around the slash than a single monospaced string provides.
-	static ClassicPanel<3> position,block;
-	Object *orderCount=position.make(5,66,80,9,{
-		{ui.position=field("",0,false),6,67,32,8},
-		{field("/",0,false,false,font),40,67,8,8},
-		{ui.positions=field("",0,false),50,67,32,8}
-	},Raised);
-	Object *blockCount=block.make(89,66,64,9,{
-		{ui.block=field("",0,false),90,67,24,8},
-		{field("/",0,false,false,font),116,67,8,8},
-		{ui.blocks=field("",0,false),126,67,24,8}
-	},Raised);
-	std::vector<ClassicSlot> stripItems={
-		{orderCount,3,65,84,11},{blockCount,87,65,68,11},
-		{ui.octave=key(CycleOctave,"12"),155,65,22,11},{ui.entry=key(ToggleEntry,"E"),177,65,14,11},
-		{ui.space=key(AutoSpace,"SP"),191,65,22,11},{ui.chord=key(ToggleChord,"CHRD"),213,65,35,11},
-	};
-	for (int i=0;i<16;++i) {
-		auto item=medMuteKey(i);
-		stripItems.push_back({muteKey(i),WORD(item.x),WORD(item.y),WORD(item.width),WORD(item.height)});
-	}
-	stripItems.insert(stripItems.end(),{
-		{framed(ui.number=field("",0,false),Raised),304,65,20,11},
-		{framed(ui.name=field("",0,false,true),Raised),324,65,237,11},
-		{arrow(PrevInstrument,MUII_ArrowLeft,13),561,65,13,11},
-		{arrow(NextInstrument,MUII_ArrowRight,13),574,65,13,11},{framed(field("01/01",0,false,false,font),Raised),587,65,49,11}
-	});
-	Object *strip=status.makeGroup(2,64,636,12,stripItems,Flat);
+	Object *strip=statusControls.build(buildMEDStatusLayout);
 	std::vector<ClassicSlot> topItems={{ui.pages,8,17,452,47},{strip,2,64,636,12}};
 	for (int i=0;i<15;++i) {
 		const auto item=medPageKey(i);
@@ -796,29 +769,7 @@ static void syncControls(const View &v,bool all)
 	}
 	updateMEDPlayLayout(playControls,ui,v,all ? nullptr : &old);
 	if (all || strcmp(v.title,old.title)) textField(ui.title,v.title);
-	if (all || strcmp(v.instrument,old.instrument)) textField(ui.name,v.instrument);
-	if (all || v.ins!=old.ins) {
-		buf[0]=ClassicGrid::instrumentDigit(v.ins>>5);
-		buf[1]=ClassicGrid::instrumentDigit(v.ins);
-		buf[2]=0;
-		textField(ui.number,buf);
-	}
-	auto number=[&](Object *obj,int current,int previous,const char *format) {
-		if (!all && current==previous) return;
-		snprintf(buf,sizeof(buf),format,current);
-		textField(obj,buf);
-	};
-	number(ui.block,v.block,old.block,"%03d");
-	number(ui.blocks,v.blockCount-1,old.blockCount-1,"%03d");
-	number(ui.position,v.order+1,old.order+1,"%04d");
-	number(ui.positions,v.orderCount,old.orderCount,"%04d");
-	if (all || v.octave!=old.octave) {
-		snprintf(buf,sizeof(buf),"%d%c",v.octave,ClassicGrid::instrumentDigit(v.octave+1));
-		textField(ui.octave,buf);
-	}
-	if (all || v.entry!=old.entry) highlight(ui.entry,v.entry);
-	if (all || v.step!=old.step) highlight(ui.space,v.step!=0);
-	if (all || v.chord!=old.chord) highlight(ui.chord,v.chord);
+	updateMEDStatusLayout(statusControls,v,all ? nullptr : &old);
 	blockPanel.update(v,old,all);
 	if (ui.page==VolumePage-PlayPage) volumePanel.update(v,old,all);
 	if (ui.page==TransposePage-PlayPage) transposePanel.update(v,old,all);

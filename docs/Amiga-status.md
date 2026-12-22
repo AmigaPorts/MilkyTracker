@@ -38,8 +38,11 @@ editor's geometry and control IDs through [TrackerUI](../src/tracker/TrackerUI.h
 create their own widgets. Selecting MUI bypasses PPUI widgets, SDL video
 and RTG display initialization. The [classic PLAY panel](../src/tracker/MEDPlayLayout.cpp)
 now defines its geometry, control IDs, slider ranges, order selection and
-highlights in tracker code. Native MUI and desktop PPUI use the same
-definition. The [desktop preview](Amiga.md#octamed-controls-in-desktop-ppui)
+highlights in tracker code. Native MUI and desktop PPUI share the
+[sequence commands](../src/tracker/MEDPageState.cpp) and the status strip.
+The Fairlight test compared the selector and the position and block counters
+in nine states. All 6,184 pixels per state matched by colour role between
+the Linux PPUI build and 68040 MUI in FS-UAE. The [desktop preview](Amiga.md#octamed-controls-in-desktop-ppui)
 is available under **Config → Layout → Global → OctaMED layout**. At 640 pixels
 wide, click the right arrow next to Layout to show Global. A [PPUI test](../tests/PPUIPlay.cpp)
 checks the toolbar, all 16 channel switches and commands on all eight
@@ -217,7 +220,7 @@ checkouts, including the prototype that created MUI objects inside PPUI.
 | FS-UAE | All three interfaces preserved four command columns and an unused 37-row block with a line mark. A two-song collection saved unchanged byte-for-byte |
 | Classic layout | [PLAY checks](../tests/ClassicPanel.py) passed for 14,929 frame and margin pixels and two sliders on native bitplanes. Other panels have separate checks |
 | macOS | The Apple Silicon app compiled and linked on Linux against macOS SDK 26.1. A reported launch that exits with status zero still needs native verification. |
-| Remote CI | [Jenkins #65](https://jenkins.amigadev.com/job/MilkyTracker/job/PR-57/65/display/redirect) passed on `33f40fd9`. The cause of the earlier intermittent failures remains unknown |
+| Remote CI | [Jenkins #77](https://jenkins.amigadev.com/job/MilkyTracker/job/PR-57/77/display/redirect) passed on `78a991e9`. The cause of the earlier intermittent failures remains unknown |
 
 The [compatibility investigation](Amiga.md#sources-and-verification) used the
 format documentation, OpenMPT, disassembled OctaMED Professional 4 shareware

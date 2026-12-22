@@ -32,7 +32,7 @@ namespace MUIInterface
 	};
 	using TrackerActions::ClassicOptions;
 	using TrackerActions::TransposeView;
-	struct View : MEDPlayView {
+	struct View : MEDStatusView {
 #ifdef MILKY_MUI_OCTAMED
 		SynthView live;
 		MEDScore::Settings score;
@@ -48,15 +48,15 @@ namespace MUIInterface
 		unsigned char trackVolumes[16];
 		EditView editing;
 		InstrumentView details;
-		char title[24], instrument[24], rows[ClassicGrid::Rows][16][10];
+		char title[24], rows[ClassicGrid::Rows][16][10];
 		bool highlighted[ClassicGrid::Rows];
 		int factor;
 		ClassicMeters meters;
-		int firstTrack, tracks, block, row, levels[16], rowCount, instruments, cursor;
-		int blockCount, ins, seconds;
-		bool medKeys, chord, entry, follow, wrap, instrumentEnabled, muted[16];
+		int firstTrack, tracks, row, levels[16], rowCount, instruments, cursor;
+		int seconds;
+		bool medKeys, follow, wrap, instrumentEnabled, muted[16];
 		char lines[GridRows][80];
-		int repeat,octave,step,mainVolume,estimate,peaks[2];
+		int repeat,mainVolume,estimate,peaks[2];
 		signed char trace[16][48];
 	};
 

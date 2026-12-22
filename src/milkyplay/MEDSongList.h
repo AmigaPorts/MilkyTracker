@@ -33,6 +33,8 @@ class MEDCollection
 	friend class XModule;
 public:
 	bool capture(const SYSCHAR *path,unsigned selected);
+	unsigned songNumber() const { return available() ? current+1 : 1; }
+	unsigned songCount() const { return available() ? songs.size() : 1; }
 	bool isLinked() const { return linked; }
 	bool available() const { return songs.size()>1; }
 	void clear() { songs.clear(); linked=false; }

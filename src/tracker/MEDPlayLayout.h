@@ -16,6 +16,16 @@ struct MEDPlayView {
 	bool filter,stSlides,splitHQ,spd,playing,patternPlay,decimal;
 };
 
+struct MEDStatusView : MEDPlayView {
+	int block,blockCount,ins,octave,step;
+	unsigned songNumber,songCount;
+	bool entry,chord;
+	char instrument[24];
+};
+
+void buildMEDStatusLayout(TrackerUI &ui);
+void updateMEDStatusLayout(TrackerUIUpdates &ui,const MEDStatusView &view,const MEDStatusView *previous);
+
 struct MEDPlayOptions {
 	bool effects[4];
 	TrackerActions::Action resolve(TrackerActions::Action action,int &input,const MEDPlayView &view);

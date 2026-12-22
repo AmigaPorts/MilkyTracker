@@ -14,6 +14,48 @@
 
 using namespace TrackerActions;
 
+// The v4 sequence cursor can sit on the blank line past the last order.
+// Keep that state out of the player and independent of the block being edited.
+MEDPageState::SequenceResult MEDPageState::sequenceCommand(ModuleEditor &doc,Action action,int value,bool playing,bool classic)
+{
+	const int order=doc.getCurrentOrderIndex();
+	SequenceResult result=SequenceResult::Moved;
+	int index=order+int(afterLast);
+	switch (action) {
+	case SetOrder:
+		if (value<0) return SequenceResult::Ignored;
+		index=value;
+		break;
+	case PrevOrder: --index; break;
+	case NextOrder: ++index; break;
+	case FirstOrder: index=0; break;
+	case LastOrder: index=doc.getNumOrders()-1; break;
+	case InsertOrder: case InsertAdvance: case DeleteOrder: case IncBlock: case DecBlock:
+		if (playing || order<0 || order>=doc.getNumOrders()) return SequenceResult::Ignored;
+		result=SequenceResult::Edited;
+		estimate=-1;
+		if (action==DeleteOrder) {
+			if (!afterLast) doc.deleteOrderPosition(order);
+		} else if (action==InsertOrder || action==InsertAdvance || (afterLast && action==IncBlock)) {
+			// insertNewOrderPosition duplicates the selected order. Replace
+			// the first copy, or the appended copy on the blank line.
+			if (doc.insertNewOrderPosition(order) && classic)
+				doc.getModule()->header.ord[index]=action==InsertAdvance ? doc.getCurrentPatternIndex() : 0;
+		} else if (action==IncBlock) {
+			if (!classic || doc.getOrderPosition(order)+1<doc.getModule()->header.patnum)
+				doc.increaseOrderPosition(order);
+		} else if (afterLast) {
+			doc.decreaseSongLength();
+			index=doc.getNumOrders();
+		} else doc.decreaseOrderPosition(order);
+		break;
+	default: return SequenceResult::Unhandled;
+	}
+	afterLast=classic && index>=doc.getNumOrders();
+	doc.setCurrentOrderIndex(std::max(0,std::min(index,int(doc.getNumOrders())-1)));
+	return result;
+}
+
 void MEDPageState::cell(char *out, const mp_ubyte *slot, unsigned effects, bool classic, bool med, bool decimal)
 {
 	char note[4]="---";

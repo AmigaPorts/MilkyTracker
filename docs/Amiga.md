@@ -82,6 +82,20 @@ PPUI scales the pattern to the space below its tabs and scopes. At least
 168 pixels of pattern height are needed for the history band. The two
 volume digits remain editable and show their command in the active cell.
 
+In **PLAY**, the left list follows the song sequence. Its centre row is
+the selected position. Moving through it leaves the block in the editor
+unchanged. The counters underneath show the position starting at 1 and
+the block starting at 0. For example, `0002/0005 000/003` means position
+2 of 5 with block 0 open out of blocks 0 to 3.
+
+**INS** inserts block 0 before the selection. **INS↓** inserts the block
+open in the editor. Both select the new position. **DEL** removes it.
+**+** and **−** change which existing block that position plays. Move one
+step past the last entry to append a zero with **+** or shorten the song
+with **−**. The separate **−** and **+** beside **HELP** in PPUI change the
+edited block. The right end of the status strip shows the current song
+and total for a linked MED collection.
+
 The four-colour MilkyTracker welcome page opens inside the editor.
 Click the grid or Continue to dismiss it. About reopens it. The splash
 preference and SDL's `-nosplash` option also apply to this page.

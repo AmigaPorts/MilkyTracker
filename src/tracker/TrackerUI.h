@@ -17,7 +17,7 @@ public:
 		Accent=64, Vertical=128, Compact=256, Highlight=512,
 		RaisedFrame=1024, InsetFrame=2048, Bold=4096, AlignRight=8192,
 		First=16384, Up=32768, Down=49152, Last=65536, Left=81920, Right=98304,
-		ArrowMask=114688
+		ArrowMask=114688, ClassicBevel=131072, ClassicCaption=262144, ClassicDigits=524288
 	};
 	struct Range { int min,max,initial; };
 	struct Item {

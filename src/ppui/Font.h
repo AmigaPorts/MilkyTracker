@@ -129,6 +129,8 @@ public:
 	pp_uint32 getCharHeight() const { return charHeight; }
 
 	static PPFont* getFont(pp_uint32 fontId);
+	// Look up a fixed 8x8 face without changing the configured system font.
+	static PPFont* getFixedFace8x8(const char* faceName);
 	pp_uint32 getFontId(){ return fontId; }
 
 	bool getPixelBit(pp_uint8 chr, pp_uint32 x, pp_uint32 y) const { return bitstream->read(chr*charDim+y*charWidth+x); }
