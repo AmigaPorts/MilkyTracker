@@ -383,6 +383,15 @@ def check(path, files=False, instr=False, block=False, edit=False, misc=False, v
               if value != pen(x, y)]
     if errors:
         raise ValueError(f"{path} has {len(errors)} mismatches (x, y, expected, actual) {errors[:5]}")
+    if synth:
+        # The numeric string gadgets can disappear inside a correctly
+        # sized native bevel. Only expect LEN for an editable left wave.
+        def has_ink(x, width):
+            return any(pen(i, j) == 0 for i in range(x, x + width) for j in range(146, 154))
+        if has_ink(65, 20) and not has_ink(37, 24):
+            raise ValueError(f"{path} missing synth WF number")
+        if any(pen(14, j) & 4 for j in range(79, 143)) and not has_ink(204, 24):
+            raise ValueError(f"{path} missing synth LEN value")
     if notation or window_score:
         for y in (95, 99, 103, 107, 111, 119, 123, 127, 131, 135):
             if window_score:

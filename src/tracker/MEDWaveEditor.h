@@ -43,6 +43,44 @@ struct MEDWave
 		}
 		points[to]=level;
 	}
+	void volume(int start,int end,int percent)
+	{
+		for (int i=start;i<=end;++i)
+			points[i]=std::max(-128,std::min(127,points[i]*percent/100));
+	}
+	// The v4 stretch accumulator advances in 1/256-sample steps.
+	// Average skipped input points on compression, interpolate repeats
+	// on expansion. The split point itself belongs to the second part.
+	static void resample(const signed char *src,int count,signed char *dst,int length,bool hasNext)
+	{
+		if (!length) return;
+		const int step=count*256/length;
+		int current=src[0],value=current,offset=0,consumed=0;
+		for (int i=0;i<length;++i) {
+			dst[i]=value;
+			if (i+1==length) break;
+			int next=(i+1)*step/256;
+			if (next>consumed) {
+				const int n=next-consumed;
+				int sum=0;
+				while (consumed<next) sum+=src[++consumed];
+				value=current=sum/n;
+				offset=0;
+			} else if (consumed+1<count || hasNext) {
+				offset+=step;
+				value=current+(src[consumed+1]-current)*offset/256;
+			}
+		}
+	}
+	bool stretch(int split,int delta)
+	{
+		const int dest=split+delta;
+		if (split<0 || split>=size || dest<0 || dest>=size) return false;
+		const MEDWave src=*this;
+		resample(src.points,split,points,dest,true);
+		resample(src.points+split,size-split,points+dest,size-dest,false);
+		return true;
+	}
 	void doubleCycle(int start,int end)
 	{
 		int half=(end-start+1)/2;

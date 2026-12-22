@@ -5,7 +5,8 @@ class LiveSynthPanel
 	ClassicPanel<16> upper;
 	ClassicPanel<80> lower;
 	ClassicPanel<6> columns[4];
-	Object *cells[4][6],*speed[2],*index,*hex,*last,*length,*start,*end;
+	ClassicPanel<1> entries[4];
+	Object *cells[4][6],*speed[2],*index,*hex,*last,*length,*stretch,*volume,*start,*end;
 	Object *edit[2],*pixel,*line,*blend,*left;
 	unsigned firstBinding,lastBinding;
 	bool unavailable;
@@ -24,9 +25,13 @@ class LiveSynthPanel
 	Object *label(const char *s) { return field(s,0,false,false,&panelKeyFont); }
 	ClassicSlot button(Action a,const char *name,WORD x,WORD y,WORD w,WORD h=11)
 	{
-		auto *obj=key(a,name,0,0,&panelKeyFont);
-		if (a==None && obj) SetAttrs(obj,MUIA_Disabled,TRUE,TAG_DONE);
-		return {obj,x,y,w,h};
+		return {key(a,name,0,0,&panelKeyFont),x,y,w,h};
+	}
+	Object *numeric(Action a,bool sign=false)
+	{
+		return bindControl(MUI_NewObject(MUIC_String,NoFrame,InnerSpacing(0,0),MUIA_Font,(ULONG)font,
+			MUIA_String_MaxLen,sign?5:4,MUIA_String_Accept,(ULONG)(sign?"-0123456789":"0123456789"),
+			MUIA_CycleChain,TRUE,TAG_DONE),a,MUIA_String_Acknowledge,MUIV_EveryTime);
 	}
 	ClassicSlot cell(int col,int row,int x,int width)
 	{
@@ -74,9 +79,10 @@ public:
 		firstBinding=ui.count;
 		unavailable=false;
 		left=group(Pages,{area(0),empty,label("HYBRID PCM"),label("WAVE EXCEEDS 128 BYTES")},256,64);
-		index=bindControl(MUI_NewObject(MUIC_String,NoFrame,InnerSpacing(0,0),MUIA_Font,(ULONG)font,
-			MUIA_String_MaxLen,4,MUIA_String_Accept,(ULONG)"0123456789",MUIA_CycleChain,TRUE,TAG_DONE),
-			WaveIndex,MUIA_String_Acknowledge,MUIV_EveryTime);
+		index=numeric(WaveIndex);
+		length=numeric(WaveLength);
+		stretch=numeric(WaveStretch,true);
+		volume=numeric(WaveVolume,true);
 		// In the Workbench scroll group MUI 3.8 clips the combined page.
 		// Keep the waveform bank and controls in separate layout hooks.
 		Object *waves=upper.make(0,77,640,67,{
@@ -94,31 +100,32 @@ public:
 			{edge(Shadow),0,144,2,52},{edge(White),638,144,2,52},
 			{edge(Shadow),0,196,69,1},{edge(Shadow),310,196,329,1},
 			{edge(White),639,196,1,1},
-			{label("WF:"),10,147,21,5},{framed(index,Recessed),31,144,32,11},
+			{label("WF:"),10,147,21,5},{entries[0].make(33,145,28,9,{{index,37,146,24,8}},Recessed),31,144,32,11},
 			{framed(hex=field("",0,false),Recessed),63,144,24,11},
 			button(WavePrev,"-",87,144,20),button(WaveNext,"+",107,144,20),
 			{label("/"),127,146,12,7},{framed(last=field("",0,false),Recessed),139,144,28,11},
-			{label("LEN:"),167,147,31,5},{framed(length=field("",0,false),Recessed),198,144,32,11},
-			button(None,"-",230,144,20),button(None,"+",250,144,20),
+			{label("LEN:"),167,147,31,5},{entries[1].make(200,145,28,9,{{length,204,146,24,8}},Recessed),198,144,32,11},
+			button(WaveShorter,"-",230,144,20),button(WaveLonger,"+",250,144,20),
 			{pixel=key(WavePixel,"PIXEL",0,0,&panelKeyFont),272,144,44,11},
 			{line=key(WaveLine,"LINE",0,0,&panelKeyFont),316,144,38,11},
 			{blend=key(WaveBlend,"MIX",0,0,&panelKeyFont),354,144,34,11},
 			{label("ADD:"),8,158,30,5},{label("DEL:"),8,169,30,5},
-			button(None,"HERE",38,155,42),button(None,"LAST",80,155,42),
-			button(None,"HERE",38,166,42),button(None,"LAST",80,166,42),
+			button(WaveInsert,"HERE",38,155,42),button(WaveAppend,"LAST",80,155,42),
+			button(WaveDelete,"HERE",38,166,42),button(WaveDropLast,"LAST",80,166,42),
 			{label("RNG:"),123,158,29,5},button(WaveCut,"CUT",152,155,32),
 			button(WaveCopy,"COPY",184,155,40),button(WavePaste,"PASTE",224,155,46),
 			button(WaveClear,"CLR",270,155,30),button(WaveDouble,"DBL",300,155,30),
 			button(WaveReverse,"REV",330,155,30),button(WaveRotateLeft,"<",360,155,14),
 			button(WaveRotateRight,">",374,155,14),{label("TRANSFORM:"),123,169,71,5},
-			button(None,"START",194,166,50),button(None,"DO!!",244,166,56),
+			button(WaveMark,"START",194,166,50),button(WaveTransform,"DO!!",244,166,56),
 			{label("STRETCH:"),9,180,60,5},{label("VOL.CHG.:"),7,190,62,5},
-			{framed(label(""),Raised),69,177,39,10},{framed(label(""),Raised),69,187,39,10},
-			button(None,"<",108,177,14,20),button(None,"+",122,177,14,20),button(None,">",136,177,14,20),
+			{entries[2].make(71,178,35,8,{{stretch,72,178,32,8}},Raised),69,177,39,10},
+			{entries[3].make(71,188,35,8,{{volume,72,188,32,8}},Raised),69,187,39,10},
+			button(WaveFirst,"<",108,177,14,20),button(WaveMiddle,"+",122,177,14,20),button(WaveLast,">",136,177,14,20),
 			button(WaveSine,"SIN",150,177,40,10),button(WaveDown,"RMP-",190,177,40,10),
 			button(WaveTriangle,"TRI",150,187,40,10),button(WaveUp,"RMP+",190,187,40,10),
 			button(WaveSquare,"SQR",230,177,40,10),button(WaveNoise,"NOIS",270,177,40,10),
-			button(WaveZero,"CLR",230,187,40,10),button(None,"ALL",270,187,40,10),
+			button(WaveZero,"CLR",230,187,40,10),button(WaveReset,"ALL",270,187,40,10),
 			{label("SPEED:"),330,168,45,5},{label("VOL"),316,177,30,5},{label("WF"),316,188,30,5},
 			{speed[0]=key(SynthVolSpeed,""),346,174,20,11},{speed[1]=key(SynthWaveSpeed,""),346,185,20,11},
 			{arrow(SynthFaster,MUII_ArrowUp,20),366,174,20,11},{arrow(SynthSlower,MUII_ArrowDown,20),366,185,20,11},
@@ -135,7 +142,11 @@ public:
 		lastBinding=ui.count;
 		return group(Vertical,{waves,controls},640,120);
 	}
-	bool editing(ULONG active) const { return active==(ULONG)index; }
+	bool editing(ULONG active) const
+	{
+		return active && (active==(ULONG)index || active==(ULONG)length ||
+			active==(ULONG)stretch || active==(ULONG)volume);
+	}
 	Action shortcut(unsigned code,bool entry)
 	{
 		switch (code) {
@@ -164,9 +175,18 @@ public:
 			}
 			return None;
 		}
-		if (a==WaveIndex) {
-			input=value(index,MUIA_String_Integer);
+		if (a==WaveIndex || a==WaveLength || a==WaveStretch || a==WaveVolume) {
+			auto *field=a==WaveIndex ? index : a==WaveLength ? length : a==WaveStretch ? stretch : volume;
+			const char *str=(const char *)value(field,MUIA_String_Contents);
+			const bool valid=str && *str && (*str!='-' || str[1]) && !strchr(str+1,'-');
+			input=valid ? atoi(str) : 0;
+			if (a==WaveIndex) {
+				if (ui.last.live.index) quiet(index,MUIA_String_Integer,ui.last.live.index);
+				else quiet(index,MUIA_String_Contents,(ULONG)"0");
+			}
+			else if (a==WaveLength) quiet(length,MUIA_String_Integer,ui.last.live.waves[0].size);
 			SetAttrs(window,MUIA_Window_ActiveObject,MUIV_Window_ActiveObject_None,TAG_DONE);
+			if (!valid) return None;
 		}
 		if (a==WaveDraw || a==WaveDrawRight) {
 			auto *obj=graph[a==WaveDrawRight];
@@ -189,12 +209,14 @@ public:
 		}
 		const int page=!s.count ? 1 : s.waves[0].size ? 0 : s.hybrid && !s.index ? 2 : 3;
 		SetAttrs(left,MUIA_Group_ActivePage,page,TAG_DONE);
-		char str[12]={};
-		if (s.count) snprintf(str,sizeof str,"%d",s.index);
-		quiet(index,MUIA_String_Contents,(ULONG)str);
+		// MUI 3.8 treats a newly created empty string as integer zero.
+		// Set the actual text so wave zero is visible on first entry.
+		if (s.index) quiet(index,MUIA_String_Integer,s.index);
+		else quiet(index,MUIA_String_Contents,(ULONG)(s.count?"0":""));
 		number(hex,s.count?s.index:-1,"%02X");
 		number(last,s.count-1,"%02d");
-		number(length,s.waves[0].size?s.waves[0].size:-1);
+		if (s.waves[0].size) quiet(length,MUIA_String_Integer,s.waves[0].size);
+		else quiet(length,MUIA_String_Contents,(ULONG)"");
 		number(start,s.count?s.start:-1);
 		number(end,s.count?s.end:-1);
 		for (int c=0;c<2;++c) {

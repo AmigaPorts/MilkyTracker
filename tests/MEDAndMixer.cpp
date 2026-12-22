@@ -7,6 +7,7 @@
 #include "../src/tracker/MEDScore.h"
 #include "../src/tracker/MEDTableEditor.h"
 #include "../src/tracker/MEDWaveEditor.h"
+#include "../src/tracker/MEDWaveBank.h"
 #include "../src/tracker/MEDKeyEditor.h"
 #include "../src/tracker/amiga/MEDShortcuts.h"
 #include "../src/tracker/amiga/ClassicPreferences.h"
@@ -601,6 +602,15 @@ void testSynthEditor()
 	CHECK(!strcmp(MEDTableEditor::mnemonic(true,0xfc),"ARP"));
 	CHECK(!strcmp(MEDTableEditor::mnemonic(false,0xf4),"EN1"));
 	CHECK(!MEDTableEditor::mnemonic(false,0xfc));
+	MEDWave ramp={8,{0,20,40,60,80,100,120,-100}};
+	CHECK(!ramp.stretch(2,-3) && !ramp.stretch(2,6));
+	CHECK(ramp.stretch(2,2));
+	const signed char expected[]={0,10,20,30,40,60,90,120};
+	CHECK(!memcmp(expected,ramp.points,8));
+	ramp.volume(1,6,-200);
+	CHECK(ramp.points[1]==-20 && ramp.points[6]==-128 && ramp.points[7]==120);
+	ramp.volume(6,6,-100);
+	CHECK(ramp.points[6]==127);
 	MEDWave a={8,{}},b={8,{}};
 	unsigned seed=1;
 	a.generate(MEDWave::Sine,seed);
@@ -1137,6 +1147,68 @@ void testCommands()
 	CHECK(b.volume==64);
 }
 
+void testWaveBank(XModule &m,bool hybrid)
+{
+	using Op=MEDWaveEdit;
+	auto &base=m.smp[0];
+	auto &p=*m.medBank->programs[0];
+	const auto table=p.waveform;
+	auto edit=[&](Op op,unsigned pos,unsigned arg=0) {
+		return MEDWaveBank::apply(m,1,base,op,pos,arg);
+	};
+	auto *original=base.sample;
+	CHECK(!edit(Op::Resize,1,1) && !edit(Op::Resize,1,130));
+	CHECK(edit(Op::Resize,1,3) && p.extra[0].samplen==2);
+	// A short undo copy must not claim the source's retained capacity.
+	auto *shortCopy=TXMSample::allocPaddedMem(2);
+	CHECK(shortCopy);
+	TXMSample::copyPaddedMem(shortCopy,p.extra[0].sample,2);
+	CHECK(TXMSample::getSampleSizeInBytes(shortCopy)==2);
+	TXMSample::freePaddedMem(shortCopy);
+	CHECK(edit(Op::Resize,1,128));
+	for (int i=0;i<128;++i) CHECK(p.extra[0].sample[i]==127-i*2);
+	if (hybrid) {
+		CHECK(!edit(Op::Erase,0) && !edit(Op::Insert,0,128));
+		CHECK(!edit(Op::Resize,0,2) && !edit(Op::Reset,1));
+	} else {
+		CHECK(edit(Op::Insert,0,16) && p.count==3 && !base.sample[0]);
+		CHECK(m.medBank->find(1,base)==&p && p.extra[0].sample==original);
+		CHECK(edit(Op::Erase,0) && base.sample==original && base.sample[0]==42);
+		CHECK(edit(Op::Resize,0,128) && base.looplen==128 && base.sample[127]==0);
+		CHECK(edit(Op::Resize,0,16) && m.medBank->find(1,base)==&p);
+	}
+	CHECK(edit(Op::Insert,1,8) && p.extra[1].sample[0]==127);
+	CHECK(edit(Op::Transform,2,0)==!hybrid);
+	if (!hybrid) CHECK(p.extra[0].sample[0]==84 && p.extra[0].sample[1]==62);
+	CHECK(edit(Op::Erase,1) && p.extra[0].sample[0]==127);
+	for (unsigned i=p.count;i<64;++i) CHECK(edit(Op::Insert,i,8));
+	CHECK(!edit(Op::Insert,1,8) && p.count==64);
+	CHECK(edit(Op::Erase,5));
+	auto *last=p.extra[61].sample;
+	CHECK(edit(Op::Insert,5,8) && p.count==64 && p.extra[62].sample==last);
+	CHECK(!memcmp(&p.waveform,&table,sizeof table));
+	CHECK(edit(Op::Transform,1,63) && p.extra[31].sample[0]==64);
+	CHECK(edit(Op::Resize,32,128) && p.extra[31].sample[127]==-64);
+	const char *out="milkyplay-bank.med";
+	reserveOutput(out);
+	CHECK(m.saveMEDModule(out)==MP_OK);
+	XModule copy;
+	CHECK(copy.loadModule(out)==MP_OK);
+	std::remove(out);
+	const auto *saved=copy.medBank->find(1,copy.smp[0]);
+	CHECK(saved && saved->count==64 && saved->extra[31].sample[127]==-64);
+	CHECK(!memcmp(&saved->waveform,&table,sizeof table));
+	if (hybrid) {
+		for (unsigned i=63;i>0;--i) CHECK(edit(Op::Erase,1));
+		CHECK(base.sample==original && base.sample[0]==42);
+	} else {
+		CHECK(edit(Op::Reset,0) && !p.extra && base.samplen==128);
+		CHECK(!base.sample[0] && p.volume.bytes[0]==64 && p.waveform.bytes[1]==255);
+		CHECK(p.volume.speed==3 && p.waveform.speed==3);
+	}
+	CHECK(p.count==1 && !edit(Op::Erase,0));
+}
+
 void testSynth()
 {
 	Fixture b(1);
@@ -1213,6 +1285,7 @@ void testSynth()
 		CHECK(!memcmp(copy.volume.bytes,b.data()+1222,128));
 		CHECK(!memcmp(copy.extra[0].sample,b.data()+1506,128));
 		testWaveSwitch(m);
+		testWaveBank(m,hybrid);
 	}
 	// A wide hybrid has a PCM byte count and word-sized synth waves.
 	b.word(1490,16);

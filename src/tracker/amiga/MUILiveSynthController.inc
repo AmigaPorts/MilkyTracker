@@ -4,7 +4,7 @@ class LiveSynthController
 	// One session-local work buffer, separate from the live instrument. Read
 	// the program only on page entry or edits, never on a playback tick.
 	MEDWave beforeWave={};
-	int undoSide=-1, anchor=-1, instrument=-1;
+	int transformStart=0, undoSide=-1, anchor=-1, instrument=-1;
 	bool firstNibble=true;
 	unsigned noiseSeed=1;
 
@@ -23,6 +23,7 @@ class LiveSynthController
 		if (reset) {
 			firstNibble=true;
 			s.index=s.row=s.column=s.speedTable=0;
+			transformStart=0;
 			undoSide=anchor=-1;
 		}
 		s.count=program ? program->count : 0;
@@ -120,8 +121,70 @@ public:
 	}
 
 private:
+	void bankCommand(ModuleEditor &editor,SynthView &s,TXMSample &base,Action a,int input)
+	{
+		using Op=MEDWaveEdit;
+		int pos=s.index, next=s.index, arg=0;
+		const int len=s.waves[0].size;
+		Op op;
+		switch (a) {
+		case WaveInsert: case WaveAppend:
+			if (s.count>=64) return;
+			if (a==WaveAppend) pos=s.count;
+			if (!pos && s.hybrid) return;
+			arg=s.hybrid && !s.index ? 128 : len;
+			if (!arg) return;
+			next=pos;
+			op=Op::Insert;
+			break;
+		case WaveDelete: case WaveDropLast:
+			if (s.count<2) return;
+			if (a==WaveDropLast) pos=s.count-1;
+			if (!pos && s.hybrid) return;
+			next=std::min(next,s.count-2);
+			op=Op::Erase;
+			break;
+		case WaveLength: case WaveShorter: case WaveLonger:
+			arg=a==WaveLength ? input&~1 : len+(a==WaveShorter ? -2 : 2);
+			if (!len || arg<2 || arg>128 || arg==len) return;
+			op=Op::Resize;
+			break;
+		case WaveTransform:
+			if (!len || transformStart>=s.count || (!transformStart && s.hybrid) ||
+			    std::abs(transformStart-pos)<2) return;
+			arg=transformStart;
+			op=Op::Transform;
+			break;
+		case WaveReset:
+			if (s.hybrid || !confirm("Clear all waves and reset both synth tables?")) return;
+			pos=next=0;
+			op=Op::Reset;
+			break;
+		default: return;
+		}
+		if (!editor.editMEDWaveBank(instrument,base,op,pos,arg)) {
+			message("Could not edit this MED wave bank.");
+			return;
+		}
+		undoSide=anchor=-1;
+		s.index=next;
+		readSynth(editor,s,op==Op::Reset);
+		s.right=!s.waves[0].size;
+		s.start=0;
+		s.end=s.waves[s.right].size-1;
+		if (op==Op::Reset) s.end=0;
+	}
+
 	void waveCommand(ModuleEditor &editor,SynthView &s,TXMSample &base,Action a,int input)
 	{
+		if (a>=WaveLength && a<=WaveReset) {
+			bankCommand(editor,s,base,a,input);
+			return;
+		}
+		if (a==WaveMark) {
+			if (s.waves[0].size) transformStart=s.index;
+			return;
+		}
 		if (a==WaveNext || a==WavePrev || a==WaveIndex) {
 			int next=a==WaveIndex ? input : s.index+(a==WaveNext?1:-1);
 			if (next<0 || next>=s.count) return;
@@ -151,6 +214,9 @@ private:
 		auto &w=s.waves[right];
 		if (!w.size) return;
 		switch (a) {
+		case WaveFirst: case WaveMiddle: case WaveLast:
+			s.start=s.end=a==WaveFirst ? 0 : a==WaveMiddle ? w.size/2 : w.size-1;
+			return;
 		case WaveAll: s.start=0; s.end=w.size-1; return;
 		case WaveStartDown: if (s.start) --s.start; return;
 		case WaveStartUp: if (s.start<s.end) ++s.start; return;
@@ -195,6 +261,12 @@ private:
 		case WavePaste:
 			if (right) return;
 			std::copy_n(s.waves[1].points,std::min(s.waves[1].size,w.size-s.start),first);
+			break;
+		case WaveVolume: result.volume(s.start,s.end,input); break;
+		case WaveStretch:
+			if (!result.stretch(s.start,input)) return;
+			s.start+=input;
+			s.end=s.start;
 			break;
 		case WaveClear: std::fill(first,limit,0); break;
 		case WaveDouble: result.doubleCycle(s.start,s.end); break;

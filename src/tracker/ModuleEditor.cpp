@@ -24,6 +24,7 @@
 #include <math.h>
 #include "ModuleEditor.h"
 #include "MEDWaveEditor.h"
+#include "MEDWaveBank.h"
 #include "MEDTranspose.h"
 #include "BlockEditor.h"
 #include "MEDEditorState.h"
@@ -245,6 +246,21 @@ bool ModuleEditor::setMEDProgram(int index,TXMSample &base,const MEDProgram::Tab
 	leaveCriticalSection();
 	changed=true;
 	return true;
+}
+
+// Call with playback stopped. Bank edits can replace borrowed DMA buffers.
+bool ModuleEditor::editMEDWaveBank(int index,TXMSample &base,MEDWaveEdit op,unsigned pos,unsigned arg)
+{
+	if (index<0 || index>=module->header.insnum || index!=currentInstrumentIndex ||
+	    sampleEditor->getSample()!=&base) return false;
+	enterCriticalSection();
+	const bool applied=MEDWaveBank::apply(*module,index+1,base,op,pos,arg);
+	leaveCriticalSection();
+	if (applied) {
+		reloadSample(index,currentSampleIndex);
+		changed=true;
+	}
+	return applied;
 }
 
 // Keep the sample identity stable for the MED bank and for active voices.

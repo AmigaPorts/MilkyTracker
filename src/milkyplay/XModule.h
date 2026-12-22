@@ -342,7 +342,12 @@ public:
 	{
 		mp_ubyte* _src = ((mp_ubyte*)src) - TXMSample::LeadingPadding;
 		mp_ubyte* _dst = ((mp_ubyte*)dst) - TXMSample::LeadingPadding;
+		// A shortened MED loop can retain a longer allocation. An undo
+		// or instrument copy owns only its own destination capacity.
+		auto *props = reinterpret_cast<TLoopDoubleBuffProps *>(_dst);
+		const mp_uint32 capacity = props->samplesize;
 		memcpy(_dst, _src, getPaddedSize(size));
+		props->samplesize = capacity;
 	}
 
 	static mp_uint32 getSampleSizeInBytes(mp_ubyte* mem)

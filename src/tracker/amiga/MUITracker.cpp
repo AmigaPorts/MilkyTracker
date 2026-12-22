@@ -8,6 +8,7 @@
 #include "ModuleEditor.h"
 #include "BlockEditor.h"
 #include "MEDKeyEditor.h"
+#include "MEDWaveBank.h"
 #include "MEDTranspose.h"
 #include "MEDRange.h"
 #include "TrackerSettingsDatabase.h"
@@ -1812,7 +1813,8 @@ public:
 			// this thread. Stop both clocks before leaving the audio loop.
 			const bool transform=(action>=TransposeUp && action<=DeleteInstrumentNotes) ||
 				action==ReplaceInstrument || action==SwapInstruments || action==ReplaceNote || action==SwapNotes;
-			const bool blocking=transform || (action>=ListAddDir && action<=SavePathsSystem) || (action==SetAnnotation && editor->getModule()->message &&
+			const bool bankEdit=action>=WaveLength && action<=WaveReset;
+			const bool blocking=bankEdit || transform || (action>=ListAddDir && action<=SavePathsSystem) || (action==SetAnnotation && editor->getModule()->message &&
 				strlen(editor->getModule()->message)>70) || action==Open || action==Save || action==LoadInstrument ||
 				action==SaveInstrument || action==LoadSample || action==SaveSample ||
 				action==ClearAllConfirmed || action==ClearSequence || action==SaveClassicPrefs ||
@@ -1823,7 +1825,10 @@ public:
 				 (action>=Width4 && action<=Width16))) || action==About || action==Quit;
 			if (blocking) {
 				player->stop();
-				master.stop(false);
+				if (!master.stop(false) && bankEdit) {
+					message("Cannot change wave buffers while audio is active.");
+					action=None;
+				}
 				if (action==Quit && confirm("Discard unsaved changes and quit?")) break;
 			}
 #ifndef MILKY_AMIGA_PPC

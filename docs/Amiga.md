@@ -599,10 +599,29 @@ open the shared editor directly. Click **====** to return to the pattern.
   CUT silences the selected region and PASTE starts at the range start.
   The shape buttons generate a whole cycle in the selected pane.
 
-This page edits existing waves up to 128 bytes. Hybrid wave zero remains
-PCM and must be edited as a sample. Wave allocation, deletion, resizing,
-stretching, volume scaling, multi-wave transforms and clearing the entire
-bank are pending. The corresponding controls are disabled.
+* **LEN** accepts 2 to 128 bytes. Odd lengths round down to whole words.
+  The minus and plus buttons change length by two bytes. Shortening a
+  wave retains the tail for later expansion during editing. Only the
+  active length goes into the file.
+* **ADD HERE** inserts a silent wave at the current number. **ADD LAST**
+  appends one. Both select the new wave. **DEL HERE** removes the current
+  wave and **DEL LAST** removes the final one. A bank holds 1 to 64 waves.
+  Wave numbers shift with insertion and deletion. Check table references
+  afterwards because the command bytes stay unchanged.
+* The **<**, **+** and **>** buttons place both range endpoints at the
+  beginning, midpoint or end. Enter a signed point offset in **STRETCH**
+  and press Return to move the start point and resample both sides of
+  the split. **VOL.CHG.** takes a signed percentage of the current level
+  inside the inclusive range. Use 50 to halve it or -100 to invert it.
+* For **TRANSFORM**, choose one waveform, click **START**, choose the
+  other and click **DO!!**. This interpolates the intervening waves
+  without changing either endpoint. **ALL** beside CLR asks before
+  replacing the bank with one silent 128-byte wave and default tables.
+
+Changes to bank structure, length and multi-wave transforms stop playback
+before updating audio buffers. Wave UNDO covers individual signal edits.
+Hybrid wave zero is PCM and stays protected. Edit it in the sample editor.
+Adding a wave from hybrid zero with ADD LAST creates a 128-byte wave.
 
 Save to MED to keep the live programs. Export to XM renders one C-4 at
 the initial tempo into a 16-bit sample, up to eight seconds long. The
