@@ -4,6 +4,14 @@
 // OctaMED's eight RGB4 entries have fixed roles. Keep the original words
 // in the document even on a public screen with fewer available colours.
 namespace MEDPalette {
+static const unsigned short defaults[]={0x000,0xccc,0x667,0x99a,0xf00,0xf88,0xfaa,0xfcc};
+
+inline void setComponent(unsigned short &color,int component,unsigned level)
+{
+	const int shift=8-4*component;
+	color=(color&~(15<<shift))|((level&15)<<shift);
+}
+
 enum Pen { Background, Text, Shadow, Face, Record, Accent, Highlight, Light };
 
 inline void standardPens(unsigned short *out,const unsigned short *song)

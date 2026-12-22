@@ -1032,6 +1032,7 @@ void Tracker::doFollowSong()
 void Tracker::updateAfterLoad(bool loadResult, bool wasPlaying, bool wasPlayingPattern)
 {
 	ASSERT(settingsDatabase->restore("AUTOESTPLAYTIME"));
+	if (loadResult) resetMEDDocument();
 	if (loadResult && settingsDatabase->restore("AUTOESTPLAYTIME")->getIntValue())
 		estimateSongLength();
 	else

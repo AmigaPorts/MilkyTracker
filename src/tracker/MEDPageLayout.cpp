@@ -3,6 +3,23 @@
 
 using namespace TrackerActions;
 
+// Backends with a volume list expose two native list views with their own
+// scroll gadgets. A single filesystem tree uses the full available area.
+void buildMEDBrowserLayout(TrackerUI &ui,int x,int y,int width,int height,bool volumes)
+{
+	using U=TrackerUI;
+	if (!volumes) {
+		ui.create({U::List,SelectEntry,x,y,width,height,"",0});
+		return;
+	}
+	const int split=x+width-184;
+	ui.create({U::Label,DiskName,x+6,y+2,split-x-28,8,"",0});
+	ui.create({U::List,SelectEntry,x+4,y+10,split-x-24,height-12,"",0});
+	ui.create({U::Slider,ScrollFiles,split-20,y+10,20,height-12,"",U::Vertical});
+	ui.create({U::List,SelectVolume,split,y+10,164,height-12,"",0});
+	ui.create({U::Slider,ScrollRoots,split+164,y+10,20,height-12,"",U::Vertical});
+}
+
 // Coordinates refer to the unscaled 640-wide editor. The backends supply
 // the fonts, entry gadgets and frame relief for the same control list.
 void buildMEDPageLayout(TrackerUI &ui,Action page)

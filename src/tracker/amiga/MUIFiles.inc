@@ -198,12 +198,15 @@ public:
 		// Topaz 8 has seven ink rows. MUI supplies the final interline gap.
 		listFont=*font;
 		listFont.tf_YSize=7;
-		Object *left=list(files,SelectEntry), *right=list(roots,SelectVolume);
-		return panel.make(2,78,636,118,{
-			{disk=field("",0,false,true),8,80,424,8},
-			{left,6,88,428,106},{scroll(files,fileProp,ScrollFiles,fileScroll),434,88,20,106},
-			{right,454,88,164,106},{scroll(roots,rootProp,ScrollRoots,volumeScroll),618,88,20,106}
-		},Raised);
+		return nativeMEDPage(panel,BrowserPanel,[&](const TrackerUI::Item &item)->Object * {
+			switch (item.id) {
+			case DiskName: return disk=field("",0,false,true);
+			case SelectEntry: return list(files,SelectEntry);
+			case ScrollFiles: return scroll(files,fileProp,ScrollFiles,fileScroll);
+			case SelectVolume: return list(roots,SelectVolume);
+			default: return scroll(roots,rootProp,ScrollRoots,volumeScroll);
+			}
+		});
 	}
 	void chooseMap(bool enabled) { choosingMap=enabled; }
 	void selectCommand(Action action)

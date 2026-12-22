@@ -1,7 +1,7 @@
 // Native MUI controls with Intuition borders. The grid and scope are signal areas.
 namespace {
 enum Pen { Ink=0, White=1, Shadow=2, Paper=3, Light=3, Red=4, Rose=6, Grey=2 };
-static const UWORD defaults[]={0x000,0xccc,0x667,0x99a,0xf00,0xf88,0xfaa,0xfcc};
+using MEDPalette::defaults;
 // V4 uses light on the top and right. Its two-pixel vertical edges
 // meet one-pixel horizontal edges a pixel short of opposite corners.
 // Keep the MUI superclass responsible for the complete gadget, including
@@ -349,6 +349,10 @@ static Object *nativeMEDPage(ClassicPanel<N> &panel,Action page,Factory factory)
 		}
 		void endPanel() override {}
 	} ui(factory);
+	if (page==BrowserPanel) {
+		buildMEDBrowserLayout(ui,2,78,636,118,true);
+		return panel.makeGroup(2,78,636,118,ui.children,Raised);
+	}
 	buildMEDPageLayout(ui,page);
 	return panel.makeGroup(10,18,448,45,ui.children,Recessed);
 }
@@ -691,9 +695,8 @@ static Action classicAction(Action action,Action fileAction=Open)
 		if (action==ResetColors || action==UndoColors)
 			memcpy(ui.colors,action==ResetColors ? defaults : ui.original,sizeof(ui.colors));
 		else {
-			int i=action-RedLevel, shift=8-4*i;
-			UWORD &color=ui.colors[ui.selected];
-			color=(color&~(15<<shift))|((value(ui.rgb[i],MUIA_Numeric_Value)&15)<<shift);
+			const int i=action-RedLevel;
+			MEDPalette::setComponent(ui.colors[ui.selected],i,value(ui.rgb[i],MUIA_Numeric_Value));
 		}
 		updateColors(true);
 		return PaletteChanged;

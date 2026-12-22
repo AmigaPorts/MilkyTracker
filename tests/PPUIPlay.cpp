@@ -1,6 +1,6 @@
 // Exercise the shared PLAY page using the real PPUI controls and event loop.
 #include "MEDPlayLayout.h"
-#include "PPUIControlPanel.h"
+#include "PPUIMEDPage.h"
 #include "Graphics.h"
 #include "Screen.h"
 #include "Button.h"
@@ -117,5 +117,37 @@ int main()
 	}
 	click(580,70);
 	CHECK(commands.action==NextInstrument);
+
+	// Use the same nested controls and page-local IDs as the tracker.
+	const auto toolbar=commands.base;
+	auto *host=static_cast<PPContainer *>(screen.getControlByID(toolbar+EditorPanel));
+	screen.getControlByID(toolbar+PlayPanel)->show(false);
+	struct Hit { Action page,command; int x,y; };
+	const Hit hits[]={
+		{FilePage,FormatXM,43,38},{FilePage,LoadSample,398,23},
+		{BlockPage,MoreLines,407,34},{EditPage,PickNote,264,57},
+		{InstrumentPage,InstrumentMidi,330,23},{InstrumentPage,FineUp,301,41},
+		{MiscPage,ResetColors,180,28},{VolumePage,TrackDown1,107,56},
+		{TransposePage,PlayTransposeUp,418,45},{RangePage,RangeCancel,201,45}
+	};
+	for (int i=FilePage;i<=RangePage;++i) {
+		commands.base=0x20000+(i-PlayPage)*0x1000;
+		PPUIMEDPage page(&screen,host,&commands,Action(i),commands.base);
+		screen.paint();
+		for (const auto &hit:hits) if (hit.page==i) {
+			commands.action=None;
+			click(hit.x,hit.y);
+			CHECK(commands.action==hit.command);
+		}
+		page.container->show(false);
+	}
+	Action armed=None;
+	CHECK(miscCommand(armed,ConfirmMisc)==None);
+	CHECK(miscCommand(armed,ArmAll)==None && armed==ArmAll);
+	CHECK(miscCommand(armed,ArmAll)==None && armed==None);
+	CHECK(miscCommand(armed,ArmQuit)==None && armed==ArmQuit);
+	CHECK(miscCommand(armed,ArmSong)==None && armed==ArmSong);
+	CHECK(miscCommand(armed,ConfirmMisc)==ClearSequence && armed==None);
+	CHECK(miscCommand(armed,ConfirmMisc)==None);
 	return 0;
 }

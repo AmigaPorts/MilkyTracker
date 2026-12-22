@@ -292,6 +292,10 @@ private:
 
 	class MEDPanel;
 	MEDPanel *medPanel = nullptr;
+	bool editingMEDField() const;
+	void resetMEDDocument();
+	bool pickMEDNote(PPEvent *event);
+	TrackerActions::Action medPad(unsigned raw) const;
 	bool medLayout = false;
 	void showMidiPage(bool instrument);
 	void showMEDPanel(bool show);

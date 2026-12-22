@@ -29,12 +29,23 @@ At 640 pixels wide, click **>** next to Layout to reach Global. Open **CONFIG**
 on the toolbar and clear the checkbox to switch back. **Classic UX** keeps
 its own setting. The 320×240 editor retains its standard pages.
 
-The desktop layout is a preview. It shares PLAY, transport, tempo, order,
-page selector and channel switch geometry with native MUI. It keeps the PPUI
-pattern editor, scopes and tabs. FILES opens the tracker disk menu. BLOCK,
-EDIT and RANGE use Advanced Edit. HELP takes the notation slot. E1–E3 are
-disabled pending the classic visualizers. The full native pages, welcome
-screen and classic grid have yet to be ported.
+The desktop preview shares the nine upper panels with native MUI.
+PLAY, FILES, BLOCK, EDIT, INSTR, MISC, VOL, TRANS and RANGE switch in
+place. FILES puts a file browser over the pattern. Select a file and
+choose the load command, or double-click to use the highlighted command.
+Save commands use the tracker save dialog. Click **====** to return to
+the previous panel and pattern. **HELP** has a separate button.
+
+On EDIT, choose the keypad mapping, mute tracks or pick a note, range or
+block buffer into a numbered key. With OctaMED shortcuts, Ctrl+Shift+digit
+picks a cell and Shift+digit writes it while editing. On MISC, **UNDO**
+restores the palette from when you entered the panel. Clearing and quitting
+require a separate **CONFIRM** click. Leaving the panel cancels the choice.
+
+The desktop editor retains its PPUI pattern, scopes and tabs. SYNTH opens
+the shared synth editor. The in-place waveform editor, staff notation,
+SLIST, E1–E3 displays, classic grid and welcome screen still need desktop
+support. Some EDIT advance and MISC options are disabled.
 
 Two independent choices work in either desktop layout.
 

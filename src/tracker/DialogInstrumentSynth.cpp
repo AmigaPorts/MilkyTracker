@@ -8,9 +8,12 @@
 #include "PPSavePanel.h"
 #include <cstdio>
 
-DialogInstrumentSynth::DialogInstrumentSynth(PPScreen *screen,DialogResponder *responder,ModuleEditor &module,PlayerMaster &master)
+DialogInstrumentSynth::DialogInstrumentSynth(PPScreen *screen,DialogResponder *responder,ModuleEditor &module,PlayerMaster &master,TrackerActions::Action action)
 	: model(module,master)
 {
+	if (action==TrackerActions::MEDSynth) model.selectMED(MEDProgram::Type::Synth);
+	if (action==TrackerActions::MEDHybrid) model.selectMED(MEDProgram::Type::Hybrid);
+	if (action==TrackerActions::MessageEditor) model.select(SynthEditorModel::MidiMessages);
 	initDialog(screen,responder,PP_DEFAULT_ID,"Instrument synth",320,229,26,"Apply","Cancel");
 	auto *box=getMessageBoxContainer();
 	int x=box->getLocation().x+8, y=box->getLocation().y+22;

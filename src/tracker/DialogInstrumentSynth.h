@@ -1,6 +1,7 @@
 #ifndef MILKYTRACKER_DIALOG_INSTRUMENT_SYNTH_H
 #define MILKYTRACKER_DIALOG_INSTRUMENT_SYNTH_H
 #include "DialogBase.h"
+#include "TrackerActions.h"
 #include "SynthEditorModel.h"
 
 class DialogInstrumentSynth : public PPDialogBase
@@ -22,6 +23,7 @@ class DialogInstrumentSynth : public PPDialogBase
 	pp_int32 handleEvent(PPObject *sender,PPEvent *event) override;
 public:
 	void show(bool visible=true) override;
-	DialogInstrumentSynth(PPScreen *screen,DialogResponder *responder,ModuleEditor &module,PlayerMaster &master);
+	DialogInstrumentSynth(PPScreen *screen,DialogResponder *responder,ModuleEditor &module,PlayerMaster &master,
+	                      TrackerActions::Action action=TrackerActions::SynthEditor);
 };
 #endif

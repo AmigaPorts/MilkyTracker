@@ -183,6 +183,11 @@ bool Tracker::mappedKey(int source,int key,int pitch,int volume,bool pressed)
 
 void Tracker::processShortcuts(PPEvent* event)
 {
+	if (editingMEDField()) return;
+	if (!screen->getModalControl() && pickMEDNote(event)) {
+		event->cancel();
+		return;
+	}
 	if (moduleEditor && !forwardingMidi && event->getDataSize()>=4 && (event->getID()==eKeyDown || event->getID()==eKeyUp)) {
 		unsigned scan=static_cast<const pp_uint16 *>(event->getDataPtr())[1];
 		bool down=event->getID()==eKeyDown;
@@ -984,6 +989,10 @@ bool Tracker::processMEDShortcut(PPEvent *event)
 	const unsigned key=*static_cast<const pp_uint16 *>(event->getDataPtr());
 	const int mod=::getKeyModifier();
 	unsigned raw;
+	if (medLayout && key>='0' && key<='9' && (mod&KeyModifierSHIFT) && !(mod&KeyModifierALT)) {
+		const auto first=(mod&KeyModifierCTRL) ? TrackerActions::PickKey0 : TrackerActions::WriteKey0;
+		return medAction(TrackerActions::Action(first+key-'0'));
+	}
 	if (key>=VK_F1 && key<=VK_F10) raw=0x50+key-VK_F1;
 	else if (key>=VK_NUMPAD0 && key<=VK_NUMPAD9) {
 		static const unsigned pad[]={0x0f,0x1d,0x1e,0x1f,0x2d,0x2e,0x2f,0x3d,0x3e,0x3f};
@@ -1003,8 +1012,10 @@ bool Tracker::processMEDShortcut(PPEvent *event)
 	}
 	const unsigned qualifier=(mod&KeyModifierSHIFT ? 1:0) | (mod&KeyModifierALT ? 16:0) |
 		(mod&KeyModifierCTRL ? (key==VK_SPACE ? 64:8):0);
-	auto action=TrackerActions::MEDKeys::lookup(raw,qualifier,false);
-	if (action==TrackerActions::None && !mod && key>=VK_NUMPAD0 && key<=VK_NUMPAD9)
-		action=TrackerActions::MEDKeys::keypad(raw,false,true);
+	auto action=TrackerActions::MEDKeys::lookup(raw,qualifier,medLayout);
+	if (!mod && ((key>=VK_NUMPAD0 && key<=VK_NUMPAD9) || key==VK_DECIMAL || key==VK_SPACE)) {
+		auto pad=medPad(raw);
+		if (pad!=TrackerActions::None) action=pad;
+	}
 	return action!=TrackerActions::None && medAction(action);
 }

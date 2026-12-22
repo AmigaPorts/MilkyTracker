@@ -1,5 +1,6 @@
 #ifndef MILKYTRACKER_AMIGA_CLASSIC_GRID_H
 #define MILKYTRACKER_AMIGA_CLASSIC_GRID_H
+#include "../TrackerActions.h"
 
 namespace MUIInterface
 {
@@ -15,7 +16,7 @@ struct ClassicGrid {
 		cell(64/columns), origin(4*cell), stride(9*cell) {}
 
 	static char instrumentDigit(unsigned value) {
-		return "0123456789ABCDEFGHIJKLMNOPQRSTUV"[value&31];
+		return TrackerActions::instrumentDigit(value);
 	}
 
 	int bank(int channel) const { return channel & ~(columns-1); }

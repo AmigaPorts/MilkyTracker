@@ -94,18 +94,11 @@ public:
 	Action handle(Action action)
 	{
 		if (ui.page!=MiscPage-PlayPage) return None;
-		Action previous=armed;
-		disarm();
-		if (action==ConfirmMisc) {
-			if (previous==ArmAll) return ClearAllConfirmed;
-			if (previous==ArmSong) return ClearSequence;
-			if (previous==ArmQuit) return Quit;
-		} else if (action!=previous) {
-			armed=action;
-			highlight(choices[armed-ArmAll],true);
-			textField(ui.warning,"Changes will be lost!");
-		}
-		return None;
+		if (armed!=None) highlight(choices[armed-ArmAll],false);
+		const Action result=miscCommand(armed,action);
+		if (armed!=None) highlight(choices[armed-ArmAll],true);
+		textField(ui.warning,armed!=None ? "Changes will be lost!" : "");
+		return result;
 	}
 
 	void update(const ClassicOptions &v,const ClassicOptions &old,bool all)

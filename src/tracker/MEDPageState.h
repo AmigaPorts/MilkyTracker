@@ -2,11 +2,12 @@
 #define TRACKER_MED_PAGE_STATE_H
 
 #include "TrackerActions.h"
-#include "BlockEditor.h"
+#include "MEDKeyEditor.h"
 #include "MEDRange.h"
 
 class ModuleEditor;
 class PlayerController;
+class PatternEditor;
 
 // Page edits target the current document. Confirmations are returned before
 // any destructive operation so either toolkit can display its own requester.
@@ -17,6 +18,9 @@ struct MEDPageState
 	MEDTrackMask selectedTracks;
 	int echoDistance=4,echoMinimum=1;
 	BlockEditor::Clipboard blockBuffer;
+	MEDKeyEditor program;
+	bool programCommand(PatternEditor &edit,TrackerActions::Action action);
+	static void cell(char *out,const mp_ubyte *slot,unsigned effects,bool classic,bool med,bool decimal);
 	TrackerActions::TransposeView trans={};
 	MEDPageState() { selectedTracks.set(); }
 	struct Result { const char *question,*notice; };

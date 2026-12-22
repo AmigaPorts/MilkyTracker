@@ -5,6 +5,10 @@
 // toolkit event codes. Consecutive groups are used for indexed controls.
 namespace TrackerActions
 {
+	inline char instrumentDigit(unsigned value)
+	{
+		return "0123456789ABCDEFGHIJKLMNOPQRSTUV"[value&31];
+	}
 	struct InstrumentView {
 		unsigned length, start, repeat;
 		int pitch, fine, level, hold, decay;
@@ -96,8 +100,21 @@ namespace TrackerActions
 		TrackBank, MasterArrow, SelectedTrack, VolumeDivider, VolumeLogo,
 		RangeEndpoint0, RangeEndpoint1, RangeEndpoint2, RangeEndpoint3, ProgramContents,
 		TransposeValue, InstrumentNumber, PitchGroup, FineGroup, InstrumentLength, LevelValue,
-		Component0, Component1, Component2, SaveFormatGroup, FileToolGroup, ActionCount
+		Component0, Component1, Component2, SaveFormatGroup, FileToolGroup, PagePanel, BrowserPanel, DiskName, ActionCount
 	};
+
+	// Only the next confirmation can execute an armed MISC command.
+	inline Action miscCommand(Action &armed,Action action)
+	{
+		const Action previous=armed;
+		armed=None;
+		if (action==ConfirmMisc) {
+			if (previous==ArmAll) return ClearAllConfirmed;
+			if (previous==ArmSong) return ClearSequence;
+			if (previous==ArmQuit) return Quit;
+		} else if (action>=ArmAll && action<=ArmQuit && action!=previous) armed=action;
+		return None;
+	}
 }
 
 #endif

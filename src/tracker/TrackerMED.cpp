@@ -1,12 +1,30 @@
 #include "Tracker.h"
+#include "MEDPageState.h"
+#include "MEDPalette.h"
+#include "Zapper.h"
+#include "Button.h"
+#include "DialogBase.h"
+#include "SectionInstruments.h"
+#include "PatternTools.h"
+#include "ControlIDs.h"
+#ifdef SYNTH
+#include "DialogInstrumentSynth.h"
+#endif
+#include <memory>
+#include <vector>
+#include <string>
+#include <cstdlib>
+#include <algorithm>
 #include "MEDPlayCommands.h"
 #include "MEDShortcuts.h"
 #include "MEDMappedCell.h"
-#include "PPUIControlPanel.h"
+#include "PPUIMEDPage.h"
 #include "Screen.h"
 #include "Container.h"
 #include "Slider.h"
 #include "ListBox.h"
+#include "ListBoxFileBrowser.h"
+#include "PPPath.h"
 #include "ScopesControl.h"
 #include "PatternEditorControl.h"
 #include "PlayerLogic.h"
@@ -19,7 +37,7 @@
 
 using namespace TrackerActions;
 
-class Tracker::MEDPanel : public EventListenerInterface
+class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 {
 	// Conventional tracker IDs and action IDs occupy separate ranges.
 	static constexpr int base=0x10000;
@@ -34,18 +52,460 @@ class Tracker::MEDPanel : public EventListenerInterface
 	int octave=0;
 	char title[64]={};
 	unsigned muted=0;
+	int shownBank=-1;
+	PatternEditorTools::Position selectionStart={},selectionEnd={};
+	static constexpr int pageBase=0x20000, stride=0x1000;
+	static_assert(ActionCount<stride,"Panel IDs must not overlap");
+	using Page=PPUIMEDPage;
+	std::unique_ptr<Page> pages[RangePage-PlayPage+1];
+	Action active=PlayPage;
+	MEDPageState state;
+	Action pending=None;
+	ModuleEditor *pendingDoc=nullptr;
+	int pendingBlock=0,pendingValue=0;
+	std::string pendingText;
+	bool refreshFields=false;
+	Page *page() const { return pages[active-PlayPage].get(); }
+
+	struct Browser : TrackerUI {
+		PPScreen *screen;
+		MEDPanel *target;
+		PPListBoxFileBrowser *list=nullptr;
+		Action command=Open,format=FormatMED,sample=SampleWAV,previous=PlayPage;
+		std::string name;
+		Browser(PPScreen *s,MEDPanel *owner):screen(s),target(owner) {}
+		void create(const Item &item) override
+		{
+			const PPPoint pos(item.x,item.y);
+			const PPSize size(item.width,item.height);
+			if (!list) {
+				list=new PPListBoxFileBrowser(base+item.id,screen,target,pos,size);
+				screen->addControl(list);
+			} else {
+				list->setLocation(pos);
+				list->setSize(size);
+			}
+		}
+		void endPanel() override {}
+		void show(PPControl *grid,bool on)
+		{
+			if (on) {
+				const auto pos=grid->getLocation();
+				const auto size=grid->getSize();
+				buildMEDBrowserLayout(*this,pos.x,pos.y,size.width,size.height,false);
+			}
+			if (list) list->show(on);
+			grid->show(!on);
+		}
+		void refresh(Page &p)
+		{
+			const auto path=list->getCurrentPathAsASCIIString();
+			p.put(Directory,path);
+			p.put(AcceptFile,name.c_str());
+			for (int i=FormatMED;i<=FormatMOD;++i) p.select(i,format==i);
+			p.select(SampleWAV,sample==SampleWAV);
+			p.select(SampleIFF,sample==SampleIFF);
+			for (auto a:{Open,LoadInstrument,LoadSample,Save,SaveInstrument,SaveSample}) p.select(a,command==a);
+		}
+		void scan()
+		{
+			name.clear();
+			list->refreshFiles();
+		}
+		void select(bool confirm)
+		{
+			const auto *entry=list->getCurrentSelectedPathEntry();
+			if (!entry) return;
+			if (entry->isFile()) {
+				std::unique_ptr<char[]> ascii(entry->getName().toASCIIZ());
+				name=ascii.get();
+				if (confirm) accept(&entry->getName());
+			} else if (confirm && list->stepIntoCurrentSelection()>0) scan();
+		}
+		void accept(const PPSystemString *selected=nullptr)
+		{
+			auto &t=target->tracker;
+			if (command==Save || command==SaveInstrument || command==SaveSample) {
+				// Keep tracker overwrite checks and linked MED collection choices.
+				static const FileTypes::Types types[]={FileTypes::FileTypeSongMED,FileTypes::FileTypeSongXM,
+				                                      FileTypes::FileTypeSongTMM,FileTypes::FileTypeSongMOD};
+				const auto type=command==SaveInstrument ? FileTypes::FileTypeInstrumentXI : command==SaveSample ?
+					(sample==SampleIFF ? FileTypes::FileTypeSampleIFF : FileTypes::FileTypeSampleWAV) : types[format-FormatMED];
+				t.saveTypeWithDialog(type,target);
+				return;
+			}
+			if (!selected && name.empty()) return;
+			auto full=list->getCurrentPathAsString();
+			full.append(selected ? *selected : PPSystemString(name.c_str()));
+			t.loadTypeFromFile(command==LoadSample ? FileTypes::FileTypeSongAllSamples :
+			                   command==LoadInstrument ? FileTypes::FileTypeSongAllInstruments :
+			                   FileTypes::FileTypeSongAllModules,full);
+		}
+		bool handle(Action action,const std::string &text)
+		{
+			switch (action) {
+			case Open: case LoadInstrument: case LoadSample:
+			case Save: case SaveInstrument: case SaveSample:
+				command=action;
+				accept();
+				break;
+			case Directory:
+				if (list->gotoPath(PPSystemString(text.c_str()))) name.clear();
+				break;
+			case Parent: list->gotoParent(); name.clear(); break;
+			case Rescan: scan(); break;
+			case AcceptFile: name=text; accept(); break;
+			case FormatMED: case FormatXM: case FormatTMM: case FormatMOD: format=action; break;
+			case SampleWAV: case SampleIFF: sample=action; break;
+			default: return false;
+			}
+			return true;
+		}
+	} browser;
+
+	ModuleEditor *paletteOwner=nullptr;
+	unsigned short original[8]={};
+	PPColor swatches[8];
+	bool embedded=false;
+	int color=0;
+	Action armed=None;
+
+	void beginPalette()
+	{
+		armed=None;
+		paletteOwner=tracker.moduleEditor;
+		const auto &med=paletteOwner->getModule()->header.med;
+		embedded=med.hasPalette;
+		std::memcpy(original,embedded ? med.colors : MEDPalette::defaults,sizeof(original));
+	}
+	bool misc(Action action,int value)
+	{
+		if (paletteOwner!=tracker.moduleEditor) beginPalette();
+		if (action>=Color0 && action<=Color7) color=action-Color0;
+		else if (action>=RedLevel && action<=UndoColors) {
+			auto &med=paletteOwner->getModule()->header.med;
+			if (action==UndoColors || action==ResetColors)
+				std::memcpy(med.colors,action==UndoColors ? original : MEDPalette::defaults,sizeof(original));
+			else {
+				if (!med.hasPalette) std::memcpy(med.colors,MEDPalette::defaults,sizeof(original));
+				MEDPalette::setComponent(med.colors[color],action-RedLevel,value);
+			}
+			med.hasPalette=action!=UndoColors || embedded;
+			paletteOwner->setChanged();
+			tracker.updateSongPalette();
+			tracker.updateWindowTitle();
+			tracker.screen->paint();
+		} else if (action>=ArmAll && action<=ConfirmMisc) {
+			const auto command=miscCommand(armed,action);
+			if (command==Quit) tracker.handleQuit();
+			if (tracker.playerController->isPlaying()) return true;
+			if (command==ClearAllConfirmed || command==ClearSequence) {
+				Zapper zap(tracker);
+				if (command==ClearAllConfirmed) zap.zapAll();
+				else zap.zapSong();
+				beginPalette();
+				tracker.screen->paint();
+			}
+		} else return false;
+		return true;
+	}
+
+	void refresh()
+	{
+		auto *panel=page();
+		if (!panel) return;
+		auto &p=*panel;
+		auto &doc=*tracker.moduleEditor;
+		auto &edit=*doc.getPatternEditor();
+		const auto &m=*doc.getModule();
+		const auto &h=m.header;
+		const auto *pattern=edit.getPattern();
+		const int width=pattern && pattern->medTracks ? pattern->medTracks : h.channum;
+		const int bank=state.firstTrack=edit.getCursor().channel&~15;
+		char buf[48];
+		switch (active) {
+		case FilePage: browser.refresh(p); break;
+		case MiscPage: {
+			if (paletteOwner!=&doc) beginPalette();
+			const auto *colors=h.med.hasPalette ? h.med.colors : MEDPalette::defaults;
+			for (int i=0;i<8;++i) {
+				const auto c=colors[i];
+				swatches[i]=PPColor(17*(c>>8),17*((c>>4)&15),17*(c&15));
+				auto *button=static_cast<PPButton *>(p.find(Color0+i));
+				button->setColor(swatches[i]);
+				static const PPColor black(0,0,0),white(255,255,255);
+				button->setTextColor(swatches[i].g>=136 ? black : white);
+				p.select(Color0+i,color==i);
+			}
+			for (int i=0;i<3;++i) {
+				const int level=(colors[color]>>(8-4*i))&15;
+				p.setValue(RedLevel+i,level,15);
+				std::snprintf(buf,sizeof(buf),"%X",level);
+				p.setLabel(Component0+i,buf);
+			}
+			for (int i=ArmAll;i<=ArmQuit;++i) p.select(i,armed==i);
+			p.find(ConfirmMisc)->enable(armed!=None && (armed==ArmQuit || !view.playing));
+			break;
+		}
+		case BlockPage:
+			for (int i=0;i<4;++i) {
+				p.select(Width4+i,width==4*(i+1));
+				p.find(Width4+i)->enable(pattern && pattern->channum>=4*(i+1));
+			}
+			p.number(SetBlockRows,edit.getNumRows());
+			p.number(SetFactor,state.factor);
+			break;
+		case VolumePage:
+			std::snprintf(buf,sizeof(buf),"%d-%d:",bank,bank+15);
+			p.setLabel(TrackBank,buf);
+			for (int i=0;i<16;++i) {
+				std::snprintf(buf,sizeof(buf),"%02u",h.trackVolume(bank+i));
+				p.setButtonText(VolumeTrack0+i,buf);
+				p.select(VolumeTrack0+i,i==state.volumeTrack);
+				p.find(VolumeTrack0+i)->enable(bank+i<64);
+			}
+			std::snprintf(buf,sizeof(buf),"%02X",bank+state.volumeTrack);
+			p.setLabel(SelectedTrack,buf);
+			p.number(SetTrackVolume,h.trackVolume(bank+state.volumeTrack));
+			p.number(SetMasterVolume,XModule::vol255to64(h.mainvol));
+			break;
+		case RangePage: {
+			for (int i=0;i<16;++i) p.select(RangeTrack0+i,state.selectedTracks[bank+i]);
+			p.select(ChordMode,tracker.mapChord);
+			p.number(EchoDistance,state.echoDistance);
+			p.number(EchoMinimum,state.echoMinimum);
+			auto &s=edit.getSelection();
+			int endpoints[]={s.start.channel,s.end.channel,s.start.row,s.end.row};
+			for (int i=0;i<4;++i) {
+				if (s.isValid()) std::snprintf(buf,sizeof(buf),i<2?"%X":"%03d",i<2 ? endpoints[i]%16 : endpoints[i]);
+				else std::strcpy(buf,i<2?"-":"---");
+				p.setLabel(RangeEndpoint0+i,buf);
+			}
+			break;
+		}
+		case TransposePage: {
+			const auto &t=state.trans;
+			for (int i=0;i<5;++i) p.select(AffectSong+i,t.scope==i);
+			for (int i=0;i<2;++i) {
+				p.select(AffectAll+i,t.current==i);
+				p.select(i?TargetNote:SourceNote,t.picking==i+1);
+				int n=t.note[i];
+				if (n>24 && (h.flags&XModule::MODULE_MEDTIMING)) n-=24;
+				if (n) PatternTools::getNoteName(buf,n);
+				else std::strcpy(buf,"---");
+				p.setButtonText(i?TargetNote:SourceNote,buf);
+				std::snprintf(buf,sizeof(buf),"%02d",t.instrument[i]);
+				p.setButtonText(i?TargetInstrument:SourceInstrument,buf);
+			}
+			std::snprintf(buf,sizeof(buf),"%+d",int(h.med.playTranspose));
+			p.setLabel(TransposeValue,buf);
+			p.setValue(SetPlayTranspose,h.med.playTranspose,12);
+			char message[71];
+			std::snprintf(message,sizeof(message),"%.70s",m.message ? m.message : "");
+			p.put(SetAnnotation,message);
+			break;
+		}
+		case InstrumentPage: {
+			auto v=state.instrumentDetails(&doc);
+			std::snprintf(buf,sizeof(buf),"%02X",ins+1);
+			p.setLabel(InstrumentNumber,buf);
+			p.put(InstrumentName,name);
+			std::snprintf(buf,sizeof(buf),"%u",v.length);
+			p.setLabel(InstrumentLength,buf);
+			p.number(SamplePitch,v.pitch);
+			p.number(SampleFine,v.fine);
+			p.number(SampleHold,v.hold);
+			p.number(SampleDecay,v.decay);
+			p.number(LoopStart,v.start);
+			p.number(LoopLength,v.repeat);
+			p.setValue(SampleLevel,v.level,64);
+			std::snprintf(buf,sizeof(buf),"%d",v.level);
+			p.setLabel(LevelValue,buf);
+			p.select(Samples,v.kind==InstrumentView::Sample);
+			p.select(MEDSynth,v.kind==InstrumentView::Synth);
+			p.select(MEDHybrid,v.kind==InstrumentView::Hybrid);
+			break;
+		}
+		case EditPage: {
+			const auto &program=state.program;
+			const int key=program.current();
+			char id[]={key<10 ? char('0'+key) : key==10 ? 'L' : 'R',0};
+			p.setButtonText(NumberProgram,id);
+			p.select(LeftProgram,key==10);
+			p.select(RightProgram,key==11);
+			unsigned effects;
+			if (auto *slot=program.key().singleCell(effects)) {
+				MEDPageState::cell(buf,slot,effects,true,(h.flags&XModule::MODULE_MEDTIMING)!=0,view.decimal);
+				if (key>=10) std::memset(buf,'-',5);
+			} else std::strcpy(buf,program.key().empty() ? "--- 00000" : "  Range  ");
+			p.setLabel(ProgramContents,buf);
+			p.select(PadTracks,!instrumentPad);
+			p.select(PadInstrument,instrumentPad);
+			p.select(PadMap2,map2);
+			p.select(SpaceDelete,spaceDelete);
+			for (int i=0;i<16;++i) {
+				p.find(Mute0+i)->enable(bank+i<h.channum);
+				p.select(Mute0+i,!(muted&(1u<<i)));
+			}
+			for (int i=0;i<9;++i) p.select(EditOctave1+i,octave==i+1);
+			p.select(ToggleEntry,entry);
+			p.select(AutoSpace,spacing);
+			p.number(SetSpacing,spacing ? tracker.getPatternEditorControl()->getRowInsertAdd() : tracker.mapSpacing);
+			break;
+		}
+		default: break;
+		}
+	}
+
+	void run(Action action,int value,const char *text=nullptr,bool approved=false)
+	{
+		auto &doc=*tracker.moduleEditor;
+		auto &edit=*doc.getPatternEditor();
+		state.firstTrack=edit.getCursor().channel&~15;
+		state.chord=tracker.mapChord;
+		const auto result=state.execute(doc,*tracker.playerController,action,value,
+			tracker.recorderLogic->getRecordMode(),text,approved);
+		tracker.mapChord=state.chord;
+		if (result.question || result.notice) {
+			if (tracker.screen->getModalControl()) return;
+			pending=result.question ? action : None;
+			pendingDoc=&doc;
+			pendingBlock=doc.getCurrentPatternIndex();
+			pendingValue=value;
+			pendingText=text ? text : "";
+			delete tracker.dialog;
+			tracker.dialog=new PPDialogBase(tracker.screen,this,PP_DEFAULT_ID,
+				result.question ? result.question : result.notice,
+				result.question ? PPDialogBase::MessageBox_OKCANCEL : PPDialogBase::MessageBox_OK);
+			tracker.dialog->show();
+			return;
+		}
+		if (action==InstrumentName) tracker.updateInstrumentsListBox(false);
+		if (action>=AppendBlock && action<=JoinBlock) {
+			const int target=doc.getCurrentPatternIndex();
+			tracker.updateOrderlist(false);
+			doc.setCurrentPatternIndex(target);
+		}
+		if (action>=Width4 && action<=Width16) tracker.setNumChannels(doc.getNumChannels(),false);
+		tracker.updatePattern(false);
+		tracker.updateWindowTitle();
+		update(true);
+		tracker.screen->update();
+	}
+	pp_int32 ActionOkay(PPObject *) override
+	{
+		if (pending!=None && pendingDoc==tracker.moduleEditor && pendingBlock==pendingDoc->getCurrentPatternIndex())
+			run(pending,pendingValue,pendingText.c_str(),true);
+		pending=None;
+		return 0;
+	}
 public:
-	explicit MEDPanel(Tracker &t):tracker(t),ui(t.screen,this,base,&TrackerConfig::colorThemeMain)
+	bool instrumentPad=false,map2=true,spaceDelete=false;
+	bool editKey(Action action)
+	{
+		auto &edit=*tracker.moduleEditor->getPatternEditor();
+		if (action==PadTracks || action==PadInstrument) instrumentPad=action==PadInstrument;
+		else if (action==PadMap2) map2=!map2;
+		else if (action==SpaceDelete) spaceDelete=!spaceDelete;
+		else if (action==PadBank || (action>=PadInstrument0 && action<=PadInstrument15)) {
+			const int current=tracker.moduleEditor->getCurrentInstrumentIndex();
+			int index=action-PadInstrument0;
+			if (action==PadBank) index=current^32;
+			else if (map2) {
+				if (!index) return true;
+				index=(current&32)+index-1;
+			}
+			if (index>=0 && index<int(tracker.moduleEditor->getNumInstruments())) {
+				tracker.listBoxInstruments->setSelectedIndex(index);
+				tracker.selectInstrument(index+1);
+			}
+		} else if (action>=WriteKey0 && action<=WriteKey9) {
+			if (!tracker.recorderLogic->getRecordMode() || tracker.playerController->isPlaying()) return true;
+			const auto pos=edit.getCursor();
+			if (edit.editPattern([&](TXMPattern &p) {
+				return state.program.apply(p,action-WriteKey0,pos.channel,pos.row,p.channum);
+			})) tracker.getPatternEditorControl()->advanceRow(true);
+		} else if (!state.programCommand(edit,action)) return false;
+		update(true);
+		return true;
+	}
+	void resetDocument()
+	{
+		paletteOwner=nullptr;
+		pending=None;
+		armed=None;
+		refreshFields=true;
+	}
+	bool editing() const
+	{
+		if (!root->isVisible() || !page()) return false;
+		if (active==FilePage && browser.list->gotFocus()) return true;
+		for (auto *field:page()->fields) if (field->isEditing()) return true;
+		return false;
+	}
+	bool pick(PPEvent *event)
+	{
+		if (!root->isVisible() || active!=TransposePage || !state.trans.picking ||
+		    event->getID()!=eKeyDown || event->getDataSize()<4) return false;
+		const auto *keys=static_cast<const pp_uint16 *>(event->getDataPtr());
+		int pitch=tracker.getPatternEditorControl()->ScanCodeToNote(keys[1]);
+		if (keys[0]!=VK_ESCAPE) {
+			if (pitch<1 || pitch>120) return false;
+			state.trans.note[state.trans.picking-1]=pitch;
+		}
+		state.trans.picking=0;
+		update(true);
+		return true;
+	}
+	void open(Action next,Action command=Open)
+	{
+		auto *grid=tracker.getPatternEditorControl();
+		const bool files=active==FilePage || next==FilePage;
+		if (next==FilePage) {
+			if (active!=FilePage) browser.previous=active;
+			browser.show(grid,true);
+			browser.command=command;
+			browser.scan();
+		} else if (active==FilePage) browser.show(grid,false);
+		tracker.screen->setFocus(next==FilePage ? static_cast<PPControl *>(browser.list) : grid,false);
+		if (page()) page()->container->show(false);
+		state.trans.picking=0;
+		if (next==MiscPage && active!=next) beginPalette();
+		armed=None;
+		active=next;
+		ui.find(PlayPanel)->show(active==PlayPage);
+		if (active!=PlayPage) {
+			auto &slot=pages[active-PlayPage];
+			if (!slot) slot.reset(new Page(tracker.screen,static_cast<PPContainer *>(root),this,active,
+			                              pageBase+stride*(active-PlayPage),&TrackerConfig::colorThemeMain));
+			slot->container->show(true);
+		}
+		update(true);
+		if (files) tracker.screen->paint();
+	}
+	void pattern()
+	{
+		if (active==FilePage) open(browser.previous);
+		else tracker.eventKeyDownBinding_InvokeMainScreen();
+	}
+	explicit MEDPanel(Tracker &t):tracker(t),ui(t.screen,this,base,&TrackerConfig::colorThemeMain),browser(t.screen,this)
 	{
 		buildMEDEditorLayout(ui,t.screen->getWidth(),MILKYTRACKER_VERSION_STRING);
 		root=t.screen->getControlByID(base+EditorPanel);
 		// Classic history, meters and trace use the native MUI visualizer.
 		// Keep these indicators disabled until PPUI has equivalent views.
+#ifndef SYNTH
+		ui.find(LiveSynthPage)->enable(false);
+#endif
+		ui.find(NotationPage)->enable(false);
+		ui.find(SampleList)->enable(false);
 		for (int id=History;id<=Trace;++id)
 			t.screen->getControlByID(base+id)->enable(false);
 	}
 	void show(bool on)
 	{
+		if (!on) armed=None;
+		if (active==FilePage) browser.show(tracker.getPatternEditorControl(),on);
 		root->show(on);
 		if (on) update(true);
 	}
@@ -75,13 +535,23 @@ public:
 			doc.getInstrumentName(instrument,instrumentName,22);
 		bool recording=tracker.recorderLogic->getRecordMode();
 		bool advance=tracker.getPatternEditorControl()->getRowInsertAdd()!=0;
+		const int bank=doc.getPatternEditor()->getCursor().channel&~15;
+		if (bank!=shownBank) force=true;
+		shownBank=bank;
+		if (active==RangePage) {
+			auto &s=doc.getPatternEditor()->getSelection();
+			if (selectionStart!=s.start || selectionEnd!=s.end) force=true;
+			selectionStart=s.start;
+			selectionEnd=s.end;
+		}
 		unsigned mask=0;
 		for (int i=0;i<16;++i)
-			if (i>=h.channum || tracker.muteChannels[i]) mask|=1u<<i;
+			if (bank+i>=h.channum || tracker.muteChannels[bank+i]) mask|=1u<<i;
 		const int pattern=doc.getCurrentPatternIndex();
 		const int currentOctave=doc.getPatternEditor()->getCurrentOctave();
 		char song[64]={};
 		doc.getTitle(song,ModuleEditor::MAX_TITLETEXT);
+		if (refreshFields) { force=true; refreshFields=false; }
 		if (!force && !(view.link!=next.link) && block==pattern && ins==instrument && !std::strcmp(name,instrumentName) &&
 		    octave==currentOctave && chord==tracker.mapChord && !std::strcmp(title,song) &&
 		    recording==entry && advance==spacing && mask==muted && next.order==view.order &&
@@ -114,30 +584,89 @@ public:
 		std::snprintf(text,sizeof(text),"%d%d",octave-1,octave);
 		ui.setButtonText(CycleOctave,text);
 		ui.select(ToggleChord,chord);
-		ui.select(PlayPage,true);
+		for (int i=PlayPage;i<=RangePage;++i) ui.select(i,active==i);
 		ui.select(ToggleEntry,entry);
 		ui.select(AutoSpace,spacing);
 		muted=mask;
 		for (int i=0;i<16;++i) {
 			auto *key=tracker.screen->getControlByID(base+Mute0+i);
-			key->enable(i<h.channum);
+			key->enable(bank+i<h.channum);
 			ui.select(Mute0+i,!(muted&(1u<<i)));
 		}
+		refresh();
 		if (!tracker.screen->getModalControl()) tracker.screen->paintControl(root);
 	}
 
 	pp_int32 handleEvent(PPObject *sender,PPEvent *event) override
 	{
+		if (active==FilePage && (sender==static_cast<PPControl *>(browser.list) || event->getID()==eFileSystemChanged)) {
+			if (event->getID()==eFileSystemChanged) browser.scan();
+			else if (event->getID()==eSelection || event->getID()==eConfirmed)
+				browser.select(event->getID()==eConfirmed);
+			else return 0;
+			update(true);
+			tracker.screen->paintControl(browser.list);
+			return 0;
+		}
 		if (event->getID()!=eCommand && event->getID()!=eValueChanged) return 0;
 		auto *control=static_cast<PPControl *>(sender);
-		int value=event->getID()==eValueChanged ? static_cast<PPSlider *>(control)->getCurrentValue() : 0;
-		auto action=options.resolve(Action(control->getID()-base),value,view);
+		int id=control->getID();
+		int value=0;
+		const bool child=id>=pageBase;
+		const int local=child ? id-pageBase-stride*(active-PlayPage) : id-base;
+		if (local<=None || local>=ActionCount) return 0;
+		auto action=Action(local);
+		std::string text;
+		if (event->getID()==eValueChanged) {
+			if (action==SetBPM || action==SetTicks || action==SetPlayTranspose || action==SampleLevel ||
+			    (action>=RedLevel && action<=BlueLevel)) {
+				value=static_cast<PPSlider *>(control)->getCurrentValue();
+			} else {
+				if (!child || !page()) return 0;
+				auto *field=static_cast<PPListBox *>(control);
+				text=field->getItem(0).getStrBuffer();
+				refreshFields=true;
+				if (action!=InstrumentName && action!=SetAnnotation && action!=Directory && action!=AcceptFile) {
+					char *end=nullptr;
+					const long n=std::strtol(text.c_str(),&end,10);
+					if (end==text.c_str() || *end || n< -99999999 || n>99999999) return 0;
+					value=int(n);
+					if (action==EchoDistance || action==EchoMinimum)
+						value=std::max(1,std::min(action==EchoDistance ? 999 : 64,value));
+				}
+			}
+		} else if (action==PitchUp || action==PitchDown) value=1;
+		if (!child) action=options.resolve(action,value,view);
+		if (child && active==FilePage && browser.handle(action,text)) {
+			update(true);
+			tracker.screen->paintControl(browser.list);
+			return 0;
+		}
+		if (child && active==MiscPage && misc(action,value)) {
+			update(true);
+			return 0;
+		}
+		if (child && MEDPageState::handles(action)) {
+			run(action,value,text.c_str());
+			return 0;
+		}
 		if (action!=None) tracker.medAction(action,value);
 		update(true);
 		return 0;
 	}
 	const MEDPlayView &current() const { return view; }
 };
+
+Action Tracker::medPad(unsigned raw) const
+{
+	if (!medPanel || !medLayout) return MEDKeys::keypad(raw,false,true);
+	if (raw==0x40) return medPanel->spaceDelete && !playerController->isPlaying() ? EraseNote : None;
+	return MEDKeys::keypad(raw,medPanel->instrumentPad,medPanel->map2);
+}
+
+void Tracker::resetMEDDocument() { if (medPanel) medPanel->resetDocument(); }
+bool Tracker::editingMEDField() const { return medPanel && medPanel->editing(); }
+bool Tracker::pickMEDNote(PPEvent *event) { return medPanel && medPanel->pick(event); }
 
 void Tracker::showMEDPanel(bool show)
 {
@@ -164,8 +693,9 @@ bool Tracker::medAction(Action action,int value)
 	auto *grid=getPatternEditorControl();
 	const bool stopped=!playerController->isPlaying();
 	int order=getOrderListBoxIndex();
+	const int bank=medLayout ? pos.channel&~15 : 0;
 	if (action>=Mute0 && action<=Mute15) {
-		const int i=action-Mute0;
+		const int i=bank+action-Mute0;
 		if (i<int(doc.getNumChannels())) {
 			muteChannels[i]=!muteChannels[i];
 			playerController->muteChannel(i,muteChannels[i]);
@@ -175,7 +705,51 @@ bool Tracker::medAction(Action action,int value)
 		}
 		return true;
 	}
+	if (medPanel && medLayout && action>=PlayPage && action<=RangePage) {
+		medPanel->open(action);
+		return true;
+	}
+	if (medPanel && medLayout && (action==LoadInstrument || action==Open || action==Save)) {
+		medPanel->open(FilePage,action);
+		return true;
+	}
+	if (medPanel && medLayout && ((action>=PadTracks && action<=SpaceDelete) ||
+	    (action>=ClearProgram && action<=PickBuffer) || (action>=PadInstrument0 && action<=WriteKey9) ||
+	    action==PadBank)) return medPanel->editKey(action);
+	if (action>=EditOctave1 && action<=EditOctave9) {
+		setOctave(1+action-EditOctave1);
+		return true;
+	}
 	switch (action) {
+	case TracksOn: case TracksOff:
+		for (int i=0;i<16 && bank+i<int(doc.getNumChannels());++i)
+			if (bool(muteChannels[bank+i])!=(action==TracksOff)) medAction(Action(Mute0+i));
+		break;
+	case SetSpacing:
+		if (value>=1 && value<=16) {
+			mapSpacing=value;
+			if (grid->getRowInsertAdd()) grid->setRowInsertAdd(value);
+			updatePatternAddAndOctave();
+		}
+		break;
+	case FirstInstrument: case LastInstrument: case LastUsedInstrument: {
+		int i=action==FirstInstrument ? 0 : doc.getNumInstruments()-1;
+		if (action==LastUsedInstrument) {
+			for (;i>0;--i) {
+				int j=0;
+				while (j<doc.getNumSamples(i) && !doc.getSampleInfo(i,j)->samplen) ++j;
+				if (j<doc.getNumSamples(i)) break;
+			}
+		}
+		if (i>=0 && i<doc.getNumInstruments()) {
+			listBoxInstruments->setSelectedIndex(i);
+			selectInstrument(i+1);
+		}
+		break;
+	}
+	case ClearInstrument: sectionInstruments->handleZapInstrument(); break;
+	case LoadInstrument: loadType(FileTypes::FileTypeSongAllInstruments); break;
+	case LoadSample: loadType(FileTypes::FileTypeSongAllSamples); break;
 	case Play: playerLogic->playSong(0,0); break;
 	case Stop: eventKeyDownBinding_Stop(); break;
 	case PlayBlock: eventKeyDownBinding_PlayPattern(); break;
@@ -241,25 +815,31 @@ bool Tracker::medAction(Action action,int value)
 		applyMEDPlayAction(doc,playerController,medPanel->current(),action,value,true);
 		updateSpeed();
 		break;
-	case PlayPage: case PatternPage: eventKeyDownBinding_InvokeMainScreen(); break;
-	case FilePage: eventKeyDownBinding_InvokeSectionDiskMenu(); break;
+	case PatternPage:
+		if (medPanel && medLayout) medPanel->pattern();
+		else eventKeyDownBinding_InvokeMainScreen();
+		break;
 	case Open: eventKeyDownBinding_Open(); break;
 	case Save: eventKeyDownBinding_Save(); break;
-	case InstrumentPage: case Instruments: eventKeyDownBinding_InvokeSectionInstruments(); break;
-	case SampleList: case Samples: eventKeyDownBinding_InvokeSectionSamples(); break;
-	case LiveSynthPage:
-		eventKeyDownBinding_InvokeSectionSamples();
-		sectionSamples->getSampleEditorControl()->invokeSynth();
+	case Instruments: eventKeyDownBinding_InvokeSectionInstruments(); break;
+	case Samples: eventKeyDownBinding_InvokeSectionSamples(); break;
+#ifdef SYNTH
+	case MEDSynth: case MEDHybrid: case LiveSynthPage: case MessageEditor:
+		if (screen->getModalControl()) return false;
+		delete dialog;
+		dialog=new DialogInstrumentSynth(screen,nullptr,doc,*playerMaster,action==LiveSynthPage ? MEDSynth : action);
+		dialog->show();
 		break;
+#endif
 	case EditorHelp: eventKeyDownBinding_InvokeHelp(); break;
 	case MidiSettings: showMidiPage(false); break;
 	case InstrumentMidi: showMidiPage(true); break;
 	case Settings: eventKeyDownBinding_InvokeSectionSettings(); break;
-	case Quick: case MiscPage: eventKeyDownBinding_InvokeSectionQuickOptions(); break;
-	case BlockPage: case EditPage: case RangePage: case Advanced:
+	case Quick: eventKeyDownBinding_InvokeSectionQuickOptions(); break;
+	case Advanced:
 		eventKeyDownBinding_InvokeSectionAdvancedEdit(); break;
-	case Volume: case VolumePage: eventKeyDownBinding_InvokePatternToolVolumeScalePattern(); break;
-	case Transpose: case TransposePage: eventKeyDownBinding_InvokeSectionTranspose(); break;
+	case Volume: eventKeyDownBinding_InvokePatternToolVolumeScalePattern(); break;
+	case Transpose: eventKeyDownBinding_InvokeSectionTranspose(); break;
 	case Optimize: eventKeyDownBinding_InvokeSectionOptimize(); break;
 	case About: eventKeyDownBinding_InvokeSectionAbout(); break;
 	default: return false;

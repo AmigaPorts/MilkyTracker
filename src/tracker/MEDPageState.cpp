@@ -1,4 +1,7 @@
 #include "MEDPageState.h"
+#include "PatternTools.h"
+#include "MEDEffect.h"
+#include <cstdio>
 #include "ModuleEditor.h"
 #include "PatternEditor.h"
 #include "SampleEditor.h"
@@ -8,6 +11,78 @@
 #include <cstring>
 
 using namespace TrackerActions;
+
+void MEDPageState::cell(char *out, const mp_ubyte *slot, unsigned effects, bool classic, bool med, bool decimal)
+{
+	char note[4]="---";
+	if (slot[0] && slot[0]<PatternTools::getNoteOffNote())
+		PatternTools::getNoteName(note,med && slot[0]>24 ? slot[0]-24 : slot[0]);
+	else if (slot[0]) strcpy(note,"OFF");
+	int command=0, param=0;
+	for (unsigned j=0; j<effects; ++j) {
+		int e=slot[2+j*2], v=slot[3+j*2];
+		if (!e && !v) continue;
+		if (e==XModule::MEDSynthJump) { command=classic?14:32; param=v; }
+		else if (classic && e==MEDEffect::Dump) { command=0x10; param=v; }
+		else if (classic && e==0x30 && v<=1) { command=15; param=0xf9-v; }
+		else if (e==0x1c) { command=9; param=v; }
+		else if (e==0x0c) { command=12; param=(v*64+127)/255; }
+		else {
+			PatternTools::convertEffectsToFT2(e,v);
+			command=e;
+			param=v;
+		}
+	}
+	if (decimal && command==12) param=(param/10)*16+param%10;
+	const int number=slot[1];
+	if (!classic) {
+		// The standard editor uses hexadecimal instrument numbers and a
+		// one-character effect column. The classic editor uses MED notation.
+		static const char digits[]="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+		memcpy(out,slot[0]?note:"...",3);
+		out[3]=' ';
+		out[4]=number?digits[number>>4]:'.';
+		out[5]=number?digits[number&15]:'.';
+		out[6]=' ';
+		out[7]=command || param ? digits[command>=0 && command<36 ? command : 0] : '.';
+		out[8]=command || param ? digits[(param>>4)&15] : '.';
+		out[9]=command || param ? digits[param&15] : '.';
+		return;
+	}
+	// MED uses a five-bit digit and a leading 1 for instruments 32–63.
+	// Use the last blank in the same field for larger tracker numbers.
+
+	if (!slot[0] && number) note[1]='|';
+	snprintf(out,10,"%.3s%c%c%02X%02X",note,number<32?' ':instrumentDigit(number>>5),
+	         instrumentDigit(number),command&255,param&255);
+}
+
+bool MEDPageState::programCommand(PatternEditor &edit,Action action)
+{
+	if (!edit.getPattern()) return false;
+	const auto &p=*edit.getPattern();
+	const auto &pos=edit.getCursor();
+	const int track=pos.channel,row=pos.row;
+	if (action>=PickKey0 && action<=PickKey9) {
+		program.select(action-PickKey0);
+		action=PickNote;
+	}
+	switch (action) {
+	case PrevProgram: case NextProgram: program.cycle(action==NextProgram?1:-1); break;
+	case NumberProgram: program.cycle(0); break;
+	case LeftProgram: case RightProgram: program.select(action==LeftProgram?10:11); break;
+	case ClearProgram: program.clear(); break;
+	case PickBuffer: program.pickBuffer(blockBuffer); break;
+	case PickRange: {
+		auto &s=edit.getSelection();
+		if (s.isValid()) program.pick(p,s.start.channel,s.start.row,s.end.channel,s.end.row);
+		break;
+	}
+	case PickNote: program.pick(p,track,row,track,row); break;
+	default: return false;
+	}
+	return true;
+}
 
 InstrumentView MEDPageState::instrumentDetails(ModuleEditor *editor)
 {
@@ -356,28 +431,27 @@ struct Command
 	void widthCommand(Action action) {
 		auto &doc=*editor;
 		auto &edit=*doc.getPatternEditor();
-			if (player->isPlaying()) return;
-			unsigned width=4*(1+action-Width4);
-			TXMPattern *p=edit.getPattern();
-			if (!p || !p->patternData || width>p->channum) return;
-			const unsigned bytes=2+2*p->effnum;
-			const unsigned tail=(p->channum-width)*bytes;
-			bool used=false;
-			for (unsigned r=0;r<p->rows && !used;++r) {
-				const mp_ubyte *data=p->patternData+(r*p->channum+width)*bytes;
-				for (unsigned i=0;i<tail && !used;++i) used=data[i]!=0;
-			}
-			if (used && !confirm("Delete notes outside the new block width?")) return;
-			if (used) for (unsigned r=0;r<p->rows;++r)
-				memset(p->patternData+(r*p->channum+width)*bytes,0,tail);
-			doc.extendBlockWidth(width);
-			p->medTracks=width;
-			if (unsigned(edit.getCursor().channel)>=width) edit.getCursor().channel=width-1;
-			state.firstTrack=0;
-			doc.setChanged();
-			state.estimate=-1;
-			return;
+		if (player->isPlaying()) return;
+		unsigned width=4*(1+action-Width4);
+		TXMPattern *p=edit.getPattern();
+		if (!p || !p->patternData || width>p->channum) return;
+		const unsigned bytes=2+2*p->effnum;
+		const unsigned tail=(p->channum-width)*bytes;
+		bool used=false;
+		for (unsigned r=0;r<p->rows && !used;++r) {
+			const mp_ubyte *data=p->patternData+(r*p->channum+width)*bytes;
+			for (unsigned i=0;i<tail && !used;++i) used=data[i]!=0;
 		}
+		if (used && !confirm("Delete notes outside the new block width?")) return;
+		if (used) for (unsigned r=0;r<p->rows;++r)
+			memset(p->patternData+(r*p->channum+width)*bytes,0,tail);
+		doc.extendBlockWidth(width);
+		p->medTracks=width;
+		if (unsigned(edit.getCursor().channel)>=width) edit.getCursor().channel=width-1;
+		state.firstTrack=0;
+		doc.setChanged();
+		state.estimate=-1;
+	}
 };
 }
 

@@ -2031,6 +2031,7 @@ bool Tracker::messageBoxEventListener(pp_int32 messageBoxID, pp_int32 messageBox
 ///////////////////////////////////////////////////////////
 bool Tracker::isActiveEditing()
 {
+	if (editingMEDField()) return true;
 	// check for focus of song title edit field
 	PPContainer* container = static_cast<PPContainer*>(screen->getControlByID(CONTAINER_ABOUT));
 	PPListBox* listBox = static_cast<PPListBox*>(container->getControlByID(LISTBOX_SONGTITLE));

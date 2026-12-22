@@ -134,7 +134,6 @@ void buildMEDEditorLayout(TrackerUI &ui,int width,const char *title)
 	};
 	for (int i=0;i<15;++i) {
 		auto page=medPageKey(i);
-		if (page.id==NotationPage) { page.id=EditorHelp; page.text="HELP"; }
 		ui.create(page);
 	}
 	ui.create({U::Label,OrderValue,6,67,74,8,"",0});
@@ -155,6 +154,7 @@ void buildMEDEditorLayout(TrackerUI &ui,int width,const char *title)
 	key(Advanced,234,84,98,14,"ADV. EDIT");
 	key(Optimize,332,84,98,14,"OPTIMIZE");
 	key(About,430,84,98,14,"ABOUT");
+	key(EditorHelp,566,101,70,13,"HELP");
 	key(Instruments,528,84,108,14,"INSTRUMENTS");
 	ui.create({U::Label,SongTitleValue,6,103,360,8,"",0});
 	ui.endPanel();
