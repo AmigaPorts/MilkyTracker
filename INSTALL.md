@@ -138,6 +138,15 @@ The app is in `cmake-build-debug/src/tracker/MilkyTracker.app`.
 The correct way to build a release .DMG for macOS is to run the `build.sh`
 script.
 
+## Desktop synchronization
+
+Linux and macOS builds include the **Ableton Link** page in the synth
+editor. Link stays offline until you enable it and apply the change.
+Use **Create session** to start a session, or leave it off to follow an
+existing peer. **Start / stop in** and **Start / stop out** are independent.
+A value of zero for **Send BPM** keeps the current tempo. Set
+`-DDESKTOP_LINK=OFF` at configure time to omit Link support.
+
 ## Rebuilding internal documentation + default addons file 
 
 The following scripts (rarely) need to be run when one of these file changes:

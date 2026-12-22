@@ -31,7 +31,7 @@
 #include "PlayerController.h"
 #include "MidiStream.h"
 #ifdef MILKY_LINK
-#include "amiga/AmigaLink.h"
+#include "TrackerLink.h"
 #endif
 #include "PlayerMaster.h"
 #ifdef MILKY_CAMD
@@ -330,10 +330,14 @@ PlayerController::PlayerController(MasterMixer* mixer, bool fakeScopes) :
 	player = new PlayerSTD(mixer->getSampleRate(), playerStatusTracker);
 #ifdef MILKY_CAMD
 	midi=AmigaMIDI::createStream();
+#elif defined(MILKY_LINK) && !defined(AMIGA_ARCH)
+	// Install the stream before the device can start mixing.
+	midi=new MidiStream(false,false,0);
+	midi->useLinkQueue(TrackerLink::audioTime);
 #endif
 	player->setMidiStream(midi);
 #ifdef MILKY_LINK
-	if (AmigaLink::enabled() && !(midi && midi->clockIn)) followLink(true);
+	if (TrackerLink::enabled() && !(midi && midi->clockIn)) followLink(true);
 #endif
 	player->setPlayMode(PlayerBase::PlayMode_FastTracker2);
 	player->resetMainVolumeOnStartPlay(false);
@@ -371,6 +375,9 @@ PlayerController::PlayerController(MasterMixer* mixer, bool fakeScopes) :
 
 PlayerController::~PlayerController()
 {
+#ifdef MILKY_LINK
+	TrackerLink::detach(*this);
+#endif
 	delete[] mixerDataCache;
 
 	if (player)
@@ -415,7 +422,7 @@ void PlayerController::playSongFromUI(mp_sint32 order,mp_sint32 row,bool *muted)
 {
 	playSong(order,row,muted);
 #ifdef MILKY_LINK
-	if (isPlaying()) AmigaLink::sendTransport(*this,true);
+	if (isPlaying()) TrackerLink::sendTransport(*this,true);
 #endif
 }
 
@@ -423,7 +430,7 @@ void PlayerController::playPatternFromUI(mp_sint32 pattern,mp_sint32 order,mp_si
 {
 	playPattern(pattern,order,row,muted);
 #ifdef MILKY_LINK
-	if (isPlaying()) AmigaLink::sendTransport(*this,true);
+	if (isPlaying()) TrackerLink::sendTransport(*this,true);
 #endif
 }
 
@@ -545,7 +552,7 @@ void PlayerController::stopInternal(bool bResetMainVolume,bool userCommand)
 
 #ifdef MILKY_LINK
 	const bool localStop=userCommand && midi && midi->linkIn && isPlaying() && !playRowOnly;
-	const unsigned finalClocks=localStop ? AmigaLink::sendTransport(*this,false) : 0;
+	const unsigned finalClocks=localStop ? TrackerLink::sendTransport(*this,false) : 0;
 #endif
 	if (!suspended)
 		criticalSection->enter(false);

@@ -54,7 +54,7 @@
 #include "AmigaApplication.h"
 #include "AmigaMIDI.h"
 #ifdef MILKY_LINK
-#include "AmigaLink.h"
+#include "TrackerLink.h"
 #endif
 #include "Log.h"
 #ifdef MILKY_MUI
@@ -941,7 +941,7 @@ static int boot(int argc, char * argv[])
 			puts("LINKCREATE needs a tempo from 20 to 999 BPM.");
 			return 5;
 		}
-		if (const char *error=AmigaLink::open(args.linkPort ? *args.linkPort : 0,
+		if (const char *error=TrackerLink::open(args.linkPort ? *args.linkPort : 0,
 		                                     {args.linkStart!=0,args.linkSend!=0},
 		                                     args.linkCreate ? *args.linkCreate : 0)) {
 			puts(error);
@@ -1138,7 +1138,7 @@ int main2(int argc, char * argv[])
 								if(!ret) {
 									ret = boot(argc, argv);
 #ifdef MILKY_LINK
-									AmigaLink::close();
+									TrackerLink::close();
 #endif
 								}
 

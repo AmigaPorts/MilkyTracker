@@ -5,7 +5,7 @@
 #include "ClassicPreferences.h"
 #include "NoteEvents.h"
 #ifdef MILKY_LINK
-#include "AmigaLink.h"
+#include "TrackerLink.h"
 #endif
 #ifdef MILKY_CAMD
 #include "AmigaMIDI.h"
@@ -1985,7 +1985,7 @@ public:
 			if (recording && !player->isPlayingPattern()) recording=false;
 			bool midiChanged=false;
 #ifdef MILKY_LINK
-			midiChanged=AmigaLink::service(*player);
+			midiChanged=TrackerLink::service(*player);
 #endif
 #ifdef MILKY_CAMD
 			midiChanged|=AmigaMIDI::service(*player,this,[](void *session,int note,int volume) {

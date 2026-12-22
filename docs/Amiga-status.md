@@ -100,7 +100,9 @@ XM export rejects MED blocks over 256 rows when included in the output.
 ## MIDI and Link
 
 These features are optional on **AmigaOS 3.x** and accessible from PPUI
-and both MUI layouts. PPC support and full desktop integration remain outstanding.
+and both MUI layouts. Linux and macOS now build the same
+[Link session controller](../src/tracker/TrackerLink.cpp) for PPUI.
+PPC support and full desktop integration remain outstanding.
 
 - [CAMD](Amiga.md#camd-midi-on-amigaos-3x) handles notes and clock in both
   directions, transport, output division from 1 to 24, controllers, pitch
@@ -110,7 +112,9 @@ and both MUI layouts. PPC support and full desktop integration remain outstandin
 - [Ableton Link](Amiga.md#ableton-link-on-amigaos-3x) can join or create
   IPv4 sessions, follow beat phase, change tempo and send or receive transport.
   Link and MIDI clock input are mutually exclusive. MIDI clock output can
-  follow Link, including at half rate.
+  follow Link, including at half rate. The Linux receiver followed a local
+  SDK peer at 125 BPM for 144 pulses and produced 72 MIDI clock events
+  between Start and Stop. This test ended at the software MIDI queue.
 - Tests used a guest CAMD peer and the official Link SDK with a local
   multicast forwarder for FS-UAE. Physical MIDI and DAWs on a real LAN
   still need testing.

@@ -198,6 +198,45 @@ void audioDeadlines()
 	CHECK(!stream.due(false));
 }
 
+void desktopClock()
+{
+	LinkClock clock;
+	CHECK(clock.create(125,host,{0x7f000001,42001}));
+	MidiStream stream(false,true,2);
+	stream.useLinkQueue(readTime);
+	stream.linkIn=true;
+	stream.start();
+	auto poll=[&](int t) {
+		const auto step=clock.advance(host+t,true,true);
+		stream.publishLink(step.pulses,step.window);
+	};
+	// Several UI polls before one audio callback must retain all pulses.
+	poll(0);
+	poll(20000);
+	poll(41000);
+	audioNow=uint32_t(host+41000);
+	CHECK(stream.pendingPulses());
+	for (int i=0;i<3;++i) {
+		CHECK(stream.due(false));
+		stream.tick();
+	}
+	CHECK(!stream.due(false));
+	audioNow=uint32_t(host+60000);
+	CHECK(stream.due(false));
+	stream.tick();
+	poll(61000);
+	CHECK(!stream.due(false));
+	poll(81000);
+	stream.finishLinkClock(0);
+	stream.stop();
+	unsigned msg;
+	CHECK(stream.pop(msg) && msg==0xfa000000);
+	for (int i=0;i<3;++i) CHECK(stream.pop(msg) && msg==0xf8000000);
+	CHECK(stream.pop(msg) && msg==0xfc000000 && !stream.pop(msg));
+	stream.start();
+	CHECK(!stream.pendingPulses() && !stream.due(false));
+}
+
 void scheduledStop()
 {
 	LinkClock clock;
@@ -471,6 +510,7 @@ int main()
 	transport();
 	delayedFrames();
 	audioDeadlines();
+	desktopClock();
 	scheduledStop();
 	sendTransport();
 	tempoEdit();

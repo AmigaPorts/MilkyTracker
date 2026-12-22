@@ -22,6 +22,9 @@
 
 #include "Tracker.h"
 #include "TrackerUI.h"
+#if defined(MILKY_LINK) && !defined(AMIGA_ARCH)
+#include "TrackerLink.h"
+#endif
 #include "TrackerConfig.h"
 #include "TabManager.h"
 #include "PlayerController.h"
@@ -211,6 +214,9 @@ Tracker::Tracker(bool small) :
 
 Tracker::~Tracker()
 {
+#if defined(MILKY_LINK) && !defined(AMIGA_ARCH)
+	TrackerLink::close();
+#endif
 	delete eventKeyDownBindingsMilkyTracker;
 	delete eventKeyDownBindingsFastTracker;
 
@@ -558,6 +564,9 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 	}
 	else if (event->getID() == eTimer)
 	{
+#if defined(MILKY_LINK) && !defined(AMIGA_ARCH)
+		if (playerController) TrackerLink::service(*playerController);
+#endif
 		doFollowSong();
 	}
 	else if (!smallLayout && event->getID() == eLMouseDown)

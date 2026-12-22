@@ -5,7 +5,8 @@
 #include <cstring>
 
 #include "MidiRoute.h"
-#include "LinkPulseWindow.h"
+#include "LinkPulseQueue.h"
+#include <memory>
 
 // One replayer producer, one serialized consumer. CAMD calls must never
 // run in the mixer. Status occupies the high byte, as in CAMD MidiMsg.
@@ -29,12 +30,24 @@ class MidiStream
 	unsigned pendingTransport=0;
 	std::atomic<unsigned> running{0};
 
+	std::unique_ptr<LinkPulseQueue> linkQueue;
 	LinkPulseWindow window={};
 	uint32_t (*readMicros)()=nullptr;
 	unsigned projected=0;
 
+	void receiveLink()
+	{
+		unsigned count;
+		LinkPulseWindow next;
+		if (linkQueue && linkQueue->take(count,next)) scheduleLink(count,next,readMicros);
+	}
+
 	void resetClock()
 	{
+		if (linkQueue) {
+			unsigned ignored;
+			linkQueue->take(ignored,window);
+		}
 		pulses.store(0);
 		window={};
 		projected=0;
@@ -82,7 +95,7 @@ public:
 	// Internal queue markers use status bytes below the MIDI range.
 	enum { DumpRequest=1, EndDumps=2 };
 	bool clockIn;
-	bool linkIn=false;
+	std::atomic<unsigned> linkIn{0};
 	bool external() const { return clockIn || linkIn; }
 	const bool output;
 	unsigned divisor; // zero disables clock output
@@ -112,6 +125,16 @@ public:
 	{
 		if (external() && running && pulses.load()<96) pulses.fetch_add(1);
 	}
+	// Desktop mixers run on a different thread from the socket poll.
+	void useLinkQueue(uint32_t (*micros)())
+	{
+		readMicros=micros;
+		linkQueue.reset(new LinkPulseQueue);
+	}
+	void publishLink(unsigned count,const LinkPulseWindow &next)
+	{
+		if (linkIn && running) linkQueue->publish(count,next);
+	}
 	// Publish under the platform's audio exclusion mechanism. All socket
 	// handling and timeline arithmetic happen before entering this method.
 	void scheduleLink(unsigned count,const LinkPulseWindow &next,uint32_t (*micros)())
@@ -124,10 +147,11 @@ public:
 		window.deadline+=projected*window.period;
 		readMicros=micros;
 	}
-	bool pendingPulses() const { return pulses.load()!=0; }
+	bool pendingPulses() const { return pulses.load()!=0 || (linkQueue && linkQueue->pending()); }
 	bool due(bool internal)
 	{
 		if (!external() || !running) return internal;
+		if (linkIn) receiveLink();
 		if (pulses.load()) {
 			pulses.fetch_sub(1);
 			return true;
@@ -155,6 +179,7 @@ public:
 	void finishLinkClock(unsigned additional)
 	{
 		if (!linkIn || !running || !divisor || pendingTransport) return;
+		receiveLink();
 		const unsigned remaining=pulses.exchange(0)+reconcile(additional);
 		if (remaining>24) return; // discard stale backlog from suspended audio
 		for (unsigned i=0;i<remaining;++i) tick();

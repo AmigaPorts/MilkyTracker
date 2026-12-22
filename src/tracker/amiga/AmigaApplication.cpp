@@ -11,7 +11,7 @@
 #include "PlayerMaster.h"
 #include "PlayerController.h"
 #ifdef MILKY_LINK
-#include "AmigaLink.h"
+#include "TrackerLink.h"
 #endif
 #ifdef MILKY_CAMD
 #include "AmigaMIDI.h"
@@ -139,12 +139,12 @@ void AmigaApplication::serviceMidi()
 	if (!tracker || !tracker->playerController) return;
 	if (!tracker->playerController->midiStream()
 #ifdef MILKY_LINK
-	    && !AmigaLink::enabled()
+	    && !TrackerLink::enabled()
 #endif
 	   ) return;
 	globalMutex->lock();
 #ifdef MILKY_LINK
-	AmigaLink::service(*tracker->playerController);
+	TrackerLink::service(*tracker->playerController);
 #endif
 #ifdef MILKY_CAMD
 	AmigaMIDI::service(*tracker->playerController,tracker,[](void *context,int note,int volume) {

@@ -1,20 +1,25 @@
-#include "AmigaLink.h"
+#include "TrackerLink.h"
 #include "LinkReceiver.h"
 #include "PlayerController.h"
 #include "MidiStream.h"
+#ifdef AMIGA_ARCH
 #include "BasicTypes.h"
-#include "Log.h"
-#include <cstdio>
+#include "amiga/Log.h"
 #include <proto/timer.h>
 #include <proto/exec.h>
+#else
+#include <chrono>
+#include <cstdio>
+#endif
 
 namespace {
 LinkReceiver receiver;
-AmigaLink::Transport directions={};
+TrackerLink::Transport directions={};
 unsigned forwardingPort=0;
 PlayerController *current=nullptr;
 int64_t stopDeadline=0;
 
+#ifdef AMIGA_ARCH
 uint32_t audioTime()
 {
 	timeval now;
@@ -28,9 +33,20 @@ int64_t currentTime()
 	GetSysTime(&now);
 	return int64_t(now.tv_secs)*1000000+now.tv_micro;
 }
+#else
+int64_t currentTime()
+{
+	using namespace std::chrono;
+	return duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
+}
+#endif
 }
 
-const char *AmigaLink::open(unsigned localPort,Transport transport,unsigned createBpm)
+#ifndef AMIGA_ARCH
+uint32_t TrackerLink::audioTime() { return uint32_t(currentTime()); }
+#endif
+
+const char *TrackerLink::open(unsigned localPort,Transport transport,unsigned createBpm)
 {
 	const bool wasOpen=receiver.active();
 	if (const char *error=receiver.open(localPort)) return error;
@@ -43,7 +59,7 @@ const char *AmigaLink::open(unsigned localPort,Transport transport,unsigned crea
 	return nullptr;
 }
 
-void AmigaLink::close()
+void TrackerLink::close()
 {
 	current=nullptr;
 	directions={};
@@ -51,13 +67,21 @@ void AmigaLink::close()
 	receiver.close();
 }
 
-bool AmigaLink::enabled() { return receiver.active(); }
-bool AmigaLink::participating() { return receiver.participating(); }
-unsigned AmigaLink::peers() { return receiver.peers(); }
-AmigaLink::Transport AmigaLink::transport() { return directions; }
-unsigned AmigaLink::bpm() { return receiver.bpm(); }
+void TrackerLink::detach(PlayerController &player)
+{
+	if (current!=&player) return;
+	current=nullptr;
+	stopDeadline=0;
+	receiver.disarm();
+}
 
-unsigned AmigaLink::sendTransport(PlayerController &player,bool play)
+bool TrackerLink::enabled() { return receiver.active(); }
+bool TrackerLink::participating() { return receiver.participating(); }
+unsigned TrackerLink::peers() { return receiver.peers(); }
+TrackerLink::Transport TrackerLink::transport() { return directions; }
+unsigned TrackerLink::bpm() { return receiver.bpm(); }
+
+unsigned TrackerLink::sendTransport(PlayerController &player,bool play)
 {
 	if (!enabled() || current!=&player) return 0;
 	// A user command supersedes any queued remote Stop. No events are
@@ -67,14 +91,18 @@ unsigned AmigaLink::sendTransport(PlayerController &player,bool play)
 	const unsigned due=play ? 0 : receiver.pulsesBeforeStop(now);
 	if (directions.send && receiver.bpm()) {
 		if (const char *error=receiver.setTransport(play,now)) {
+#ifdef AMIGA_ARCH
 			WARN("Link transport: %s",error);
+#else
+			std::fprintf(stderr,"Link transport: %s\n",error);
+#endif
 		}
 	}
 	if (!play) receiver.disarm();
 	return due;
 }
 
-const char *AmigaLink::configure(PlayerController &player,bool enable,Transport transport,bool create,unsigned rate)
+const char *TrackerLink::configure(PlayerController &player,bool enable,Transport transport,bool create,unsigned rate)
 {
 	if (enable && player.midiStream() && player.midiStream()->clockIn)
 		return "Turn off MIDI clock input first.";
@@ -96,13 +124,20 @@ const char *AmigaLink::configure(PlayerController &player,bool enable,Transport 
 	stopDeadline=0;
 	player.stop();
 	player.followLink(enable);
+	if (enable) current=&player;
 	receiver.disarm();
 	return nullptr;
 }
 
-bool AmigaLink::service(PlayerController &player)
+bool TrackerLink::service(PlayerController &player)
 {
 	auto *stream=player.midiStream();
+	// A background document must not be left waiting on a frozen timeline.
+	if (current && current!=&player) {
+		if (current->isPlaying()) current->stop();
+		current->followLink(false);
+		detach(*current);
+	}
 	// PPUI may switch to a document opened before the clock changed.
 	if (enabled()!=bool(stream && stream->linkIn)) {
 		if (stream && stream->clockIn) return false;
@@ -125,10 +160,14 @@ bool AmigaLink::service(PlayerController &player)
 	}
 	const auto step=receiver.service(micros,player.isPlaying() && !player.isPlayingRowOnly(),directions.receive);
 	if (step.start) player.startExternalSong();
+#ifdef AMIGA_ARCH
 	// Single-CPU OS3. Publish one consistent window to the audio interrupt.
 	Disable();
 	stream->scheduleLink(step.pulses,step.window,audioTime);
 	Enable();
+#else
+	stream->publishLink(step.pulses,step.window);
+#endif
 	if (step.stop) {
 		// Stop clears queued clocks. Let audio consume the final ticks
 		// first, with a timeout in case the audio device is suspended.

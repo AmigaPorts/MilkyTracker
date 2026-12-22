@@ -26,7 +26,7 @@ void releaseSocket(int descriptor)
 sockaddr_in address(uint32_t host,uint16_t port)
 {
 	sockaddr_in result={};
-#ifdef AMIGA_ARCH
+#if defined(AMIGA_ARCH) || defined(__APPLE__)
 	result.sin_len=sizeof result;
 #endif
 	result.sin_family=AF_INET;
