@@ -1,6 +1,8 @@
 // Link v1 fixture with a 125 BPM timeline, a measurement endpoint and
 // optional transport. No network or Amiga runtime is needed.
 #include "LinkClock.h"
+#include "SongGrid.h"
+#include "LiveArrangement.h"
 #include "MidiStream.h"
 #include <cstdio>
 #include <cstdlib>
@@ -113,6 +115,35 @@ void transport()
 	CHECK(!clock.advance(host+2530001,false,true).stop);
 	CHECK(clock.advance(host+4100000,true,true).stop);
 	CHECK(!clock.bpm());
+}
+
+void arrangement()
+{
+	struct Song {
+		struct Header { unsigned ordnum,ord[3]; } header;
+		struct Block { unsigned rows; } phead[2];
+	} song={{3,{1,0,1}},{{32},{64}}};
+	// MIDI SPP 130 = beat 32.5 = row 130 at four rows per beat.
+	SongGrid midi={4,24};
+	SongGrid::Position position;
+	CHECK(midi.locate(song,130,0,4,position));
+	CHECK(position.order==2 && position.row==34);
+	CHECK(!midi.locate(song,160,0,4,position));
+	Bytes packet={'M','T','L','1'};
+	put(packet,960,4);
+	put(packet,2*960,4);
+	put(packet,2*960+480,4);
+	LiveArrangement live;
+	CHECK(!live.read(packet.data(),15) && !live.connected);
+	CHECK(live.read(packet.data(),16) && live.connected && live.start==960);
+	SongGrid med={16,48};
+	CHECK(med.locate(song,live.first,live.length,960,position));
+	CHECK(position.order==1 && position.row==0 && position.length==80);
+	CHECK(!med.locate(song,live.first,live.length+1,960,position));
+	CHECK(!med.locate(song,live.first,4*960,960,position));
+	CHECK(!med.locate(song,0xffffffffu,0xffffffffu,960,position));
+	packet[3]='2';
+	CHECK(!live.read(packet.data(),16));
 }
 
 void launchGrid()
@@ -635,6 +666,7 @@ int main()
 {
 	invalidPackets();
 	transport();
+	arrangement();
 	launchGrid();
 	scaledTempo();
 	delayedFrames();

@@ -396,6 +396,19 @@ void PlayerSTD::setMEDClock(unsigned raw)
 	medClockBPM=h.medTempo(raw);
 }
 
+void PlayerSTD::setRowLoop(mp_uint32 order,mp_uint32 row,mp_uint32 length)
+{
+	rowLoop={};
+	if (!length || !module || order>=module->header.ordnum || poscnt<0 || poscnt>=module->header.ordnum)
+		return;
+	// A Live start marker may precede the brace or lie inside it. Only
+	// the first traversal differs from the length of subsequent repeats.
+	mp_int64 remaining=mp_int64(length)+row-rowcnt;
+	for (unsigned i=poscnt;i<order;++i) remaining+=module->phead[module->header.ord[i]].rows;
+	for (unsigned i=order;i<unsigned(poscnt);++i) remaining-=module->phead[module->header.ord[i]].rows;
+	if (remaining>0) rowLoop={order,row,length,mp_uint32(remaining)};
+}
+
 void PlayerSTD::mix(MixerProxy *proxy)
 {
 	if (midi && midi->linkIn && midi->activeClock() && proxy->getProcessingType()==MixerProxy::MixDown)

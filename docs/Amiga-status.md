@@ -154,8 +154,12 @@ remains outstanding.
   poll interval from 6 to 33 ms shifted measured phase by 13.5 ms before
   the timestamp fix. With the fix, the largest phase error in the same
   Linux loopback test was 0.17 ms. Live 12 does not send loop points over Link.
-  Real Ableton Live and hardware
-  MIDI still need an end-to-end timing check.
+  The optional [Live 12 Remote Script](../INSTALL.md#follow-the-live-12-arrangement-loop-on-the-same-mac)
+  supplies the Arrangement start marker and loop over localhost. A simulated
+  Live set and the Linux tracker verified 16 beats, 12 beats and loop off
+  during playback. MIDI Clock input also accepts Song Position Pointer
+  followed by Continue. Real Ableton Live and hardware MIDI still need an
+  end-to-end timing check.
   Link and MIDI clock input are mutually exclusive. MIDI clock output can
   follow Link, including at half rate. The Linux receiver followed a local
   SDK peer at 125 BPM for 144 pulses and produced 72 MIDI clock events

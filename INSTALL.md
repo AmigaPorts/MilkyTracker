@@ -187,6 +187,30 @@ global quantization. Use **4 beats** for one bar in 4/4. **From beat** and
 **Loop beats** set a [local playback range](docs/Amiga.md#link-launch-and-loop)
 for the next remote start. Leave both at zero for the full song.
 
+#### Follow the Live 12 Arrangement loop on the same Mac
+
+Live 12 sends tempo and transport over Link. The optional
+[MilkyTracker Remote Script](platforms/ableton/MilkyTracker/__init__.py)
+also sends the Arrangement start marker, loop switch and brace positions.
+It requires no MIDI routing or Max for Live.
+
+1. Copy the whole `platforms/ableton/MilkyTracker` folder into
+   `Remote Scripts` inside your Live User Library. Create `Remote Scripts`
+   if needed. The default destination on macOS is
+   `~/Music/Ableton/User Library/Remote Scripts/MilkyTracker/__init__.py`.
+2. Restart Live and open **Settings → Link, Tempo & MIDI**. Select
+   **MilkyTracker** in a free **Control Surface** slot. Leave Input and
+   Output set to **None**. Enable **Link** and **Start Stop Sync**.
+3. In MilkyTracker choose **MIDI → Sync via → Ableton Link**, **In**,
+   **Link start/stop On** and **Apply**. Reopen MIDI. A four-bar loop
+   starting at 1.1.1 in 4/4 should show **Live 0+16**. Check **Live loop off**
+   when the loop switch is off. Start playback from Live.
+
+The script sends only to UDP `127.0.0.1:20809`. While it is connected,
+Live controls the range. Deselect the control surface to return to the
+manual range controls. See [Ableton's installation guide](https://help.ableton.com/hc/en-us/articles/209072009-Installing-third-party-remote-scripts)
+for custom User Library locations.
+
 Use `-DDESKTOP_LINK=OFF` at configure time to omit Link support.
 
 ## Rebuilding internal documentation + default addons file 

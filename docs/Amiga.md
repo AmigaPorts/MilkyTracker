@@ -680,7 +680,10 @@ With MIDI output enabled, a priority 5 Exec task sends queued notes,
 controllers, transport and clocks independently of screen updates. The
 audio interrupt only queues and signals. Input and song-owned MIDI dumps
 stay on the application task. Later events wait for a pending dump to keep
-wire order intact. Continue resumes at row precision.
+wire order intact. MIDI Clock input accepts Song Position Pointer followed
+by Continue. Four pointer units equal one quarter note. Targets must fall
+on whole rows within the song. Start always returns to zero. In Live 12,
+use MIDI Clock Type **Song** to send position changes in MIDI clock mode.
 
 ### Ableton Link on AmigaOS 3.x
 
@@ -710,7 +713,12 @@ The default of **4 beats** matches one bar in 4/4. Both apps can wait up
 to one bar for the same boundary. Stop cancels a pending start.
 
 Live 12's Link transport does not send its Arrangement loop points.
-Set the same range locally in MilkyTracker, counting session beats from
+On the same Mac the optional [Live 12 Remote Script](../INSTALL.md#follow-the-live-12-arrangement-loop-on-the-same-mac)
+reads the Arrangement start marker for the next launch. Moving the brace
+or disabling looping updates the running player. The script does not
+follow Session clip loops or continuous playhead scrubbing.
+
+Without the script, set the range locally, counting session beats from
 zero. Choose **Apply**, then stop and start from Live. The range takes
 effect on that start. It leaves ordinary Play Song and the file unchanged.
 

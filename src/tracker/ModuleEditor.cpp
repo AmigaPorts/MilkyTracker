@@ -908,6 +908,7 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 	{
 		changed = false;
 
+		if (playerController) playerController->midiPosition=-1;
 #ifdef MILKY_LINK
 		// The launch grid belongs to the session, the range to this song.
 		if (playerController) {

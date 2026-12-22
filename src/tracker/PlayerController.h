@@ -34,6 +34,10 @@
 #include "MilkyPlayCommon.h"
 #include "TrackerConfig.h"
 #include "TempoReadout.h"
+#include "SongGrid.h"
+#ifdef MILKY_LINK
+#include "LiveArrangement.h"
+#endif
 
 class XModule;
 class NoteEvents;
@@ -67,6 +71,10 @@ private:
 	class MasterMixer* mixer;
 	class PlayerSTD* player;
 	MidiStream *midi=nullptr;
+#ifdef MILKY_LINK
+	bool linkStarted=false;
+	unsigned liveScale=0;
+#endif
 	class ModuleEditor* moduleEditor;
 	XModule* module;
 	class PlayerCriticalSection* criticalSection;
@@ -126,7 +134,7 @@ public:
 	void playPatternFromUI(mp_sint32 pattern,mp_sint32 order,mp_sint32 row,bool *muted);
 	void stopFromUI();
 	
-	void playSong(mp_sint32 startIndex, mp_sint32 rowPosition, bool* muteChannels, mp_uint32 loopRows=0);
+	void playSong(mp_sint32 startIndex, mp_sint32 rowPosition, bool* muteChannels, const SongGrid::Position &loop={});
 	void playPattern(mp_sint32 index, mp_sint32 songPosition, mp_sint32 rowPosition, bool* muteChannels, bool playRowOnly = false);
 	void setCurrentPatternIndex(mp_sint32 index);
 	void stop(bool bResetMainVolume = true);
@@ -184,12 +192,16 @@ public:
 		unsigned quantum=4,firstBeat=0,loopBeats=0;
 	};
 	LinkLaunch linkLaunch;
+	LiveArrangement live;
+	bool invalidLiveRange=false;
+	void updateArrangement(const LiveArrangement &range,unsigned resolution);
 	bool linkPreroll=false;
-	bool linkRegion(const LinkLaunch &launch,unsigned rows,unsigned resolution,
-	                unsigned &order,unsigned &row,unsigned &length) const;
+	bool linkRegion(const LinkLaunch &launch,unsigned rows,unsigned resolution) const;
 	void startLinkSong(unsigned resolution);
 #endif
-	void startExternalSong() { playSong(0,0,muteChannels); }
+	int midiPosition=-1;
+	void startExternalSong() { midiPosition=-1; playSong(0,0,muteChannels); }
+	void continueExternalSong();
 	void setNoteEvents(NoteEvents *events);
 	void muteChannel(mp_sint32 c, bool m);
 	bool isChannelMuted(mp_sint32 c);

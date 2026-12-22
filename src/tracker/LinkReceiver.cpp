@@ -260,8 +260,45 @@ const char *LinkReceiver::create(unsigned us,int64_t now)
 	return nullptr;
 }
 
+#ifndef AMIGA_ARCH
+LiveArrangement LinkReceiver::pollArrangement(int64_t now,bool enabled)
+{
+	if (!enabled) {
+		releaseSocket(arrangementSocket);
+		arrangementSocket=-1;
+		expiry=0;
+		return arrangement={};
+	}
+	if (arrangementSocket<0) {
+		if (now<expiry) return {};
+		auto local=address(INADDR_LOOPBACK,20809);
+		arrangementSocket=openSocket();
+		if (arrangementSocket<0 || bind(arrangementSocket,reinterpret_cast<sockaddr *>(&local),sizeof local)<0) {
+			releaseSocket(arrangementSocket);
+			arrangementSocket=-1;
+			expiry=now+1000000;
+			return {};
+		}
+	}
+	for (int i=0;i<8;++i) {
+		uint8_t packet[17];
+		sockaddr_in from={};
+		socklen_t length=sizeof from;
+		const int n=recvfrom(arrangementSocket,packet,sizeof packet,0,reinterpret_cast<sockaddr *>(&from),&length);
+		if (n<=0) break;
+		if (ntohl(from.sin_addr.s_addr)==INADDR_LOOPBACK && arrangement.read(packet,n))
+			expiry=now+1500000;
+	}
+	if (now>=expiry) arrangement={};
+	return arrangement;
+}
+#endif
+
 void LinkReceiver::close()
 {
+#ifndef AMIGA_ARCH
+	pollArrangement(0,false);
+#endif
 	leave();
 	releaseSocket(measurement);
 	releaseSocket(discovery);

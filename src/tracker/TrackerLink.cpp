@@ -188,6 +188,10 @@ bool TrackerLink::service(PlayerController &player)
 		receiver.disarm();
 	}
 	const int64_t micros=currentTime();
+#ifndef AMIGA_ARCH
+	player.updateArrangement(receiver.pollArrangement(micros,directions.receive && !output),
+	                         LinkClock::resolution(ratio,false));
+#endif
 	if (stopDeadline) {
 		if (stream->pendingPulses() && micros<stopDeadline) return false;
 		stopDeadline=0;

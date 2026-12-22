@@ -514,10 +514,7 @@ public:
 			chninfo[channel].masterVol=XModule::vol64to255(module->header.trackVolume(channel));
 	}
 
-	void setRowLoop(mp_uint32 order,mp_uint32 row,mp_uint32 length)
-	{
-		rowLoop={order,row,length,length};
-	}
+	void setRowLoop(mp_uint32 order,mp_uint32 row,mp_uint32 length);
 	void setMidiStream(MidiStream *stream) { midi=stream; }
 	void setNoteEvents(NoteEvents *events) { noteEvents=events; }
 	static mp_uint32 referenceFrequency(const TXMSample &sample,const MEDVoice &voice,bool linear);

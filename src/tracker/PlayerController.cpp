@@ -47,7 +47,21 @@
 
 class PlayerStatusTracker : public PlayerSTD::StatusEventListener
 {
+#ifdef MILKY_LINK
+	SongGrid::Position nextLoop;
+	std::atomic<unsigned> loopPending{0};
+#endif
 public:
+#ifdef MILKY_LINK
+	bool queueLoop(const SongGrid::Position &loop)
+	{
+		if (loopPending.load(std::memory_order_acquire)) return false;
+		nextLoop=loop;
+		loopPending.store(1,std::memory_order_release);
+		return true;
+	}
+	void clearLoop() { loopPending.store(0); }
+#endif
 	PlayerStatusTracker(PlayerController& playerController) :
 		playerController(playerController)
 	{
@@ -57,6 +71,12 @@ public:
 	// this is being called from the player callback in a serialized fashion
 	virtual void playerTickStarted(PlayerSTD& player, XModule& module)
 	{
+#ifdef MILKY_LINK
+		if (loopPending.load(std::memory_order_acquire)) {
+			player.setRowLoop(nextLoop.order,nextLoop.row,nextLoop.length);
+			loopPending.store(0,std::memory_order_release);
+		}
+#endif
 		while (rbReadIndex < rbWriteIndex)
 		{
 			mp_sint32 idx = rbReadIndex & (UPDATEBUFFSIZE-1);
@@ -290,6 +310,11 @@ void PlayerController::reset()
 		return;
 
 	// reset internal player variables (effect memory) and looping information
+#ifdef MILKY_LINK
+	playerStatusTracker->clearLoop();
+	linkPreroll=false;
+	linkStarted=false;
+#endif
 	player->BPMCounter = 0;
 	player->reset();
 	// reset mixer channels (stop playing channels)
@@ -447,7 +472,7 @@ void PlayerController::stopFromUI()
 	stopInternal(true,true);
 }
 
-void PlayerController::playSong(mp_sint32 startIndex, mp_sint32 rowPosition, bool* muteChannels, mp_uint32 loopRows)
+void PlayerController::playSong(mp_sint32 startIndex, mp_sint32 rowPosition, bool* muteChannels, const SongGrid::Position &loop)
 {
 	if (!player)
 		return;
@@ -478,10 +503,7 @@ void PlayerController::playSong(mp_sint32 startIndex, mp_sint32 rowPosition, boo
 		this->muteChannels[i] = muteChannels[i];
 	}
 	player->restart(startIndex, rowPosition, false, panning);
-#ifdef MILKY_LINK
-	linkPreroll=false;
-#endif
-	if (loopRows) player->setRowLoop(startIndex,rowPosition,loopRows);
+	if (loop.length) player->setRowLoop(loop.order,loop.row,loop.length);
 	if (midi) midi->start(startIndex || rowPosition);
 	player->setIdle(false);
 	//resetPlayTimeCounter();
@@ -654,42 +676,79 @@ bool PlayerController::followsExternalClock() const
 	return midi && midi->external();
 }
 
+void PlayerController::continueExternalSong()
+{
+	if (midiPosition<0) {
+		continuePlaying();
+		return;
+	}
+	// MIDI SPP units are six clocks, four units per quarter note.
+	const unsigned position=midiPosition;
+	midiPosition=-1;
+	if (!module || !midi) return;
+	const unsigned rows=midi->rowsPerBeat.load();
+	SongGrid grid={rows ? rows : module->header.syncRows(),24};
+	SongGrid::Position point;
+	if (grid.locate(*module,position,0,4,point))
+		playSong(point.order,point.row,muteChannels);
+	else stop();
+}
+
 #ifdef MILKY_LINK
-bool PlayerController::linkRegion(const LinkLaunch &launch,unsigned rows,unsigned resolution,
-                                  unsigned &order,unsigned &row,unsigned &length) const
+bool PlayerController::linkRegion(const LinkLaunch &launch,unsigned rows,unsigned resolution) const
 {
 	if (!module) return false;
-	const auto &h=module->header;
-	if (!rows) rows=h.syncRows();
-	// The range is expressed in the peer's beats, independently of
-	// launch quantization. Require exact rows to avoid drift per wrap.
-	const unsigned units=rows*resolution;
-	const unsigned start=launch.firstBeat*units,span=launch.loopBeats*units;
-	if (start%24 || span%24) return false;
-	length=span/24;
-	row=start/24;
-	for (order=0;order<h.ordnum;++order) {
-		const unsigned count=module->phead[h.ord[order]].rows;
-		if (row<count) {
-			unsigned available=count-row;
-			for (unsigned i=order+1;i<h.ordnum && available<length;++i)
-				available+=module->phead[h.ord[i]].rows;
-			return available>=length;
-		}
-		row-=count;
-	}
-	return false;
+	SongGrid grid={rows ? rows : module->header.syncRows(),resolution};
+	SongGrid::Position loop;
+	return grid.locate(*module,launch.firstBeat,launch.loopBeats,1,loop);
+}
+
+void PlayerController::updateArrangement(const LiveArrangement &range,unsigned resolution)
+{
+	if (!module || !midi) return;
+	const unsigned rows=midi->rowsPerBeat.load();
+	SongGrid grid={rows ? rows : module->header.syncRows(),resolution};
+	const unsigned scale=grid.rows*resolution;
+	if (range==live && (!range.connected || scale==liveScale)) return;
+	SongGrid::Position loop,point;
+	const bool valid=!range.connected ||
+		(grid.locate(*module,range.start,0,960,point) &&
+		 (!range.length || grid.locate(*module,range.first,range.length,960,loop)));
+	// A moved start marker affects the next start. A moved brace
+	// changes only the wrap point, without suspending the audio driver.
+	if (linkStarted && (linkPreroll || isPlaying()) &&
+	    (live.connected!=range.connected || live.length!=range.length ||
+	     live.first!=range.first || liveScale!=scale) &&
+	    !playerStatusTracker->queueLoop(loop)) return;
+	live=range;
+	liveScale=scale;
+	invalidLiveRange=!valid;
 }
 
 void PlayerController::startLinkSong(unsigned resolution)
 {
-	unsigned order,row,length;
-	if (linkRegion(linkLaunch,midi->rowsPerBeat.load(),resolution,order,row,length))
-		playSong(order,row,muteChannels,length);
+	if (!module || !midi) return;
+	const unsigned rows=midi->rowsPerBeat.load();
+	SongGrid grid={rows ? rows : module->header.syncRows(),resolution};
+	SongGrid::Position point,loop;
+	if (live.connected) {
+		invalidLiveRange=!grid.locate(*module,live.start,0,960,point) ||
+			(live.length && !grid.locate(*module,live.first,live.length,960,loop));
+		if (invalidLiveRange) return;
+	} else {
+		if (!grid.locate(*module,linkLaunch.firstBeat,linkLaunch.loopBeats,1,loop)) return;
+		point=loop;
+	}
+	playSong(point.order,point.row,muteChannels,loop);
+	linkStarted=isPlaying();
 }
 
 void PlayerController::followLink(bool enable)
 {
+	if (!enable) {
+		live={};
+		invalidLiveRange=false;
+	}
 	if (!midi && enable) {
 		midi=new MidiStream(false,false,0);
 		player->setMidiStream(midi);

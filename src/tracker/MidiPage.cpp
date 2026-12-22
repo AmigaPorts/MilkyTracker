@@ -99,6 +99,10 @@ const char *MidiPage::title() const
 bool MidiPage::visible(int row) const
 {
 	if (kind!=Sync) return true;
+#ifdef MILKY_LINK
+	if ((fields[row].parameter==FirstBeat || fields[row].parameter==LoopBeats) &&
+	    doc.getPlayerController()->live.connected) return false;
+#endif
 	if (fields[row].parameter>=Launch && fields[row].parameter<=LoopBeats)
 		return linkSelected() && get(Link)==1 && get(Transport);
 	if (!hasSelector()) return true;
@@ -176,6 +180,7 @@ bool MidiPage::statusChanged() const
 	if (kind==Instrument) return false;
 #ifdef MILKY_LINK
 	if (linkSelected() && get(Link) && displayedLink!=TrackerLink::period()) return true;
+	if (kind==Sync && doc.getPlayerController() && !(displayedRange==doc.getPlayerController()->live)) return true;
 #endif
 	return displayedSong!=songPeriod();
 }
@@ -192,6 +197,7 @@ void MidiPage::describe(char *text,unsigned size)
 	displayedSong=songPeriod();
 	const unsigned bpm=TempoReadout::hundredths(displayedSong);
 #ifdef MILKY_LINK
+	if (kind==Sync && doc.getPlayerController()) displayedRange=doc.getPlayerController()->live;
 	if (linkSelected() && get(Link)) {
 		displayedLink=TrackerLink::period();
 		const bool out=get(Link)==int(TrackerLink::Mode::Out);
@@ -205,6 +211,13 @@ void MidiPage::describe(char *text,unsigned size)
 			std::snprintf(text,size,"Link tempo outside 20 to 999 BPM");
 		else if (!period)
 			std::snprintf(text,size,"Song %u.%02u BPM  Link waiting",bpm/100,bpm%100);
+		else if (!out && get(Transport) && displayedRange.connected) {
+			char range[40];
+			if (doc.getPlayerController()->invalidLiveRange) std::snprintf(range,sizeof(range),"invalid range");
+			else if (!displayedRange.length) std::snprintf(range,sizeof(range),"loop off");
+			else std::snprintf(range,sizeof(range),"%g+%g",displayedRange.first/960.,displayedRange.length/960.);
+			std::snprintf(text,size,"Song %u.%02u Link %u.%02u Live %s",bpm/100,bpm%100,linked/100,linked%100,range);
+		}
 		else std::snprintf(text,size,"Song %u.%02u Link %u.%02u Play %u.%02u",bpm/100,bpm%100,
 			linked/100,linked%100,play/100,play%100);
 		return;
@@ -247,9 +260,8 @@ const char *MidiPage::apply()
 		launch.quantum=grids[get(Launch)];
 		launch.firstBeat=get(FirstBeat);
 		launch.loopBeats=get(LoopBeats);
-		unsigned order,row,length;
-		if (!player->linkRegion(launch,get(BeatRows),LinkClock::resolution(TrackerLink::Rate(get(Scale)),false),
-		                        order,row,length))
+		if (!player->live.connected && !player->linkRegion(launch,get(BeatRows),
+		    LinkClock::resolution(TrackerLink::Rate(get(Scale)),false)))
 			return "Choose whole rows within the song for the Link range.";
 	}
 #endif

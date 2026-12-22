@@ -2,6 +2,9 @@
 #define TRACKER_MIDI_PAGE_H
 
 #include "TrackerUI.h"
+#ifdef MILKY_LINK
+#include "LiveArrangement.h"
+#endif
 
 class ModuleEditor;
 
@@ -38,6 +41,9 @@ private:
 	int rows=0;
 	Field fields[MaxFields]={};
 	unsigned displayedLink=0,displayedSong=0;
+#ifdef MILKY_LINK
+	LiveArrangement displayedRange;
+#endif
 	bool hasSelector() const { return rows && fields[0].parameter==Source; }
 	bool linkSelected() const { return !hasSelector() || get(Source)==1; }
 	unsigned songPeriod() const;

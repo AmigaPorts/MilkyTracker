@@ -1440,6 +1440,11 @@ void testExternalRowLoop()
 		return player.getRow();
 	};
 	for (int i=0;i<32;++i) CHECK(tick()==1+(i/2)%2);
+	// Move the brace forward a row while still playing the first row.
+	player.setRowLoop(0,2,2);
+	CHECK(tick()==1 && tick()==1);
+	for (int i=0;i<16;++i) CHECK(tick()==2+(i/2)%2);
+	player.setRowLoop(0,0,0);
 	// Ordinary playback must leave the external range behind.
 	player.restart(0,1);
 	stream.start();
