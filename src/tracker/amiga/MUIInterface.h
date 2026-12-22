@@ -30,7 +30,7 @@ namespace MUIInterface
 		PlayPage, FilePage, BlockPage, EditPage, InstrumentPage, MiscPage, VolumePage, TransposePage, RangePage,
 		Hex, Decimal, Open, Save, Instruments, Settings, Samples, Transpose, Advanced,
 		OpenSection, SectionApplied, ApplyPatternEdit, AddInstrument, RemoveInstrument, ToggleInstrument,
-		SynthEditor, SynthApplied, Volume, Quick, SampleFilter, WriteFilter, ToggleSTSlides, ToggleTempoMode,
+		SynthEditor, SynthApplied, MessageEditor, MessageFile, LoadMessage, SaveMessage, CancelMessage, Volume, Quick, SampleFilter, WriteFilter, ToggleSTSlides, ToggleTempoMode,
 		Directory, SelectEntry, EnterEntry, AcceptFile, SelectVolume, ScrollFiles, ScrollRoots, Parent, Rescan,
 		SampleWAV, SampleIFF, FormatMED, FormatXM, FormatTMM, FormatMOD,
 		SetSample, SetTitle, EstimateTime, Longer, Shorter, IncRepeat, DecRepeat, MoreRows, FewerRows, PrevBlock, NextBlock,
@@ -198,6 +198,7 @@ namespace MUIInterface
 	};
 	const PatternEdit &patternEdit();
 	void openSection(TrackerSection section,ModuleEditor &module,Preferences &prefs,const char *driver);
+	void transferMessage();
 	void editSynth(ModuleEditor &module,PlayerMaster &master,Action action=SynthEditor);
 	const char *instrumentName();
 	void refreshLists(ModuleEditor &module);

@@ -351,9 +351,36 @@ void openSection(TrackerSection section,ModuleEditor &module,Preferences &prefs,
 	sections.open(section,module,prefs,driver);
 }
 
+#ifdef MILKY_MUI_STANDARD
+static const char *requestPath(Object *owner,const char *title,bool save)
+{
+	static char directory[512], path[768];
+	TagItem tags[]={{ASLFR_Window,value(owner,MUIA_Window_Window)},{ASLFR_TitleText,(ULONG)title},
+		{ASLFR_InitialDrawer,(ULONG)directory},{ASLFR_DoSaveMode,ULONG(save)},
+		{ASLFR_SleepWindow,TRUE},{ASLFR_RejectIcons,TRUE},{TAG_DONE,0}};
+	auto *req=(struct FileRequester *)MUI_AllocAslRequest(ASL_FileRequest,tags);
+	if (!req) { message("Cannot open the native file requester."); return ""; }
+	path[0]=0;
+	if (MUI_AslRequest(req,NULL) && strlen((const char *)req->fr_Drawer)<sizeof(directory)) {
+		strcpy(directory,(const char *)req->fr_Drawer);
+		strcpy(path,directory);
+		if (!AddPart(path,req->fr_File,sizeof(path))) path[0]=0;
+	}
+	MUI_FreeAslRequest(req);
+	return path;
+}
+#endif
+
 #ifdef SYNTH
 #include "MUISynth.inc"
 #endif
+void transferMessage()
+{
+#ifdef SYNTH
+	synth.transferMessage();
+#endif
+}
+
 void editSynth(ModuleEditor &module,PlayerMaster &master,Action action)
 {
 #ifdef SYNTH
@@ -724,7 +751,6 @@ const char *fileName(Action action)
 	if (classic) return ui.visible==ClassicUI::Library ? sampleList.path() : browser.path();
 #endif
 #ifdef MILKY_MUI_STANDARD
-	static char directory[512], path[768];
 	const bool save=action==Save || action==SaveInstrument || action==SaveSample;
 	const char *title;
 	switch (action) {
@@ -735,19 +761,7 @@ const char *fileName(Action action)
 	case Save: title="Save module (.med, .xm, .tmm, .mod)"; break;
 	default: title="Load module"; break;
 	}
-	TagItem tags[]={{ASLFR_Window,(ULONG)nativeWindow()},{ASLFR_TitleText,(ULONG)title},
-		{ASLFR_InitialDrawer,(ULONG)directory},{ASLFR_DoSaveMode,ULONG(save)},
-		{ASLFR_SleepWindow,TRUE},{ASLFR_RejectIcons,TRUE},{TAG_DONE,0}};
-	auto *req=(struct FileRequester *)MUI_AllocAslRequest(ASL_FileRequest,tags);
-	if (!req) { message("Cannot open the native file requester."); return ""; }
-	path[0]=0;
-	if (MUI_AslRequest(req,NULL) && strlen((const char *)req->fr_Drawer)<sizeof(directory)) {
-		strcpy(directory,(const char *)req->fr_Drawer);
-		strcpy(path,directory);
-		if (!AddPart(path,req->fr_File,sizeof(path))) path[0]=0;
-	}
-	MUI_FreeAslRequest(req);
-	return path;
+	return requestPath(window,title,save);
 #else
 	return "";
 #endif

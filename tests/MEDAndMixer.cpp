@@ -1132,6 +1132,67 @@ void testMEDMidiEffects()
 	CHECK(!stream.pop(msg));
 }
 
+void testMEDMessageFile()
+{
+	using Editor=MEDMessageEditor;
+	using Bytes=MEDMessageFile::Bytes;
+	const char *path="milkyplay-dump.msg";
+	const Bytes original={0xb2,10,33,7,64,0xf0,0x7d,1,2,3,0xf7};
+	const Bytes extension={'N','a','m','e',0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0x99};
+	Editor::Bank bank(1);
+	bank[0].data=original;
+	bank[0].extension=extension;
+	Editor editor(bank);
+	reserveOutput(path);
+	CHECK(!editor.transfer(Editor::SaveFile,path) && !editor.changed());
+
+	// v4 writes no length for the outer stream, no name and no odd-byte
+	// padding. Check against bytes independent of the import implementation.
+	Bytes expected={'M','D','U','0','D','A','T','A',0,0,0,11};
+	expected.insert(expected.end(),original.begin(),original.end());
+	FILE *f=std::fopen(path,"rb");
+	Bytes actual(expected.size());
+	CHECK(f && std::fread(actual.data(),1,actual.size(),f)==expected.size());
+	CHECK(std::fgetc(f)==EOF && !std::fclose(f) && actual==expected);
+	CHECK(!editor.transfer(Editor::LoadNew,path) && editor.count()==2);
+	auto fixture=[&](const Bytes &bytes) {
+		FILE *out=std::fopen(path,"wb");
+		CHECK(out && std::fwrite(bytes.data(),1,bytes.size(),out)==bytes.size() && !std::fclose(out));
+	};
+	editor.action(Editor::Previous);
+	fixture({'M','D','U','0','D','A','T','A',0,0,0,1,0xf6,
+	         'X','T','R','A',0,0,0,1,5,'D','A','T','A',0,0,0,3,0xb2,10,52});
+	CHECK(!editor.transfer(Editor::LoadHere,path));
+	for (Bytes broken : std::initializer_list<Bytes>{
+		{'M','M','D','0'}, {'M','D','U','0'}, {'M','D','U','0','D'},
+		{'M','D','U','0','D','A','T','A',0,0,0,0},
+		{'M','D','U','0','D','A','T','A',0,0,0,3,0xb2,10},
+		{'M','D','U','0','X','T','R','A',255,255,255,255},
+		{'M','D','U','0','D','A','T','A',0,0,0,1,0xf6,'D','A'}
+	}) {
+		fixture(broken);
+		CHECK(editor.transfer(Editor::LoadNew,path) && editor.count()==2);
+		CHECK(editor.transfer(Editor::LoadHere,path));
+	}
+	CHECK(bank.size()==1 && bank[0].data==original);
+	Editor::Bank replacement(editor.count());
+	editor.publish(replacement);
+	CHECK(bank[0].data==Bytes({0xb2,10,52}) && bank[0].extension==extension);
+	CHECK(bank[1].data==original && bank[1].extension==Bytes(Editor::NameSize,0));
+
+	Editor::Bank empty;
+	Editor first(empty);
+	CHECK(first.enabled(Editor::LoadNew) && !first.enabled(Editor::LoadHere) && !first.enabled(Editor::SaveFile));
+	Bytes max(65536,0xf6);
+	CHECK(MEDMessageFile::save(path,max));
+	CHECK(!MEDMessageFile::save(path,Bytes()) && !MEDMessageFile::save(path,Bytes(65537)));
+	CHECK(!first.transfer(Editor::LoadNew,path));
+	Editor::Bank destination(first.count());
+	first.publish(destination);
+	CHECK(empty.size()==1 && empty[0].data==max);
+	std::remove(path);
+}
+
 void testMEDMessageEditor()
 {
 	using Editor=MEDMessageEditor;
@@ -1139,7 +1200,7 @@ void testMEDMessageEditor()
 	for (const auto &spec:Editor::layout()) {
 		CHECK(spec.id>=0 && spec.id<Editor::Items && !seen[spec.id]);
 		seen[spec.id]=true;
-		CHECK(spec.x>=0 && spec.x+spec.width<=304 && spec.y>=0 && spec.y<=7);
+		CHECK(spec.x>=0 && spec.x+spec.width<=304 && spec.y>=0 && spec.y<=8);
 	}
 	struct Form {
 		char text[Editor::Fields][48];
@@ -2064,6 +2125,7 @@ int main(int argc, char **argv)
 	testClassicTempo();
 	testMidi();
 	testMEDMidiEffects();
+	testMEDMessageFile();
 	testMEDMessageEditor();
 	testMEDMidiMessages();
 	testClassicMeters();

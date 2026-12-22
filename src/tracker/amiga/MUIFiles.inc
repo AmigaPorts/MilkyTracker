@@ -73,10 +73,10 @@ class FileBrowser : private ClassicLists
 	std::vector<Entry> entries;
 	std::vector<std::string> volumes;
 	Object *drawer, *file, *files, *roots, *disk, *formats[4], *wav, *iff;
-	Object *fileProp, *rootProp;
+	Object *fileProp, *rootProp, *fileTools, *loadMessage, *saveMessage;
 	struct Command { Action action; Object *button; };
 	Command commands[6];
-	Action pending;
+	Action pending=Open;
 	char directory[512], selected[768];
 
 	static Object *stringField(Action action,int size)
@@ -109,6 +109,8 @@ class FileBrowser : private ClassicLists
 public:
 	Action format;
 	bool sampleIFF;
+	Action currentCommand() const { return pending; }
+	void focusFile() { SetAttrs(window,MUIA_Window_ActiveObject,(ULONG)file,TAG_DONE); }
 	bool editing(ULONG active) const { return active==(ULONG)file || active==(ULONG)drawer; }
 	Object *toolbar()
 	{
@@ -116,7 +118,9 @@ public:
 		format=FormatMED;
 		sampleIFF=false;
 		static ClassicPanel<13> panel;
-		static ClassicPanel<5> saveTypes, samples;
+		static ClassicPanel<5> saveTypes;
+		static ClassicPanel<6> samples;
+		static ClassicPanel<4> messages;
 		static ClassicPanel<1> pathBox, nameBox;
 		commands[0]={Open,key(Open,"LOAD SONG")};
 		commands[1]={Save,key(Save,"SAVE SONG")};
@@ -134,10 +138,24 @@ public:
 			{formats[3]=key(FormatMOD,"MOD"),12,53,86,9}
 		},Raised);
 		Object *sampleBox=samples.make(359,19,97,20,{
+#ifdef SYNTH
+			{field("SMP",0,false,false,&captionFont),359,20,31,9},
+			{key(MessageEditor,"MSG",0,0,&captionFont),359,29,31,9},
+#else
 			{field("SMP",0,false),359,20,31,18},
+#endif
 			{commands[4].button,390,20,33,9},{commands[5].button,423,20,33,9},
 			{wav=key(SampleWAV,"WAV"),390,29,33,9},{iff=key(SampleIFF,"IFF"),423,29,33,9}
 		},Raised);
+		// v4 FILES commands 13/14. Their inner hit areas are x392..420,
+		// y21..27 and y30..36. Back returns to the suspended draft.
+		Object *messageBox=messages.make(359,19,97,20,{
+			{field("MSG",0,false),359,20,31,18},
+			{loadMessage=key(LoadMessage,"LOAD",0,0,&captionFont),390,20,33,9},
+			{saveMessage=key(SaveMessage,"SAVE",0,0,&captionFont),390,29,33,9},
+			{key(CancelMessage,"BACK",0,0,&captionFont),423,20,33,18}
+		},Raised);
+		fileTools=group(Pages,{sampleBox,messageBox});
 		// The two native 320x8 string gadgets start one row below the
 		// inside of their frames.
 		Object *path=pathBox.make(136,42,320,9,{
@@ -151,7 +169,7 @@ public:
 			{ui.info=key(FileInfo,"INFO"),100,18,34,11},{key(Parent,"UP"),100,29,34,11},
 			{commands[0].button,134,18,94,11},{commands[1].button,134,29,94,11},
 			{commands[2].button,228,18,94,11},{commands[3].button,228,29,94,11},
-			{key(Rescan,"SCAN"),322,18,35,22},{sampleBox,357,18,101,22},
+			{key(Rescan,"SCAN"),322,18,35,22},{fileTools,357,18,101,22},
 			{field("DIR:",0,false,false,&captionFont),100,41,34,11},{path,134,41,324,11},
 			{field("FILE:",0,false,false,&captionFont),100,52,34,11},{name,134,52,324,11}
 		},Recessed);
@@ -170,12 +188,23 @@ public:
 			{right,454,88,164,106},{scroll(roots,rootProp,ScrollRoots,volumeScroll),618,88,20,106}
 		},Raised);
 	}
-	void begin(Action action)
+	void selectCommand(Action action)
 	{
 		pending=action;
+		const bool picking=action==LoadMessage || action==SaveMessage;
+		SetAttrs(fileTools,MUIA_Group_ActivePage,picking?1:0,TAG_DONE);
+		SetAttrs(loadMessage,MUIA_Disabled,action!=LoadMessage,TAG_DONE);
+		SetAttrs(saveMessage,MUIA_Disabled,action!=SaveMessage,TAG_DONE);
+		for (const auto &command:commands) SetAttrs(command.button,MUIA_Disabled,picking,TAG_DONE);
+		for (auto *obj:formats) SetAttrs(obj,MUIA_Disabled,picking,TAG_DONE);
+		SetAttrs(ui.info,MUIA_Disabled,picking,TAG_DONE);
 		highlight(wav,!sampleIFF);
 		highlight(iff,sampleIFF);
 		for (const auto &command:commands) highlight(command.button,command.action==pending);
+	}
+	void begin(Action action)
+	{
+		selectCommand(action);
 		// Invalidate the previous selection even if the drawer is now unavailable.
 		SetAttrs(file,MUIA_String_Contents,(ULONG)"",TAG_DONE);
 		scan();

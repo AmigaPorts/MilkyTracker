@@ -5,6 +5,7 @@
 #include "MessageBoxContainer.h"
 #include "Slider.h"
 #include "ListBox.h"
+#include "PPSavePanel.h"
 #include <cstdio>
 
 DialogInstrumentSynth::DialogInstrumentSynth(PPScreen *screen,DialogResponder *responder,ModuleEditor &module,PlayerMaster &master)
@@ -41,7 +42,7 @@ void DialogInstrumentSynth::createMessageControls()
 	for (const auto &spec:Messages::layout()) {
 		int i=spec.id;
 		int id=MessageItem+i;
-		PPPoint pos(box->getLocation().x+8+spec.x,box->getLocation().y+53+spec.y*17);
+		PPPoint pos(box->getLocation().x+8+spec.x,box->getLocation().y+53+spec.y*15);
 		PPSize size(spec.width,13);
 		if (i<Messages::Fields) {
 			auto *field=new PPListBox(id,parentScreen,this,pos,size,true,true,false);
@@ -75,6 +76,33 @@ const char *DialogInstrumentSynth::readMessages(bool leaving)
 	return !error && leaving ? model.leaveError() : error;
 }
 
+const char *DialogInstrumentSynth::messageFile(int action)
+{
+	const bool save=action==Messages::SaveFile;
+	PPSystemString path;
+	if (save && overwritePath.length()) {
+		path=overwritePath;
+		overwritePath="";
+	} else {
+		std::unique_ptr<PPOpenPanel> panel;
+		if (save) panel.reset(new PPSavePanel(parentScreen,"Save MIDI message","Message.msg"));
+		else panel.reset(new PPOpenPanel(parentScreen,"Load MIDI message"));
+		panel->addExtension("msg","OctaMED MIDI message");
+		auto result=panel->runModal();
+		// Platforms using an in-app chooser replace the current modal.
+		if (parentScreen->getModalControl()!=getMessageBoxContainer()) show(true);
+		if (result!=PPModalDialog::ReturnCodeOK) return nullptr;
+		path=panel->getFileName();
+		if (!path.length()) return nullptr;
+		if (save && XMFile::exists(path.getStrBuffer())) {
+			overwritePath=path;
+			return "File exists. Press Overwrite to replace it.";
+		}
+	}
+	const char *error=model.messageEditor()->transfer(action,path.getStrBuffer());
+	return error ? error : save ? "MIDI message saved." : nullptr;
+}
+
 void DialogInstrumentSynth::refresh()
 {
 	char text[80];
@@ -84,6 +112,7 @@ void DialogInstrumentSynth::refresh()
 	status->setFont(PPFont::getFont(PPFont::FONT_TINY));
 	auto *messages=model.messageEditor();
 	if (messages && !items[0]) createMessageControls();
+	if (messages) static_cast<PPButton *>(items[Messages::SaveFile])->setText(overwritePath.length()?"Overwrite":"Save MSG");
 	if (items[0]) for (int i=0;i<Messages::Items;++i) {
 		items[i]->show(messages!=nullptr);
 		if (!messages) continue;
@@ -124,6 +153,11 @@ pp_int32 DialogInstrumentSynth::handleEvent(PPObject *sender,PPEvent *event)
 	if (event->getID()!=eCommand && event->getID()!=eValueChanged)
 		return PPDialogBase::handleEvent(sender,event);
 	const int id=static_cast<PPControl *>(sender)->getID();
+	const char *notice=nullptr;
+	if (overwritePath.length() && id!=MessageItem+Messages::SaveFile) {
+		overwritePath="";
+		static_cast<PPButton *>(items[Messages::SaveFile])->setText("Save MSG");
+	}
 	if (model.messageEditor()) {
 		const bool header=id>=MESSAGEBOX_BUTTON_KEYS_BASE && id<MESSAGEBOX_BUTTON_KEYS_BASE+4;
 		const bool action=id>=MessageItem+Messages::Fields && id<MessageItem+Messages::NumberLabel;
@@ -139,7 +173,8 @@ pp_int32 DialogInstrumentSynth::handleEvent(PPObject *sender,PPEvent *event)
 		const int row=id-MESSAGEBOX_CONTROL_USER1;
 		if (row>=0 && row<SynthEditorModel::Rows) model.change(row,sliders[row]->getCurrentValue());
 	} else if (id>=MessageItem+Messages::Fields && id<MessageItem+Messages::NumberLabel && model.messageEditor()) {
-		model.messageEditor()->action(id-MessageItem);
+		if (id>=MessageItem+Messages::LoadNew) notice=messageFile(id-MessageItem);
+		else model.messageEditor()->action(id-MessageItem);
 	} else if (id>=MESSAGEBOX_BUTTON_KEYS_BASE && id<MESSAGEBOX_BUTTON_KEYS_BASE+4) {
 		const int b=id-MESSAGEBOX_BUTTON_KEYS_BASE;
 		if (b<2) model.select((model.mode()+SynthEditorModel::ModeCount+(b?1:-1))%SynthEditorModel::ModeCount);
@@ -152,6 +187,7 @@ pp_int32 DialogInstrumentSynth::handleEvent(PPObject *sender,PPEvent *event)
 		return 0;
 	} else return PPDialogBase::handleEvent(sender,event);
 	refresh();
+	if (notice) status->setText(notice);
 	parentScreen->paintControl(getMessageBoxContainer());
 	return 0;
 }

@@ -1,7 +1,7 @@
 #ifndef MILKYTRACKER_MED_MESSAGE_EDITOR_H
 #define MILKYTRACKER_MED_MESSAGE_EDITOR_H
 
-#include "MEDMidiDump.h"
+#include "MEDMessageFile.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -13,9 +13,10 @@ class MEDMessageEditor
 {
 public:
 	using Bank=std::vector<MEDMidiDump>;
-	enum { MaxMessages=256, MaxBytes=65536, NameSize=20, Columns=16, Lines=5, PageSize=Columns*Lines };
+	enum { MaxMessages=256, MaxBytes=MEDMessageFile::MaxBytes, NameSize=20, Columns=16, Lines=5, PageSize=Columns*Lines };
 	enum Item { Number, Name, Length, Offset, Hex, Fields=Hex+Lines,
 	            Previous=Fields, Following, Append, Insert, Remove, AddByte, RemoveByte,
+	            LoadNew, LoadHere, SaveFile,
 	            NumberLabel, NameLabel, LengthLabel, OffsetLabel, Address, Items=Address+Lines };
 	struct Control { int id,x,y,width,limit; const char *label; };
 	using Layout=Control[Items];
@@ -35,6 +36,7 @@ public:
 			{Address+2,0,5,44,0,""}, {Hex+2,46,5,256,47,""},
 			{Address+3,0,6,44,0,""}, {Hex+3,46,6,256,47,""},
 			{Address+4,0,7,44,0,""}, {Hex+4,46,7,256,47,""},
+			{LoadNew,0,8,98,0,"Load new"}, {LoadHere,100,8,102,0,"Load here"}, {SaveFile,204,8,98,0,"Save MSG"},
 		};
 		return controls;
 	}
@@ -56,13 +58,14 @@ public:
 	bool enabled(int id) const
 	{
 		if (source.size()>MaxMessages) return false;
-		if (id==Append || id==Insert) return count()<MaxMessages;
+		if (id==Append || id==Insert || id==LoadNew) return count()<MaxMessages;
 		if (!count()) return false;
 		if (id==Number) return count()>1;
 		if (id==Previous) return index>0;
 		if (id==Following) return index+1<count();
 		if (id==Remove) return true;
 		if (size()>MaxBytes) return false;
+		if (id==SaveFile) return size()!=0;
 		if (id==AddByte) return size()<MaxBytes;
 		if (id==RemoveByte) return cursor+1<size();
 		return true;
@@ -110,6 +113,29 @@ public:
 			if (error) return error;
 		}
 		if (number!=index+1) select(number-1);
+		return nullptr;
+	}
+	// A file operation targets the draft. Only Apply publishes an import.
+	// Keep the extension (including its 20-byte name) on replacement.
+	const char *transfer(int id,const SYSCHAR *path)
+	{
+		if (!enabled(id)) return "Message operation unavailable.";
+		if (id==SaveFile)
+			return MEDMessageFile::save(path,entry().data) ? nullptr : "Cannot save MIDI message.";
+		if (id!=LoadNew && id!=LoadHere) return "Unknown message operation.";
+		XMFile file(path);
+		if (!file.isOpen()) return "Cannot open MIDI message.";
+		MEDMessageFile::Bytes bytes;
+		if (!MEDMessageFile::load(file,bytes)) return "Invalid or incomplete MDU0 message.";
+		if (id==LoadNew) action(Append);
+		auto &slot=slots[index];
+		if (!slot.edited) {
+			slot.edited.reset(new MEDMidiDump);
+			slot.edited->extension=source[slot.original].extension;
+		}
+		slot.edited->data.swap(bytes);
+		select(index);
+		dirty=true;
 		return nullptr;
 	}
 	void action(int id)

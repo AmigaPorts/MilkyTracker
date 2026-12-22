@@ -1055,6 +1055,9 @@ class Session
 		int index=order+int(afterLast);
 		mp_sint32 bpm,ticks;
 		switch (action) {
+		case MessageFile:
+			transferMessage();
+			return;
 		case Open: case Save: case SaveInstrument: case LoadInstrument: case LoadSample: case SaveSample:
 			loadOrSave(action);
 			return;
@@ -1521,7 +1524,7 @@ class Session
 			openSection(request,doc,prefs,master.getCurrentDriverName());
 			return;
 		}
-		case SynthEditor: case MEDSynth: case MEDHybrid:
+		case MessageEditor: case SynthEditor: case MEDSynth: case MEDHybrid:
 			if (ins>=0 && ins<doc.getNumInstruments()) editSynth(doc,master,action);
 			return;
 		case SectionApplied: case SynthApplied:
@@ -1868,7 +1871,7 @@ public:
 			const bool bankEdit=action>=WaveLength && action<=WaveReset;
 			const bool blocking=bankEdit || transform || (action>=ListAddDir && action<=SavePathsSystem) || (action==SetAnnotation && editor->getModule()->message &&
 				strlen(editor->getModule()->message)>70) || action==Open || action==Save || action==LoadInstrument ||
-				action==SaveInstrument || action==LoadSample || action==SaveSample ||
+				action==SaveInstrument || action==LoadSample || action==SaveSample || action==MessageFile ||
 				action==ClearAllConfirmed || action==ClearSequence || action==SaveClassicPrefs ||
 				action==WorkbenchOpen || action==WorkbenchClose ||
 				action==ClearSong || action==ClearInstrument || action==ClearSample ||

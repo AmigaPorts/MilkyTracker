@@ -508,9 +508,25 @@ MUI, or Shift-click **SYNTH** in classic MUI. Editing works without CAMD.
   The editor never transmits data. An invalid stream can be saved for later
   editing and will be skipped during playback.
 
+#### Standalone OctaMED messages
+
+**Load new** appends one message from an OctaMED `MDU0` file. **Load here**
+replaces the selected message's bytes and keeps its name. Both operations
+edit the draft until you choose **Apply**. **Save MSG** immediately writes
+the selected draft message to disk, even before Apply. Cancelling the editor
+doesn't undo that file write. A message file contains the raw MIDI stream.
+Names and other message metadata stay in the MED module.
+
+In classic MUI you can also open **FILES → MSG**. Select a filename before
+opening MSG or pick one when you choose a file operation. In the FILES
+panel, use **LOAD** or **SAVE** next to MSG, or **BACK** to return without
+transferring anything. Standard MUI uses the native Amiga file requester.
+PPUI uses its platform file chooser. If PPUI finds an existing file,
+select **Overwrite** to confirm.
+
 **MIDI dumps can change settings on connected devices.** Output starts
-disabled whenever you load a song or change its bank. For a trusted song with a message
-bank, open **MIDI sync**, set **Send MED dumps** to 1 and choose **Apply**.
+disabled whenever you load a song or change its bank. For a trusted song
+with a message bank, open **MIDI sync**, set **Send MED dumps** to 1 and choose **Apply**.
 This requires a CAMD output. The setting applies only to the open song.
 
 10xx uses the MIDI channels in the message itself, so a sample track can

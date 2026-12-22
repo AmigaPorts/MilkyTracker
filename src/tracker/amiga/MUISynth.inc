@@ -7,6 +7,24 @@ class NativeSynth
 	enum { Choose=0x20000, Back, Forward, Apply, Cancel, Parameter, Entry=Parameter+SynthEditorModel::Rows,
 	       MessageItem=Entry+SynthEditorModel::Rows };
 	Object *body,*items[Messages::Items];
+	int fileOp=0;
+#ifdef MILKY_MUI_OCTAMED
+	bool browsing=false;
+	Action returnPage=None,returnCommand=None;
+	Action browse(ULONG id)
+	{
+		if (id==CancelMessage) {
+			fileOp=0; // Cancel
+			return MessageFile;
+		}
+		if (id>=Directory && id<=Rescan) id=browser.handle(Action(id));
+		if (id==(fileOp==Messages::SaveFile ? SaveMessage : LoadMessage)) {
+			if (*browser.path()) return MessageFile;
+			browser.focusFile();
+		}
+		return None;
+	}
+#endif
 	std::unique_ptr<SynthEditorModel> model;
 	Object *dialog=NULL,*mode,*status,*prev,*next,*apply,*cancel;
 	Object *name[SynthEditorModel::Rows],*sliders[SynthEditorModel::Rows],*number[SynthEditorModel::Rows];
@@ -23,8 +41,8 @@ class NativeSynth
 	}
 	Object *messagePage()
 	{
-		TagItem rows[Messages::Lines+5]={{MUIA_Group_Spacing,1}};
-		for (int row=0;row<Messages::Lines+3;++row) {
+		TagItem rows[Messages::Lines+6]={{MUIA_Group_Spacing,1}};
+		for (int row=0;row<Messages::Lines+4;++row) {
 			TagItem tags[Messages::Items+3]={{MUIA_Group_Horiz,TRUE},{MUIA_Group_Spacing,2}};
 			int n=2;
 			for (const auto &spec:Messages::layout()) {
@@ -129,6 +147,7 @@ public:
 	{
 		if (active()) return;
 		model.reset(new SynthEditorModel(doc,master));
+		if (action==MessageEditor) model->select(SynthEditorModel::MidiMessages);
 		if (action==MEDSynth) model->selectMED(MEDProgram::Type::Synth);
 		if (action==MEDHybrid) model->selectMED(MEDProgram::Type::Hybrid);
 		static const char *names[SynthEditorModel::ModeCount+1];
@@ -185,6 +204,56 @@ public:
 		SetAttrs(dialog,MUIA_Window_Open,TRUE,TAG_DONE);
 		if (!value(dialog,MUIA_Window_Open)) close();
 	}
+	// Dispatched through the normal blocking file command, outside the
+	// input handler. Both native layouts retain the same modal draft.
+	void transferMessage()
+	{
+		if (!dialog || !model->messageEditor()) return;
+		const bool save=fileOp==Messages::SaveFile;
+		const char *path=nullptr;
+#ifdef MILKY_MUI_OCTAMED
+		if (classic) {
+			if (!browsing) {
+				returnPage=ui.welcome ? About : Action(PlayPage+ui.page);
+				browsing=true;
+				SetAttrs(dialog,MUIA_Window_Open,FALSE,TAG_DONE);
+				SetAttrs(window,MUIA_Window_Sleep,FALSE,MUIA_Window_Activate,TRUE,TAG_DONE);
+				returnCommand=browser.currentCommand();
+				Action pick=save ? SaveMessage : LoadMessage;
+				// FILES -> MSG keeps the selected filename and scroll position.
+				if (returnPage==FilePage) browser.selectCommand(pick);
+				else classicAction(FilePage,pick);
+				redraw=true;
+				return;
+			}
+			if (fileOp) path=browser.path();
+		}
+#endif
+#ifdef MILKY_MUI_STANDARD
+		if (!classic) path=requestPath(dialog,save?"Save MIDI message":"Load MIDI message",save);
+#endif
+		const char *notice=nullptr;
+		if (path && *path && (!save || !XMFile::exists(path) ||
+		    MUI_RequestA(application,classic?window:dialog,0,"MilkyTracker","_Yes|_No","Replace the existing file?",NULL)==1)) {
+			notice=model->messageEditor()->transfer(fileOp,path);
+			if (!notice && save) notice="MIDI message saved.";
+		}
+		fileOp=0;
+#ifdef MILKY_MUI_OCTAMED
+		if (browsing) {
+			browsing=false;
+			browser.selectCommand(returnCommand);
+			if (returnPage!=FilePage) classicAction(returnPage);
+			else if (save && path && *path) browser.scan();
+			SetAttrs(window,MUIA_Window_Sleep,TRUE,TAG_DONE);
+			SetAttrs(dialog,MUIA_Window_Open,TRUE,TAG_DONE);
+			if (!value(dialog,MUIA_Window_Open)) { close(); return; }
+			redraw=true;
+		}
+#endif
+		refresh();
+		if (notice) SetAttrs(status,MUIA_Text_Contents,(ULONG)notice,TAG_DONE);
+	}
 	void close()
 	{
 		if (!dialog) return;
@@ -198,6 +267,9 @@ public:
 	}
 	Action handle(ULONG id)
 	{
+#ifdef MILKY_MUI_OCTAMED
+		if (browsing) return browse(id);
+#endif
 		if (id==Cancel) { close(); return None; }
 		if (!readFields(id==Choose)) {
 			if (id==Choose) DoMethod(mode,MUIM_NoNotifySet,MUIA_Cycle_Active,model->mode());
@@ -211,9 +283,14 @@ public:
 		}
 		if (id==Choose) model->select(value(mode,MUIA_Cycle_Active));
 		else if (id==Back || id==Forward) model->turn(id==Back?-1:1);
-		else if (id>=MessageItem && id<MessageItem+Messages::NumberLabel && model->messageEditor())
-			model->messageEditor()->action(id-MessageItem);
-		else if (id>=Parameter && id<Parameter+SynthEditorModel::Rows) {
+		else if (id>=MessageItem && id<MessageItem+Messages::NumberLabel && model->messageEditor()) {
+			int item=id-MessageItem;
+			if (item>=Messages::LoadNew && model->messageEditor()->enabled(item)) {
+				fileOp=item;
+				return MessageFile;
+			}
+			model->messageEditor()->action(item);
+		} else if (id>=Parameter && id<Parameter+SynthEditorModel::Rows) {
 			int row=id-Parameter;
 			model->change(row,value(sliders[row],MUIA_Numeric_Value));
 		} else if (id<Entry || id>=Entry+SynthEditorModel::Rows) return None;

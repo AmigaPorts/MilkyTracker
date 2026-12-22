@@ -9,6 +9,8 @@ class DialogInstrumentSynth : public PPDialogBase
 	using Messages=MEDMessageEditor;
 	enum { MessageItem=MESSAGEBOX_CONTROL_USER1+70 };
 	class PPControl *items[Messages::Items]={};
+	PPSystemString overwritePath;
+	const char *messageFile(int action);
 	void createMessageControls();
 	const char *readMessages(bool leaving);
 	class PPStaticText *status,*mode;
