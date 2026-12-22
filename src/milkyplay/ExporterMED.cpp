@@ -256,6 +256,10 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 		unsigned rgb=b.pointer(exp+32,16);
 		for (unsigned i=0;i<8;++i) b.word(rgb+2*i,h.med.colors[i]&0xfff);
 	}
+	if (includeInfo && h.med.notation.save) {
+		unsigned notation=b.pointer(exp+40,MEDNotation::Bytes);
+		memcpy(b.data()+notation,h.med.notation.data,MEDNotation::Bytes);
+	}
 	unsigned extSize=studio ? 18 : 10;
 	unsigned ext=b.pointer(exp+4,h.insnum*extSize);
 	b.word(exp+8,h.insnum); b.word(exp+10,extSize);

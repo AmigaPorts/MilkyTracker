@@ -39,6 +39,7 @@
 #include "XMFile.h"
 #include "SamplePool.h"
 #include "MEDSynth.h"
+#include "MEDNotation.h"
 #include <vector>
 
 #if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
@@ -76,6 +77,7 @@ struct MEDSettings
 	bool filterOn, decimalVolume, slideFirstTick;
 	mp_uword colors[8];
 	MEDHoldDecay sampleGate[63];
+	MEDNotation notation;
 
 	enum { maxBPM = 624 };
 

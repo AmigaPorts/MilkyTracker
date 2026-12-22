@@ -578,6 +578,70 @@ void testClassicTempo()
 	}
 }
 
+void testNotation()
+{
+	MEDNotation n={};
+	n.reset();
+	CHECK(n.initialized && !n.save && n.rows()==16);
+	for (int i=0;i<5;++i) {
+		CHECK(n.selected(i)==-1);
+		for (int j=0;j<16;++j)
+			CHECK(n.visibility(i,j)==(i ? MEDNotation::Hidden : MEDNotation::Shown));
+	}
+	n.setVisibility(0,7,MEDNotation::Hidden);
+	n.select(0,3);
+	n.select(4,15);
+	CHECK(n.selected(0)==3 && n.selected(4)==15);
+	CHECK(n.visibility(0,7)==MEDNotation::Hidden && n.visibility(0,3)==MEDNotation::Shown);
+	CHECK(n.visibility(0,0)==MEDNotation::Ghost && n.visibility(4,15)==MEDNotation::Shown);
+	n.clear(0);
+	CHECK(n.selected(0)==-1 && n.selected(4)==15);
+	for (int shift=-24;shift<=24;++shift) {
+		for (int hidden=0;hidden<=1;++hidden) {
+			n.setInstrument(63,shift,hidden);
+			CHECK(n.hidden(63)==bool(hidden) && n.transpose(63)==shift);
+		}
+	}
+	for (int v=0;v<=3;++v) {
+		Fixture b(v);
+		b.resize(1408);
+		b.dword(4,b.size());
+		b.dword(32,1024);
+		b.dword(1064,1300);
+		b[1300]=6;
+		b[1301]=0x83;
+		b.word(1302,15);
+		for (int i=1;i<5;++i) b.word(1302+i*2,0xffff);
+		b[1312+15]=0x81;
+		b[1328+14]=0x11;
+		b[1344]=0xa8; // -24, hidden
+		b[1345]=0xe8; // -24, visible
+		b[1406]=0x58; // +24, hidden
+		b[1407]=0x5a;
+		XModule m;
+		CHECK(b.load(m)==MP_OK);
+		convertForEditor(m,"milkyplay-notation.xm");
+		auto &score=m.header.med.notation;
+		CHECK(score.save && score.signature()==6 && score.flag(MEDNotation::Flats) && score.rows()==12);
+		CHECK(score.selected(0)==15 && score.selected(1)==-1);
+		CHECK(score.visibility(4,14)==MEDNotation::Ghost);
+		CHECK(score.hidden(1) && score.transpose(1)==-24 && score.transpose(2)==-24 && !score.hidden(2));
+		CHECK(score.hidden(63) && score.transpose(63)==24);
+		const char *out="milkyplay-notation.med";
+		reserveOutput(out);
+		CHECK(m.saveMEDModule(out)==MP_OK && m.loadModule(out)==MP_OK);
+		std::remove(out);
+		CHECK(score.save && !memcmp(score.data,b.data()+1300,108));
+		score.save=v%2;
+		reserveOutput(out);
+		CHECK(m.saveMEDModule(out,!score.save)==MP_OK && m.loadModule(out)==MP_OK);
+		std::remove(out);
+		CHECK(!score.initialized && !score.save);
+		b.dword(1064,1301);
+		CHECK(b.load(m)!=MP_OK);
+	}
+}
+
 void testClassicSettings()
 {
 	Fixture b(1);
@@ -1348,6 +1412,7 @@ int main(int argc, char **argv)
 	testPaulaSplit();
 	testSplitClock(false);
 	testSplitClock(true);
+	testNotation();
 	testClassicSettings();
 	testCommands();
 	testSynth();

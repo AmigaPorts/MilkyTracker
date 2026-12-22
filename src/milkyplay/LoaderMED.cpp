@@ -582,6 +582,11 @@ struct MED
 			for (unsigned i=0;i<8;++i) h.med.colors[i]=word(rgb+2*i)&0xfff;
 			h.med.hasPalette=true;
 		}
+		if (expansion && dword(expansion+40)) {
+			const Byte *notation=at(dword(expansion+40),MEDNotation::Bytes);
+			if (!notation) return MP_LOADER_FAILED;
+			h.med.notation.read(notation);
+		}
 		mixed = song[768]&128;
 		bpm = song[768]&32;
 		hexVolume = song[767]&16;
