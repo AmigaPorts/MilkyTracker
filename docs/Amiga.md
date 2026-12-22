@@ -29,6 +29,10 @@ At 640 pixels wide, click **>** next to Layout to reach Global. Open **CONFIG**
 on the toolbar and clear the checkbox to switch back. **Classic UX** keeps
 its own setting. The 320×240 editor retains its standard pages.
 
+**Apply** saves the current settings immediately and leaves Config open.
+**OK** saves and returns to the editor. **Cancel** discards changes made
+since the last Apply. Layout and keyboard mode are independent.
+
 The desktop preview shares the nine upper panels with native MUI.
 PLAY, FILES, BLOCK, EDIT, INSTR, MISC, VOL, TRANS and RANGE switch in
 place. FILES puts a file browser over the pattern. Select a file and

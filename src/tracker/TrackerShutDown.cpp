@@ -121,11 +121,13 @@ bool Tracker::shutDown()
 	}
 	moduleEditor = currentEditor;
 
+	// A window close bypasses handleQuit(). Discard changes made after
+	// the last Apply before writing the remaining session settings.
+	if (sectionSettings->isVisible())
+		sectionSettings->cancelSettings();
+
 	playerMaster->stop(true);
 
-	XMFile f(System::getConfigFileName(), true);
-
-	if(f.isOpenForWriting())
 	{
 		// ----------- Save last settings -----------
 		// store version string to database
@@ -241,8 +243,8 @@ bool Tracker::shutDown()
 			settingsDatabase->store(buffer, sectionSettings->getEncodedPalette(i));
 		}
 
-		settingsDatabase->serialize(f);
-	} // isOpenForWriting
+		settingsDatabase->save(System::getConfigFileName());
+	}
 
 	return true;
 }

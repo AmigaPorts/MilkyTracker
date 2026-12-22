@@ -6,6 +6,9 @@
 #include "PPUIMEDGrid.h"
 #include "Graphics.h"
 #include "Screen.h"
+#include "EditModes.h"
+#include "TrackerSettingsDatabase.h"
+#include "XMFile.h"
 #include "Button.h"
 #include "StaticText.h"
 #include "Slider.h"
@@ -51,6 +54,28 @@ struct Commands : EventListenerInterface {
 
 int main()
 {
+	// Read back the committed settings in a fresh database before shutdown.
+#if defined(__linux__) || defined(__APPLE__)
+	const char* path="ppui-play-test.config";
+	TrackerSettingsDatabase preferences;
+	preferences.store("MEDLAYOUT",1);
+	preferences.store("EDITMODE",EditModeOctaMED4);
+	preferences.store("OTHER","retained");
+	CHECK(preferences.save(path));
+	TrackerSettingsDatabase limited(1);
+	limited.store("MEDLAYOUT",0);
+	limited.store("EDITMODE",0);
+	CHECK(!limited.save(path));
+	{
+		XMFile source(path);
+		TrackerSettingsDatabase restored;
+		CHECK(source.isOpen() && restored.serialize(source));
+		CHECK(restored.restore("MEDLAYOUT")->getBoolValue());
+		CHECK(restored.restore("EDITMODE")->getIntValue()==EditModeOctaMED4);
+		CHECK(!restored.restore("OTHER")->getStringValue().compareTo("retained"));
+	}
+	CHECK(!std::remove(path));
+#endif
 	Display display;
 	Commands commands;
 	PPScreen screen(&display,&commands);

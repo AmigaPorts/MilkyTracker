@@ -54,6 +54,7 @@
 
 #include "PatternTools.h"
 #include "TrackerSettingsDatabase.h"
+#include "PPSystem.h"
 #include "SectionSamples.h"
 #include "ColorPaletteContainer.h"
 #include "ColorExportImport.h"
@@ -2079,48 +2080,33 @@ pp_int32 SectionSettings::handleEvent(PPObject* sender, PPEvent* event)
 			}
 
 			case BUTTON_SETTINGS_OK:
-			{
-				if (event->getID() != eCommand)
-					break;
-
-				showRestartMessageBox();
-
-				// Store new palette settings
-				saveCurrentGlobalPalette();
-				storeCurrentPaletteToDatabase();
-				tracker.applySettings(tracker.settingsDatabase, tracker.settingsDatabaseCopy);
-
-				// Store new mixer settings
-				saveCurrentMixerSettings(*mixerSettings);
-
-				show(false);
-				tracker.sectionSamples->update(false);
-				tracker.screen->paint();
-
-				break;
-			}
-
 			case BUTTON_SETTINGS_APPLY:
 			{
 				if (event->getID() != eCommand)
 					break;
 
-				showRestartMessageBox();
-
-				// Store new palette settings
-				saveCurrentGlobalPalette();
 				storeCurrentPaletteToDatabase();
-				tracker.applySettings(tracker.settingsDatabase, tracker.settingsDatabaseCopy);
+				if (!tracker.settingsDatabase->save(System::getConfigFileName()))
+				{
+					tracker.showMessageBox(MESSAGEBOX_UNIVERSAL, "Could not save settings", Tracker::MessageBox_OK);
+					break;
+				}
 
-				// Store new mixer settings
+				showRestartMessageBox();
+				tracker.applySettings(tracker.settingsDatabase, tracker.settingsDatabaseCopy);
+				saveCurrentGlobalPalette();
 				saveCurrentMixerSettings(*mixerSettings);
 
-				update(false);
+				if (reinterpret_cast<PPControl*>(sender)->getID() == BUTTON_SETTINGS_OK)
+					show(false);
+				else
+				{
+					delete tracker.settingsDatabaseCopy;
+					tracker.settingsDatabaseCopy = new TrackerSettingsDatabase(*tracker.settingsDatabase);
+					update(false);
+				}
 				tracker.sectionSamples->update(false);
 				tracker.screen->paint();
-
-				delete tracker.settingsDatabaseCopy;
-				tracker.settingsDatabaseCopy = new TrackerSettingsDatabase(*tracker.settingsDatabase);
 				break;
 			}
 
