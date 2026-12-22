@@ -134,6 +134,9 @@ const char *LinkReceiver::open(unsigned localPort,uint32_t interfaceAddress)
 	                   localPort ? localPort : unsigned(LinkClock::DiscoveryPort));
 	int reuse=1;
 	if ((!localPort && setsockopt(discovery,SOL_SOCKET,SO_REUSEADDR,&reuse,sizeof reuse)<0) ||
+#ifdef __APPLE__
+	    (!localPort && setsockopt(discovery,SOL_SOCKET,SO_REUSEPORT,&reuse,sizeof reuse)<0) ||
+#endif
 	    bind(discovery,reinterpret_cast<sockaddr *>(&local),sizeof local)<0) {
 		close();
 		return "Could not bind the Link discovery port.";
@@ -141,8 +144,27 @@ const char *LinkReceiver::open(unsigned localPort,uint32_t interfaceAddress)
 	if (!localPort) {
 		ip_mreq membership={};
 		membership.imr_multiaddr.s_addr=htonl(LinkClock::Group);
-		membership.imr_interface.s_addr=htonl(interfaceAddress);
-		if (setsockopt(discovery,IPPROTO_IP,IP_ADD_MEMBERSHIP,&membership,sizeof membership)<0) {
+		auto join=[&](uint32_t nic) {
+			membership.imr_interface.s_addr=htonl(nic);
+			return setsockopt(discovery,IPPROTO_IP,IP_ADD_MEMBERSHIP,&membership,sizeof membership)==0;
+		};
+#if defined(__linux__) && defined(IP_MULTICAST_ALL)
+		// Avoid receiving traffic from unrelated interfaces just because
+		// another program joined the group on them.
+		const int all=0;
+		setsockopt(discovery,IPPROTO_IP,IP_MULTICAST_ALL,&all,sizeof all);
+#endif
+		bool joined=join(interfaceAddress);
+#ifndef AMIGA_ARCH
+		// Link SDK peers enable local multicast delivery only on loopback.
+		// Keep the default LAN membership as well, unless a specific
+		// interface was requested. A disconnected laptop can still sync.
+		if (!interfaceAddress && join(INADDR_LOOPBACK)) {
+			if (!joined) network=INADDR_LOOPBACK;
+			joined=true;
+		}
+#endif
+		if (!joined) {
 			close();
 			return "Could not join Link multicast. Check the TCP/IP stack.";
 		}
@@ -244,6 +266,12 @@ LinkClock::Step LinkReceiver::service(int64_t now,bool playing,bool followTransp
 	    LinkClock::validPeriod(outputPeriod))
 		setPeriod(outputPeriod,now);
 	auto step=clock.advance(now,playing,followTransport);
+#ifndef AMIGA_ARCH
+	// Let the SDK count and measure this follower. Reply on the route
+	// to the actual peer, preserving the incoming timeline and transport.
+	if (!activeSession && !forwardingPort && clock.sessionPeriod() && !clock.localEndpoint().port)
+		clock.acknowledge(now,localEndpoint(measurement,clock.target()));
+#endif
 	if (clock.announcement(now,reply)) announce(reply);
 	LinkClock::Endpoint peer;
 	uint8_t ping[LinkClock::PingSize];

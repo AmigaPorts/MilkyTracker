@@ -353,6 +353,31 @@ void sendTransport()
 	CHECK(!clock.setTransport(false,host+2200000,local));
 }
 
+void followerDiscovery()
+{
+	LinkClock clock;
+	LinkClock::Reply reply;
+	const LinkClock::Endpoint local={0x7f000001,42001};
+	CHECK(receive(clock,alive(),0));
+	clock.acknowledge(host,local);
+	CHECK(!clock.announcement(host,reply));
+	lock(clock);
+	clock.acknowledge(host+150000,local);
+	CHECK(clock.announcement(host+150000,reply));
+	CHECK(reply.to.address==source.address && reply.to.port==source.port);
+	// Acknowledge the peer's original timeline and start request unchanged.
+	auto expected=alive();
+	expected[8]=2;
+	CHECK(reply.size==expected.size());
+	CHECK(memcmp(reply.bytes+12,expected.data()+12,8)!=0);
+	memcpy(expected.data()+12,reply.bytes+12,8);
+	expected[expected.size()-2]=local.port>>8;
+	expected.back()=uint8_t(local.port);
+	CHECK(!memcmp(expected.data(),reply.bytes,reply.size));
+	CHECK(clock.advance(host+1440000,false,true).start);
+	CHECK(clock.announcement(host+1500000,reply,true) && reply.bytes[8]==3);
+}
+
 void tempoEdit()
 {
 	LinkClock clock;
@@ -546,6 +571,7 @@ int main()
 	desktopClock();
 	scheduledStop();
 	sendTransport();
+	followerDiscovery();
 	tempoEdit();
 	election(host,host+1000000);
 	election(host+1000000,host);

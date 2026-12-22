@@ -59,7 +59,12 @@ public:
 	bool receive(const uint8_t *bytes,size_t size,Endpoint from,int64_t now,LinkClock *probe=nullptr);
 	void consider(const LinkClock &probe,int64_t now);
 	bool ping(int64_t now,Endpoint &to,uint8_t (&packet)[PingSize]);
-	// Remain passive until a local edit on a locked session.
+	// A follower can acknowledge membership without proposing a tempo,
+	// transport change or new session.
+	void acknowledge(int64_t now,Endpoint local)
+	{
+		if (!identity && canPublish(now,local)) join(now,local);
+	}
 	Endpoint target() const { return peer; }
 	Endpoint localEndpoint() const { return measurement; }
 	bool setTempo(unsigned bpm,int64_t now,Endpoint local) { return setPeriod(periodFor(bpm),now,local); }
