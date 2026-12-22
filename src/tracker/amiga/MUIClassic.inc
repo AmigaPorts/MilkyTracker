@@ -37,7 +37,6 @@ static ULONG titleLoc[96];
 static UWORD narrow[5][96];
 static ULONG narrowLoc[96];
 #include "ClassicFont.inc"
-#include "ClassicLogo.inc"
 struct Binding { Object *object; ULONG attr, trigger; Action action; };
 struct ClassicUI : MEDPlayOptions {
 	enum Body { Grid, Files, Library, Notation, LiveSynth } visible, previousBody;
@@ -383,10 +382,9 @@ static Object *toolPages()
 	Object *edit=editPanel.make();
 	Object *instruments=instrumentPanel.make();
 	Object *misc=miscPanel.make();
-	Object *welcome=group(Vertical,{
-		field(MILKYTRACKER_VERSION_STRING,0,false),
-		field("The MilkyTracker team",0,false),
-		key(PlayPage,"CLICK TO CONTINUE")});
+	static MUIControlPanel welcomePanel;
+	Object *welcome=welcomePanel.build(buildMEDWelcomeLayout);
+	if (welcome) welcomePanel.setLabel(WelcomeTitle,MILKYTRACKER_VERSION_STRING);
 	return group(Pages,{playControls.build(buildMEDPlayLayout),files,blocks,edit,instruments,misc,volumePanel.make(),transposePanel.make(),rangePanel.make(),welcome});
 }
 
@@ -1055,23 +1053,12 @@ static void paintWelcome(RastPort &rp)
 	const int width=value(pattern,MUIA_Width), height=value(pattern,MUIA_Height);
 	SetAPen(&rp,MUIInterface::pen(Ink));
 	RectFill(&rp,x,y,x+width-1,y+height-1);
-	const int w=sizeof(logo[0])*4, h=sizeof(logo)/sizeof(logo[0]);
-	if (width<w || height<h) return;
-	const int left=x+(width-w)/2, top=y+(height-h)/2;
-	const UBYTE pens[]={Ink,Shadow,Paper,White};
-	for (int r=0;r<h;++r) {
-		int start=0, pen=Ink;
-		for (int i=0;i<=w;++i) {
-			int next=i==w ? Ink : pens[(logo[r][i/4]>>(6-2*(i%4)))&3];
-			if (next==pen) continue;
-			if (pen!=Ink) {
-				SetAPen(&rp,MUIInterface::pen(pen));
-				RectFill(&rp,left+start,top+r,left+i-1,top+r);
-			}
-			start=i;
-			pen=next;
-		}
-	}
+	if (width<MEDWelcome::Width || height<MEDWelcome::Height) return;
+	const int left=x+(width-MEDWelcome::Width)/2,top=y+(height-MEDWelcome::Height)/2;
+	MEDWelcome::paint([&](int start,int row,int length,MEDPalette::Pen color) {
+		SetAPen(&rp,MUIInterface::pen(Pen(color)));
+		RectFill(&rp,left+start,top+row,left+start+length-1,top+row);
+	});
 }
 
 static void paintClassic(const View &v,bool all)

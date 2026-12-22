@@ -255,6 +255,23 @@ int main()
 	}
 	display.close();
 
+	commands.base=0x60000;
+	PPUIControlPanel welcome(&screen,&commands,commands.base,&theme);
+	welcome.mount(host);
+	buildMEDWelcomeLayout(welcome);
+	screen.paint();
+	commands.action=None;
+	click(181,51);
+	CHECK(commands.action==PlayPage);
+	int inkPixels=0;
+	MEDWelcome::paint([&](int x,int y,int length,MEDPalette::Pen pen) {
+		CHECK(x>=0 && x+length<=MEDWelcome::Width && length>0);
+		CHECK(pen==MEDPalette::Shadow || pen==MEDPalette::Face || pen==MEDPalette::Text);
+		for (int i=0;i<length;++i) CHECK(MEDWelcome::pixel(x+i,y)!=0);
+		inkPixels+=length;
+	});
+	CHECK(inkPixels>0);
+
 	Action armed=None;
 	CHECK(miscCommand(armed,ConfirmMisc)==None);
 	CHECK(miscCommand(armed,ArmAll)==None && armed==ArmAll);

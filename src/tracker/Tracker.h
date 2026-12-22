@@ -495,7 +495,7 @@ public:
 	void hideSplash();
 
 	// Tracker startup
-	void startUp(bool forceNoSplash = false);
+	void startUp(bool forceNoSplash = false, bool skipSplashWindow = false);
 
 	// Tracker shutdown
 	bool shutDown();

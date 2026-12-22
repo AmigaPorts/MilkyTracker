@@ -1,5 +1,6 @@
 // Native MUI windows and notifications. Tracker commands run on the application thread.
 #include "MUIInterface.h"
+#include "MEDWelcome.h"
 #include "MEDShortcuts.h"
 #include "MEDPalette.h"
 #include "version.h"

@@ -1,5 +1,26 @@
 #include "MEDPlayLayout.h"
 #include "TrackerUI.h"
+#include "MEDWelcome.h"
+
+namespace MEDWelcome {
+#include "ClassicLogo.inc"
+
+unsigned pixel(int x,int y)
+{
+	return (logo[y][x/4]>>(6-2*(x%4)))&3;
+}
+}
+
+void buildMEDWelcomeLayout(TrackerUI &ui)
+{
+	using namespace TrackerActions;
+	using U=TrackerUI;
+	ui.create({U::Panel,WelcomePanel,8,17,452,47,"",U::InsetFrame});
+	ui.create({U::Label,WelcomeTitle,138,20,192,9,"MilkyTracker",0});
+	ui.create({U::Label,None,154,32,160,9,"The MilkyTracker team",0});
+	ui.create({U::Button,PlayPage,12,44,444,17,"CLICK TO CONTINUE",0});
+	ui.endPanel();
+}
 
 using namespace TrackerActions;
 

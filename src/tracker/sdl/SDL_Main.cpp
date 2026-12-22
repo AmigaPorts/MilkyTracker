@@ -855,7 +855,7 @@ myDisplayDevice = new PPDisplayDeviceFB(windowSize.width, windowSize.height, sca
 	myTracker->setScreen(myTrackerScreen);
 
 	// Startup procedure
-	myTracker->startUp(noSplash);
+	myTracker->startUp(noSplash, static_cast<pp_int32>(bpp)<=8);
 
 #ifdef HAVE_LIBRTMIDI
 	InitMidi();
@@ -1077,7 +1077,7 @@ int main(int argc, char *argv[])
 	if (parser.hasOption("-windowed")) requestedFullscreen=0;
 	if (parser.hasOption("-fullscreen")) requestedFullscreen=1;
 #endif
-	initTracker(defaultBPP, orientation, swapRedBlue, defaultBPP > 8 ? noSplash : true, requestedFullscreen);
+	initTracker(defaultBPP, orientation, swapRedBlue, noSplash, requestedFullscreen);
 	globalMutex->unlock();
 
 #ifdef HAVE_LIBRTMIDI

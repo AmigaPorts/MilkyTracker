@@ -4,6 +4,7 @@
 #include "ClassicGrid.h"
 #include "ClassicMeters.h"
 #include "MEDPalette.h"
+#include "MEDWelcome.h"
 #include "Font.h"
 #include "GraphicsAbstract.h"
 #include <algorithm>
@@ -71,6 +72,14 @@ public:
 		g.setRect(pos.x,pos.y,pos.x+size.width,pos.y+size.height);
 		g.setColor(pens[MEDPalette::Background]);
 		g.fill();
+	}
+	void welcome()
+	{
+		const int left=(Grid::Width-MEDWelcome::Width)/2,top=(Grid::Height-MEDWelcome::Height)/2;
+		MEDWelcome::paint([&](int start,int line,int length,MEDPalette::Pen shade) {
+			g.setColor(pens[shade]);
+			rect(left+start,top+line,length,1);
+		});
 	}
 	void row(const Grid &grid,int line,int number,bool invert)
 	{

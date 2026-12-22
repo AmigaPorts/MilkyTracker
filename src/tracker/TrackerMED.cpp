@@ -51,6 +51,9 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 	Tracker &tracker;
 	PPUIControlPanel ui;
 	PPControl *root;
+	static constexpr int welcomeBase=0x60000;
+	std::unique_ptr<PPUIControlPanel> welcomePanel;
+	bool welcome=false;
 	MEDPlayOptions options={{true,true,true,false}};
 	MEDPlayView view={};
 	int block=-1,ins=-1;
@@ -99,6 +102,11 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 		const int visible=std::min(grid.columns,count-first);
 		const bool med=h.flags&XModule::MODULE_MEDTIMING;
 		PPUIMEDGrid display(graphics,origin,size,h.med.hasPalette ? h.med.colors : MEDPalette::defaults);
+		if (welcome) {
+			display.welcome();
+			display.history(meters);
+			return;
+		}
 		auto &range=edit.getSelection();
 		for (int i=0;i<ClassicGrid::Rows;++i) {
 			const int row=pos.row+i-ClassicGrid::Center;
@@ -132,6 +140,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 	}
 	void pointPattern(PPPoint pos,PPSize size,bool extend) override
 	{
+		if (welcome) { open(PlayPage); return; }
 		auto &edit=*tracker.moduleEditor->getPatternEditor();
 		auto *control=tracker.getPatternEditorControl();
 		const auto cursor=edit.getCursor();
@@ -706,6 +715,7 @@ public:
 	}
 	void resetDocument()
 	{
+		dismissWelcome();
 		meterOwner=nullptr;
 		scoreOwner=nullptr;
 		synthOwner=nullptr;
@@ -728,6 +738,10 @@ public:
 	{
 		if (!root->isVisible() || event->getID()!=eKeyDown || event->getDataSize()<4) return false;
 		const auto *keys=static_cast<const pp_uint16 *>(event->getDataPtr());
+		if (welcome) {
+			open(PlayPage);
+			if (keys[0]==VK_RETURN || keys[0]==VK_ESCAPE) return true;
+		}
 		if (active!=FilePage && lower==LiveSynthPage && synth && live.count && !tracker.forwardingMidi && !getKeyModifier()) {
 			const int key=keys[0];
 			int raw=-1,digit=-1;
@@ -768,8 +782,31 @@ public:
 		else if (lower!=PatternPage) grid->show(!on);
 		else if (on) grid->show(true);
 	}
+	void dismissWelcome()
+	{
+		if (!welcome) return;
+		welcome=false;
+		tracker.screen->getControlByID(welcomeBase+WelcomePanel)->show(false);
+		ui.find(PlayPanel)->show(true);
+	}
+	void showWelcome()
+	{
+		if (!welcomePanel) {
+			welcomePanel.reset(new PPUIControlPanel(tracker.screen,this,welcomeBase,&TrackerConfig::colorThemeMain));
+			welcomePanel->mount(static_cast<PPContainer *>(root));
+			buildMEDWelcomeLayout(*welcomePanel);
+			welcomePanel->setLabel(WelcomeTitle,MILKYTRACKER_VERSION_STRING);
+		}
+		if (lower!=PatternPage) switchBody(PatternPage);
+		if (active!=PlayPage) open(PlayPage);
+		welcome=true;
+		ui.find(PlayPanel)->show(false);
+		tracker.screen->getControlByID(welcomeBase+WelcomePanel)->show(true);
+		update(true);
+	}
 	void open(Action next,Action command=Open)
 	{
+		dismissWelcome();
 		auto *grid=tracker.getPatternEditorControl();
 		const bool files=active==FilePage || next==FilePage;
 		if (next==FilePage) {
@@ -796,6 +833,7 @@ public:
 	}
 	void switchBody(Action next)
 	{
+		dismissWelcome();
 		if (next!=lower) liveSynth.leave();
 		if (next==LiveSynthPage && !synth)
 			synth.reset(new PPUIMEDSynth(tracker.screen,this,synthBase,tracker.getPatternEditorControl(),
@@ -974,11 +1012,11 @@ public:
 		std::snprintf(text,sizeof(text),"%d%d",octave-1,octave);
 		ui.setButtonText(CycleOctave,text);
 		ui.select(ToggleChord,chord);
-		for (int i=PlayPage;i<=RangePage;++i) ui.select(i,active==i);
+		for (int i=PlayPage;i<=RangePage;++i) ui.select(i,!welcome && active==i);
 		ui.select(SampleList,active!=FilePage && lower==SampleList);
 		ui.select(LiveSynthPage,active!=FilePage && lower==LiveSynthPage);
 		ui.select(NotationPage,active!=FilePage && lower==NotationPage);
-		ui.select(PatternPage,active!=FilePage && lower==PatternPage);
+		ui.select(PatternPage,!welcome && active!=FilePage && lower==PatternPage);
 		ui.select(ToggleEntry,entry);
 		ui.select(AutoSpace,spacing);
 		muted=mask;
@@ -1013,6 +1051,11 @@ public:
 		if (event->getID()!=eCommand && event->getID()!=eValueChanged) return 0;
 		auto *control=static_cast<PPControl *>(sender);
 		int id=control->getID();
+		if (id==welcomeBase+PlayPage) {
+			open(PlayPage);
+			return 0;
+		}
+		if (welcome && id!=base+About) dismissWelcome();
 		if (id>=synthBase && id<synthBase+ActionCount) {
 			if (active!=FilePage && lower==LiveSynthPage && synth)
 				synthEvent(Action(id-synthBase),control,event);
@@ -1271,7 +1314,10 @@ bool Tracker::medAction(Action action,int value)
 	case Volume: eventKeyDownBinding_InvokePatternToolVolumeScalePattern(); break;
 	case Transpose: eventKeyDownBinding_InvokeSectionTranspose(); break;
 	case Optimize: eventKeyDownBinding_InvokeSectionOptimize(); break;
-	case About: eventKeyDownBinding_InvokeSectionAbout(); break;
+	case About:
+		if (medPanel && medLayout) medPanel->showWelcome();
+		else eventKeyDownBinding_InvokeSectionAbout();
+		break;
 	default: return false;
 	}
 	return true;

@@ -1,6 +1,6 @@
 // Host tool. Regenerate ClassicLogo.inc from the tracker splash with
 // c++ -Isrc/ppui -Isrc/ppui/osinterface/posix -Isrc/tracker platforms/amiga/pack-logo.cpp src/tracker/LogoBig.cpp -o /tmp/pack-logo
-// /tmp/pack-logo > src/tracker/amiga/ClassicLogo.inc
+// /tmp/pack-logo > src/tracker/ClassicLogo.inc
 #include "LogoBig.h"
 #include <cstdio>
 

@@ -78,7 +78,11 @@ PPUI scales the pattern to the space below its tabs and scopes. At least
 168 pixels of pattern height are needed for the history band. The two
 volume digits remain editable and show their command in the active cell.
 
-The desktop welcome screen is pending. PTKEY, DEP2, Workbench controls
+The four-colour MilkyTracker welcome page opens inside the editor.
+Click the grid or Continue to dismiss it. About reopens it. The splash
+preference and SDL's `-nosplash` option also apply to this page.
+
+PTKEY, DEP2, Workbench controls
 and SAVE PREFS remain disabled in desktop MISC.
 
 Two independent choices work in either desktop layout.

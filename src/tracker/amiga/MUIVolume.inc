@@ -42,7 +42,7 @@ class VolumePanel
 		memset(emblem,0,sizeof(emblem));
 		for (int y=0;y<45;++y) for (int x=0;x<108;++x) {
 			const int u=x*256/108,v=y*108/45;
-			if ((logo[v][u/4]>>(6-2*(u%4)))&2)
+			if (MEDWelcome::pixel(u,v)&2)
 				emblem[y][(x+34)/8]|=128>>((x+34)%8);
 		}
 		mapping[0]=pen(Paper);

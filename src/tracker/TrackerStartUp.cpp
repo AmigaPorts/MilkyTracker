@@ -194,9 +194,32 @@ void Tracker::hideSplash()
 	screen->pauseUpdate(false);
 }
 
-void Tracker::startUp(bool forceNoSplash/* = false*/)
+void Tracker::startUp(bool forceNoSplash,bool skipSplashWindow)
 {
-	bool noSplash = forceNoSplash ? true : !getShowSplashFlagFromDatabase();
+	if (XMFile::exists(System::getConfigFileName()))
+	{
+		// create as copy from existing database, so all keys are in there
+		settingsDatabaseCopy = new TrackerSettingsDatabase(*settingsDatabase);
+
+		XMFile f(System::getConfigFileName());
+
+		// restore keys from disk
+		settingsDatabaseCopy->serialize(f);
+
+		// everything alright, delete old database and take new one
+		delete settingsDatabase;
+		settingsDatabase = settingsDatabaseCopy;
+		settingsDatabaseCopy = NULL;
+	}
+
+	const bool showLogo=!forceNoSplash && settingsDatabase->restore("SHOWSPLASH")->getBoolValue();
+	const bool welcome=showLogo && !isSmall() && screen->getWidth()>=640 &&
+	                   settingsDatabase->restore("MEDLAYOUT")->getBoolValue();
+#ifdef __AMIGA_
+	const bool noSplash=true;
+#else
+	const bool noSplash=!showLogo || welcome || skipSplashWindow;
+#endif
 
 	// put up splash screen if desired
 	pp_uint32 startTime = PPGetTickCount();
@@ -217,22 +240,6 @@ void Tracker::startUp(bool forceNoSplash/* = false*/)
 		startTime = PPGetTickCount();
 	}
 
-	if (XMFile::exists(System::getConfigFileName()))
-	{
-		// create as copy from existing database, so all keys are in there
-		settingsDatabaseCopy = new TrackerSettingsDatabase(*settingsDatabase);
-
-		XMFile f(System::getConfigFileName());
-
-		// restore keys from disk
-		settingsDatabaseCopy->serialize(f);
-
-		// everything alright, delete old database and take new one
-		delete settingsDatabase;
-		settingsDatabase = settingsDatabaseCopy;
-		settingsDatabaseCopy = NULL;
-	}
-
 	// The paged small editor uses the 40-pixel speed and pattern panels.
 	screen->setClassic(isSmall() || settingsDatabase->classicLayout());
 	initUI();	
@@ -249,6 +256,7 @@ void Tracker::startUp(bool forceNoSplash/* = false*/)
 
 	// Update info panels
 	updateSongInfo(false);
+	if (welcome && medLayout) medAction(TrackerActions::About);
 
 	updateWindowTitle();
 
