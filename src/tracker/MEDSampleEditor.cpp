@@ -5,6 +5,7 @@
 #include "PlayerController.h"
 #include "PlayerSTD.h"
 #include <memory>
+#include <cstring>
 #if defined(__AMIGA__) && defined(__mc68000__)
 #include <proto/graphics.h>
 #endif
@@ -53,14 +54,15 @@ void MEDSampleEditor::refresh(ModuleEditor &doc,MEDSampleView &v)
 	auto *program=liveProgram(doc,s);
 	v.synth=program && !program->hybrid;
 	const int n=!v.synth && e.isEditableSample() ? e.getSampleLen() : 0;
-	if (source!=s || length!=n) {
-		notice=nullptr;
+	if (source!=s || length!=n || (recorder.mode()!=MEDRecorder::Idle && (!s || s->sample!=original))) {
+		leave();
 		source=s;
 		length=span=n;
 		offset=0;
 		freehand=false;
 	}
-	v.notice=notice;
+	v.mode=mode();
+	v.notice=v.mode==MEDRecorder::Idle ? notice : recorder.prompt();
 	v.length=n;
 	v.offset=offset;
 	v.span=span;
@@ -89,6 +91,10 @@ void MEDSampleEditor::refresh(ModuleEditor &doc,MEDSampleView &v)
 	v.undo=!v.synth && e.canUndo();
 	v.redo=!v.synth && e.canRedo();
 	v.clipboard=!e.clipBoardIsEmpty();
+	if (recorder.live()) {
+		std::copy_n(recorder.levels(),v.Width,v.y);
+		return;
+	}
 	if (!n) return;
 	// floor(x * span / 640), without a multiply and divide for every
 	// column on 68k. The v4 trace has positive amplitudes below zero.
@@ -126,6 +132,7 @@ void MEDSampleEditor::pickNote(int note)
 bool MEDSampleEditor::changesAudio(Action a) const
 {
 	return (a==PCMGraph && freehand) || a==PCMUndo || a==PCMRedo ||
+	       a==PCMLength || a==PCMBlank || a==PCMRetain || a==PCMFinish ||
 	       (a>=PCMChangeRate && a<=PCMLoopRange && a!=PCMCopy && a!=PCMLoopStart && a!=PCMLoopEnd);
 }
 
@@ -134,11 +141,87 @@ const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,
 {
 	auto &e=*doc.getSampleEditor();
 	notice=nullptr;
+	if (a==PCMCancel || a==PCMInputError) {
+		leave();
+		if (a==PCMInputError) notice="Audio input failed.";
+		return nullptr;
+	}
 	if (a==PCMDiscard) { SampleEditor::ClipBoard::getInstance()->clear(); return nullptr; }
 	auto *base=e.getSample();
-	if (!base || base!=source || e.getSampleLen()!=length) return nullptr;
+	if (!base || base!=source || (mode()!=MEDRecorder::Idle && original!=base->sample)) {
+		leave();
+		return nullptr;
+	}
 	auto *program=liveProgram(doc,base);
-	if (program && !program->hybrid) return nullptr;
+	if (a==PCMMonitor || a==PCMRecord) {
+		leave();
+		if (a==PCMRecord && (!length || length>MEDRecorder::MaxLength ||
+		    e.getSampleLen()!=length || !e.isEditableSample() || (program && !program->hybrid)))
+			return "Set BUFF SIZE before recording.";
+#ifdef MILKY_NO_SAMPLE_INPUT
+		return "Audio capture is unavailable on this build.";
+#else
+		original=base->sample;
+		auto input=MEDInput::open(MEDRecorder::rate(a==PCMRecord ? pitch : 160));
+		if (!recorder.open(std::move(input),a==PCMRecord ? length : 0,PPGetTickCount()))
+			notice="Cannot open audio input.";
+		return nullptr;
+#endif
+	}
+	if (e.getSampleLen()!=length || (program && !program->hybrid)) { leave(); return nullptr; }
+	if (a==PCMStartTake) {
+		if (!recorder.trigger(PPGetTickCount())) notice="Audio input failed.";
+		return nullptr;
+	}
+	if (a==PCMFinish) {
+		const int count=recorder.recorded();
+		if (mode()==MEDRecorder::Recording && count>0 && count<=length) {
+			// Close the device before editor notifications can re-enter the UI.
+			auto take=recorder.finish();
+			e.recordPCM(take.get(),count);
+			offset=0;
+			span=length;
+			freehand=false;
+		}
+		leave();
+		notice=count ? "Recording finished." : "No audio recorded.";
+		return nullptr;
+	}
+	if (a==PCMLength || a==PCMBlank || a==PCMRetain) {
+		if (a==PCMLength) {
+			leave();
+			if (value<2 || value>MEDRecorder::MaxLength) {
+				notice="Size must be 2..131072.";
+				return nullptr;
+			}
+			original=base->sample;
+			recorder.resize(value);
+			if (length) return nullptr;
+		}
+		if (mode()!=MEDRecorder::Resize) return nullptr;
+		const int count=recorder.length();
+		leave();
+		const int bits=base->type&16 ? 16 : 8;
+		std::unique_ptr<SampleEditor::WorkSample> output(e.createWorkSample(count,bits,0));
+		if (!output) return "Not enough memory to resize this sample.";
+		auto *data=static_cast<mp_ubyte *>(output->getBuffer());
+		std::memset(data,0,count*(bits/8));
+		unsigned start=0,size=0;
+		if (a==PCMRetain) {
+			for (int i=0;i<std::min(length,count);++i)
+				base->setSampleValue(data,i,base->getSampleValue(i));
+			if (base->loopstart<unsigned(count) && base->looplen<=unsigned(count)-base->loopstart) {
+				start=base->loopstart;
+				size=base->looplen;
+			}
+		}
+		e.replacePCM(*output,start,size);
+		if (program) program->identity=base->sample;
+		offset=0;
+		span=count;
+		freehand=false;
+		return nullptr;
+	}
 	if (a==PCMUndo || a==PCMRedo) {
 		if (a==PCMUndo && e.canUndo()) e.undo();
 		if (a==PCMRedo && e.canRedo()) e.redo();

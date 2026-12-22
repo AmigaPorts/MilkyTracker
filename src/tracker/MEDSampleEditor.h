@@ -3,6 +3,7 @@
 
 #include "TrackerActions.h"
 #include "TrackerUI.h"
+#include "MEDRecorder.h"
 
 class ModuleEditor;
 class PlayerController;
@@ -14,6 +15,7 @@ struct MEDWave;
 struct MEDSampleView {
 	enum { Width=640, Height=64 };
 	const char *notice;
+	MEDRecorder::Mode mode;
 	int length,offset,span,start,end,loopStart,loopEnd;
 	int gain,gainEnd,delay,decay,echoCount,depth,phase,noiseLevel;
 	int pitch,destination,picking;
@@ -34,6 +36,7 @@ struct MEDSampleView {
 	void update(TrackerUIUpdates &ui) const;
 	template<class Paint> void plot(Paint &p) const
 	{
+		if (mode>=MEDRecorder::Monitor) { p.signal(y,true); return; }
 		if (!length) return;
 		const int left=column(start),right=column(end+1);
 		if (left<right) p.range(left,right);
@@ -118,6 +121,8 @@ public:
 class MEDSampleEditor {
 	using Action=TrackerActions::Action;
 	const TXMSample *source=nullptr;
+	const void *original=nullptr;
+	MEDRecorder recorder;
 	const char *notice=nullptr;
 	int length=0,offset=0,span=0;
 	int gain=200,gainEnd=200,delay=400,decay=0,echoCount=2,depth=16,phase=1;
@@ -126,7 +131,10 @@ class MEDSampleEditor {
 	bool editEnd=false,dots=false,freehand=false;
 public:
 	void reset() { source=nullptr; length=span=offset=0; leave(); }
-	void leave() { picking=0; notice=nullptr; }
+	void leave() { recorder.close(); picking=0; notice=nullptr; }
+	MEDRecorder::Mode mode() const { return recorder.mode(); }
+	bool live() const { return recorder.live(); }
+	Action poll(unsigned now) { return recorder.poll(now); }
 	bool pickingNote() const { return picking!=0; }
 	void pickNote(int note);
 	bool changesAudio(Action a) const;

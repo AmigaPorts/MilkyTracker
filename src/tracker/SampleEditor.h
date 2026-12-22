@@ -344,6 +344,8 @@ public:
 	// Replace PCM at the same tuning and commit scaled loop points
 	// with the new buffer in a single undo entry.
 	void replacePCM(WorkSample &src,pp_uint32 loopStart,pp_uint32 loopLength);
+	// Commit a complete or stopped take without modifying the remaining audio.
+	void recordPCM(const short *input,pp_int32 count);
 	
 private:
 	// -- sample tool stuff

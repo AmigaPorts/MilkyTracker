@@ -143,9 +143,19 @@ to the synth work wave. In 68040 FS-UAE all 128 displayed points matched
 the SMPED source before noise, after noise and after undo. Linux PPUI
 copied the work wave into a hybrid instrument and retained its PCM range.
 
-The page uses several v4 recorder and buffer slots for undo, redo,
-loading, saving and access to the existing sample tools. Live monitoring
-and recording still need work.
+**BUFF SIZE**, **MONITOR** and **RECORD** use a [shared recorder](../src/tracker/MEDRecorder.h)
+and the v4 controls from hunk 9 at 0x16b8 and 0x16e4. Linux PPUI tests
+used a generated signal through SDL’s disk driver. They checked buffer
+creation, clear and retain, cancellation, short and full takes, hybrid
+instrument data and selection recovery on undo. In 68040 FS-UAE a test
+input supplied a known waveform to native MUI. All 640 monitor columns
+matched, cancellation preserved the original and redo restored the take.
+
+**Hardware checks remain open.** The production AHI input opened on the
+emulated Toccata but delivered no samples. The timeout preserved the
+original waveform. Successful capture on a real Amiga, macOS and PPC
+still needs verification. MONITOR is visual only. The v4 parallel-port
+sampler and direct Paula input monitoring are not implemented.
 
 Both backends use the [same octave rules](../src/tracker/MEDShortcuts.h) for samples
 and MIDI instruments. The tests compared native bitplanes with the

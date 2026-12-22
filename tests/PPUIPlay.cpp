@@ -711,9 +711,10 @@ int main()
 		{22,181,PCMClear},{80,181,PCMDelete},{144,181,PCMRangeAll},
 		{12,191,PCMCut},{92,191,PCMCopy},{180,191,PCMPaste},
 		{207,180,PCMFilter},{249,180,PCMBoost},{305,191,PCMEcho},{479,158,PCMReverse},
-		{332,146,PCMUndo},{335,157,PCMRedo},{391,146,PCMLoad},{482,146,PCMSave},
+		{332,146,PCMUndo},{361,146,PCMRedo},{332,157,PCMLoad},{361,157,PCMSave},
+		{391,146,PCMMonitor},{482,146,PCMRecord},
 		{510,157,PCMMix},{437,157,PCMDiscard},{335,170,PCMFreehand},{392,170,PCMVolume},
-		{474,181,PCMPrevZero},{501,181,PCMNextZero},{625,191,PCMDots},{449,147,PCMMore},
+		{474,181,PCMPrevZero},{501,181,PCMNextZero},{625,191,PCMDots},
 		{223,191,PCMNoise},{395,157,PCMToSynth},
 		{610,147,PCMPickPitch},{610,157,PCMPickDestination},{541,170,PCMChangeRate},
 		{532,181,PCMOctaveUp},{610,181,PCMOctaveDown},{533,191,PCMLoopRange},{568,191,PCMFromLoop}

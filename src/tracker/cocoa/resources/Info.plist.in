@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>MilkyTracker uses your audio input when you select Monitor or Record in the sample editor.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>MilkyTracker uses Ableton Link to discover music apps and synchronize tempo and playback on your local network.</string>
 	<key>CFBundleDevelopmentRegion</key>

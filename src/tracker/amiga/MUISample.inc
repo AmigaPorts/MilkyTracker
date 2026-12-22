@@ -3,12 +3,12 @@
 class SamplePanel : private TrackerUIUpdates
 {
 	ClassicPanel<68> panel;
-	Object *controls[PCMLength-PCMGraph+1];
+	bool restoreMenus=false;
+	Object *controls[PCMFromLoop-PCMGraph+1];
 	Object *&control(int id) { return controls[id-PCMGraph]; }
 	void setLabel(int id,const char *label) override
 	{
-		if (id==PCMLength) textField(control(id),label);
-		else if (value(window,MUIA_Window_ActiveObject)!=(ULONG)control(id))
+		if (value(window,MUIA_Window_ActiveObject)!=(ULONG)control(id))
 			quiet(control(id),MUIA_String_Contents,(ULONG)label);
 	}
 	void setButtonText(int id,const char *label) override { textField(control(id),label); }
@@ -85,6 +85,7 @@ public:
 	Object *body()
 	{
 		stroke.active=false;
+		restoreMenus=false;
 		struct Layout : TrackerUI {
 			SamplePanel &page;
 			std::vector<ClassicSlot> children;
@@ -100,7 +101,7 @@ public:
 	}
 	bool editing(ULONG focus)
 	{
-		for (int a=PCMStart;a<=PCMPhase;++a)
+		for (int a=PCMLength;a<=PCMPhase;++a)
 			if ((ULONG)control(a)==focus) return true;
 		return false;
 	}
@@ -134,7 +135,7 @@ public:
 	}
 	Action handle(Action a)
 	{
-		if (a>=PCMStart && a<=PCMPhase) {
+		if (a>=PCMLength && a<=PCMPhase) {
 			const auto *text=(const char *)value(control(a),MUIA_String_Contents);
 			const bool ok=MEDSampleEditor::number(text,input);
 			SetAttrs(window,MUIA_Window_ActiveObject,MUIV_Window_ActiveObject_None,TAG_DONE);
@@ -144,9 +145,20 @@ public:
 	}
 	void update(const MEDSampleView &v,const MEDSampleView &old,bool all)
 	{
+		// During capture Intuition must deliver MENUDOWN to the window
+		// instead of opening the Workbench menu strip.
+		if (auto *w=nativeWindow()) {
+			if (v.mode!=MEDRecorder::Idle && !(w->Flags&WFLG_RMBTRAP)) {
+				restoreMenus=true;
+				w->Flags|=WFLG_RMBTRAP;
+			} else if (v.mode==MEDRecorder::Idle && restoreMenus) {
+				restoreMenus=false;
+				w->Flags&=~WFLG_RMBTRAP;
+			}
+		}
 		if (memcmp(&v,&old,sizeof(v))) stroke.active=false;
 		else if (!all) return;
-		v.update(*this);
+		if (all || v.mode<MEDRecorder::Monitor || v.mode!=old.mode) v.update(*this);
 		MUI_Redraw(graph,MADF_DRAWOBJECT);
 	}
 	void paint(RastPort &screen,const MEDSampleView &v,bool all)

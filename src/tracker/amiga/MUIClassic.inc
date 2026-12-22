@@ -656,10 +656,9 @@ static Action classicAction(Action action,Action fileAction=None)
 	if (action>=StaffClick && action<=ScoreLast)
 		return ui.shows(NotationPage) ? notationPanel.handle(action) : None;
 	if (action==SamplePage && shiftClick) return Samples;
-	if (action>=PCMGraph && action<PCMLength) {
+	if (action>=PCMGraph && action<=PCMInputError) {
 		if (!ui.shows(SamplePage)) return None;
 		if (action==PCMLoad || action==PCMSave) return classicAction(FilePage,action==PCMLoad ? LoadSample : SaveSample);
-		if (action==PCMMore) return Samples;
 		return samplePanel.handle(action);
 	}
 	if (action>=SynthRow && action<=WaveDrawRight)

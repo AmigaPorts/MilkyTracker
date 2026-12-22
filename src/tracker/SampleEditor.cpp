@@ -1091,13 +1091,27 @@ SampleEditor::WorkSample* SampleEditor::createWorkSample(pp_uint32 size, pp_uint
 	return workSample;
 }
 
+void SampleEditor::recordPCM(const short *input,pp_int32 count)
+{
+	if (!isEditableSample() || !input || count<=0 || count>getSampleLen()) return;
+	preFilter(NULL,NULL);
+	prepareUndo();
+	const int shift=sample->type&16 ? 0 : 8;
+	for (int i=0;i<count;++i) sample->setSampleValue(i,input[i]>>shift);
+	setSelectionStart(0);
+	setSelectionEnd(count);
+	finishUndo();
+	postFilter();
+}
+
 void SampleEditor::replacePCM(WorkSample &src,pp_uint32 loopStart,pp_uint32 loopLength)
 {
-	if (!isEditableSample() || !src.buffer || !src.size || &src.module!=module ||
+	if (!isValidSample() || !src.buffer || !src.size || &src.module!=module ||
 	    src.numBits!=((sample->type&16) ? 16u : 8u)) return;
 	preFilter(NULL,NULL);
 	prepareUndo();
-	module->freeSampleMem(reinterpret_cast<mp_ubyte *>(sample->sample));
+	const bool creating=!sample->sample;
+	if (!creating) module->freeSampleMem(reinterpret_cast<mp_ubyte *>(sample->sample));
 	sample->sample=reinterpret_cast<mp_sbyte *>(src.buffer);
 	src.buffer=NULL;
 	sample->samplen=src.size;
@@ -1107,7 +1121,7 @@ void SampleEditor::replacePCM(WorkSample &src,pp_uint32 loopStart,pp_uint32 loop
 	sample->postProcessSamples();
 	setSelectionStart(0);
 	setSelectionEnd(1);
-	lastOperation=OperationCut;
+	lastOperation=creating ? OperationNew : OperationCut;
 	finishUndo();
 	postFilter();
 }

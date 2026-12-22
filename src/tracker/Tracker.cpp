@@ -581,9 +581,13 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 		doFollowSong();
 		updateMEDPanel();
 	}
+	else if (medLayout && (event->getID()==eLMouseDown || event->getID()==eRMouseDown) &&
+	         !screen->getModalControl() && handleMEDPanelInput(event))
+	{
+		event->cancel();
+	}
 	else if (!smallLayout && event->getID() == eLMouseDown)
 	{
-		if (medLayout) handleMEDPanelInput(event);
 		PPPoint* p = (PPPoint*)event->getDataPtr();
 		caughtMouseInUpperLeftCorner = (p->x <= TrackerConfig::trackerExitBounds.x && p->y <= TrackerConfig::trackerExitBounds.y) ? true : false;
 		if (caughtMouseInUpperLeftCorner)

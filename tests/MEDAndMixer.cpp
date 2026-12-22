@@ -7,6 +7,7 @@
 #include "../src/tracker/MEDTranspose.h"
 #include "../src/tracker/MEDRange.h"
 #include "../src/tracker/MEDSampleTools.h"
+#include "../src/tracker/MEDRecorder.h"
 #include "../src/tracker/MEDLibrary.h"
 #include "../src/tracker/MEDScore.h"
 #include "../src/tracker/MEDTableEditor.h"
@@ -3101,6 +3102,58 @@ static void testMEDSampleRate()
 	CHECK(!start && !size);
 }
 
+static void testMEDRecorder()
+{
+	using namespace TrackerActions;
+	using R=MEDRecorder;
+	struct Signal : MEDInput {
+		int pos=0;
+		bool ready=true,failed=false;
+		bool discard() override { pos=0; ready=true; return !failed; }
+		int read(short *out,int) override
+		{
+			if (failed) return -1;
+			if (!ready) return 0;
+			ready=false;
+			const short input[]={-32768,0,32767,1024,-1024,512};
+			for (int i=0;i<3;++i) out[i]=input[pos++];
+			return 3;
+		}
+	};
+	R r;
+	CHECK(R::rate(428)==8287 && R::rate(429)==8287 && R::rate(160)==22168);
+	CHECK(!r.open(nullptr,16,0));
+	CHECK(!r.open(std::unique_ptr<MEDInput>(new Signal),R::MaxLength+1,0));
+	r.resize(999);
+	CHECK(r.mode()==R::Resize && r.length()==999 && !r.live());
+	CHECK(R::control(r.mode(),R::Clear)==PCMBlank);
+	CHECK(R::control(r.mode(),R::Retain)==PCMRetain);
+	CHECK(R::control(r.mode(),R::Escape)==PCMCancel);
+	auto *source=new Signal;
+	CHECK(r.open(std::unique_ptr<MEDInput>(source),0,100));
+	CHECK(r.mode()==R::Monitor && r.poll(115)==None && !r.recorded());
+	CHECK(r.levels()[0]==0 && r.levels()[1]==32 && r.levels()[2]==63);
+	CHECK(R::control(r.mode(),R::Right)==PCMCancel && R::control(r.mode(),R::Left)==PCMCancel);
+	CHECK(r.poll(3116)==PCMInputError);
+	r.close();
+	source=new Signal;
+	CHECK(r.open(std::unique_ptr<MEDInput>(source),5,0));
+	CHECK(R::control(r.mode(),R::Right)==PCMCancel && R::control(r.mode(),R::Left)==PCMStartTake);
+	CHECK(r.poll(10)==None && source->pos==3 && !r.recorded());
+	CHECK(r.trigger(20) && source->pos==0 && r.mode()==R::Recording);
+	CHECK(R::control(r.mode(),R::Escape)==PCMCancel && R::control(r.mode(),R::Right)==PCMFinish);
+	CHECK(r.poll(30)==None && r.recorded()==3);
+	source->ready=true;
+	CHECK(r.poll(40)==PCMFinish && r.recorded()==5 && r.poll(50)==PCMFinish);
+	auto take=r.finish();
+	CHECK(!r.live() && r.mode()==R::Idle && take[0]==-32768 && !take[1] && take[2]==32767);
+	CHECK(take[3]==1024 && take[4]==-1024);
+	source=new Signal;
+	CHECK(r.open(std::unique_ptr<MEDInput>(source),4,0));
+	source->failed=true;
+	CHECK(r.poll(1)==PCMInputError && !r.trigger(2) && !r.live());
+}
+
 static void testMEDNoiseAndTransfer()
 {
 	using namespace MEDSampleTools;
@@ -3195,6 +3248,7 @@ int main(int argc, char **argv)
 	testMEDNativeEditor();
 	testMEDSampleTools();
 	testMEDNoiseAndTransfer();
+	testMEDRecorder();
 	testMEDSampleRate();
 	testMEDVolumes();
 	testMEDTranspose();

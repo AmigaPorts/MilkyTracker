@@ -98,21 +98,23 @@ public:
 	}
 	bool editing() const
 	{
-		for (int i=TrackerActions::PCMStart;i<=TrackerActions::PCMPhase;++i)
+		for (int i=TrackerActions::PCMLength;i<=TrackerActions::PCMPhase;++i)
 			if (static_cast<PPListBox *>(find(i))->isEditing()) return true;
 		return false;
 	}
 	void setLabel(int id,const char *label) override
 	{
-		if (id==TrackerActions::PCMLength) PPUIControlPanel::setLabel(id,label);
-		else {
-			auto *field=static_cast<PPListBox *>(find(id));
-			if (!field->isEditing()) field->updateItem(0,label);
-		}
+		auto *field=static_cast<PPListBox *>(find(id));
+		if (!field->isEditing()) field->updateItem(0,label);
 	}
 	const char *notice() const { return view.notice; }
 	void update(const MEDSampleView &state)
 	{
+		if (state.mode>=MEDRecorder::Monitor && state.mode==view.mode && state.notice==view.notice) {
+			view=state;
+			screen->paintControl(find(TrackerActions::PCMGraph));
+			return;
+		}
 		if (stroke.active && std::memcmp(&state,&view,sizeof(view))) stroke.active=false;
 		view=state;
 		view.update(*this);

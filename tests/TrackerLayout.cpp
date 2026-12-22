@@ -185,24 +185,27 @@ static bool checkMEDSamplePage()
 		{
 			if (item.x<0 || item.y<77 || item.x+item.width>640 || item.y+item.height>197) valid=false;
 			if (item.id==None) return;
-			if (item.id<PCMGraph || item.id>PCMLength || seen[item.id]) { valid=false; return; }
+			if (item.id<PCMGraph || item.id>PCMFromLoop || seen[item.id]) { valid=false; return; }
 			seen[item.id]=true;
+			if (item.id==PCMLength && (item.x!=74 || item.y!=143 || item.width!=60 || item.height!=10)) valid=false;
+			if (item.id==PCMMonitor && (item.x!=380 || item.y!=142 || item.width!=70 || item.height!=11)) valid=false;
+			if (item.id==PCMRecord && (item.x!=450 || item.y!=142 || item.width!=70 || item.height!=11)) valid=false;
 			if (item.id==PCMNoise && (item.x!=198 || item.y!=186 || item.width!=54 || item.height!=11)) valid=false;
 			if (item.id==PCMNoiseLevel && (item.x!=252 || item.y!=187 || item.width!=36 || item.height!=10)) valid=false;
 			if (item.id==PCMToSynth && (item.x!=380 || item.y!=153 || item.width!=37 || item.height!=11)) valid=false;
 			if (item.id==PCMGraph) {
 				if (item.kind!=Waveform || item.width!=640 || item.height!=64) valid=false;
 			} else if (item.y<141) valid=false;
-			else if (item.id>=PCMStart && item.id<=PCMPhase) {
-				const int digits=item.id==PCMStart || item.id==PCMEnd ? 7 :
+			else if (item.id>=PCMLength && item.id<=PCMPhase) {
+				const int digits=item.id==PCMLength || item.id==PCMStart || item.id==PCMEnd ? 7 :
 				                 item.id==PCMDelay || item.id==PCMPitch || item.id==PCMDestination ? 5 :
 				                 item.id==PCMEchoCount ? 3 : 4;
 				if (item.kind!=Entry || MEDNumberField(item).digits!=digits) valid=false;
-			} else if (item.kind!=(item.id==PCMLength ? Label : Button)) valid=false;
+			} else if (item.kind!=Button) valid=false;
 		}
 	} layout;
 	buildMEDSampleLayout(layout);
-	for (int i=PCMGraph;i<=PCMLength;++i) if (!layout.seen[i]) return false;
+	for (int i=PCMGraph;i<=PCMFromLoop;++i) if (!layout.seen[i]) return false;
 	return layout.valid && medPageKey(11).id==SamplePage;
 }
 

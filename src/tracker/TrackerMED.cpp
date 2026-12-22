@@ -671,8 +671,44 @@ public:
 		if (active==FilePage && browser.focused()) return true;
 		return page()->editing();
 	}
+	void sampleCommand(Action a,int input=0)
+	{
+		if (pcm.changesAudio(a) || a==PCMMonitor || a==PCMRecord)
+			tracker.ensureSongStopped(true,false);
+		if (const char *error=pcm.command(*tracker.moduleEditor,*tracker.playerController,live.waves[1],a,input,
+		                                  a==PCMGraph ? &samples->stroke : nullptr))
+			tracker.showMessageBox(MESSAGEBOX_UNIVERSAL,error,Tracker::MessageBox_OK);
+		update(true);
+		tracker.updateWindowTitle();
+	}
+	void tick()
+	{
+		if (pcm.live()) {
+			if (tracker.screen->getModalControl()) pcm.leave();
+			else {
+				Action a=pcm.poll(PPGetTickCount());
+				if (a!=None) { sampleCommand(a); return; }
+			}
+			refreshSample=true;
+		}
+		update();
+	}
 	bool handleInput(PPEvent *event)
 	{
+		if (pcm.mode()!=MEDRecorder::Idle && !tracker.forwardingMidi) {
+			auto id=event->getID();
+			Action a=None;
+			if (id==eLMouseDown || id==eRMouseDown)
+				a=MEDRecorder::control(pcm.mode(),id==eLMouseDown ? MEDRecorder::Left : MEDRecorder::Right);
+			else if (id==eKeyDown && event->getDataSize()>=2) {
+				const auto key=*static_cast<const pp_uint16 *>(event->getDataPtr());
+				if (key==VK_ESCAPE) a=PCMCancel;
+				else if (key=='C' || key=='R')
+					a=MEDRecorder::control(pcm.mode(),key=='C' ? MEDRecorder::Clear : MEDRecorder::Retain);
+			}
+			if (a!=None) sampleCommand(a);
+			return id!=eKeyUp;
+		}
 		if (event->getID()==eLMouseDown) { pt.reset(); return false; }
 		bool release=event->getID()==eKeyUp;
 		if (!root->isVisible() || (!release && event->getID()!=eKeyDown) || event->getDataSize()<4) return false;
@@ -874,6 +910,7 @@ public:
 	void show(bool on)
 	{
 		if (!on) {
+			pcm.leave();
 			palette.armed=None;
 			pt.reset();
 			state.afterLast=false;
@@ -1071,23 +1108,15 @@ public:
 			if (!shows(SamplePage) || !samples) return 0;
 			const auto a=Action(id-sampleBase);
 			if (a==PCMLoad || a==PCMSave) open(FilePage,a==PCMLoad ? LoadSample : SaveSample);
-			else if (a==PCMMore) {
-				open(PatternPage);
-				tracker.medAction(Samples);
-			} else {
+			else {
 				int input=0;
-				if (a>=PCMStart && a<=PCMPhase) {
+				if (a>=PCMLength && a<=PCMPhase) {
 					if (event->getID()!=eValueChanged) return 0;
 					const char *str=static_cast<PPListBox *>(control)->getItem(0).getStrBuffer();
 					refreshSample=true;
 					if (!MEDSampleEditor::number(str,input)) return 0;
 				}
-				if (pcm.changesAudio(a)) tracker.ensureSongStopped(true,false);
-				if (const char *error=pcm.command(*tracker.moduleEditor,*tracker.playerController,live.waves[1],a,input,
-				                                    a==PCMGraph ? &samples->stroke : nullptr))
-					tracker.showMessageBox(MESSAGEBOX_UNIVERSAL,error,Tracker::MessageBox_OK);
-				update(true);
-				tracker.updateWindowTitle();
+				sampleCommand(a,input);
 			}
 			return 0;
 		}
@@ -1191,7 +1220,7 @@ void Tracker::showMEDPanel(bool show)
 
 void Tracker::updateMEDPanel()
 {
-	if (medPanel) medPanel->update();
+	if (medPanel) medPanel->tick();
 }
 
 void Tracker::disposeMEDPanel()

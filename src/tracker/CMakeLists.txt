@@ -330,6 +330,18 @@ if(APPLE OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND ALSA_FOUND AND NOT AMIGA))
     endif()
 endif()
 
+# Input is opened on demand, independently of the playback driver.
+if(AMIGAOS3)
+    target_sources(tracker PRIVATE amiga/MEDInputAHI.cpp)
+elseif(APPLE)
+    target_sources(tracker PRIVATE cocoa/MEDInputCore.cpp)
+    target_link_libraries(tracker "-framework AudioToolbox")
+elseif(NOT WIN32 AND NOT HAIKU)
+    target_sources(tracker PRIVATE sdl/MEDInputSDL.cpp)
+else()
+    target_compile_definitions(tracker PRIVATE MILKY_NO_SAMPLE_INPUT)
+endif()
+
 # Add platform-specific sources and include paths
 if(APPLE)
     # Application and document icons

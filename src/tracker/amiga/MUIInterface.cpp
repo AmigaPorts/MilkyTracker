@@ -513,6 +513,21 @@ static bool handleKey(const IntuiMessage *event)
 		shiftClick=(event->Qualifier & (IEQUALIFIER_LSHIFT|IEQUALIFIER_RSHIFT))!=0;
 	}
 #ifdef MILKY_MUI_OCTAMED
+	if (event && classic && activeView && ui.shows(SamplePage) && !sections.active() &&
+	    activeView->pcm.mode!=MEDRecorder::Idle) {
+		const auto mode=activeView->pcm.mode;
+		Action action=None;
+		if (event->Class==IDCMP_MOUSEBUTTONS) {
+			if (event->Code==SELECTDOWN || event->Code==MENUDOWN)
+				action=MEDRecorder::control(mode,event->Code==SELECTDOWN ? MEDRecorder::Left : MEDRecorder::Right);
+		} else if (event->Class==IDCMP_RAWKEY) {
+			if (event->Code==0x45) action=PCMCancel;
+			else if (event->Code==0x33 || event->Code==0x13)
+				action=MEDRecorder::control(mode,event->Code==0x33 ? MEDRecorder::Clear : MEDRecorder::Retain);
+		} else return false;
+		if (action!=None) DoMethod(application,MUIM_Application_ReturnID,action);
+		return true;
+	}
 	if (event && event->Class==IDCMP_MOUSEBUTTONS && classic && activeView &&
 	    ui.shows(SamplePage) && !sections.active() && samplePanel.button(*event,activeView->pcm)) return true;
 #endif
@@ -640,7 +655,13 @@ Action poll()
 		return Quit;
 	if (sections.active()) sections.updateMidi();
 #ifdef MILKY_MUI_OCTAMED
-	if (classic && !id) samplePanel.motion();
+	if (classic && !id) {
+		if (activeView && activeView->pcm.mode!=MEDRecorder::Idle) {
+			auto *w=nativeWindow();
+			if (!w || !(w->Flags&WFLG_WINDOWACTIVE)) return PCMCancel;
+		}
+		samplePanel.motion();
+	}
 #endif
 	if (!id) return None;
 	if (sections.active()) {

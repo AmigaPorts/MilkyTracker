@@ -41,13 +41,18 @@ void MEDSampleView::update(TrackerUIUpdates &ui) const
 	field(PCMPhase,phase);
 	ui.select(PCMDots,dots);
 	ui.select(PCMFreehand,freehand);
+	ui.select(PCMMonitor,mode==MEDRecorder::Monitor);
+	ui.select(PCMRecord,mode==MEDRecorder::Armed || mode==MEDRecorder::Recording);
 	ui.select(PCMLoop,loop);
 	ui.select(PCMLoopStart,!editEnd);
 	ui.select(PCMLoopEnd,editEnd);
-	for (int a=PCMStart;a<PCMLength;++a) {
+	for (int a=PCMLength;a<=PCMFromLoop;++a) {
 		bool enabled=length>0;
 		switch (a) {
-		case PCMLoad: case PCMMore: enabled=true; break;
+		case PCMLoad: enabled=true; break;
+		case PCMLength: enabled=!synth; break;
+		case PCMMonitor: enabled=true; break;
+		case PCMRecord: enabled=length>0 && length<=MEDRecorder::MaxLength; break;
 		case PCMUndo: enabled=undo; break;
 		case PCMRedo: enabled=redo; break;
 		case PCMDiscard: enabled=clipboard; break;

@@ -933,7 +933,7 @@ void buildMEDSampleLayout(TrackerUI &ui)
 	};
 	ui.create({U::Waveform,PCMGraph,0,77,640,64,"",0});
 	text(6,143,68,"BUFF SIZE:");
-	ui.create({U::Label,PCMLength,76,144,56,8,"0",U::ClassicDigits});
+	number(PCMLength,76,144,56);
 	text(6,154,68,"RNG START:");
 	number(PCMStart,76,155,56);
 	text(6,165,68,"RNG END:");
@@ -990,11 +990,12 @@ void buildMEDSampleLayout(TrackerUI &ui)
 	key(PCMLoopRange,524,187,25,"SET");
 	key(PCMFromLoop,553,187,25,"GET");
 	key(PCMDots,582,187,54,"D.PIXELS");
-	// Tracker file commands and undo occupy the recorder and conversion slots.
-	key(PCMUndo,320,143,58,"UNDO");
-	key(PCMRedo,320,154,58,"REDO");
-	key(PCMLoad,382,143,42,"LOAD");
-	key(PCMMore,428,143,44,"MORE");
-	key(PCMSave,476,143,42,"SAVE");
+	// The v4 copy-buffer slots also accommodate the tracker file commands.
+	key(PCMUndo,320,143,27,"UNDO");
+	key(PCMRedo,351,143,27,"REDO");
+	key(PCMLoad,320,154,27,"LOAD");
+	key(PCMSave,351,154,27,"SAVE");
+	key(PCMMonitor,382,143,66,"MONITOR");
+	key(PCMRecord,452,143,66,"RECORD");
 	key(PCMToSynth,382,154,33,"R>SY");
 }

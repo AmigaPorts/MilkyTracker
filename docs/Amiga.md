@@ -125,9 +125,29 @@ reverts the whole stroke.
   Select **S** or **E** to adjust one endpoint. The single arrows move
   two sample positions. **<0** and **0>** search in that direction
   for a zero-valued sample in two-position steps.
-* **LOAD** and **SAVE** open FILES for samples. **Shift+SMPED** and
-  **MORE** open the platform’s existing sample tools.
+* **BUFF SIZE** sets the length in sample points, from 2 to 131,072.
+  An empty slot gets a silent buffer. For existing audio press **C** to
+  clear it, **R** to retain it or **Esc** to cancel. Retaining audio
+  trims the end or pads it with silence. You can undo either edit.
+* **MONITOR** shows the incoming waveform without changing the sample
+  or sending the input to the speakers. Click either mouse button to exit.
+* **RECORD** arms the input. Left-click to start at the beginning of the
+  buffer. Right-click before starting to cancel or during recording to keep
+  the take and leave the rest of the sample intact. Recording ends when
+  the buffer fills. **Esc** discards a take in progress. **UNDO** restores
+  the previous audio and selection. **PITCH** sets the recording rate.
+  The default period of 428 gives about 8,287 Hz.
+* **LOAD** and **SAVE** open FILES for samples. **Shift+SMPED** opens
+  the platform’s existing sample tools.
   **====** returns to the pattern.
+
+On AmigaOS 3.x, select a recording-capable device and input for unit 0
+in AHI preferences. Recording uses ahi.device V4 or newer and can fail
+if playback already has exclusive use of the hardware. A parallel-port
+sampler is not supported. On macOS, allow microphone access when prompted.
+Linux and the PPC SDL builds use the default SDL input (SDL 2.0.5 or
+newer). If the device fails or stops delivering data for three seconds,
+the editor discards the take and keeps the original sample.
 
 **SYNTH** replaces the pattern with the live MED waveform and command
 tables in both PPUI and native MUI. Select a synth instrument, choose

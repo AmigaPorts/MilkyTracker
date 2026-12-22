@@ -633,7 +633,7 @@ class Session : private MEDPageState
 			return;
 		}
 #ifdef MILKY_MUI_OCTAMED
-		if (action>=PCMGraph && action<PCMLength) {
+		if (action>=PCMGraph && action<=PCMInputError) {
 			if (const char *error=pcm.command(doc,*player,view.live.waves[1],action,inputValue(),
 			                                  action==PCMGraph ? &sampleStroke() : nullptr)) message(error);
 			return;
@@ -1306,6 +1306,10 @@ public:
 			});
 #endif
 			Action action=poll();
+#ifdef MILKY_MUI_OCTAMED
+			if (action==None && pcm.live()) action=pcm.poll(PPGetTickCount());
+			if (action==PCMMonitor || action==PCMRecord) player->stop();
+#endif
 			if (action==Quit && !editor->hasChanged()) break;
 			// ASL, disk I/O, confirmations and the length estimator can block
 			// this thread. Stop both clocks before leaving the audio loop.
@@ -1339,6 +1343,9 @@ public:
 				message("Could not restart the audio driver.");
 				return -1;
 			}
+#ifdef MILKY_MUI_OCTAMED
+			midiChanged|=pcm.live();
+#endif
 			update(PPGetTickCount(),midiChanged || action!=None);
 		}
 		player->stop();
