@@ -62,7 +62,7 @@ public:
 
 	bool editing(ULONG active) const
 	{
-		if (ui.page!=InstrumentPage-PlayPage) return false;
+		if (!ui.shows(InstrumentPage)) return false;
 		for (auto *obj:fields) if (active==(ULONG)obj) return true;
 		return false;
 	}

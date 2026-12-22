@@ -201,11 +201,11 @@ void Tracker::processShortcuts(PPEvent* event)
 		return;
 	}
 	if (screen->getModalControl() && screen->getModalControl()->getID()==MESSAGEBOX_MEDFILES) return;
-	if (editingMEDField()) return;
 	if (!screen->getModalControl() && handleMEDPanelInput(event)) {
 		event->cancel();
 		return;
 	}
+	if (editingMEDField()) return;
 	if (scan<256 && event->getID()==eKeyDown &&
 	    (mapHeld[scan] || ((moduleEditor->inputMap.active || (medLayout && mapChord)) && !::getKeyModifier()))) {
 		const int pitch=getPatternEditorControl()->ScanCodeToNote(scan);

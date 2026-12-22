@@ -1,5 +1,7 @@
 #include "Tracker.h"
 #include "MEDPageState.h"
+#include "MEDNavigation.h"
+#include "SectionSwitcher.h"
 #include "GlobalColorConfig.h"
 #include "Zapper.h"
 #include "Button.h"
@@ -50,7 +52,7 @@
 
 using namespace TrackerActions;
 
-class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder, private PatternEditorControl::Navigation, private PatternEditorControl::Presentation
+class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, private DialogResponder, private PatternEditorControl::Navigation, private PatternEditorControl::Presentation
 {
 	// Conventional tracker IDs and action IDs occupy separate ranges.
 	static constexpr int base=0x10000;
@@ -59,7 +61,6 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 	PPControl *root;
 	static constexpr int welcomeBase=0x60000;
 	std::unique_ptr<PPUIControlPanel> welcomePanel;
-	bool welcome=false;
 	MEDPlayOptions options={{true,true,true,false}};
 	MEDStatusView view={};
 	int octave=1;
@@ -71,7 +72,6 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 	static_assert(ActionCount<stride,"Panel IDs must not overlap");
 	using Page=PPUIMEDPage;
 	std::unique_ptr<Page> pages[RangePage-PlayPage+1];
-	Action active=PlayPage,lower=PatternPage;
 	static constexpr int scoreBase=0x30000,libraryBase=0x40000;
 	std::unique_ptr<PPUIMEDLibrary> library;
 	std::unique_ptr<PPUIMEDScore> score;
@@ -232,7 +232,6 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 
 	struct Browser : PPUIMEDBrowser {
 		MEDPanel *target;
-		Action previous=PlayPage;
 		Browser(PPScreen *s,MEDPanel *owner)
 			:PPUIMEDBrowser(s,owner,MEDPanel::base,&TrackerConfig::colorThemeMain),target(owner) {}
 		void accept(const PPSystemString *selected=nullptr)
@@ -638,8 +637,7 @@ public:
 	}
 	void resetDocument()
 	{
-		dismissWelcome();
-		if (active==FilePage && tracker.medLayout) {
+		if (welcome || (active==FilePage && tracker.medLayout)) {
 			lower=PatternPage;
 			open(PlayPage);
 		}
@@ -659,8 +657,8 @@ public:
 	bool editing() const
 	{
 		if (!root->isVisible()) return false;
-		if (active!=FilePage && lower==NotationPage && score && score->editing()) return true;
-		if (active!=FilePage && lower==LiveSynthPage && synth && synth->editing()) return true;
+		if (shows(NotationPage) && score && score->editing()) return true;
+		if (shows(LiveSynthPage) && synth && synth->editing()) return true;
 		if (!page()) return false;
 		if (active==FilePage && browser.focused()) return true;
 		return page()->editing();
@@ -671,8 +669,15 @@ public:
 		bool release=event->getID()==eKeyUp;
 		if (!root->isVisible() || (!release && event->getID()!=eKeyDown) || event->getDataSize()<4) return false;
 		const auto *keys=static_cast<const pp_uint16 *>(event->getDataPtr());
+		// Directory lists own unmodified keys. Keep the v4 page keys
+		// available after Ctrl-F1 gives the browser keyboard focus.
+		if (!release && !tracker.forwardingMidi && tracker.editMode==EditModeOctaMED4 &&
+		    shows(FilePage) && browser.focused() && !page()->editing() &&
+		    getKeyModifier()==KeyModifierCTRL && keys[0]>=VK_F1 && keys[0]<=VK_F10)
+			return tracker.medAction(MEDKeys::lookup(medRawKey(keys[0],0),8,true));
+		if (editing()) return false;
 		if (tracker.medOptions.ptKeys && !tracker.forwardingMidi && !tracker.isActiveEditing() &&
-		    active!=FilePage && lower==PatternPage && !welcome) {
+		    shows(PatternPage)) {
 			Action action=None;
 			if (pt.handle(keys[0],keys[1],getKeyModifier(),release,tracker.playerController->isPlaying(),action)) {
 				if (action==None) return true;
@@ -689,7 +694,7 @@ public:
 			open(PlayPage);
 			if (keys[0]==VK_RETURN || keys[0]==VK_ESCAPE) return true;
 		}
-		if (active!=FilePage && lower==LiveSynthPage && synth && live.count && !tracker.forwardingMidi && !getKeyModifier()) {
+		if (shows(LiveSynthPage) && synth && live.count && !tracker.forwardingMidi && !getKeyModifier()) {
 			const int key=keys[0];
 			int raw=-1,digit=-1;
 			switch (key) {
@@ -722,9 +727,9 @@ public:
 	void showBody(bool on)
 	{
 		auto *grid=tracker.getPatternEditorControl();
-		if (synth) synth->show(grid,on && active!=FilePage && lower==LiveSynthPage);
-		if (score) score->show(grid,on && active!=FilePage && lower==NotationPage);
-		if (library) library->show(grid,on && active!=FilePage && lower==SampleList);
+		if (synth) synth->show(grid,on && shows(LiveSynthPage));
+		if (score) score->show(grid,on && shows(NotationPage));
+		if (library) library->show(grid,on && shows(SampleList));
 		if (active==FilePage) {
 			browser.show(grid,on);
 			grid->show(!on);
@@ -732,59 +737,8 @@ public:
 		else if (lower!=PatternPage) grid->show(!on);
 		else if (on) grid->show(true);
 	}
-	void dismissWelcome()
+	void prepareBody(Action next)
 	{
-		if (!welcome) return;
-		welcome=false;
-		tracker.screen->getControlByID(welcomeBase+WelcomePanel)->show(false);
-		ui.find(PlayPanel)->show(true);
-	}
-	void showWelcome()
-	{
-		if (!welcomePanel) {
-			welcomePanel.reset(new PPUIControlPanel(tracker.screen,this,welcomeBase,&TrackerConfig::colorThemeMain));
-			welcomePanel->mount(static_cast<PPContainer *>(ui.find(ToolbarPanel)));
-			buildMEDWelcomeLayout(*welcomePanel);
-			welcomePanel->setLabel(WelcomeTitle,MILKYTRACKER_VERSION_STRING);
-		}
-		if (lower!=PatternPage) switchBody(PatternPage);
-		if (active!=PlayPage) open(PlayPage);
-		welcome=true;
-		ui.find(PlayPanel)->show(false);
-		tracker.screen->getControlByID(welcomeBase+WelcomePanel)->show(true);
-		update(true);
-	}
-	void open(Action next,Action command=Open)
-	{
-		dismissWelcome();
-		auto *grid=tracker.getPatternEditorControl();
-		const bool files=active==FilePage || next==FilePage;
-		if (next==FilePage) {
-			if (active!=FilePage) browser.previous=active;
-			browser.command=command;
-		} else if (active==FilePage) browser.show(grid,false);
-		if (page()) page()->container->show(false);
-		state.trans.picking=0;
-		if (next==MiscPage && active!=next) beginPalette();
-		palette.armed=None;
-		active=next;
-		showBody(true);
-		if (next==FilePage) browser.scan();
-		tracker.screen->setFocus(next==FilePage ? static_cast<PPControl *>(browser.list) : grid,false);
-		ui.find(PlayPanel)->show(active==PlayPage);
-		if (active!=PlayPage) {
-			auto &slot=pages[active-PlayPage];
-			if (!slot) slot.reset(new Page(tracker.screen,static_cast<PPContainer *>(ui.find(ToolbarPanel)),this,active,
-			                              pageBase+stride*(active-PlayPage),&TrackerConfig::colorThemeMain));
-			slot->container->show(true);
-		}
-		update(true);
-		if (files) tracker.screen->paint();
-	}
-	void switchBody(Action next)
-	{
-		dismissWelcome();
-		if (next!=lower) liveSynth.leave();
 		if (next==LiveSynthPage && !synth)
 			synth.reset(new PPUIMEDSynth(tracker.screen,this,synthBase,tracker.getPatternEditorControl(),
 				{TrackerConfig::colorThemeMain,TrackerConfig::colorPatternEditorBackground,
@@ -799,13 +753,52 @@ public:
 				tracker.getPatternEditorControl(),&TrackerConfig::colorThemeMain));
 			if (!library->begin()) libraryNotice="Could not read the MED_paths index.";
 		}
-		lower=next;
-		if (active==FilePage) open(browser.previous);
-		else {
-			showBody(true);
-			update(true);
-			tracker.screen->paint();
+	}
+
+	void open(Action next,Action command=None)
+	{
+		// Global shortcuts also reach us while a standard section covers
+		// the toolbar. Restore it before moving focus to a page control.
+		if (!root->isVisible()) tracker.sectionSwitcher->showUpperSection(nullptr);
+		if (!root->isVisible()) return;
+		auto *grid=tracker.getPatternEditorControl();
+		const auto old=active,oldBody=lower;
+		auto *previousPanel=page();
+		const bool changed=navigate(next);
+		if (!changed && command==None) return;
+		if (oldBody!=lower) {
+			liveSynth.leave();
+			prepareBody(lower);
 		}
+		if (old!=active || welcome) {
+			if (previousPanel) previousPanel->container->show(false);
+			state.trans.picking=0;
+			palette.armed=None;
+			if (active==MiscPage) beginPalette();
+		}
+		if (welcome && !welcomePanel) {
+			welcomePanel.reset(new PPUIControlPanel(tracker.screen,this,welcomeBase,&TrackerConfig::colorThemeMain));
+			welcomePanel->mount(static_cast<PPContainer *>(ui.find(ToolbarPanel)));
+			buildMEDWelcomeLayout(*welcomePanel);
+			welcomePanel->setLabel(WelcomeTitle,MILKYTRACKER_VERSION_STRING);
+		}
+		if (welcomePanel) tracker.screen->getControlByID(welcomeBase+WelcomePanel)->show(welcome);
+		ui.find(PlayPanel)->show(shows(PlayPage));
+		if (active!=PlayPage) {
+			auto &slot=pages[active-PlayPage];
+			if (!slot) slot.reset(new Page(tracker.screen,static_cast<PPContainer *>(ui.find(ToolbarPanel)),this,active,
+			                              pageBase+stride*(active-PlayPage),&TrackerConfig::colorThemeMain));
+			slot->container->show(true);
+		}
+		if (active==FilePage) {
+			browser.command=command==None ? Open : command;
+			tracker.sectionSwitcher->hideBottomSection();
+		} else if (old==FilePage) browser.show(grid,false);
+		showBody(true);
+		if (active==FilePage && old!=FilePage) browser.scan();
+		tracker.screen->setFocus(active==FilePage ? static_cast<PPControl *>(browser.list) : grid,false);
+		update(true);
+		if (active==FilePage || old==FilePage || oldBody!=lower) tracker.screen->paint();
 	}
 	int chordTrack(int source,int current,bool pressed) const
 	{
@@ -820,7 +813,7 @@ public:
 	}
 	void scoreEvent(Action action,PPControl *control,PPEvent *event)
 	{
-		if (lower!=NotationPage || active==FilePage || !score) return;
+		if (!shows(NotationPage) || !score) return;
 		int value=0;
 		if (action==StaffClick) {
 			if (event->getDataSize()!=sizeof(int)) return;
@@ -934,7 +927,7 @@ public:
 			force=true;
 			refreshFields=false;
 		}
-		if (active!=FilePage && lower==LiveSynthPage && synth && !tracker.screen->getModalControl() &&
+		if (shows(LiveSynthPage) && synth && !tracker.screen->getModalControl() &&
 		    (force || view.ins!=next.ins || synthOwner!=&doc || refreshSynth)) {
 			if (synthOwner!=&doc) {
 				liveSynth.leave();
@@ -946,7 +939,7 @@ public:
 			refreshSynth=false;
 			synth->update(live);
 		}
-		if (active!=FilePage && lower==NotationPage && score) {
+		if (shows(NotationPage) && score) {
 			auto &edit=*doc.getPatternEditor();
 			if (scoreOwner!=&doc) {
 				state.resetScore(h.med.notation);
@@ -982,11 +975,8 @@ public:
 		updateMeters(force || overlayChanged);
 		std::strcpy(title,song);
 		ui.setLabel(SongTitleValue,active==MiscPage && palette.armed!=None ? palette.warning() : title);
-		for (int i=PlayPage;i<=RangePage;++i) ui.select(i,!welcome && active==i);
-		ui.select(SampleList,active!=FilePage && lower==SampleList);
-		ui.select(LiveSynthPage,active!=FilePage && lower==LiveSynthPage);
-		ui.select(NotationPage,active!=FilePage && lower==NotationPage);
-		ui.select(PatternPage,!welcome && active!=FilePage && lower==PatternPage);
+		for (int i=PlayPage;i<=RangePage;++i) ui.select(i,shows(Action(i)));
+		for (auto key:{SampleList,LiveSynthPage,NotationPage,PatternPage}) ui.select(key,shows(key));
 		muted=mask;
 		for (int i=0;i<16;++i) {
 			auto *key=tracker.screen->getControlByID(base+Mute0+i);
@@ -1018,7 +1008,7 @@ public:
 			browser.accept();
 			return 0;
 		}
-		if (active!=FilePage && lower==SampleList && library &&
+		if (shows(SampleList) && library &&
 		    (event->getID()==eCommand || event->getID()==eSelection)) {
 			const int local=static_cast<PPControl *>(sender)->getID()-libraryBase;
 			if (local>=SelectName && local<=SavePathsSystem) {
@@ -1042,9 +1032,9 @@ public:
 			open(PlayPage);
 			return 0;
 		}
-		if (welcome && id!=base+About) dismissWelcome();
+		if (welcome && id!=base+About) open(PlayPage);
 		if (id>=synthBase && id<synthBase+ActionCount) {
-			if (active!=FilePage && lower==LiveSynthPage && synth)
+			if (shows(LiveSynthPage) && synth)
 				synthEvent(Action(id-synthBase),control,event);
 			return 0;
 		}
@@ -1186,7 +1176,7 @@ bool Tracker::medAction(Action action,int value)
 		medPanel->open(action);
 		return true;
 	}
-	if (medPanel && medLayout && (action==LoadInstrument || action==Open || action==Save)) {
+	if (medPanel && medLayout && MEDFileView::operation(action)) {
 		medPanel->open(FilePage,action);
 		return true;
 	}
@@ -1304,7 +1294,7 @@ bool Tracker::medAction(Action action,int value)
 		updateSpeed();
 		break;
 	case SampleList: case NotationPage: case PatternPage:
-		if (medPanel && medLayout) medPanel->switchBody(action);
+		if (medPanel && medLayout) medPanel->open(action);
 		else eventKeyDownBinding_InvokeMainScreen();
 		break;
 	case Open: eventKeyDownBinding_Open(); break;
@@ -1314,7 +1304,7 @@ bool Tracker::medAction(Action action,int value)
 #ifdef SYNTH
 	case LiveSynthPage:
 		if (medPanel && medLayout && !(getKeyModifier()&KeyModifierSHIFT)) {
-			medPanel->switchBody(action);
+			medPanel->open(action);
 			break;
 		}
 		action=SynthEditor;
@@ -1338,7 +1328,7 @@ bool Tracker::medAction(Action action,int value)
 	case Transpose: eventKeyDownBinding_InvokeSectionTranspose(); break;
 	case Optimize: eventKeyDownBinding_InvokeSectionOptimize(); break;
 	case About:
-		if (medPanel && medLayout) medPanel->showWelcome();
+		if (medPanel && medLayout) medPanel->open(About);
 		else eventKeyDownBinding_InvokeSectionAbout();
 		break;
 	default: return false;

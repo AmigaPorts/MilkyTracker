@@ -144,10 +144,11 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 	if (code>=0x50 && code<=0x59) {
 		if (!mod) return Action(Octave12+code-0x50);
 		if (mod==Control) {
+			// v4 hunk 16+$8e0 maps Ctrl-F8 separately to the MIDI editor.
 			static const Action panels[]={FilePage,PlayPage,InstrumentPage,BlockPage,EditPage,MiscPage,
-				VolumePage,None,TransposePage,RangePage};
+				VolumePage,MidiSettings,TransposePage,RangePage};
 			static const Action standard[]={Open,None,Instruments,Advanced,None,Settings,
-				Volume,None,Transpose,Advanced};
+				Volume,MidiSettings,Transpose,Advanced};
 			return (classic?panels:standard)[code-0x50];
 		}
 	}

@@ -246,7 +246,7 @@ public:
 #ifdef MILKY_MUI_OCTAMED
 		if (classic) {
 			if (!browsing) {
-				returnPage=ui.welcome ? About : Action(PlayPage+ui.page);
+				returnPage=ui.welcome ? About : ui.active;
 				browsing=true;
 				SetAttrs(dialog,MUIA_Window_Open,FALSE,TAG_DONE);
 				SetAttrs(window,MUIA_Window_Sleep,FALSE,MUIA_Window_Activate,TRUE,TAG_DONE);

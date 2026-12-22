@@ -74,7 +74,7 @@ public:
 
 	int amount() const { return (LONG)value(amountSlider,MUIA_Numeric_Value); }
 	const char *annotation() const { return (const char *)value(text,MUIA_String_Contents); }
-	bool editing(ULONG active) const { return ui.page==TransposePage-PlayPage && active==(ULONG)text; }
+	bool editing(ULONG active) const { return ui.shows(TransposePage) && active==(ULONG)text; }
 
 	void update(const View &v,const View &old,bool all)
 	{

@@ -58,7 +58,7 @@ public:
 
 	bool editing(ULONG active) const
 	{
-		return ui.page==BlockPage-PlayPage && (active==(ULONG)rows || active==(ULONG)factor);
+		return ui.shows(BlockPage) && (active==(ULONG)rows || active==(ULONG)factor);
 	}
 
 	Action handle(Action a)

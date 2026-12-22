@@ -394,7 +394,8 @@ pp_int32 SectionInstruments::handleEvent(PPObject* sender, PPEvent* event)
 				if (event->getID() != eCommand)
 					break;
 
-				tracker.loadType(FileTypes::FileTypeSongAllInstruments);
+				if (tracker.medLayout) tracker.medAction(TrackerActions::LoadInstrument);
+				else tracker.loadType(FileTypes::FileTypeSongAllInstruments);
 				break;
 			}
 
@@ -404,7 +405,8 @@ pp_int32 SectionInstruments::handleEvent(PPObject* sender, PPEvent* event)
 				if (event->getID() != eCommand)
 					break;
 
-				tracker.saveType(FileTypes::FileTypeInstrumentXI);
+				if (tracker.medLayout) tracker.medAction(TrackerActions::SaveInstrument);
+				else tracker.saveType(FileTypes::FileTypeInstrumentXI);
 				break;
 			}
 

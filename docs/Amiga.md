@@ -47,7 +47,14 @@ click the command. Moving focus away from the field just commits the text.
 The tracker adds the selected extension when needed and asks before
 replacing a file. Use a fresh name for a linked MED and choose **Current**
 or **All** if the instruments can still be shared. Loading a song returns
-to PLAY. Click **====** to leave FILES without loading.
+to PLAY. **Open**, **Save**, **Save As** and the Load and Save buttons in
+the instrument and sample editors use FILES in this layout. Save and Save As
+use the format highlighted in FILES. Check it before confirming the filename.
+
+To leave FILES without loading, pick an upper tool to restore the previous
+lower editor, or pick **====**, **NOTES**, **SYNTH** or **SLIST** to restore
+the previous upper tool. Clicking FILES again keeps the current selection.
+Use **SCAN** to refresh the directory.
 **HELP** has a separate button.
 
 On EDIT, choose the keypad mapping, mute tracks or pick a note, range or
@@ -352,6 +359,7 @@ Paula outputs only, including the split mixer and the hardware tracks in
 hybrid mode. A separate AHI card bypasses it.
 
 Use Ctrl-F1 through Ctrl-F7 for FILES, PLAY, INSTR, BLOCK, EDIT, MISC and VOL.
+Ctrl-F8 opens MIDI sync and Ableton Link.
 The VOL page follows the visible bank of 16 tracks. Track numbers are
 decimal. The left field shows the selected track’s level and the right
 field shows the master level. Enter a value from 1 to 64 or hold an
@@ -467,6 +475,7 @@ or `-octamed`. PPUI has a separate [edit mode](#octamed-controls-in-desktop-ppui
 
 Classic panel and sequence shortcuts above remain available. Ctrl-F7 opens
 VOL in the classic layout and sample controls in the standard layout.
+Ctrl-F8 opens MIDI sync and Ableton Link in either layout.
 Ctrl-F9 opens transpose. Ctrl-F10 opens RANGE in classic mode and
 advanced editing in the standard layout.
 In the classic layout Left and Right move between fields. Ctrl-A toggles
@@ -1132,7 +1141,7 @@ blocks retain up to four command columns, including gaps between pages.
 Whole-cell edits move those columns together. When pasting into a
 narrower block, only columns that fit the destination are copied.
 
-The editor still defaults to XM when opening MED. Choose MED to keep
+The standard desktop editor still defaults to XM when opening MED. Choose MED to keep
 the additional commands and export to a new file. XM can lose effects,
 note range and precision. XM export rejects MED blocks longer than 256
 rows if they would be included in the output.

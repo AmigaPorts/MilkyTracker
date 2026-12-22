@@ -1,6 +1,7 @@
 // The shared layout must be usable without linking either UI toolkit.
 #include "TrackerUI.h"
 #include "MEDPlayLayout.h"
+#include "MEDNavigation.h"
 #include "ControlIDs.h"
 #include "ClassicGrid.h"
 #include <cstdio>
@@ -173,8 +174,45 @@ static bool checkPlayLayout()
 	       page.seen[Stop] && page.seen[Play] && page.seen[ContinueBlock] && page.seen[OrderBelow2];
 }
 
+static bool checkMEDNavigation()
+{
+	using namespace TrackerActions;
+	const Action bodies[]={PatternPage,NotationPage,SampleList,LiveSynthPage};
+	for (int top=PlayPage;top<=RangePage;++top) {
+		const auto panel=Action(top);
+		if (panel==FilePage) continue;
+		for (auto body:bodies) {
+			MEDNavigation pages;
+			pages.navigate(panel);
+			pages.navigate(body);
+			if (!pages.shows(panel) || !pages.shows(body) || pages.navigate(panel) ||
+			    pages.navigate(body) || pages.navigate(LoadInstrument)) return false;
+			if (!pages.navigate(FilePage) || !pages.shows(FilePage) || pages.shows(panel) ||
+			    pages.shows(body) || pages.navigate(FilePage)) return false;
+			for (auto next:bodies) {
+				auto test=pages;
+				if (!test.navigate(next) || !test.shows(next) || !test.shows(panel) ||
+				    test.shows(FilePage)) return false;
+			}
+			for (int i=PlayPage;i<=RangePage;++i) {
+				auto test=pages;
+				if (i!=FilePage && (!test.navigate(Action(i)) || !test.shows(Action(i)) ||
+				    !test.shows(body) || test.shows(FilePage))) return false;
+			}
+			if (!pages.navigate(About) || !pages.shows(About) || pages.shows(PlayPage) ||
+			    pages.shows(PatternPage) || !pages.navigate(FilePage) || !pages.navigate(body) ||
+			    !pages.shows(PlayPage) || !pages.shows(body)) return false;
+		}
+	}
+	return true;
+}
+
 int main()
 {
+	if (!checkMEDNavigation()) {
+		std::fprintf(stderr,"Invalid OctaMED page transition\n");
+		return 1;
+	}
 	if (!checkPlayLayout() || !checkClassicGrid()) {
 		std::fprintf(stderr,"Invalid classic grid geometry or hit testing\n");
 		return 1;

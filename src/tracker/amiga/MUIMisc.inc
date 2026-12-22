@@ -75,7 +75,7 @@ public:
 
 	Action handle(Action action)
 	{
-		if (ui.page!=MiscPage-PlayPage) return None;
+		if (!ui.shows(MiscPage)) return None;
 		const Action result=miscCommand(ui.palette.armed,action);
 		ui.palette.updateChoices(*this);
 		textField(ui.warning,ui.palette.warning());

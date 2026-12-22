@@ -85,7 +85,7 @@ public:
 		});
 	}
 
-	bool editing(ULONG active) const { return ui.page==EditPage-PlayPage && active==(ULONG)spacing; }
+	bool editing(ULONG active) const { return ui.shows(EditPage) && active==(ULONG)spacing; }
 
 	Action acknowledge()
 	{

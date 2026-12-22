@@ -146,7 +146,8 @@ pp_int32 SectionSamples::handleEvent(PPObject* sender, PPEvent* event)
 				if (event->getID() != eCommand)
 					break;
 
-				tracker.loadType(FileTypes::FileTypeSongAllSamples);
+				if (tracker.medLayout) tracker.medAction(TrackerActions::LoadSample);
+				else tracker.loadType(FileTypes::FileTypeSongAllSamples);
 				break;
 			}
 
@@ -158,6 +159,8 @@ pp_int32 SectionSamples::handleEvent(PPObject* sender, PPEvent* event)
 				
 				if (isEmptySample())
 					tracker.showMessageBox(MESSAGEBOX_UNIVERSAL, "Sample is empty.", Tracker::MessageBox_OK);
+				else if (tracker.medLayout)
+					tracker.medAction(TrackerActions::SaveSample);
 				else
 					tracker.saveType(tracker.getCurrentSelectedSampleSaveType());
 				break;

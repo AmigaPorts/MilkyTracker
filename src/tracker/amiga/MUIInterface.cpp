@@ -1,6 +1,7 @@
 // Native MUI windows and notifications. Tracker commands run on the application thread.
 #include "MUIInterface.h"
 #include "MEDWelcome.h"
+#include "MEDNavigation.h"
 #include "MEDShortcuts.h"
 #include "MEDPalette.h"
 #include "version.h"
@@ -490,9 +491,7 @@ static bool enteringText()
 	if (!classic) return active==(ULONG)normal.find(LISTBOX_SONGTITLE);
 #endif
 #ifdef MILKY_MUI_OCTAMED
-	if (classic) return browser.editing(active) || instrumentPanel.editing(active) ||
-		blockPanel.editing(active) || editPanel.editing(active) || volumePanel.editing(active) ||
-		transposePanel.editing(active) || rangePanel.editing(active) || notationPanel.editing(active) || livePanel.editing(active);
+	if (classic) return classicEditing(active);
 #endif
 	return false;
 }
@@ -515,7 +514,7 @@ static bool handleKey(const IntuiMessage *event)
 	}
 	if (!event || event->Class!=IDCMP_RAWKEY || !acceptsNotes()) return false;
 	#ifdef MILKY_MUI_OCTAMED
-	if (classic && ui.visible==ClassicUI::LiveSynth && activeView->live.count &&
+	if (classic && ui.shows(LiveSynthPage) && activeView->live.count &&
 	    event->Code<128 && !(event->Qualifier & (3|8|48|192))) {
 		Action edit=SynthView::shortcut(event->Code,MEDKeys::digit(event->Code),activeView->entry);
 		if (edit!=None) {
@@ -523,7 +522,7 @@ static bool handleKey(const IntuiMessage *event)
 			return true;
 		}
 	}
-	if (classic && ui.visible==ClassicUI::Library && activeView->medKeys && (event->Qualifier & 48) &&
+	if (classic && ui.shows(SampleList) && activeView->medKeys && (event->Qualifier & 48) &&
 	    !(event->Qualifier & (3|8|192)) && sampleList.shortcut(event->Code)) return true;
 #endif
 	if (activeView->chord && activeView->entry && (event->Code&128)) {
@@ -551,9 +550,9 @@ static bool handleKey(const IntuiMessage *event)
 		}
 	}
 	if (action==None) return false;
-	// Classic already offered Ctrl-F1..F6 and the Ctrl-keypad sequence keys.
+	// Keep the panel and sequence shortcuts available in the classic layout.
 	if (!ptAction && !activeView->medKeys && !(classic && (event->Qualifier&IEQUALIFIER_CONTROL) &&
-	    ((action>=PlayPage && action<=RangePage) || (action>=FirstOrder && action<=InsertAdvance) ||
+	    ((action>=PlayPage && action<=RangePage) || action==MidiSettings || (action>=FirstOrder && action<=InsertAdvance) ||
 	     (action>=InsertOrder && action<=DecBlock)))) return false;
 	// Never let key repeat retrigger transport or destructive clipboard operations.
 	if (!(event->Qualifier&IEQUALIFIER_REPEAT) || action==CursorUp || action==CursorDown ||
@@ -670,8 +669,8 @@ Action poll()
 			if (key==EnterNote && ui.last.trans.picking) return EnterNote;
 			if (!shortcut && key==EnterNote && med && (ui.last.editing.column || ui.last.editing.alpha))
 				return None;
-			if (!med && !shortcut && !ui.last.entry && ui.page!=EditPage-PlayPage) return None;
-			if ((ui.visible==ClassicUI::Library || ui.visible==ClassicUI::Files || ui.visible==ClassicUI::LiveSynth) && key==EnterNote) return None;
+			if (!med && !shortcut && !ui.last.entry && !ui.shows(EditPage)) return None;
+			if ((ui.shows(SampleList) || ui.shows(FilePage) || ui.shows(LiveSynthPage)) && key==EnterNote) return None;
 			return classicAction(key);
 		}
 #endif
@@ -711,7 +710,7 @@ bool showEffect(Action effect)
 {
 #ifdef MILKY_MUI_OCTAMED
 	return classic && effect>=History && effect<=Trace && ui.effects[effect-History] &&
-	       (effect==History || (ui.visible==ClassicUI::Grid && !ui.welcome));
+	       (effect==History || ui.shows(PatternPage));
 #else
 	(void)effect;
 	return false;
@@ -762,7 +761,7 @@ static void renderArea(Object *obj,const View &v,bool all)
 		else if (obj==notationPanel.staff) notationPanel.paint(rp,v,ui.last,all);
 		else if (obj==pattern) {
 			if (ui.welcome) paintWelcome(rp);
-			else if (ui.visible==ClassicUI::Grid) paintGrid(rp,v,all);
+			else if (ui.shows(PatternPage)) paintGrid(rp,v,all);
 		}
 		return;
 	}
@@ -819,7 +818,7 @@ const char *songTitle()
 const char *fileName(Action action)
 {
 #ifdef MILKY_MUI_OCTAMED
-	if (classic) return ui.visible==ClassicUI::Library ? sampleList.path() : browser.path();
+	if (classic) return ui.shows(SampleList) ? sampleList.path() : browser.path();
 #endif
 #ifdef MILKY_MUI_STANDARD
 	const bool save=action==Save || action==SaveInstrument || action==SaveSample;
@@ -890,10 +889,10 @@ void selectPage(Action page)
 MEDPaths::Directory *listDirectory() { return sampleList.current(); }
 void refreshSampleList() { sampleList.refresh(); }
 void sampleListDiskCommand(Action action) { sampleList.diskCommand(action); }
-bool liveSynthActive() { return classic && ui.visible==ClassicUI::LiveSynth; }
-bool notationActive() { return classic && ui.visible==ClassicUI::Notation; }
-bool patternVisible() { return !classic || ui.visible==ClassicUI::Grid; }
-const char *sampleListEntry() { return classic && ui.visible==ClassicUI::Library ? sampleList.entry() : NULL; }
+bool liveSynthActive() { return classic && ui.shows(LiveSynthPage); }
+bool notationActive() { return classic && ui.shows(NotationPage); }
+bool patternVisible() { return !classic || ui.shows(PatternPage); }
+const char *sampleListEntry() { return classic && ui.shows(SampleList) ? sampleList.entry() : NULL; }
 #endif
 
 void refreshFiles()

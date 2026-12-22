@@ -94,6 +94,14 @@ covered directories, loading and saving both MIDI file types, overwrite
 confirmation, Back, Apply and Cancel. A 68040 FS-UAE run exercised all
 four native selectors and verified that Back retained the file lists.
 
+[Page navigation](../src/tracker/MEDNavigation.h) now follows the two
+independent selections in OctaMED v4. Choosing an upper tool from FILES
+restores the lower editor. Choosing a lower editor restores the upper tool.
+Repeated page clicks preserve the selection. With OctaMED shortcuts,
+Ctrl-F8 opens MIDI sync and Ableton Link in both layouts. The Linux PPUI
+and 68040 MUI tests covered switching pages and returning from FILES.
+The MUI test also checked keyboard focus after leaving a blank filename.
+
 Both backends use the [same octave rules](../src/tracker/MEDShortcuts.h) for samples
 and MIDI instruments. The tests compared native bitplanes with the
 PPUI framebuffer. They cover the toolbar
@@ -149,7 +157,8 @@ Stock-machine latency still needs measurement.
 ## MED and synths
 
 **Choose MED explicitly when saving and keep the original file.** The
-editor still defaults to XM. [MED import and export](Amiga.md#octamed-and-med-soundstudio)
+standard desktop editor still defaults to XM. OctaMED layout uses the format
+highlighted in FILES. [MED import and export](Amiga.md#octamed-and-med-soundstudio)
 now work directly in PPUI and both MUI layouts without a temporary XM file.
 
 | Area | Implemented | Limits |

@@ -552,7 +552,8 @@ void Tracker::eventKeyDownBinding_Open()
 	if (screen->getModalControl())
 		return;
 
-	loadType(FileTypes::FileTypeSongAllModules);
+	if (medLayout) medAction(TrackerActions::Open);
+	else loadType(FileTypes::FileTypeSongAllModules);
 }
 
 void Tracker::eventKeyDownBinding_Save()
@@ -560,7 +561,8 @@ void Tracker::eventKeyDownBinding_Save()
 	if (screen->getModalControl())
 		return;
 
-	save();
+	if (medLayout) medAction(TrackerActions::Save);
+	else save();
 }
 
 void Tracker::eventKeyDownBinding_SaveAs()
@@ -568,7 +570,8 @@ void Tracker::eventKeyDownBinding_SaveAs()
 	if (screen->getModalControl())
 		return;
 	
-	saveAs();
+	if (medLayout) medAction(TrackerActions::Save);
+	else saveAs();
 }
 
 void Tracker::eventKeyDownBinding_NextPattern()
@@ -1145,5 +1148,6 @@ void Tracker::eventKeyDownBinding_AddMinus() {
 }
 
 void Tracker::eventKeyDownBinding_LoadInstrument() {
-  loadTypeWithDialog(FileTypes::FileTypeSongAllInstruments);
+  if (medLayout) medAction(TrackerActions::LoadInstrument);
+  else loadTypeWithDialog(FileTypes::FileTypeSongAllInstruments);
 }

@@ -38,9 +38,19 @@ static UWORD narrow[5][96];
 static ULONG narrowLoc[96];
 #include "ClassicFont.inc"
 struct Binding { Object *object; ULONG attr, trigger; Action action; };
-struct ClassicUI : MEDPlayOptions {
-	enum Body { Grid, Files, Library, Notation, LiveSynth } visible, previousBody;
-	int previousPage;
+struct ClassicUI : MEDPlayOptions, MEDNavigation {
+	// Indices in the two native MUI page groups.
+	int pageIndex() const { return welcome ? RangePage-PlayPage+1 : active-PlayPage; }
+	int bodyIndex() const
+	{
+		if (active==FilePage) return 1;
+		switch (lower) {
+		case SampleList: return 2;
+		case NotationPage: return 3;
+		case LiveSynthPage: return 4;
+		default: return 0;
+		}
+	}
 	Object *synthKey, *notationKey, *patternKey, *slistKey, *body, *pages, *clock;
 	Object *memory, *title, *scope;
 	Object *switches[16], *pageKeys[RangePage-PlayPage+1];
@@ -50,8 +60,6 @@ struct ClassicUI : MEDPlayOptions {
 	Binding bindings[640];
 	unsigned count;
 	View last;
-	int page;
-	bool welcome;
 } ui;
 
 static Object *group(Layout layout, std::initializer_list<Object *> children, int width=0, int height=0)
@@ -417,7 +425,7 @@ static Object *classicRoot()
 		{key(Settings,"CONFIG"),542,0,98,13}
 	});
 	ui.pages=toolPages();
-	if (ui.pages) SetAttrs(ui.pages,MUIA_Group_ActivePage,ui.page,TAG_DONE);
+	if (ui.pages) SetAttrs(ui.pages,MUIA_Group_ActivePage,ui.pageIndex(),TAG_DONE);
 	Object *strip=statusControls.build(buildMEDStatusLayout);
 	std::vector<ClassicSlot> topItems={{ui.pages,8,17,452,47},{strip,2,64,636,12}};
 	for (int i=0;i<15;++i) {
@@ -545,10 +553,8 @@ static bool openClassic(bool welcome,const bool *effects)
 	frameSliderClass=createAreaClass(MUIC_Slider);
 	if (!frameGroupClass || !frameTextClass || !frameSwitchClass || !frameSliderClass) return false;
 	ui=ClassicUI();
-	ui.visible=ClassicUI::Grid;
 	memcpy(ui.effects,effects,sizeof(ui.effects));
-	ui.welcome=welcome;
-	ui.page=welcome ? RangePage-PlayPage+1 : 0;
+	if (welcome) ui.navigate(About);
 	TextAttr attr={(STRPTR)"topaz.font",8,FS_NORMAL,FPF_ROMFONT};
 	font=OpenFont(&attr);
 	if (!font || font->tf_YSize!=8 || font->tf_LoChar>32 || font->tf_HiChar<127) return false;
@@ -616,7 +622,17 @@ static void updateColors(bool apply)
 	if (windowed && apply) livePanel.remap();
 }
 
-static Action classicAction(Action action,Action fileAction=Open)
+static bool classicEditing(ULONG focus)
+{
+	if (!focus) return false;
+	if (ui.shows(FilePage)) return browser.editing(focus);
+	return instrumentPanel.editing(focus) || blockPanel.editing(focus) || editPanel.editing(focus) ||
+	       volumePanel.editing(focus) || transposePanel.editing(focus) || rangePanel.editing(focus) ||
+	       (ui.shows(NotationPage) && notationPanel.editing(focus)) ||
+	       (ui.shows(LiveSynthPage) && livePanel.editing(focus));
+}
+
+static Action classicAction(Action action,Action fileAction=None)
 {
 	if (action>=ArmAll && action<=ConfirmMisc) return miscPanel.handle(action);
 	if (action==EchoDistance || action==EchoMinimum) return rangePanel.acknowledge(action);
@@ -625,8 +641,6 @@ static Action classicAction(Action action,Action fileAction=Open)
 	if (action==SetSpacing) return editPanel.acknowledge();
 	if (action==SetBlockRows || action==SetFactor) return blockPanel.handle(action);
 	if (action>=InstrumentName && action<=LevelUp) return instrumentPanel.handle(action);
-	if (action==MiscPage && ui.page!=MiscPage-PlayPage)
-		ui.palette.begin(ui.palette.colors,true);
 	if (action>=RedLevel && action<=Color7) {
 		const int level=action<=BlueLevel ? value(ui.rgb[action-RedLevel],MUIA_Numeric_Value) : 0;
 		const bool changed=ui.palette.change(action,level);
@@ -636,62 +650,36 @@ static Action classicAction(Action action,Action fileAction=Open)
 	// FILES temporarily owns both areas. The remaining top tools and
 	// lower panels are independent, with ==== selecting the pattern.
 	if (action>=StaffClick && action<=ScoreLast)
-		return ui.visible==ClassicUI::Notation ? notationPanel.handle(action) : None;
+		return ui.shows(NotationPage) ? notationPanel.handle(action) : None;
 	if (action>=SynthRow && action<=WaveDrawRight)
-		return ui.visible==ClassicUI::LiveSynth ? livePanel.handle(action) : None;
+		return ui.shows(LiveSynthPage) ? livePanel.handle(action) : None;
 	if (action==LiveSynthPage && (shiftClick || !traceMasks)) return SynthEditor;
-	if (action==SampleList || action==PatternPage || action==NotationPage || action==LiveSynthPage) {
-		const bool files=ui.page==FilePage-PlayPage;
-		if (ui.welcome || files) {
-			ui.welcome=false;
-			ui.page=files ? ui.previousPage : 0;
-			SetAttrs(ui.pages,MUIA_Group_ActivePage,ui.page,TAG_DONE);
-		}
-		const auto next=action==SampleList ? ClassicUI::Library :
-			action==NotationPage ? ClassicUI::Notation :
-			action==LiveSynthPage ? ClassicUI::LiveSynth : ClassicUI::Grid;
-		if (ui.visible==next) return None;
-		ui.visible=next;
-		if (ui.visible==ClassicUI::Library) sampleList.begin();
-		return None;
-	}
 	if (action>=ScrollNames && action<=SavePathsSystem)
-		return ui.visible==ClassicUI::Library ? sampleList.handle(action) : None;
-	if (ui.page==FilePage-PlayPage && ((action>=Directory && action<=FormatMOD) || MEDFileView::operation(action)))
+		return ui.shows(SampleList) ? sampleList.handle(action) : None;
+	if (ui.shows(FilePage) && ((action>=Directory && action<=FormatMOD) || MEDFileView::operation(action)))
 		return browser.handle(action);
-	if (action==LoadInstrument && ui.page!=FilePage-PlayPage) return classicAction(FilePage,action);
+	if (action==LoadInstrument && !ui.shows(FilePage)) return classicAction(FilePage,action);
 	if (action==Disk) action=FilePage;
 	if (action==Editor) action=EditPage;
-	if (action==About || (action>=PlayPage && action<=RangePage)) {
-		miscPanel.disarm();
-		if (action==FilePage) {
-			if (ui.page!=FilePage-PlayPage) {
-				ui.previousPage=ui.welcome ? 0 : ui.page;
-				ui.previousBody=ui.visible;
-			}
-			ui.visible=ClassicUI::Files;
-			browser.begin(fileAction);
-		} else if (action==About || ui.page==FilePage-PlayPage) {
-			ui.visible=action==About ? ClassicUI::Grid : ui.previousBody;
-			if (ui.visible==ClassicUI::Library) sampleList.begin();
-		}
-	}
-	if (action==About) {
-		ui.welcome=true;
-		ui.page=RangePage-PlayPage+1;
-		SetAttrs(ui.pages,MUIA_Group_ActivePage,ui.page,TAG_DONE);
-		return ui.last.trans.picking ? CancelNotePick : None;
-	}
-	if (ui.welcome) {
-		ui.welcome=false;
-		if (action==GridSelect) action=PlayPage;
-		ui.page=0;
-		SetAttrs(ui.pages,MUIA_Group_ActivePage,ui.page,TAG_DONE);
-	}
-	if (action>=PlayPage && action<=RangePage) {
-		ui.page=action-PlayPage;
-		SetAttrs(ui.pages,MUIA_Group_ActivePage,ui.page,TAG_DONE);
-		return ui.last.trans.picking ? CancelNotePick : None;
+	if (ui.welcome && action==GridSelect) action=PlayPage;
+	if (ui.isPage(action) || ui.welcome) {
+		const bool pageKey=ui.isPage(action);
+		const auto old=ui.active;
+		const auto oldBody=ui.lower;
+		const ULONG focus=value(window,MUIA_Window_ActiveObject);
+		const bool editing=classicEditing(focus);
+		if (ui.navigate(pageKey ? action : PlayPage)) {
+			// MUI 3.8 can retain an active string in a hidden page group.
+			// Keep focus only if the field is still on screen.
+			if (editing && !classicEditing(focus))
+				SetAttrs(window,MUIA_Window_ActiveObject,MUIV_Window_ActiveObject_None,TAG_DONE);
+			if (old!=ui.active || ui.welcome) miscPanel.disarm();
+			if (ui.active==MiscPage && old!=MiscPage) ui.palette.begin(ui.palette.colors,true);
+			if (ui.active==FilePage) browser.begin(fileAction==None ? Open : fileAction);
+			if (ui.shows(SampleList) && oldBody!=SampleList) sampleList.begin();
+			SetAttrs(ui.pages,MUIA_Group_ActivePage,ui.pageIndex(),TAG_DONE);
+		} else if (action==FilePage && fileAction!=None) browser.selectCommand(fileAction);
+		if (pageKey) return ui.last.trans.picking && old!=ui.active ? CancelNotePick : None;
 	}
 	action=ui.resolve(action,input,ui.last);
 	switch (action) {
@@ -744,11 +732,11 @@ static void syncControls(const View &v,bool all)
 	if (all || strcmp(v.title,old.title)) textField(ui.title,v.title);
 	updateMEDStatusLayout(statusControls,v,all ? nullptr : &old);
 	blockPanel.update(v,old,all);
-	if (ui.page==VolumePage-PlayPage) volumePanel.update(v,old,all);
-	if (ui.page==TransposePage-PlayPage) transposePanel.update(v,old,all);
-	if (ui.page==RangePage-PlayPage) rangePanel.update(v,old,all);
-	if (ui.page==InstrumentPage-PlayPage) instrumentPanel.update(v,old,all);
-	if (ui.page==EditPage-PlayPage) editPanel.update(v,old,all);
+	if (ui.shows(VolumePage)) volumePanel.update(v,old,all);
+	if (ui.shows(TransposePage)) transposePanel.update(v,old,all);
+	if (ui.shows(RangePage)) rangePanel.update(v,old,all);
+	if (ui.shows(InstrumentPage)) instrumentPanel.update(v,old,all);
+	if (ui.shows(EditPage)) editPanel.update(v,old,all);
 	for (int i=0;i<16;++i) {
 		if (all || v.muted[i]!=old.muted[i] || v.tracks!=old.tracks || v.firstTrack!=old.firstTrack)
 			SetAttrs(ui.switches[i],MUIA_Background,
@@ -756,15 +744,15 @@ static void syncControls(const View &v,bool all)
 	}
 	if (all) {
 		highlight(ui.info,v.options.includeInfo);
-		highlight(ui.slistKey,ui.visible==ClassicUI::Library);
-		highlight(ui.synthKey,ui.visible==ClassicUI::LiveSynth);
-		highlight(ui.notationKey,ui.visible==ClassicUI::Notation);
-		highlight(ui.patternKey,ui.visible==ClassicUI::Grid);
+		highlight(ui.slistKey,ui.shows(SampleList));
+		highlight(ui.synthKey,ui.shows(LiveSynthPage));
+		highlight(ui.notationKey,ui.shows(NotationPage));
+		highlight(ui.patternKey,ui.shows(PatternPage));
 	}
 	if (all || v.tracks!=old.tracks)
 		for (int i=0;i<4;++i) highlight(ui.widths[i],v.tracks==4*(i+1));
 	if (all) {
-		for (int i=0;i<=RangePage-PlayPage;++i) highlight(ui.pageKeys[i],i==ui.page);
+		for (int i=0;i<=RangePage-PlayPage;++i) highlight(ui.pageKeys[i],i==ui.pageIndex());
 	}
 }
 
@@ -991,13 +979,13 @@ static void paintClassic(const View &v,bool all)
 	if (!w) return;
 	// Switching MUI pages draws the new area immediately. Wait until the
 	// controller has populated its bar or waveform before exposing it.
-	if (all && value(ui.body,MUIA_Group_ActivePage)!=ULONG(ui.visible))
-		SetAttrs(ui.body,MUIA_Group_ActivePage,ui.visible,TAG_DONE);
+	if (all && value(ui.body,MUIA_Group_ActivePage)!=ULONG(ui.bodyIndex()))
+		SetAttrs(ui.body,MUIA_Group_ActivePage,ui.bodyIndex(),TAG_DONE);
 	syncControls(v,all);
 	ULONG flags=all ? MADF_DRAWOBJECT : MADF_DRAWUPDATE;
-	if (ui.visible==ClassicUI::LiveSynth) livePanel.update(v,ui.last,all);
-	if (ui.visible==ClassicUI::Notation) notationPanel.update(v,ui.last,all);
-	if (ui.visible==ClassicUI::Grid && (!ui.welcome || all))
+	if (ui.shows(LiveSynthPage)) livePanel.update(v,ui.last,all);
+	if (ui.shows(NotationPage)) notationPanel.update(v,ui.last,all);
+	if (ui.shows(PatternPage) || (ui.welcome && all))
 		MUI_Redraw(pattern,flags);
 	if (all || (ui.effects[0] && (memcmp(v.meters.instruments,ui.last.meters.instruments,ClassicMeters::Instruments) ||
 	                             memcmp(v.meters.pitches,ui.last.meters.pitches,ClassicMeters::Pitches))))

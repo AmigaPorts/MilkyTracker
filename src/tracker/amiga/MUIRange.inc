@@ -72,7 +72,7 @@ public:
 
 	bool editing(ULONG active) const
 	{
-		return ui.page==RangePage-PlayPage && (active==(ULONG)entries[0] || active==(ULONG)entries[1]);
+		return ui.shows(RangePage) && (active==(ULONG)entries[0] || active==(ULONG)entries[1]);
 	}
 
 	Action acknowledge(Action action)
