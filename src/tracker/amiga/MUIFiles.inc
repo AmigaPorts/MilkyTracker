@@ -86,6 +86,16 @@ class FileBrowser : private ClassicLists, private TrackerUIUpdates
 		for (unsigned i=0;i<buttonCount;++i)
 			if (buttons[i].action==id) { highlight(buttons[i].obj,on); return; }
 	}
+	void setEnabled(int id,bool on) override
+	{
+		Object *obj=nullptr;
+		if (id==FileInfo) obj=ui.info;
+		else if (id==LoadMessage) obj=choosingMap ? loadMap : loadMessage;
+		else if (id==SaveMessage) obj=choosingMap ? saveMap : saveMessage;
+		else for (unsigned i=0;i<buttonCount;++i)
+			if (buttons[i].action==id) { obj=buttons[i].obj; break; }
+		if (obj && bool(value(obj,MUIA_Disabled))==on) SetAttrs(obj,MUIA_Disabled,!on,TAG_DONE);
+	}
 	void setLabel(int,const char *) override {}
 	void setValue(int,int,int) override {}
 
@@ -149,26 +159,21 @@ public:
 		static ClassicPanel<4> messages,maps;
 		static ClassicPanel<1> pathBox, nameBox;
 		auto widget=[&](const TrackerUI::Item &item) { return control(item); };
-		// v4 FILES commands 13/14. Their inner hit areas are x392..420,
-		// y21..27 and y30..36. Back returns to the suspended draft.
-		Object *messageBox=messages.make(359,19,97,20,{
-			{field("MSG",0,false),359,20,31,18},
-			{loadMessage=key(LoadMessage,"LOAD",0,0,&captionFont),390,20,33,9},
-			{saveMessage=key(SaveMessage,"SAVE",0,0,&captionFont),390,29,33,9},
-			{key(CancelMessage,"BACK",0,0,&captionFont),423,20,33,18}
-		},Raised);
-		// Commands 15/16 occupy the adjacent column (x425..453).
-		Object *mapBox=maps.make(359,19,97,20,{
-			{field("MAP",0,false),359,20,31,18},
-			{key(CancelMessage,"BACK",0,0,&captionFont),390,20,33,18},
-			{loadMap=key(LoadMessage,"LOAD",0,0,&captionFont),423,20,33,9},
-			{saveMap=key(SaveMessage,"SAVE",0,0,&captionFont),423,29,33,9}
-		},Raised);
 		return nativeMEDPage(panel,FilePage,[&](const TrackerUI::Item &item)->Object * {
 			const auto action=Action(item.id);
 			if (action==SaveFormatGroup) return nativeMEDPage(saveTypes,action,widget,&item);
 			if (action==FileToolGroup) {
 				auto *box=nativeMEDPage(samples,action,widget,&item);
+				auto tools=[&](ClassicPanel<4> &group,Action page,Object *&load,Object *&save) {
+					return nativeMEDPage(group,page,[&](const TrackerUI::Item &child) {
+						auto *obj=control(child);
+						if (child.id==LoadMessage) load=obj;
+						if (child.id==SaveMessage) save=obj;
+						return obj;
+					},&item);
+				};
+				auto *messageBox=tools(messages,MessageTools,loadMessage,saveMessage);
+				auto *mapBox=tools(maps,MapTools,loadMap,saveMap);
 				return fileTools=group(Pages,{box,messageBox,mapBox});
 			}
 			if (item.kind==TrackerUI::Entry) {
@@ -204,13 +209,6 @@ public:
 		state.command=action;
 		const bool picking=action==LoadMessage || action==SaveMessage;
 		SetAttrs(fileTools,MUIA_Group_ActivePage,picking ? (choosingMap?2:1) : 0,TAG_DONE);
-		if (picking) {
-			SetAttrs(choosingMap?loadMap:loadMessage,MUIA_Disabled,action!=LoadMessage,TAG_DONE);
-			SetAttrs(choosingMap?saveMap:saveMessage,MUIA_Disabled,action!=SaveMessage,TAG_DONE);
-		}
-		for (unsigned i=0;i<buttonCount;++i)
-			SetAttrs(buttons[i].obj,MUIA_Disabled,picking,TAG_DONE);
-		SetAttrs(ui.info,MUIA_Disabled,picking,TAG_DONE);
 		state.update(*this);
 	}
 	void begin(Action action)
@@ -266,8 +264,7 @@ public:
 		struct InfoData info={};
 		char line[100]="Directory loaded";
 		if (Info(lock,&info) && info.id_NumBlocks>0)
-			snprintf(line,sizeof(line),"Disk %3ld %% full (%lld bytes free)",
-				long((long long)info.id_NumBlocksUsed*100/info.id_NumBlocks),
+			MEDFileView::describeDisk(line,info.id_NumBlocks,info.id_NumBlocksUsed,
 				static_cast<long long>(info.id_NumBlocks-info.id_NumBlocksUsed)*info.id_BytesPerBlock);
 		UnLock(lock);
 		SetAttrs(disk,MUIA_Text_Contents,(ULONG)line,TAG_DONE);
@@ -279,8 +276,7 @@ public:
 		reset(files);
 		fill(files,"(Parent Dir)");
 		for (const Entry &entry:entries) {
-			if (entry.directory) snprintf(line,sizeof(line),"(dir) %.46s",entry.name.c_str());
-			else snprintf(line,sizeof(line),"%-42.42s %10lld",entry.name.c_str(),entry.size);
+			MEDFileView::describeEntry(line,entry.name.c_str(),entry.size,entry.directory);
 			fill(files,line);
 		}
 		SetAttrs(files,MUIA_List_Quiet,FALSE,TAG_DONE);

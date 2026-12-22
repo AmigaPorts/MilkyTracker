@@ -270,7 +270,9 @@ public:
 		}
 #endif
 		const char *notice=nullptr;
-		if (path && *path && (!save || !XMFile::exists(path) ||
+		if (save && path && *path && XMFile::exists(path) && MEDSongList(path).multiple())
+			notice="Linked MED. Choose another filename.";
+		else if (path && *path && (!save || !XMFile::exists(path) ||
 		    MUI_RequestA(application,classic?window:dialog,0,"MilkyTracker","_Yes|_No","Replace the existing file?",NULL)==1)) {
 			notice=map ? map->transfer(save,path) : model->messageEditor()->transfer(fileOp,path);
 			if (!notice && save) notice="MIDI message saved.";

@@ -59,7 +59,19 @@ const char *MEDFileView::extension() const
 
 void MEDFileView::update(TrackerUIUpdates &ui) const
 {
-	for (auto a:fileCommands) ui.select(a,command==a);
+	const bool picking=command==LoadMessage || command==SaveMessage;
+	for (auto a:fileCommands) {
+		if (picking && (a==LoadSample || a==SaveSample)) continue;
+		ui.select(a,command==a);
+		ui.setEnabled(a,!picking);
+	}
+	ui.setEnabled(FileInfo,!picking);
+	for (int i=FormatMED;i<=FormatMOD;++i) ui.setEnabled(i,!picking);
+	if (picking) {
+		ui.setEnabled(LoadMessage,command==LoadMessage);
+		ui.setEnabled(SaveMessage,command==SaveMessage);
+		return;
+	}
 	for (int i=FormatMED;i<=FormatMOD;++i) ui.select(i,format==i);
 	ui.select(SampleWAV,sample==SampleWAV);
 	ui.select(SampleIFF,sample==SampleIFF);
@@ -303,15 +315,22 @@ void MEDRangeView::update(TrackerUIUpdates &ui,const MEDRangeView *old) const
 	if (!old || lastRow!=old->lastRow) endpoint(3,lastRow);
 }
 
-// Backends with a volume list expose two native list views with their own
-// scroll gadgets. A single filesystem tree uses the full available area.
-void buildMEDBrowserLayout(TrackerUI &ui,int x,int y,int width,int height,bool volumes)
+void MEDFileView::describeEntry(char (&line)[100],const char *name,long long size,bool directory)
+{
+	if (directory) std::snprintf(line,sizeof(line),"(dir) %.46s",name);
+	else std::snprintf(line,sizeof(line),"%-42.42s %10lld",name,size);
+}
+
+void MEDFileView::describeDisk(char (&line)[100],long long blocks,long long used,long long freeBytes)
+{
+	if (blocks<=0) std::strcpy(line,"Directory loaded");
+	else std::snprintf(line,sizeof(line),"Disk %3lld %% full (%lld bytes free)",used*100/blocks,freeBytes);
+}
+
+// v4 hunk 20+$13e6. Each list has a 20-pixel scroller to its right.
+void buildMEDBrowserLayout(TrackerUI &ui,int x,int y,int width,int height)
 {
 	using U=TrackerUI;
-	if (!volumes) {
-		ui.create({U::List,SelectEntry,x,y,width,height,"",0});
-		return;
-	}
 	const int split=x+width-184;
 	ui.create({U::Label,DiskName,x+6,y+2,split-x-28,8,"",0});
 	ui.create({U::List,SelectEntry,x+4,y+10,split-x-24,height-12,"",0});
@@ -742,6 +761,16 @@ void buildMEDPageLayout(TrackerUI &ui,Action page)
 		key(FormatTMM,12,44,86,9,"TMM",U::ClassicBevel);
 		key(FormatMOD,12,53,86,9,"MOD",U::ClassicBevel);
 		break;
+	case MessageTools: case MapTools: {
+		// v4 FILES commands 13/14 at x392..420 and 15/16 at x425..453.
+		const bool map=page==MapTools;
+		const int column=map ? 423 : 390;
+		text(None,359,20,31,18,map ? "MAP" : "MSG",U::Caption|U::ClassicCaption);
+		key(LoadMessage,column,20,33,9,"LOAD",U::ClassicBevel|U::Caption);
+		key(SaveMessage,column,29,33,9,"SAVE",U::ClassicBevel|U::Caption);
+		key(CancelMessage,map ? 390 : 423,20,33,18,"BACK",U::ClassicBevel|U::Caption);
+		break;
+	}
 	case FileToolGroup:
 		text(None,359,20,31,9,"SMP",U::Caption|U::ClassicCaption);
 		key(MessageEditor,359,29,31,9,"MSG",U::ClassicBevel|U::Caption);

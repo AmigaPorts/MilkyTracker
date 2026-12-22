@@ -6,7 +6,127 @@
 #include "Slider.h"
 #include "ListBox.h"
 #include "PPSavePanel.h"
+#include "PPUIMEDBrowser.h"
+#include "TrackerConfig.h"
+#include "MEDSongList.h"
+#include "VirtualKeys.h"
+#include "ControlIDs.h"
+#include "TransparentContainer.h"
 #include <cstdio>
+
+// A modal FILES page keeps the editor draft alive while preventing commands
+// on the song underneath. Only the toolbar and browser cover the tracker.
+class DialogInstrumentSynth::FilePicker final : public EventListenerInterface
+{
+	class Window final : public PPTransparentContainer {
+	public:
+		Window(PPScreen *screen,EventListenerInterface *owner)
+			:PPTransparentContainer(MESSAGEBOX_MEDFILES,screen,owner,PPPoint(0,17),PPSize(screen->getWidth(),screen->getHeight()-17)) {}
+		// Keep input modal even over the exposed title and transport buttons.
+		bool hit(const PPPoint &) const override { return isVisible(); }
+	};
+	enum { Base=0x70000 };
+	DialogInstrumentSynth &editor;
+	const int action;
+	Window window;
+	PPUIMEDPage page;
+	PPUIMEDBrowser files;
+	PPSystemString initial;
+
+	void finish(const PPSystemString &path=PPSystemString())
+	{
+		auto *prior=editor.browser;
+		const bool save=files.command==TrackerActions::SaveMessage;
+		const char *notice=path.length() ? editor.transferFile(action,path,false) : nullptr;
+		if (prior) {
+			auto dir=files.list->getCurrentPathAsString();
+			if (initial.compareTo(dir)) {
+				prior->list->gotoPath(dir,false);
+				prior->scan();
+			} else if (save && path.length() && !editor.overwritePath.length()) prior->scan();
+			prior->name=files.name;
+			prior->refreshFields();
+		}
+		editor.refresh();
+		if (notice) editor.status->setText(notice);
+		editor.show();
+	}
+	void accept(const PPSystemString *selected=nullptr)
+	{
+		if (!selected && files.name.empty()) {
+			auto *field=static_cast<PPListBox *>(page.find(TrackerActions::AcceptFile));
+			window.setFocus(page.container,false);
+			static_cast<PPContainer *>(page.container)->setFocus(field,false);
+			field->placeCursorAtStart();
+			editor.parentScreen->paintControl(field);
+			return;
+		}
+		auto full=files.list->getCurrentPathAsString();
+		full.append(selected ? *selected : PPSystemString(files.name.c_str()));
+		finish(full);
+	}
+	pp_int32 handleEvent(PPObject *sender,PPEvent *event) override
+	{
+		using namespace TrackerActions;
+		const auto id=event->getID();
+		if (id==eKeyDown && event->getDataSize()>=sizeof(pp_uint16) &&
+		    *static_cast<const pp_uint16 *>(event->getDataPtr())==VK_ESCAPE && !page.editing()) {
+			event->cancel();
+			finish();
+			return 0;
+		}
+		if (files.isList(sender)) {
+			if (id!=eSelection && id!=eConfirmed) return 0;
+			if (auto *file=files.selection(sender,id==eConfirmed)) { accept(file); return 0; }
+		} else {
+			if (id!=eCommand && id!=eValueChanged && id!=eConfirmed) return 0;
+			auto *ctrl=static_cast<PPControl *>(sender);
+			const int cmd=ctrl->getID()-Base;
+			if (id==eCommand) {
+				if (cmd==CancelMessage) { finish(); return 0; }
+				for (auto field:{Directory,AcceptFile})
+					static_cast<PPListBox *>(page.find(field))->commitChanges();
+			}
+			if ((id==eCommand && cmd==files.command) || (id==eConfirmed && cmd==AcceptFile)) {
+				accept();
+				return 0;
+			}
+			if (cmd!=Directory && cmd!=AcceptFile && cmd!=Parent && cmd!=Rescan) return 0;
+			files.navigate(TrackerActions::Action(cmd),id==eValueChanged ?
+			               static_cast<PPListBox *>(ctrl)->getItem(0).getStrBuffer() : "");
+		}
+		files.refresh(page);
+		editor.parentScreen->paintControl(&window);
+		return 0;
+	}
+public:
+	FilePicker(DialogInstrumentSynth &owner,int op,bool map,bool save)
+		:editor(owner),action(op),window(owner.parentScreen,this),
+		 page(owner.parentScreen,&window,this,TrackerActions::FilePage,Base,&TrackerConfig::colorThemeMain,
+		      map ? TrackerActions::MapTools : TrackerActions::MessageTools),
+		 files(owner.parentScreen,this,Base,&TrackerConfig::colorThemeMain)
+	{
+		files.mount(&window);
+		files.layout(owner.grid);
+		files.command=save ? TrackerActions::SaveMessage : TrackerActions::LoadMessage;
+		if (owner.browser) {
+			initial=owner.browser->list->getCurrentPathAsString();
+			files.list->gotoPath(initial,false);
+			files.format=owner.browser->format;
+		}
+		files.scan();
+		if (owner.browser) {
+			files.name=owner.browser->name;
+			files.list->setSelectedIndex(owner.browser->list->getSelectedIndex(),false);
+		}
+		files.refresh(page);
+		owner.parentScreen->setModalControl(&window);
+		window.setFocus(files.list->getOwnerControl(),false);
+		static_cast<PPContainer *>(files.list->getOwnerControl())->setFocus(files.list,false);
+	}
+};
+
+DialogInstrumentSynth::~DialogInstrumentSynth()=default;
 
 DialogInstrumentSynth::DialogInstrumentSynth(PPScreen *screen,DialogResponder *responder,ModuleEditor &module,PlayerMaster &master,TrackerActions::Action action)
 	: model(module,master)
@@ -87,7 +207,15 @@ const char *DialogInstrumentSynth::editorFile(int action)
 	if (save && overwritePath.length()) {
 		path=overwritePath;
 		overwritePath="";
-	} else {
+		const char *notice=transferFile(action,path,true);
+		if (browser) { browser->scan(); browser->refreshFields(); }
+		return notice;
+	}
+	if (grid) {
+		picker.reset(new FilePicker(*this,action,map!=nullptr,save));
+		return nullptr;
+	}
+	{
 		std::unique_ptr<PPOpenPanel> panel;
 		if (map && save) panel.reset(new PPSavePanel(parentScreen,"Save input map","Input.map"));
 		else if (map) panel.reset(new PPOpenPanel(parentScreen,"Load input map"));
@@ -101,7 +229,17 @@ const char *DialogInstrumentSynth::editorFile(int action)
 		if (result!=PPModalDialog::ReturnCodeOK) return nullptr;
 		path=panel->getFileName();
 		if (!path.length()) return nullptr;
-		if (save && XMFile::exists(path.getStrBuffer())) {
+	}
+	return transferFile(action,path,false);
+}
+
+const char *DialogInstrumentSynth::transferFile(int action,const PPSystemString &path,bool confirmed)
+{
+	auto *map=model.mapEditor();
+	const bool save=map ? action==Map::Save : action==Messages::SaveFile;
+	if (save && XMFile::exists(path.getStrBuffer())) {
+		if (MEDSongList(path.getStrBuffer()).multiple()) return "Linked MED. Choose another filename.";
+		if (!confirmed) {
 			overwritePath=path;
 			return "File exists. Press Overwrite to replace it.";
 		}
@@ -115,6 +253,7 @@ void DialogInstrumentSynth::show(bool visible)
 {
 	if (!visible) model.cancelCapture();
 	PPDialogBase::show(visible);
+	if (!visible) picker.reset();
 }
 
 void DialogInstrumentSynth::refresh()
@@ -231,6 +370,7 @@ pp_int32 DialogInstrumentSynth::handleEvent(PPObject *sender,PPEvent *event)
 		parentScreen->paintControl(getMessageBoxContainer());
 		return 0;
 	} else return PPDialogBase::handleEvent(sender,event);
+	if (parentScreen->getModalControl()!=getMessageBoxContainer()) return 0;
 	refresh();
 	if (notice) status->setText(notice);
 	parentScreen->paintControl(getMessageBoxContainer());

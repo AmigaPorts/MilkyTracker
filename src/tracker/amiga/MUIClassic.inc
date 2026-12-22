@@ -350,7 +350,7 @@ static Object *nativeMEDPage(ClassicPanel<N> &panel,Action page,Factory factory,
 	} ui(factory);
 	if (page==BrowserPanel || page==SampleList) {
 		if (page==SampleList) buildMEDLibraryLayout(ui,true,true);
-		else buildMEDBrowserLayout(ui,2,78,636,118,true);
+		else buildMEDBrowserLayout(ui,2,78,636,118);
 		return panel.makeGroup(2,78,636,118,ui.children,Raised);
 	}
 	buildMEDPageLayout(ui,page);

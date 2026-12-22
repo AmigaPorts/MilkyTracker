@@ -28,6 +28,7 @@
 #include "PPUIMEDSynth.h"
 #include "PPUIMEDGrid.h"
 #include "PPUIMEDLibrary.h"
+#include "PPUIMEDBrowser.h"
 #include "MessageBoxContainer.h"
 #include "StaticText.h"
 #include "XMFile.h"
@@ -229,58 +230,11 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 	bool refreshFields=false;
 	Page *page() const { return pages[active-PlayPage].get(); }
 
-	struct Browser : TrackerUI, MEDFileView {
-		PPScreen *screen;
+	struct Browser : PPUIMEDBrowser {
 		MEDPanel *target;
-		PPListBoxFileBrowser *list=nullptr;
 		Action previous=PlayPage;
-		std::string name;
-		Browser(PPScreen *s,MEDPanel *owner):screen(s),target(owner) {}
-		void create(const Item &item) override
-		{
-			const PPPoint pos(item.x,item.y);
-			const PPSize size(item.width,item.height);
-			if (!list) {
-				list=new PPListBoxFileBrowser(base+item.id,screen,target,pos,size);
-				screen->addControl(list);
-			} else {
-				list->setLocation(pos);
-				list->setSize(size);
-			}
-		}
-		void endPanel() override {}
-		void show(PPControl *grid,bool on)
-		{
-			if (on) {
-				const auto pos=grid->getLocation();
-				const auto size=grid->getSize();
-				buildMEDBrowserLayout(*this,pos.x,pos.y,size.width,size.height,false);
-			}
-			if (list) list->show(on);
-			grid->show(!on);
-		}
-		void refresh(Page &p)
-		{
-			const auto path=list->getCurrentPathAsASCIIString();
-			p.put(Directory,path);
-			p.put(AcceptFile,name.c_str());
-			MEDFileView::update(p);
-		}
-		void scan()
-		{
-			name.clear();
-			list->refreshFiles();
-		}
-		void select(bool confirm)
-		{
-			const auto *entry=list->getCurrentSelectedPathEntry();
-			if (!entry) return;
-			if (entry->isFile()) {
-				std::unique_ptr<char[]> ascii(entry->getName().toASCIIZ());
-				name=ascii.get();
-				if (confirm) accept(&entry->getName());
-			} else if (confirm && list->stepIntoCurrentSelection()>0) scan();
-		}
+		Browser(PPScreen *s,MEDPanel *owner)
+			:PPUIMEDBrowser(s,owner,MEDPanel::base,&TrackerConfig::colorThemeMain),target(owner) {}
 		void accept(const PPSystemString *selected=nullptr)
 		{
 			auto &t=target->tracker;
@@ -315,21 +269,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 				}
 				return true;
 			}
-			switch (action) {
-			case Directory:
-				if (list->gotoPath(PPSystemString(text.c_str()),false)) {
-					// The POSIX browser changes the working directory. Rebase
-					// relative input before enumerating files inside it.
-					list->gotoPath(list->getCurrentPathAsString());
-					name.clear();
-				}
-				break;
-			case Parent: list->gotoParent(); name.clear(); break;
-			case Rescan: scan(); break;
-			case AcceptFile: name=text; break;
-			default: return false;
-			}
-			return true;
+			return navigate(action,text);
 		}
 	} browser;
 
@@ -547,8 +487,8 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 			break;
 		case ListAddDir:
 			if (!browser.list) {
-				browser.show(tracker.getPatternEditorControl(),true);
-				browser.list->show(false);
+				browser.layout(tracker.getPatternEditorControl());
+				browser.show(tracker.getPatternEditorControl(),false);
 			}
 			if (!library->index(*browser.list)) result.notice="Choose a directory in FILES first.";
 			break;
@@ -722,7 +662,7 @@ public:
 		if (active!=FilePage && lower==NotationPage && score && score->editing()) return true;
 		if (active!=FilePage && lower==LiveSynthPage && synth && synth->editing()) return true;
 		if (!page()) return false;
-		if (active==FilePage && browser.list->gotFocus()) return true;
+		if (active==FilePage && browser.focused()) return true;
 		return page()->editing();
 	}
 	bool handleInput(PPEvent *event)
@@ -785,7 +725,10 @@ public:
 		if (synth) synth->show(grid,on && active!=FilePage && lower==LiveSynthPage);
 		if (score) score->show(grid,on && active!=FilePage && lower==NotationPage);
 		if (library) library->show(grid,on && active!=FilePage && lower==SampleList);
-		if (active==FilePage) browser.show(grid,on);
+		if (active==FilePage) {
+			browser.show(grid,on);
+			grid->show(!on);
+		}
 		else if (lower!=PatternPage) grid->show(!on);
 		else if (on) grid->show(true);
 	}
@@ -1062,13 +1005,13 @@ public:
 			for (auto id:{Directory,AcceptFile})
 				static_cast<PPListBox *>(page()->find(id))->commitChanges();
 		}
-		if (active==FilePage && (sender==static_cast<PPControl *>(browser.list) || event->getID()==eFileSystemChanged)) {
+		if (active==FilePage && (browser.isList(sender) || event->getID()==eFileSystemChanged)) {
 			if (event->getID()==eFileSystemChanged) browser.scan();
-			else if (event->getID()==eSelection || event->getID()==eConfirmed)
-				browser.select(event->getID()==eConfirmed);
-			else return 0;
+			else if (event->getID()==eSelection || event->getID()==eConfirmed) {
+				if (auto *file=browser.selection(sender,event->getID()==eConfirmed)) browser.accept(file);
+			} else return 0;
 			update(true);
-			tracker.screen->paintControl(browser.list);
+			browser.repaint();
 			return 0;
 		}
 		if (active==FilePage && event->getID()==eConfirmed && sender==page()->find(AcceptFile)) {
@@ -1151,7 +1094,7 @@ public:
 		}
 		if (child && active==FilePage && browser.handle(action,text)) {
 			update(true);
-			tracker.screen->paintControl(browser.list);
+			browser.repaint();
 			return 0;
 		}
 		if (child && active==MiscPage && misc(action,value)) {
@@ -1166,6 +1109,7 @@ public:
 		update(true);
 		return 0;
 	}
+	PPUIMEDBrowser *files() { return active==FilePage ? &browser : nullptr; }
 	const MEDPlayView &current() const { return view; }
 };
 
@@ -1207,6 +1151,14 @@ void Tracker::disposeMEDPanel()
 	delete medPanel;
 	medPanel=nullptr;
 }
+
+#ifdef SYNTH
+void Tracker::configureSynthBrowser(DialogInstrumentSynth &editor)
+{
+	if (medLayout && medPanel)
+		editor.useFilePage(getPatternEditorControl(),medPanel->files());
+}
+#endif
 
 bool Tracker::medAction(Action action,int value)
 {
@@ -1371,6 +1323,7 @@ bool Tracker::medAction(Action action,int value)
 		if (screen->getModalControl()) return false;
 		delete dialog;
 		dialog=new DialogInstrumentSynth(screen,nullptr,doc,*playerMaster,action);
+		configureSynthBrowser(*static_cast<DialogInstrumentSynth *>(dialog));
 		dialog->show();
 		break;
 #endif

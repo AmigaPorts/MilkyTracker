@@ -350,6 +350,7 @@ bool SampleEditorControl::invokeToolParameterDialog(SampleEditorControl::ToolHan
     {
       tracker->getPatternEditor()->getCursor().inner = 0;
       dialog = new DialogInstrumentSynth(parentScreen,toolHandlerResponder,*tracker->getModuleEditor(),*tracker->playerMaster);
+      tracker->configureSynthBrowser(*static_cast<DialogInstrumentSynth *>(dialog));
       tracker->screen->setFocus(this);
       break;
     }

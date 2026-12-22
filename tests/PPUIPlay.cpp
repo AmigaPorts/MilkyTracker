@@ -1,6 +1,7 @@
 // Exercise the shared PLAY page using the real PPUI controls and event loop.
 #include "MEDPlayLayout.h"
 #include "PPUIMEDPage.h"
+#include "PPUIMEDBrowser.h"
 #include "PPUIMEDKeys.h"
 #include "PPUIMEDScore.h"
 #include "PPUIMEDSynth.h"
@@ -565,6 +566,48 @@ int main()
 			CHECK(commands.action==hit.command);
 		}
 		page.container->show(false);
+	}
+	// v4 FILES commands 13..16 occupy alternating columns. During a
+	// transfer, neither the opposite action nor a song save is allowed.
+	for (auto tools:{MessageTools,MapTools}) {
+		commands.base=tools==MessageTools ? 0x71000 : 0x72000;
+		PPUIMEDPage page(&screen,host,&commands,FilePage,commands.base,nullptr,tools);
+		MEDFileView files;
+		for (auto action:{LoadMessage,SaveMessage}) {
+			files.command=action;
+			files.update(page);
+			CHECK(!page.find(Open)->isEnabled() && !page.find(Save)->isEnabled());
+			CHECK(!page.find(FormatMED)->isEnabled() && !page.find(FileInfo)->isEnabled());
+			CHECK(page.find(LoadMessage)->isEnabled()==(action==LoadMessage));
+			CHECK(page.find(SaveMessage)->isEnabled()==(action==SaveMessage));
+			click(tools==MessageTools ? 406 : 437,action==LoadMessage ? 24 : 34);
+			CHECK(commands.action==action);
+			click(tools==MessageTools ? 437 : 406,26);
+			CHECK(commands.action==CancelMessage);
+		}
+		page.container->show(false);
+	}
+	{
+		PPContainer grid(1,&screen,&commands,PPPoint(0,77),PPSize(640,120),false);
+		PPUIMEDBrowser files(&screen,&commands,0x73000,&TrackerConfig::colorThemeMain);
+		files.layout(&grid);
+		auto *roots=static_cast<PPListBox *>(files.find(SelectVolume));
+		CHECK(files.list->getLocation().x==6 && files.list->getLocation().y==88);
+		CHECK(files.list->getSize()==PPSize(448,106));
+		CHECK(roots->getLocation().x==454 && roots->getSize()==PPSize(184,106));
+		grid.setLocation(PPPoint(0,120));
+		grid.setSize(PPSize(800,200));
+		files.layout(&grid);
+		CHECK(files.list->getLocation().y==131 && files.list->getSize()==PPSize(608,186));
+		CHECK(roots->getLocation().x==614 && roots->getSize()==PPSize(184,186));
+		char row[100];
+		MEDFileView::describeDisk(row,100,24,77824);
+		CHECK(!std::strcmp(row,"Disk  24 % full (77824 bytes free)"));
+		MEDFileView::describeEntry(row,"Modules",0,true);
+		CHECK(!std::strcmp(row,"(dir) Modules"));
+		MEDFileView::describeEntry(row,"module.med",1234,false);
+		CHECK(!std::strncmp(row,"module.med",10) && !std::strcmp(row+49,"1234"));
+		files.show(&grid,false);
 	}
 	// The staff is independent of the upper toolbar and uses absolute
 	// score coordinates even when the editor starts below the tabs.

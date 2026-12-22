@@ -291,6 +291,9 @@ private:
 	void flipInstrumentListBoxes();
 
 	class MEDPanel;
+#ifdef SYNTH
+	void configureSynthBrowser(class DialogInstrumentSynth &editor);
+#endif
 	MEDPanel *medPanel = nullptr;
 	bool editingMEDField() const;
 	int chordTrack(int source,bool pressed);

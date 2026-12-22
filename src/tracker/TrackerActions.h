@@ -105,7 +105,7 @@ namespace TrackerActions
 		ScoreControls, LibraryStatus, WelcomePanel, WelcomeTitle, SynthEditorPanel, WaveHex, WaveCount, WaveStart, WaveEnd,
 		SynthCell, SynthCellLast=SynthCell+23,
 		StatusPanel, PositionFrame, BlockFrame, InstrumentFrame, NameFrame, SongFrame,
-		OrderCountValue, BlockCountValue, InstrumentNameValue, SongNumberValue, ToolbarPanel, ChordPanel, ActionCount
+		OrderCountValue, BlockCountValue, InstrumentNameValue, SongNumberValue, ToolbarPanel, ChordPanel, MessageTools, MapTools, ActionCount
 	};
 
 	struct ClassicOptions {

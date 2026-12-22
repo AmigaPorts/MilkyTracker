@@ -14,11 +14,12 @@
 // survives refreshes from the player, even inside a nested panel.
 struct PPUIMEDPage : PPUIControlPanel {
 	PPControl *container;
+	TrackerActions::Action tools;
 	std::vector<PPListBox *> fields;
 	std::vector<PPColor> swatches;
 	PPUIMEDPage(PPScreen *screen,PPContainer *host,EventListenerInterface *owner,TrackerActions::Action page,
-	             int idBase,const PPColor *color=nullptr)
-		:PPUIControlPanel(screen,owner,idBase,color)
+	             int idBase,const PPColor *color=nullptr,TrackerActions::Action tools=TrackerActions::FileToolGroup)
+		:PPUIControlPanel(screen,owner,idBase,color),tools(tools)
 	{
 		using namespace TrackerActions;
 		mount(host);
@@ -27,7 +28,7 @@ struct PPUIMEDPage : PPUIControlPanel {
 		buildMEDPageLayout(*this,page);
 		endPanel();
 #ifndef SYNTH
-		if (page==FilePage) find(MessageEditor)->enable(false);
+		if (page==FilePage && tools==FileToolGroup) find(MessageEditor)->enable(false);
 #endif
 		if (page==MiscPage) {
 			for (int i:{DepthTwo,WorkbenchOpen,WorkbenchClose}) find(i)->enable(false);
@@ -44,7 +45,7 @@ struct PPUIMEDPage : PPUIControlPanel {
 		using namespace TrackerActions;
 		PPUIControlPanel::create(item);
 		if (item.kind==Entry) fields.push_back(static_cast<PPListBox *>(find(item.id)));
-		if (item.kind==Panel && item.id!=PagePanel) buildMEDPageLayout(*this,Action(item.id));
+		if (item.kind==Panel && item.id!=PagePanel) buildMEDPageLayout(*this,item.id==FileToolGroup ? tools : Action(item.id));
 	}
 	bool editing() const
 	{

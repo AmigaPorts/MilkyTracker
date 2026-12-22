@@ -15,6 +15,8 @@ TrackerUI::Item medMuteKey(int channel);
 struct MEDFileView {
 	using Action=TrackerActions::Action;
 	enum { DirectorySize=512, FileSize=256 };
+	static void describeEntry(char (&line)[100],const char *name,long long size,bool directory);
+	static void describeDisk(char (&line)[100],long long blocks,long long used,long long freeBytes);
 	Action command=TrackerActions::Open,format=TrackerActions::FormatMED,sample=TrackerActions::SampleWAV;
 	static bool operation(Action a);
 	bool choose(Action a);
@@ -122,7 +124,7 @@ void buildMEDWelcomeLayout(TrackerUI &ui);
 void buildMEDSynthEmpty(TrackerUI &ui);
 void buildMEDSynthLayout(TrackerUI &ui);
 void buildMEDLibraryLayout(TrackerUI &ui,bool scrollGadgets,bool amigaPaths);
-void buildMEDBrowserLayout(TrackerUI &ui,int x,int y,int width,int height,bool volumes);
+void buildMEDBrowserLayout(TrackerUI &ui,int x,int y,int width,int height);
 void buildMEDPageLayout(TrackerUI &ui,TrackerActions::Action page);
 void buildMEDEditorLayout(TrackerUI &ui,int width,const char *title);
 void buildMEDPlayLayout(TrackerUI &ui);

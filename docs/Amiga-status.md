@@ -86,8 +86,13 @@ MOD through FILES and exported XI, WAV and IFF. Both TMM variants now
 reload on 64-bit hosts. A regression test also loads XM immediately after
 TMM in the same editor. Tests covered overwrite
 cancellation, linked original protection and saving one or all songs.
-The lower file list still differs by platform. Desktop MIDI message and
-keymap files still use separate dialogs.
+The two lower lists and the MSG and MAP transfer panels now use the
+same layout definitions. MUI uses native listviews and separate scroll
+gadgets. PPUI uses list boxes with built-in scrollbars. Volume names and
+available disk information depend on the platform. Linux PPUI tests
+covered directories, loading and saving both MIDI file types, overwrite
+confirmation, Back, Apply and Cancel. A 68040 FS-UAE run exercised all
+four native selectors and verified that Back retained the file lists.
 
 Both backends use the [same octave rules](../src/tracker/MEDShortcuts.h) for samples
 and MIDI instruments. The tests compared native bitplanes with the

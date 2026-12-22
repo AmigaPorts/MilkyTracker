@@ -35,8 +35,12 @@ since the last Apply. Layout and keyboard mode are independent.
 
 The desktop preview shares the nine upper panels with native MUI.
 PLAY, FILES, BLOCK, EDIT, INSTR, MISC, VOL, TRANS and RANGE switch in
-place. FILES puts a file browser over the pattern. Select a file and
-choose the load command, or double-click to use the highlighted command.
+place. FILES replaces the pattern with two scrollable lists. The left
+list shows directories and files with byte sizes. The right list shows
+volumes. Desktop PPUI includes Home, Root and mounted volumes under
+`/Volumes` on macOS or `/media`, `/run/media` and `/mnt` on Linux.
+Click a directory to open it. Select a file and choose the load command,
+or double-click to use the highlighted command.
 For a new file, pick a save format, click **SAVE SONG**, enter the name
 in **FILE** and press Return. You can also enter the name first and
 click the command. Moving focus away from the field just commits the text.
@@ -230,7 +234,8 @@ channel switches, pattern and meters stay on the same screen. Ctrl-Q quits.
 In classic mode Ctrl-O, Ctrl-S and the editors' Load and Save buttons open
 FILES with a fresh filename field. Enter or a double-click uses the highlighted
 operation. SAVE INSTR writes XI. In the SMP box, select WAV or IFF before
-pressing SAVE. An explicit .wav, .iff or .8svx extension takes precedence.
+pressing SAVE. The selected format determines the extension. IFF also
+accepts a filename ending in .8svx.
 Existing files require confirmation. UP opens the parent directory and SCAN
 refreshes the file and volume lists. Hold a scrollbar arrow to repeat.
 
@@ -671,7 +676,9 @@ CAMD. To use a MIDI keyboard on AmigaOS 3.x, start with `MIDIIN` or `CAMD`.
 5. Press **Apply** to use the map in the current document. **Cancel**
    discards the draft. **Save MAP** saves the draft separately. Song
    files do not contain the map. **Delete** removes it from the draft
-   and leaves the disk file alone.
+   and leaves the disk file alone. In the OctaMED layout, **Load MAP**
+   and **Save MAP** use the MAP column in FILES. **BACK** returns to the
+   draft without transferring a file.
 
 **Masks** shows one hexadecimal keep mask per field. A set bit preserves
 the existing bit. For example, `F0` on the parameter preserves its upper
@@ -747,12 +754,13 @@ the selected draft message to disk, even before Apply. Cancelling the editor
 doesn't undo that file write. A message file contains the raw MIDI stream.
 Names and other message metadata stay in the MED module.
 
-In classic MUI you can also open **FILES → MSG**. Select a filename before
-opening MSG or pick one when you choose a file operation. In the FILES
-panel, use **LOAD** or **SAVE** next to MSG, or **BACK** to return without
-transferring anything. Standard MUI uses the native Amiga file requester.
-PPUI uses its platform file chooser. If PPUI finds an existing file,
-select **Overwrite** to confirm.
+In the OctaMED layout on PPUI and MUI, open **FILES → MSG**. Select a
+filename before opening MSG or pick one when you choose a file operation.
+Use **LOAD** or **SAVE** next to MSG, or **BACK** to return to the draft
+without transferring anything. In the standard layout, MUI uses the
+native Amiga file requester and PPUI uses its platform file chooser.
+If PPUI finds an existing file, select **Overwrite** to confirm.
+Linked MED collections are protected from message and map exports.
 
 **MIDI dumps can change settings on connected devices.** Output starts
 disabled whenever you load a song or change its bank. For a trusted song

@@ -200,6 +200,7 @@ void Tracker::processShortcuts(PPEvent* event)
 		event->cancel();
 		return;
 	}
+	if (screen->getModalControl() && screen->getModalControl()->getID()==MESSAGEBOX_MEDFILES) return;
 	if (editingMEDField()) return;
 	if (!screen->getModalControl() && handleMEDPanelInput(event)) {
 		event->cancel();
