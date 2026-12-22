@@ -21,6 +21,7 @@
 #include "PPUIMEDPage.h"
 #include "PPUIMEDScore.h"
 #include "PPUIMEDSynth.h"
+#include "PPUIMEDGrid.h"
 #include "PPUIMEDLibrary.h"
 #include "MessageBoxContainer.h"
 #include "StaticText.h"
@@ -43,14 +44,14 @@
 
 using namespace TrackerActions;
 
-class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder, private PatternEditorControl::Navigation
+class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder, private PatternEditorControl::Navigation, private PatternEditorControl::Presentation
 {
 	// Conventional tracker IDs and action IDs occupy separate ranges.
 	static constexpr int base=0x10000;
 	Tracker &tracker;
 	PPUIControlPanel ui;
 	PPControl *root;
-	MEDPlayOptions options={};
+	MEDPlayOptions options={{true,true,true,false}};
 	MEDPlayView view={};
 	int block=-1,ins=-1;
 	char name[32]={};
@@ -77,6 +78,114 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 	bool refreshSynth=false;
 	MEDPageState state;
 	MEDAdvance advance;
+	ClassicMeters meters;
+	unsigned lastDecay=0,lastPaint=0;
+	bool metersChanged=false;
+	int meterBank=-1;
+	ModuleEditor *meterOwner=nullptr;
+	void paintPattern(PPGraphicsAbstract &graphics,PPPoint origin,PPSize size) override
+	{
+		auto &doc=*tracker.moduleEditor;
+		auto &edit=*doc.getPatternEditor();
+		const auto *pattern=edit.getPattern();
+		lastPaint=PPGetTickCount();
+		metersChanged=false;
+		const auto &module=*doc.getModule();
+		const auto &h=module.header;
+		const auto &pos=edit.getCursor();
+		const int count=tracks();
+		ClassicGrid grid(count,tracker.medOptions.eightColumns);
+		const int first=pos.channel<count ? grid.bank(pos.channel) : 0;
+		const int visible=std::min(grid.columns,count-first);
+		const bool med=h.flags&XModule::MODULE_MEDTIMING;
+		PPUIMEDGrid display(graphics,origin,size,h.med.hasPalette ? h.med.colors : MEDPalette::defaults);
+		auto &range=edit.getSelection();
+		for (int i=0;i<ClassicGrid::Rows;++i) {
+			const int row=pos.row+i-ClassicGrid::Center;
+			if (!pattern || !pattern->patternData || row<0 || row>=pattern->rows) continue;
+			const bool marked=module.highlighted(doc.getCurrentPatternIndex(),row);
+			display.row(grid,i,row,marked);
+			const bool selected=range.isValid() && row>=std::min(range.start.row,range.end.row) &&
+			                    row<=std::max(range.start.row,range.end.row);
+			for (int c=0;c<visible && first+c<pattern->channum;++c) {
+				const int channel=first+c;
+				const auto *slot=pattern->patternData+(row*pattern->channum+channel)*(2+pattern->effnum*2);
+				char data[10];
+				// Show the volume command while entering either volume digit.
+				const bool volume=pos.row==row && channel==pos.channel && (pos.inner==3 || pos.inner==4);
+				MEDPageState::cell(data,slot,volume && pattern->effnum ? 1 : pattern->effnum,true,med,h.med.decimalVolume);
+				if (!tracker.medOptions.noteB && data[0]=='B') data[0]='H';
+				const bool inside=selected && channel>=std::min(range.start.channel,range.end.channel) &&
+				                  channel<=std::max(range.start.channel,range.end.channel);
+				display.cell(grid,i,c,inside,marked,data);
+			}
+		}
+		static const int fields[]={0,3,4,7,8,6,7,8};
+		display.overlay(grid,count,first,visible,tracker.muteChannels,pos.channel,fields[pos.inner&7]);
+		const bool trace=options.effects[Trace-History] && tracker.playerController->isPlaying() && view.soundMode<=4;
+		for (int c=0;c<std::min<int>(visible,ClassicMeters::Channels);++c) {
+			signed char samples[ClassicTrace::Samples]={};
+			if (trace) tracker.playerController->getChannelLevel(first+c,samples);
+			display.signal(grid,c,options.effects[Meters-History] ? meters.channels[c] : 0,trace?samples:nullptr);
+		}
+		display.history(meters);
+	}
+	void pointPattern(PPPoint pos,PPSize size,bool extend) override
+	{
+		auto &edit=*tracker.moduleEditor->getPatternEditor();
+		auto *control=tracker.getPatternEditorControl();
+		const auto cursor=edit.getCursor();
+		const int count=tracks();
+		ClassicGrid grid(count,tracker.medOptions.eightColumns);
+		const int first=cursor.channel<count ? grid.bank(cursor.channel) : 0;
+		const auto p=PPUIMEDGrid::local(pos,size);
+		int input=0;
+		auto action=grid.click(p.x,p.y,count-first,extend,tracker.medOptions.mouseCursor,input);
+		if (action==None) return;
+		const int channel=first+input%grid.columns;
+		if (action==MuteVisible) {
+			tracker.medAction(Action(Mute0+(channel&15)));
+		} else {
+			const int row=cursor.row+input/grid.columns-ClassicGrid::Center;
+			if (row<0 || row>=edit.getNumRows()) return;
+			if (action==SelectRange) {
+				edit.setSelectionStart(cursor);
+				edit.getSelection().start.inner=0;
+				edit.getSelection().end={channel,row,7};
+			} else {
+				if (tracker.playerController->isPlaying()) tracker.medAction(Stop);
+				edit.resetSelection();
+				control->setChannel(channel,0);
+				control->setRow(row);
+			}
+		}
+		update(true);
+	}
+	void updateMeters(bool force)
+	{
+		auto *control=tracker.getPatternEditorControl();
+		auto &doc=*tracker.moduleEditor;
+		auto &player=*tracker.playerController;
+		const unsigned now=PPGetTickCount();
+		auto &notes=player.displayNoteEvents();
+		if (meterOwner!=&doc) {
+			meterOwner=&doc;
+			meters={};
+			lastDecay=now;
+			notes.discard();
+		}
+		const auto &h=doc.getModule()->header;
+		const int first=ClassicGrid(tracks(),tracker.medOptions.eightColumns).bank(doc.getPatternEditor()->getCursor().channel);
+		const int offset=(h.flags&XModule::MODULE_MEDTIMING)?h.med.noteOffset:36;
+		metersChanged|=meters.advance(notes,now,lastDecay,offset+h.med.playTranspose,first,meterBank!=first,
+		                            options.effects[0],options.effects[Meters-History]);
+		meterBank=first;
+		// A row advance may already have painted this timer tick.
+		const bool trace=options.effects[Trace-History] && player.isPlaying() && view.soundMode<=4;
+		if (control->isVisible() && !tracker.screen->getModalControl() &&
+		    (force || (now-lastPaint>=16 && (metersChanged || trace))))
+			tracker.screen->paintControl(control);
+	}
 	void beforeRowMove() override
 	{
 		if (advance.audition)
@@ -267,6 +376,8 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 			p.select(AddPaths,tracker.medOptions.addPaths);
 			p.select(RemovePaths,tracker.medOptions.removePaths);
 			p.select(NoteB,tracker.medOptions.noteB);
+			p.select(EightColumns,tracker.medOptions.eightColumns);
+			p.select(MouseCursor,tracker.medOptions.mouseCursor);
 			if (paletteOwner!=&doc) beginPalette();
 			const auto *colors=h.med.hasPalette ? h.med.colors : MEDPalette::defaults;
 			for (int i=0;i<8;++i) {
@@ -595,6 +706,7 @@ public:
 	}
 	void resetDocument()
 	{
+		meterOwner=nullptr;
 		scoreOwner=nullptr;
 		synthOwner=nullptr;
 		paletteOwner=nullptr;
@@ -738,18 +850,15 @@ public:
 	{
 		buildMEDEditorLayout(ui,t.screen->getWidth(),MILKYTRACKER_VERSION_STRING);
 		root=t.screen->getControlByID(base+EditorPanel);
-		// Classic history, meters and trace use the native MUI visualizer.
-		// Keep these indicators disabled until PPUI has equivalent views.
 #ifndef SYNTH
 		ui.find(LiveSynthPage)->enable(false);
 #endif
-		for (int id=History;id<=Trace;++id)
-			t.screen->getControlByID(base+id)->enable(false);
 	}
 	void show(bool on)
 	{
 		if (!on) armed=None;
 		tracker.getPatternEditorControl()->setNavigation(on ? this : nullptr);
+		tracker.getPatternEditorControl()->setPresentation(on ? this : nullptr);
 		tracker.getPatternEditorControl()->setNoteB(!on || tracker.medOptions.noteB);
 		showBody(on);
 		root->show(on);
@@ -828,6 +937,7 @@ public:
 				score->update(state.score,*edit.getPattern(),tracks(),MEDScore::base(h),
 				              instrument+1,edit.getCursor().row,force || ins!=instrument || block!=pattern);
 		}
+		const bool overlayChanged=view.playing!=next.playing || view.soundMode!=next.soundMode;
 		if (!force && !(view.link!=next.link) && block==pattern && ins==instrument && !std::strcmp(name,instrumentName) &&
 		    octave==currentOctave && chord==tracker.mapChord && !std::strcmp(title,song) &&
 		    recording==entry && advance==spacing && mask==muted && next.order==view.order &&
@@ -835,13 +945,17 @@ public:
 		    next.soundMode==view.soundMode && next.playing==view.playing && next.patternPlay==view.patternPlay &&
 		    next.spd==view.spd && next.filter==view.filter && next.splitHQ==view.splitHQ &&
 		    next.stSlides==view.stSlides && next.decimal==view.decimal &&
-		    !std::memcmp(next.orders,view.orders,sizeof(view.orders))) return;
+		    !std::memcmp(next.orders,view.orders,sizeof(view.orders))) {
+			updateMeters(false);
+			return;
+		}
 		updateMEDPlayLayout(ui,options,next,force ? nullptr : &view);
 		if (force || view.link!=next.link) {
 			next.link.format(text,sizeof(text));
 			ui.setLabel(EditorTempo,text);
 		}
 		view=next;
+		updateMeters(force || overlayChanged);
 		entry=recording;
 		spacing=advance;
 		block=pattern;
@@ -934,7 +1048,8 @@ public:
 			}
 		} else if (action==PitchUp || action==PitchDown) value=1;
 		if (!child) action=options.resolve(action,value,view);
-		if (child && (action==FileInfo || action==AddPaths || action==RemovePaths || action==NoteB)) {
+		if (child && (action==FileInfo || action==AddPaths || action==RemovePaths || action==NoteB ||
+		              action==EightColumns || action==MouseCursor)) {
 			tracker.medOptions.toggle(action);
 			if (action==NoteB) {
 				auto *grid=tracker.getPatternEditorControl();

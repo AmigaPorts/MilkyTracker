@@ -485,13 +485,6 @@ static UWORD thinStrike[8][24];
 static ULONG thinLoc[96];
 static void prepareThinFont()
 {
-	static const char keys[]="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ#-?";
-	static const ULONG glyphs[]={
-		07555557,02622227,07117447,07117117,05557111,07447117,07447557,07112222,07557557,07557117,
-		02557555,06556556,03444443,06555556,07446447,07446444,03445553,05557555,07222227,01111152,
-		05556555,04444447,05777555,06775555,02555552,06556444,02555573,06556555,03442116,07222222,
-		05555557,05555552,05557775,05552555,05552222,07112447,05757500,00007000,06112002
-	};
 	compactGridFont=*font;
 	compactGridFont.tf_XSize=4;
 	compactGridFont.tf_LoChar=32;
@@ -501,11 +494,9 @@ static void prepareThinFont()
 	compactGridFont.tf_CharSpace=compactGridFont.tf_CharKern=NULL;
 	compactGridFont.tf_Modulo=sizeof(thinStrike[0]);
 	for (int c=0;c<96;++c) thinLoc[c]=(ULONG(c*4)<<16)|4;
-	for (unsigned i=0;i<sizeof(keys)-1;++i) {
-		int c=keys[i]-32;
+	for (int c=0;c<96;++c)
 		for (int row=0;row<7;++row)
-			thinStrike[row][c/4]|=((glyphs[i]>>(18-row*3))&7)<<(13-(c%4)*4);
-	}
+			thinStrike[row][c/4]|=ClassicGrid::thin(c+32,row)<<(13-(c%4)*4);
 }
 
 static UWORD strike[8][96];
@@ -608,7 +599,8 @@ static bool openClassic(bool welcome,const bool *effects)
 	static UWORD pens[]={Ink,Paper,Ink,White,Shadow,Ink,White,Paper,White,Ink,White,Ink,(UWORD)~0};
 	// Eight private pens sample the two-line PAL copper ramp. Keep the
 	// editable eight song colours independent of the meter gradient.
-	UWORD palette[]={0,0,0,0,0,0,0,0,0x080,0x0c0,0x0f0,0x9f2,0xff3,0xfb2,0xf72,0xf21};
+	UWORD palette[16]={};
+	for (int i=0;i<8;++i) palette[15-i]=ClassicMeters::Ramp::color(i);
 	memcpy(palette,defaults,sizeof(defaults));
 	if (!editorScreen(pens,palette,256)) return false;
 	// E2 and E1 share a small native source bitmap. Each bar update is
@@ -628,18 +620,15 @@ static bool openClassic(bool welcome,const bool *effects)
 		rp.BitMap=meter;
 		// Sprite pixels are twice as wide as the hires grid. Each
 		// four-pixel rim surrounds a sixteen-pixel colour ramp.
-		static const int stops[]={0,5,9,13,17,22,25,29};
 		for (int y=0;y<64;++y) {
-			int band=std::min(29,std::max(0,(y-3)/2));
-			int step=0;
-			while (band>stops[step+1]) ++step;
+			ClassicMeters::Ramp ramp(y);
 			SetAPen(&rp,pen(Paper));
 			RectFill(&rp,0,y,3,y);
 			SetAPen(&rp,pen(White));
 			RectFill(&rp,20,y,ClassicMeters::MeterWidth-1,y);
 			for (int x=4;x<20;++x) {
 				int threshold=((x+(y&1)*2)%4)*2+1;
-				int shade=15-step-((band-stops[step])*8>threshold*(stops[step+1]-stops[step]));
+				int shade=15-ramp.step-(ramp.n*8>threshold*ramp.d);
 				SetAPen(&rp,pen(shade));
 				WritePixel(&rp,x,y);
 			}
@@ -768,14 +757,7 @@ static Action classicAction(Action action,Action fileAction=Open)
 		int x=w->MouseX-int(WORD(value(pattern,MUIA_LeftEdge)));
 		int y=w->MouseY-int(WORD(value(pattern,MUIA_TopEdge)));
 		const ClassicGrid grid(ui.last.tracks,ui.last.options.eightColumns);
-		input=grid.hit(x,y,ui.last.tracks-ui.last.firstTrack);
-		if (input<0) return None;
-		if (shiftClick) return SelectRange;
-		if (!ui.last.options.mouseCursor) {
-			input%=grid.columns;
-			return MuteVisible;
-		}
-		break;
+		return grid.click(x,y,ui.last.tracks-ui.last.firstTrack,shiftClick,ui.last.options.mouseCursor,input);
 	}
 	default: break;
 	}

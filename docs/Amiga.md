@@ -70,10 +70,16 @@ The arrows move between cells. Return inserts a step and Delete removes it.
 instrument without a live program, the left panel offers that editor and
 the SYNTH and HYBRID conversion options. **====** returns to the grid.
 
-The desktop editor retains its PPUI pattern, scopes and tabs.
-E1–E3 displays, the classic grid and the welcome screen still need desktop
-support. PTKEY, NO16, MOUSE2, DEP2, Workbench controls and SAVE PREFS
-remain disabled in desktop MISC.
+The desktop pattern uses the same 15 rows, track banks, dividers and
+click targets as the native grid. **MISC → NO16** limits wide blocks to
+eight visible tracks at a time. **MOUSE2** switches between cursor and mute.
+Shift-click selects a range. E1–E3 control the history, meters and traces.
+PPUI scales the pattern to the space below its tabs and scopes. At least
+168 pixels of pattern height are needed for the history band. The two
+volume digits remain editable and show their command in the active cell.
+
+The desktop welcome screen is pending. PTKEY, DEP2, Workbench controls
+and SAVE PREFS remain disabled in desktop MISC.
 
 Two independent choices work in either desktop layout.
 

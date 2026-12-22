@@ -25,7 +25,7 @@
 #include "../src/tracker/MidiInputFilter.h"
 #include "MidiBytes.h"
 #include "NoteEvents.h"
-#include "../src/tracker/amiga/ClassicMeters.h"
+#include "../src/tracker/ClassicMeters.h"
 #include "PaulaSplit.h"
 #include "MixerProxy.h"
 #include "ProxyProcessor.h"
@@ -2152,7 +2152,7 @@ void testMEDMidiMessages()
 
 void testClassicMeters()
 {
-	using namespace MUIInterface;
+	using namespace TrackerActions;
 	NoteEvents events;
 	NoteEvents::Start note;
 	CHECK(!events.pop(note));
@@ -2180,6 +2180,21 @@ void testClassicMeters()
 	CHECK(bars.channels[0]==15 && bars.pitches[42]==4 && bars.instruments[0]==30);
 	CHECK(!bars.pitches[0] && !bars.instruments[1]);
 	CHECK(bars.decay(32) && !bars.decay(1));
+
+	unsigned last=100;
+	CHECK(events.push({9,2,48,64}));
+	CHECK(bars.advance(events,119,last,36,8,true,true,true));
+	CHECK(last==100 && bars.channels[1]==63 && bars.instruments[1]==32 && bars.pitches[11]==32);
+	CHECK(bars.advance(events,141,last,36,8,false,true,true));
+	CHECK(last==140 && bars.channels[1]==59 && bars.instruments[1]==30);
+	bars.advance(events,150,last,36,0,true,false,true);
+	CHECK(!bars.channels[1] && !bars.instruments[1] && !bars.pitches[11]);
+	for (int y=0;y<64;++y) {
+		ClassicMeters::Ramp ramp(y);
+		CHECK(ramp.step>=0 && ramp.step<7 && ramp.n>=0 && ramp.n<=ramp.d);
+	}
+	CHECK(ClassicMeters::Ramp(0).component(8)==255 && ClassicMeters::Ramp(0).component(4)==34);
+	CHECK(ClassicMeters::Ramp(63).component(8)==0 && ClassicMeters::Ramp(63).component(4)==136);
 
 	signed char pcm[ClassicTrace::Samples]={};
 	unsigned char mask[ClassicTrace::Bytes];

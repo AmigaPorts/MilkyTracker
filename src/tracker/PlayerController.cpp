@@ -30,6 +30,7 @@
 
 #include "PlayerController.h"
 #include "MidiStream.h"
+#include "NoteEvents.h"
 #ifdef MILKY_LINK
 #include "TrackerLink.h"
 #endif
@@ -424,6 +425,7 @@ PlayerController::~PlayerController()
 #endif
 	delete midi;
 #endif
+	delete displayNotes;
 	delete playerStatusTracker;
 
 	delete criticalSection;
@@ -1078,6 +1080,19 @@ void PlayerController::setNoteEvents(NoteEvents *events)
 	if (player) player->setNoteEvents(events);
 }
 
+// A desktop player may outlive its editor tab or change layouts during
+// playback. Install one queue on first use and keep it until audio stops.
+NoteEvents &PlayerController::displayNoteEvents()
+{
+	if (!displayNotes) {
+		displayNotes=new NoteEvents;
+		criticalSection->enter(false);
+		setNoteEvents(displayNotes);
+		criticalSection->leave(false);
+	}
+	return *displayNotes;
+}
+
 void PlayerController::muteChannel(mp_sint32 c, bool m)
 {
 	muteChannels[c] = m;
@@ -1087,7 +1102,6 @@ void PlayerController::muteChannel(mp_sint32 c, bool m)
 		player->muteChannel(c, m);
 }
 
-#ifdef MILKY_MUI
 mp_sint32 PlayerController::getChannelLevel(mp_sint32 c, signed char *trace, int *pan) const
 {
 	if (!player || c<0 || c>=player->initialNumChannels) return 0;
@@ -1111,7 +1125,6 @@ mp_sint32 PlayerController::getChannelLevel(mp_sint32 c, signed char *trace, int
 	}
 	return (peak*ch.vol)>>15;
 }
-#endif
 
 bool PlayerController::isChannelMuted(mp_sint32 c)
 {

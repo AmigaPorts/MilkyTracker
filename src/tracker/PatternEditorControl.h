@@ -77,11 +77,21 @@ public:
 	protected:
 		~Navigation()=default;
 	};
+	// An alternate view owns its text metrics and pointer hit testing.
+	// Keep keyboard entry, focus and undo in the existing control.
+	struct Presentation {
+		virtual void paintPattern(PPGraphicsAbstract &g,PPPoint origin,PPSize size)=0;
+		virtual void pointPattern(PPPoint pos,PPSize size,bool extend)=0;
+	protected:
+		~Presentation()=default;
+	};
+	void setPresentation(Presentation *view) { presentation=view; }
 	void setNavigation(Navigation *policy) { navigation=policy; }
 	void setNoteB(bool useB) { noteB=useB; }
 
 private:
 	Navigation *navigation=nullptr;
+	Presentation *presentation=nullptr;
 	bool noteB=true;
 	struct SongPos
 	{

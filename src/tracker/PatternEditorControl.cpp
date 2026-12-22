@@ -297,6 +297,10 @@ void PatternEditorControl::paint(PPGraphicsAbstract* g)
 
 	// ;----------------- everything all right?
 	validate();
+	if (presentation && pattern && patternEditor) {
+		presentation->paintPattern(*g,location,size);
+		return;
+	}
 
 	// ;----------------- colors
 	PPColor lineColor;

@@ -2,7 +2,7 @@
 #include "TrackerUI.h"
 #include "MEDPlayLayout.h"
 #include "ControlIDs.h"
-#include "amiga/ClassicGrid.h"
+#include "ClassicGrid.h"
 #include <cstdio>
 #include <vector>
 
@@ -92,7 +92,7 @@ public:
 
 static bool checkClassicGrid()
 {
-	using MUIInterface::ClassicGrid;
+	using TrackerActions::ClassicGrid;
 	if (ClassicGrid::Top+ClassicGrid::Height!=197 ||
 	    ClassicGrid::Top+ClassicGrid::CursorTop!=131 ||
 	    ClassicGrid::Top+ClassicGrid::CursorBottom!=141) return false;
@@ -117,6 +117,10 @@ static bool checkClassicGrid()
 			    grid.divider(c)!=origin+c*stride-1) return false;
 			for (int r=0;r<15;++r) {
 				int index=r*grid.columns+c;
+				int input=-1;
+				if (grid.click(grid.left(c),r*8,tracks,false,true,input)!=TrackerActions::GridSelect || input!=index ||
+				    grid.click(grid.left(c),r*8,tracks,false,false,input)!=TrackerActions::MuteVisible || input!=c ||
+				    grid.click(grid.left(c),r*8,tracks,true,false,input)!=TrackerActions::SelectRange || input!=index) return false;
 				if (grid.hit(grid.left(c),r*8,tracks)!=index ||
 				    grid.hit(grid.left(c)+stride-1,r*8+7,tracks)!=index) return false;
 			}

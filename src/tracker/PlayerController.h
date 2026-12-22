@@ -70,6 +70,7 @@ public:
 private:
 	class MasterMixer* mixer;
 	class PlayerSTD* player;
+	NoteEvents *displayNotes=nullptr;
 	MidiStream *midi=nullptr;
 #ifdef MILKY_LINK
 	bool linkStarted=false;
@@ -203,11 +204,10 @@ public:
 	void startExternalSong() { midiPosition=-1; playSong(0,0,muteChannels); }
 	void continueExternalSong();
 	void setNoteEvents(NoteEvents *events);
+	NoteEvents &displayNoteEvents();
 	void muteChannel(mp_sint32 c, bool m);
 	bool isChannelMuted(mp_sint32 c);
-#ifdef MILKY_MUI
 	mp_sint32 getChannelLevel(mp_sint32 c, signed char *trace = NULL, int *pan = NULL) const;
-#endif
 
 	void recordChannel(mp_sint32 c, bool m);
 	bool isChannelRecording(mp_sint32 c);

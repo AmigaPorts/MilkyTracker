@@ -3,8 +3,8 @@
 
 #include "../MEDPlayLayout.h"
 #include "../MEDKeyEditor.h"
-#include "ClassicGrid.h"
-#include "ClassicMeters.h"
+#include "../ClassicGrid.h"
+#include "../ClassicMeters.h"
 #ifdef MILKY_MUI_OCTAMED
 #include "MEDLibrary.h"
 #include "MEDStaff.h"

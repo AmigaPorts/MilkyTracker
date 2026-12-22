@@ -1087,24 +1087,9 @@ class Session : private MEDPageState
 		if (firstTrack>=tracks) firstTrack=0;
 		if (classic) {
 			const bool history=showEffect(History), bars=showEffect(Meters);
-			if (!history) {
-				memset(view.meters.instruments,0,sizeof(view.meters.instruments));
-				memset(view.meters.pitches,0,sizeof(view.meters.pitches));
-			}
-			if (!bars || firstTrack!=view.firstTrack)
-				memset(view.meters.channels,0,sizeof(view.meters.channels));
-			// PAL vertical blanks, independent of how often MUI paints.
-			unsigned frames=(now-lastDecay)/20;
-			lastDecay+=frames*20;
-			bool changed=view.meters.decay(frames);
-			NoteEvents::Start event;
 			int offset=(m.header.flags&XModule::MODULE_MEDTIMING) ? m.header.med.noteOffset : 36;
-			offset+=m.header.med.playTranspose;
-			while (notes.pop(event)) {
-				view.meters.trigger(history ? event.instrument : 0,event.note-offset,
-				                    bars ? int(event.channel)-firstTrack : -1,event.volume);
-				changed=true;
-			}
+			bool changed=view.meters.advance(notes,now,lastDecay,offset+m.header.med.playTranspose,
+			                                 firstTrack,firstTrack!=view.firstTrack,history,bars);
 			if (!playing && changed) edited=true;
 		}
 		const unsigned externalBPM=player->externalBPM();

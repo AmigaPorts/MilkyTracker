@@ -28,7 +28,7 @@ struct PPUIMEDPage : PPUIControlPanel {
 		if (page==FilePage) find(MessageEditor)->enable(false);
 #endif
 		if (page==MiscPage) {
-			for (int i=PTKeys;i<=WorkbenchClose;++i) find(i)->enable(false);
+			for (int i:{PTKeys,DepthTwo,SaveClassicPrefs,WorkbenchOpen,WorkbenchClose}) find(i)->enable(false);
 		}
 #ifndef SYNTH
 		if (page==InstrumentPage) {

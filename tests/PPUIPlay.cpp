@@ -3,6 +3,7 @@
 #include "PPUIMEDPage.h"
 #include "PPUIMEDScore.h"
 #include "PPUIMEDSynth.h"
+#include "PPUIMEDGrid.h"
 #include "Graphics.h"
 #include "Screen.h"
 #include "Button.h"
@@ -223,6 +224,36 @@ int main()
 	}
 	synth.show(&grid,false);
 	CHECK(!synth.find(WaveDraw)->isVisible());
+
+	// The scaled pattern and history band share one control. Verify the
+	// same cell is hit at each boundary regardless of the viewport size.
+	for (const PPSize size:{PPSize(640,120),PPSize(640,314),PPSize(975,438)}) {
+		int height=size.height==120 ? 120 : size.height-48;
+		for (int n:{4,8,12,16}) {
+			ClassicGrid grid(n);
+			for (int c=0;c<n;++c) for (int r=0;r<15;++r) {
+				auto p=PPUIMEDGrid::local(PPPoint(grid.left(c)*size.width/640,r*8*height/120),size);
+				CHECK(grid.hit(p.x,p.y,n)==r*grid.columns+c);
+			}
+			CHECK(PPUIMEDGrid::local(PPPoint(100,height),size).y<0);
+		}
+	}
+	PPUIMEDGrid displayGrid(*display.open(),PPPoint(0,0),PPSize(640,168),MEDPalette::defaults);
+	ClassicMeters meters;
+	meters.trigger(1,43,3,64);
+	displayGrid.history(meters);
+	signed char trace[ClassicTrace::Samples]={};
+	trace[0]=-32;
+	trace[47]=31;
+	for (int n:{4,8,16}) {
+		ClassicGrid layout(n);
+		bool muted[16]={};
+		displayGrid.row(layout,7,10,false);
+		displayGrid.cell(layout,7,n-1,false,false,"C#3 10F03");
+		displayGrid.overlay(layout,n,0,n,muted,n-1,8);
+		displayGrid.signal(layout,3,meters.channels[3],trace);
+	}
+	display.close();
 
 	Action armed=None;
 	CHECK(miscCommand(armed,ConfirmMisc)==None);

@@ -1,0 +1,178 @@
+#ifndef TRACKER_PPUI_MED_GRID_H
+#define TRACKER_PPUI_MED_GRID_H
+
+#include "ClassicGrid.h"
+#include "ClassicMeters.h"
+#include "MEDPalette.h"
+#include "Font.h"
+#include "GraphicsAbstract.h"
+#include <algorithm>
+#include <cstdio>
+
+// Map the PAL editor coordinates to the current PPUI pattern viewport.
+// Use the same boundaries for text, the cursor, meters and mouse input.
+class PPUIMEDGrid
+{
+	using Grid=TrackerActions::ClassicGrid;
+	using Meters=TrackerActions::ClassicMeters;
+	using Trace=TrackerActions::ClassicTrace;
+	PPGraphicsAbstract &g;
+	PPPoint origin;
+	PPSize size;
+	int height;
+	PPColor pens[8];
+	const PPFont *font=PPFont::getFont(PPFont::FONT_SYSTEM);
+
+	static int patternHeight(PPSize size)
+	{
+		return size.height>=Grid::Height+48 ? size.height-48 : size.height;
+	}
+	int x(int i) const { return origin.x+i*size.width/Grid::Width; }
+	int y(int j) const { return origin.y+j*height/Grid::Height; }
+	void rect(int left,int top,int width,int h)
+	{
+		g.fill(PPRect(x(left),y(top),x(left+width),y(top+h)));
+	}
+	void text(int left,int top,int width,const char *s)
+	{
+		// The narrow strike has three ink pixels and a blank column.
+		// Four-track mode doubles the system font horizontally.
+		for (;*s;++s,left+=width) {
+			if (*s==' ') continue;
+			for (int j=0;j<8;++j) {
+				const int cols=width==4?4:8;
+				const int scale=width/cols;
+				const unsigned mask=width==4 ? Grid::thin(*s,j) : 0;
+				int start=-1;
+				for (int i=0;i<=cols;++i) {
+					bool on=width==4 ? i<3 && (mask&(4>>i)) : i<8 && font->getPixelBit(*s,i,j);
+					if (on && start==-1) start=i;
+					if (!on && start>=0) {
+						rect(left+scale*start,top+j,scale*(i-start),1);
+						start=-1;
+					}
+				}
+			}
+		}
+	}
+public:
+	static PPPoint local(PPPoint p,PPSize size)
+	{
+		if (size.width<=0 || p.x<0 || p.y<0 || p.y>=patternHeight(size)) return PPPoint(-1,-1);
+		return PPPoint(((p.x+1)*Grid::Width-1)/size.width,((p.y+1)*Grid::Height-1)/patternHeight(size));
+	}
+	PPUIMEDGrid(PPGraphicsAbstract &graphics,PPPoint pos,PPSize bounds,const unsigned short *colors)
+		:g(graphics),origin(pos),size(bounds),height(patternHeight(bounds))
+	{
+		for (int i=0;i<8;++i) {
+			const auto rgb=colors[i];
+			pens[i]=PPColor((rgb>>8&15)*17,(rgb>>4&15)*17,(rgb&15)*17);
+		}
+		g.setRect(pos.x,pos.y,pos.x+size.width,pos.y+size.height);
+		g.setColor(pens[MEDPalette::Background]);
+		g.fill();
+	}
+	void row(const Grid &grid,int line,int number,bool invert)
+	{
+		using namespace MEDPalette;
+		const bool center=line==Grid::Center;
+		g.setColor(pens[invert ? (center?Light:Text) : (center?Shadow:Background)]);
+		if (center || invert) rect(0,line*8,Grid::Width,8);
+		g.setColor(pens[invert ? (center?Shadow:Background) : (center?Light:Text)]);
+		char s[12];
+		std::snprintf(s,sizeof(s),"%03d",number);
+		text(0,line*8,grid.cell,s);
+	}
+	void cell(const Grid &grid,int line,int c,bool selected,bool highlighted,const char *data)
+	{
+		using namespace MEDPalette;
+		const bool center=line==Grid::Center;
+		const int left=grid.left(c);
+		const int fg=center?Light:Text,bg=center?Shadow:Background;
+		bool invert=selected!=highlighted;
+		if (selected) {
+			g.setColor(pens[invert?fg:bg]);
+			rect(left,line*8,grid.stride,8);
+		}
+		g.setColor(pens[invert?bg:fg]);
+		text(left,line*8,grid.cell,data);
+	}
+	void overlay(const Grid &grid,int tracks,int first,int count,const bool *muted,int cursor,int field)
+	{
+		using namespace MEDPalette;
+		char buf[12];
+		g.setColor(pens[Accent]);
+		int digits=std::snprintf(buf,sizeof(buf),"%d",tracks);
+		for (int i=0;i<digits;++i) {
+			char digit[]={buf[i],0};
+			text(grid.origin-8,8*(i+2-digits),8,digit);
+		}
+		for (int i=0;i<count;++i) {
+			g.setColor(pens[muted[first+i]?Face:Accent]);
+			std::snprintf(buf,sizeof(buf),"%X",first+i);
+			text(grid.label(i),0,8,buf);
+			g.setColor(pens[Accent]);
+			if (i) rect(grid.divider(i),0,1+(grid.columns==4),Grid::Height);
+		}
+		if (cursor<first || cursor>=first+count) return;
+		const int left=grid.left(cursor-first)+field*grid.cell;
+		const int width=field?grid.cell:3*grid.cell;
+		g.setColor(pens[Record]);
+		rect(left,Grid::CursorTop,width+1,1);
+		rect(left,Grid::CursorBottom,width+1,1);
+		rect(left,Grid::CursorTop,1,Grid::CursorBottom-Grid::CursorTop);
+		rect(left+width,Grid::CursorTop,1,Grid::CursorBottom-Grid::CursorTop);
+	}
+	void history(const Meters &meters)
+	{
+		if (height==size.height) return;
+		const int top=origin.y+height,bottom=top+40;
+		auto fill=[&](int left,int right,int y,int h) { g.fill(PPRect(x(left),y,x(right),y+h)); };
+		g.setColor(pens[MEDPalette::Face]);
+		fill(0,640,top,48);
+		g.setColor(pens[MEDPalette::Background]);
+		for (int edge:{14,264,278,624}) fill(edge,edge+2,top+8,33);
+		for (int t=top+8;t<bottom;t+=4) {
+			fill(8,14,t,1); fill(264,280,t,1); fill(626,632,t,1);
+		}
+		fill(14,266,bottom,1);
+		fill(278,626,bottom,1);
+		for (int i=16;i<620;i+=8) {
+			if (i==264 || i==272) continue;
+			fill(i,i+1,bottom+1,i>=280 && (i-280)%96==0?5:3);
+			fill(i+7,i+8,bottom+1,3);
+		}
+		auto bank=[&](int left,const unsigned char *levels,int n) {
+			for (int i=0;i<n;++i) if (levels[i]) {
+				for (int j=0;j<8;++j) {
+					g.setColor(pens[4+std::min(j,7-j)]);
+					fill(left+8*i+j,left+8*i+j+1,bottom-levels[i],levels[i]);
+				}
+			}
+		};
+		bank(16,meters.instruments,Meters::Instruments);
+		bank(280,meters.pitches,Meters::Pitches);
+	}
+	void signal(const Grid &grid,int c,int level,const signed char *samples)
+	{
+		if (samples) {
+			g.setColor(pens[MEDPalette::Accent]);
+			for (int i=0;i<Trace::Samples;++i)
+				rect(68+144*c+2*i,Grid::Height-32+samples[i],2,1);
+		}
+		if (!level) return;
+		const int left=grid.meter(c);
+		const int width=std::min<int>(Meters::MeterWidth,grid.divider(c+1)-left);
+		const int rim=std::max(1,(width-16)/2);
+		g.setColor(pens[MEDPalette::Face]);
+		rect(left,Grid::Height-level,rim,level);
+		g.setColor(pens[MEDPalette::Text]);
+		rect(left+width-rim,Grid::Height-level,rim,level);
+		for (int j=64-level;j<64;++j) {
+			Meters::Ramp ramp(j);
+			g.setColor(ramp.component(8),ramp.component(4),ramp.component(0));
+			rect(left+rim,Grid::Height-64+j,width-2*rim,1);
+		}
+	}
+};
+#endif

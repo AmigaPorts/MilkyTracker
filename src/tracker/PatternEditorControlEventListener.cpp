@@ -49,6 +49,20 @@ pp_int32 PatternEditorControl::dispatchEvent(PPEvent* event)
 	if (eventListener == NULL)
 		return -1;
 
+	if (presentation) {
+		switch (event->getID()) {
+		case eLMouseDown: {
+			const auto &p=*static_cast<const PPPoint *>(event->getDataPtr());
+			presentation->pointPattern(PPPoint(p.x-location.x,p.y-location.y),size,getKeyModifier()&KeyModifierSHIFT);
+			return 0;
+		}
+		case eLMouseDrag: case eLMouseUp: case eLMouseRepeat:
+		case eRMouseDown: case eRMouseDrag: case eRMouseUp: case eRMouseRepeat:
+			return 0;
+		default: break;
+		}
+	}
+
 	switch (event->getID())
 	{
 		case eFocusGained:

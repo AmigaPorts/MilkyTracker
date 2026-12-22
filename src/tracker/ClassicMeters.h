@@ -1,9 +1,10 @@
-#ifndef MILKYTRACKER_AMIGA_CLASSIC_METERS_H
-#define MILKYTRACKER_AMIGA_CLASSIC_METERS_H
+#ifndef MILKYTRACKER_CLASSIC_METERS_H
+#define MILKYTRACKER_CLASSIC_METERS_H
 
 #include <cstring>
+#include "NoteEvents.h"
 
-namespace MUIInterface
+namespace TrackerActions
 {
 // E1 indexes instruments and pitches. E2 indexes playback channels.
 // A retrigger replaces the height even if the new note is quieter.
@@ -11,6 +12,27 @@ struct ClassicMeters
 {
 	enum { Instruments=31, Pitches=43, Channels=4, Height=32, Peak=63, MeterWidth=24 };
 	unsigned char instruments[Instruments]={}, pitches[Pitches]={}, channels[Channels]={};
+
+	// Eight RGB4 stops from the PAL meter. Native MUI dithers between
+	// adjacent pens. A true-colour display can interpolate them directly.
+	struct Ramp {
+		int step=0,n,d;
+		explicit Ramp(int y) {
+			static const int stops[]={0,5,9,13,17,22,25,29};
+			const int band=y<=3 ? 0 : y>=61 ? 29 : (y-3)/2;
+			while (band>stops[step+1]) ++step;
+			n=band-stops[step];
+			d=stops[step+1]-stops[step];
+		}
+		static unsigned short color(int index) {
+			static const unsigned short rgb[]={0xf21,0xf72,0xfb2,0xff3,0x9f2,0x0f0,0x0c0,0x080};
+			return rgb[index];
+		}
+		int component(int shift) const {
+			int a=(color(step)>>shift)&15,b=(color(step+1)>>shift)&15;
+			return (a*(d-n)+b*n)*17/d;
+		}
+	};
 
 	void trigger(unsigned instrument, int pitch, int channel, unsigned volume)
 	{
@@ -30,6 +52,28 @@ struct ClassicMeters
 			for (auto &level:instruments) changed|=lower(level,frames);
 			for (auto &level:pitches) changed|=lower(level,frames);
 			for (auto &level:channels) changed|=lower(level,frames*2);
+		}
+		return changed;
+	}
+
+	// Consume actual note starts, including retriggers, and decay on the
+	// PAL vertical blank clock independently of the display refresh rate.
+	bool advance(NoteEvents &notes,unsigned now,unsigned &lastDecay,int offset,int bank,
+	             bool bankChanged,bool history,bool bars)
+	{
+		if (!history) {
+			std::memset(instruments,0,sizeof(instruments));
+			std::memset(pitches,0,sizeof(pitches));
+		}
+		if (!bars || bankChanged) std::memset(channels,0,sizeof(channels));
+		unsigned frames=(now-lastDecay)/20;
+		lastDecay+=frames*20;
+		bool changed=decay(frames);
+		NoteEvents::Start event;
+		while (notes.pop(event)) {
+			trigger(history ? event.instrument : 0,event.note-offset,
+			        bars ? int(event.channel)-bank : -1,event.volume);
+			changed=true;
 		}
 		return changed;
 	}
