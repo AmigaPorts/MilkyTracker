@@ -22,7 +22,7 @@ void PPUIControlPanel::create(const Item &item)
 	const PPPoint p(item.x,item.y);
 	const PPSize size(item.width,item.height);
 	PPFont *font=nullptr;
-	if (item.style&ClassicDigits) font=PPFont::getFixedFace8x8("IDC-Topaz2.0");
+	if (item.style&ClassicDigits || (item.kind==Button && (item.style&ClassicBevel))) font=PPFont::getFixedFace8x8("IDC-Topaz2.0");
 	else if (item.style&(Compact|Caption|Tiny)) font=PPFont::getFont(PPFont::FONT_TINY);
 	PPControl *control=nullptr;
 	switch (item.kind) {
@@ -46,6 +46,10 @@ void PPUIControlPanel::create(const Item &item)
 		break;
 	}
 	case Label: {
+		if (item.style&(ClassicCaption|CenterText)) {
+			control=new PPUIClassic::Label(id,screen,item);
+			break;
+		}
 		auto *label=new PPStaticText(id,screen,nullptr,p,item.text);
 		if (font) label->setFont(font);
 		control=label;
@@ -82,7 +86,8 @@ void PPUIControlPanel::create(const Item &item)
 		break;
 	case Slider: {
 		const Range &range=*item.range;
-		auto *slider=new PPSlider(id,screen,listener,
+		PPSlider *slider=item.style&ClassicBevel ? new PPUIClassic::Slider(id,screen,listener,item) :
+			new PPSlider(id,screen,listener,
 			PPPoint(item.x,item.y+(item.height-SLIDERBUTTONHEIGHT)/2),item.width,true);
 		slider->setMinValue(range.min);
 		slider->setMaxValue(range.max);

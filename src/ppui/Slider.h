@@ -85,6 +85,8 @@ public:
 	
 	virtual void setSize(pp_uint32 size);
 
+	pp_int32 getMinValue() const { return minValue; }
+	pp_int32 getMaxValue() const { return maxValue; }
 	void setMinValue(pp_int32 min) { minValue = min; }
 	void setMaxValue(pp_int32 max) { maxValue = max; }
 	void setCurrentValue(pp_int32 newValue)

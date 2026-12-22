@@ -30,13 +30,13 @@ void buildMEDPlayLayout(TrackerUI &ui)
 	key(InsertOrder,68,29,36,11,"INS",U::Compact|U::ClassicCaption);
 	key(DeleteOrder,68,40,36,11,"DEL",U::Compact|U::ClassicCaption);
 	key(InsertAdvance,68,51,36,11,"INSv",U::Compact|U::ClassicCaption);
-	ui.create({U::Slider,SetBPM,104,18,190,15,"Tempo in BPM or MED speed units",0,&tempo});
+	ui.create({U::Slider,SetBPM,104,18,190,15,"Tempo in BPM or MED speed units",U::ClassicBevel,&tempo});
 	key(Slower,294,18,18,15,"",U::Left);
 	key(Faster,312,18,18,15,"",U::Right);
-	ui.create({U::Slider,SetTicks,330,18,92,15,"Lines per beat in MED BPM mode, otherwise ticks per line",0,&ticks});
+	ui.create({U::Slider,SetTicks,330,18,92,15,"Lines per beat in MED BPM mode, otherwise ticks per line",U::ClassicBevel,&ticks});
 	key(FewerTicks,422,18,18,15,"",U::Left);
 	key(MoreTicks,440,18,18,15,"",U::Right);
-	ui.create({U::Label,0,105,33,27,11,"VOL",U::Compact});
+	ui.create({U::Label,0,105,33,27,11,"VOL",U::Compact|U::ClassicCaption});
 	key(Hex,132,33,30,11,"HEX",U::Compact);
 	key(Decimal,162,33,30,11,"DEC",U::Compact);
 	key(SampleFilter,192,33,51,11,"FILTER",U::Compact);
@@ -44,13 +44,13 @@ void buildMEDPlayLayout(TrackerUI &ui)
 	key(Meters,269,33,26,11,"E2",U::Compact);
 	key(Trace,295,33,26,11,"E3",U::Compact);
 	key(ToggleSTSlides,321,33,30,11,"STS",U::Compact);
-	key(ToggleTempoMode,357,33,36,11,"BPM",U::Compact);
+	key(ToggleTempoMode,357,33,36,11,"BPM",U::Compact|U::AlignTop);
 	ui.create({U::Panel,TempoPanel,393,33,65,11,"",U::RaisedFrame|U::ClassicBevel});
 	ui.create({U::Label,TempoValue,398,35,24,8,"",U::ClassicDigits});
 	ui.create({U::Label,0,426,35,8,8,"/",U::ClassicDigits});
 	ui.create({U::Label,LengthValue,437,35,16,8,"",U::ClassicDigits});
 	ui.endPanel();
-	ui.create({U::Label,0,105,44,50,9,"CH.MODE:",U::Caption});
+	ui.create({U::Label,0,105,44,50,9,"CH.MODE:",U::Caption|U::ClassicCaption});
 	key(SplitHQ,155,44,26,9,"HQ",0);
 	static const char *const modes[]={"4","5","6","7","8"};
 	for (int i=0;i<5;++i) key(Action(Channels4+i),106+15*i,53,15,9,modes[i],0);
@@ -128,7 +128,9 @@ void buildMEDEditorLayout(TrackerUI &ui,int width,const char *title)
 	ui.create({U::Label,EditorTempo,6,4,236,9,"",0});
 	ui.create({U::Label,EditorTitle,245,4,190,9,title,0});
 	ui.create({U::Button,Settings,542,0,98,13,"CONFIG",U::Compact});
+	ui.create(medToolbarPanel());
 	buildMEDPlayLayout(ui);
+	buildMEDStatusLayout(ui);
 	auto key=[&](Action action,int x,int y,int w,int h,const char *label,unsigned style=U::Compact) {
 		ui.create({U::Button,action,x,y,w,h,label,style});
 	};
@@ -136,7 +138,7 @@ void buildMEDEditorLayout(TrackerUI &ui,int width,const char *title)
 		auto page=medPageKey(i);
 		ui.create(page);
 	}
-	buildMEDStatusLayout(ui);
+	ui.endPanel();
 	key(PrevBlock,514,101,24,13,"-");
 	key(NextBlock,538,101,24,13,"+");
 	key(Open,4,84,66,14,"LOAD");
@@ -151,6 +153,12 @@ void buildMEDEditorLayout(TrackerUI &ui,int width,const char *title)
 	ui.endPanel();
 }
 
+TrackerUI::Item medToolbarPanel()
+{
+	using U=TrackerUI;
+	return {U::Panel,ToolbarPanel,0,13,640,64,"",U::RaisedFrame|U::ClassicBevel};
+}
+
 TrackerUI::Item medPageKey(int i)
 {
 	static const struct { Action action; const char *text; } pages[]={
@@ -160,7 +168,8 @@ TrackerUI::Item medPageKey(int i)
 		{BlockPage,"BLOCK"},{TransposePage,"TRANS"},{Samples,"SMPED"},
 		{EditPage,"EDIT"},{RangePage,"RANGE"},{SampleList,"SLIST"}
 	};
-	return {TrackerUI::Button,pages[i].action,462+58*(i%3),15+10*(i/3),58,10,pages[i].text,TrackerUI::Compact|TrackerUI::ClassicBevel};
+	return {TrackerUI::Button,pages[i].action,462+58*(i%3),15+10*(i/3),58,10,pages[i].text,
+	        TrackerUI::ClassicBevel|(pages[i].action==NotationPage ? TrackerUI::MusicIcon : 0u)};
 }
 
 TrackerUI::Item medMuteKey(int i)
@@ -201,7 +210,7 @@ void buildMEDStatusLayout(TrackerUI &ui)
 	ui.create({U::Button,PrevInstrument,561,65,13,11,"",U::Left|U::ClassicBevel});
 	ui.create({U::Button,NextInstrument,574,65,13,11,"",U::Right|U::ClassicBevel});
 	frame(SongFrame,587,49);
-	ui.create({U::Label,SongNumberValue,589,66,45,9,"",U::ClassicDigits});
+	ui.create({U::Label,SongNumberValue,589,66,45,9,"",U::ClassicDigits|U::CenterText});
 	ui.endPanel();
 	ui.endPanel();
 }

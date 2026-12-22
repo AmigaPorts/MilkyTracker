@@ -430,7 +430,8 @@ static Object *classicRoot()
 		if (action==SampleList) ui.slistKey=obj;
 		topItems.push_back({obj,WORD(item.x),WORD(item.y),WORD(item.width),WORD(item.height)});
 	}
-	Object *top=toolbar.makeGroup(2,14,636,62,topItems,Raised);
+	const auto bar=medToolbarPanel();
+	Object *top=toolbar.makeGroup(bar.x+2,bar.y+1,bar.width-4,bar.height-2,topItems,Raised);
 	// MUI clearing the area before the bitmap blit exposes a blank grid
 	// on Workbench. Both the grid and the history supply their own backgrounds.
 	pattern=bindControl((Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_FillArea,FALSE,MUIA_InputMode,MUIV_InputMode_RelVerify,

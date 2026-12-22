@@ -325,7 +325,7 @@ void buildMEDPageLayout(TrackerUI &ui,Action page)
 		key(TargetInstrument,106,40,20,11,"01");
 		text(None,138,43,37,5,"PLAY");
 		text(None,175,43,76,5,"TRANSPOSE:");
-		ui.create({U::Slider,SetPlayTranspose,251,40,132,11,"Playback semitones",0,&transpose});
+		ui.create({U::Slider,SetPlayTranspose,251,40,132,11,"Playback semitones",U::ClassicBevel,&transpose});
 		key(PlayTransposeDown,383,40,22,11,"[");
 		key(PlayTransposeUp,405,40,22,11," ]");
 		text(TransposeValue,427,40,31,11,"");
@@ -363,7 +363,7 @@ void buildMEDPageLayout(TrackerUI &ui,Action page)
 		key(MEDHybrid,147,50,50,13,"HYBRID");
 		text(None,197,50,37,13,"VOL:");
 		text(LevelValue,234,50,50,13,"");
-		ui.create({U::Slider,SampleLevel,284,50,138,13,"Sample volume",0,&volume});
+		ui.create({U::Slider,SampleLevel,284,50,138,13,"Sample volume",U::ClassicBevel,&volume});
 		key(LevelDown,422,50,18,13,"",U::Left);
 		key(LevelUp,440,50,18,13,"",U::Right);
 		break;
@@ -371,9 +371,9 @@ void buildMEDPageLayout(TrackerUI &ui,Action page)
 		text(None,13,20,11,10,"R");
 		text(None,13,30,11,10,"G");
 		text(None,13,40,11,10,"B");
-		ui.create({U::Slider,RedLevel,24,20,134,10,"Red",0,&rgb});
-		ui.create({U::Slider,GreenLevel,24,30,134,10,"Green",0,&rgb});
-		ui.create({U::Slider,BlueLevel,24,40,134,10,"Blue",0,&rgb});
+		ui.create({U::Slider,RedLevel,24,20,134,10,"Red",U::ClassicBevel,&rgb});
+		ui.create({U::Slider,GreenLevel,24,30,134,10,"Green",U::ClassicBevel,&rgb});
+		ui.create({U::Slider,BlueLevel,24,40,134,10,"Blue",U::ClassicBevel,&rgb});
 		text(Component0,158,20,12,10,"0");
 		text(Component1,158,30,12,10,"0");
 		text(Component2,158,40,12,10,"0");

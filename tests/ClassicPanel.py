@@ -206,7 +206,9 @@ def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=
         row(112, 41, 11, [78, 50, 50, 70] + [14] * 7)
         row(10, 52, 11, [65, 25, 65, 25, 90, 90, 44, 44])
     elif instr:
-        row(12, 18, 10, [20, 340])
+        # MilkyTracker reserves the last 60 pixels of the v4 name field
+        # for the per-instrument MIDI button in both backends.
+        row(12, 18, 10, [20, 280, 60])
         expected[13, 18] = 2
         row(12, 28, 11, [31, 31, 31, 31, 22])
         row(12, 39, 11, [44, 102])

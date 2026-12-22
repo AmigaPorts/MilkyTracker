@@ -131,6 +131,55 @@ int main()
 		CHECK(display.pixel(x,48)==(x==57 || x==58 ? arrowInk : *key(NextOrder)->getColor()));
 	}
 	for (int x=48;x<68;++x) CHECK(display.pixel(x,40)==arrowInk);
+	// Native upper controls have an uninterrupted 186/88 pixel track and
+	// a separate pair of arrow buttons to the right of each one.
+	auto *tempoSlider=static_cast<PPSlider *>(screen.getControlByID(SetBPM));
+	auto *lengthSlider=static_cast<PPSlider *>(screen.getControlByID(SetTicks));
+	CHECK(tempoSlider->getSize().width==190 && tempoSlider->getSize().height==15);
+	CHECK(lengthSlider->getSize().width==92 && lengthSlider->getSize().height==15);
+	const auto &black=TrackerConfig::colorPatternEditorBackground;
+	for (int x=106;x<292;++x)
+		CHECK(display.pixel(x,31)==((x&1) ? shadow : black));
+	for (int x=332;x<420;++x)
+		CHECK(display.pixel(x,31)==((x&1) ? shadow : black));
+	CHECK(display.pixel(198,19)==light && display.pixel(205,19)==shadow);
+	CHECK(display.pixel(200,20)==face && display.pixel(200,28)==shadow);
+	CHECK(display.pixel(253,45)==black && display.pixel(253,54)==*key(PlayBlock)->getColor());
+	auto drag=[&](int from,int y,int to) {
+		PPPoint start(from,y),end(to,y);
+		PPEvent down(eLMouseDown,&start,sizeof(start)),move(eLMouseDrag,&end,sizeof(end)),up(eLMouseUp,&end,sizeof(end));
+		screen.raiseEvent(&down);
+		screen.raiseEvent(&move);
+		screen.raiseEvent(&up);
+	};
+	click(284,25);
+	CHECK(commands.action==SetBPM && commands.value==126);
+	click(111,25);
+	CHECK(commands.action==SetBPM && commands.value==125);
+	drag(202,25,300);
+	CHECK(commands.action==SetBPM && commands.value==240);
+	drag(288,25,100);
+	CHECK(commands.action==SetBPM && commands.value==1);
+	drag(364,25,421);
+	CHECK(commands.action==SetTicks && commands.value==32);
+	drag(416,25,331);
+	CHECK(commands.action==SetTicks && commands.value==1);
+	// Native 88-pixel track positions for each of the 32 beat lengths.
+	const int offsets[]={1,3,6,8,11,13,16,18,21,24,26,29,31,34,36,39,
+	                     41,44,46,49,51,54,56,59,62,64,67,69,72,74,77,79};
+	for (int i=0;i<32;++i) {
+		backend.setValue(SetTicks,i+1,32);
+		screen.paintControl(lengthSlider);
+		int x=332+offsets[i];
+		CHECK(display.pixel(x-1,19)!=light && display.pixel(x,19)==light);
+		CHECK(display.pixel(x+6,19)==light && display.pixel(x+7,19)==shadow);
+		CHECK(display.pixel(x,28)==light && display.pixel(x+1,28)==shadow);
+	}
+	click(302,25); CHECK(commands.action==Slower);
+	click(319,25); CHECK(commands.action==Faster);
+	click(430,25); CHECK(commands.action==FewerTicks);
+	click(448,25); CHECK(commands.action==MoreTicks);
+	updateMEDPlayLayout(backend,commands.options,v,nullptr);
 	const auto before=v;
 	v.patternPlay=v.spd=true;
 	v.bpm=260;
@@ -201,7 +250,7 @@ int main()
 
 	// Use the same nested controls and page-local IDs as the tracker.
 	const auto toolbar=commands.base;
-	auto *host=static_cast<PPContainer *>(screen.getControlByID(toolbar+EditorPanel));
+	auto *host=static_cast<PPContainer *>(screen.getControlByID(toolbar+ToolbarPanel));
 	screen.getControlByID(toolbar+PlayPanel)->show(false);
 	struct Hit { Action page,command; int x,y; };
 	const Hit hits[]={

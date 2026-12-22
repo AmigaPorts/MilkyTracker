@@ -40,9 +40,11 @@ and RTG display initialization. The [classic PLAY panel](../src/tracker/MEDPlayL
 now defines its geometry, control IDs, slider ranges, order selection and
 highlights in tracker code. Native MUI and desktop PPUI share the
 [sequence commands](../src/tracker/MEDPageState.cpp) and the status strip.
-The Fairlight test compared the selector and the position and block counters
-in nine states. All 6,184 pixels per state matched by colour role between
-the Linux PPUI build and 68040 MUI in FS-UAE. The [desktop preview](Amiga.md#octamed-controls-in-desktop-ppui)
+The Fairlight test compared the 640×64 PLAY toolbar in Linux PPUI and
+68040 MUI in FS-UAE. With matching octave and spacing, all pixels matched
+by colour role in 49 states, including all 32 tick settings. The test
+used native bitplanes and the PPUI framebuffer. It covers the toolbar
+below the title, excluding the desktop shortcut rows. The [desktop preview](Amiga.md#octamed-controls-in-desktop-ppui)
 is available under **Config → Layout → Global → OctaMED layout**. At 640 pixels
 wide, click the right arrow next to Layout to show Global. A [PPUI test](../tests/PPUIPlay.cpp)
 checks the toolbar, all 16 channel switches and commands on all eight

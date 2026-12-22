@@ -48,5 +48,14 @@ inline unsigned char captionRow(char ch,int y)
 	if (ch=='v') return y<2 ? 0x18 : y==2 ? 0x7e : y==3 ? 0x3c : 0x18;
 	return 0;
 }
+
+inline unsigned short narrowRow(char ch,int y)
+{
+	if (ch=='=' && (y==1 || y==3)) return 0x7800;
+	if (ch==':' && (y==1 || y==3)) return 0x6000;
+	if (ch=='.' && y==4) return 0x6000;
+	unsigned bits=captionRow(ch,y)<<9;
+	return (bits&0xc000)|((bits&0x1000)<<1)|((bits&0x600)<<2);
+}
 }
 #endif

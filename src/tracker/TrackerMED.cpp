@@ -855,7 +855,7 @@ public:
 	{
 		if (!welcomePanel) {
 			welcomePanel.reset(new PPUIControlPanel(tracker.screen,this,welcomeBase,&TrackerConfig::colorThemeMain));
-			welcomePanel->mount(static_cast<PPContainer *>(root));
+			welcomePanel->mount(static_cast<PPContainer *>(ui.find(ToolbarPanel)));
 			buildMEDWelcomeLayout(*welcomePanel);
 			welcomePanel->setLabel(WelcomeTitle,MILKYTRACKER_VERSION_STRING);
 		}
@@ -886,7 +886,7 @@ public:
 		ui.find(PlayPanel)->show(active==PlayPage);
 		if (active!=PlayPage) {
 			auto &slot=pages[active-PlayPage];
-			if (!slot) slot.reset(new Page(tracker.screen,static_cast<PPContainer *>(root),this,active,
+			if (!slot) slot.reset(new Page(tracker.screen,static_cast<PPContainer *>(ui.find(ToolbarPanel)),this,active,
 			                              pageBase+stride*(active-PlayPage),&TrackerConfig::colorThemeMain));
 			slot->container->show(true);
 		}

@@ -20,7 +20,7 @@ struct PPUIMEDPage : PPUIControlPanel {
 	{
 		using namespace TrackerActions;
 		mount(host);
-		create({Panel,PagePanel,8,17,452,47,"",InsetFrame});
+		create({Panel,PagePanel,8,17,452,47,"",InsetFrame|ClassicBevel});
 		container=panel;
 		buildMEDPageLayout(*this,page);
 		endPanel();

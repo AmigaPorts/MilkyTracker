@@ -6,6 +6,7 @@
 #include "TempoReadout.h"
 
 // Shared control rectangles for the v4 page selector and track switches.
+TrackerUI::Item medToolbarPanel();
 TrackerUI::Item medPageKey(int index);
 TrackerUI::Item medMuteKey(int channel);
 

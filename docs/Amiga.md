@@ -96,6 +96,12 @@ with **−**. The separate **−** and **+** beside **HELP** in PPUI change the
 edited block. The right end of the status strip shows the current song
 and total for a linked MED collection.
 
+The two PLAY sliders use the full checkerboard tracks. Drag a handle
+to change the value, or click the track on either side to move one step.
+The arrows beside each track also move one step. In MED **BPM** mode
+the second value is rows per beat. In **SPD** mode it is ticks per row,
+displayed in hexadecimal. Switching back restores the song's beat grouping.
+
 The four-colour MilkyTracker welcome page opens inside the editor.
 Click the grid or Continue to dismiss it. About reopens it. The splash
 preference and SDL's `-nosplash` option also apply to this page.
