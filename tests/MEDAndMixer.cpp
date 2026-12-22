@@ -16,7 +16,8 @@
 #include "../src/tracker/MEDWaveEditor.h"
 #include "../src/tracker/MEDWaveBank.h"
 #include "../src/tracker/MEDKeyEditor.h"
-#include "../src/tracker/amiga/MEDShortcuts.h"
+#include "../src/tracker/MEDShortcuts.h"
+#include "../src/tracker/MEDPalette.h"
 #include "../src/tracker/amiga/ClassicPreferences.h"
 #include "ChannelMixer.h"
 #include "PlayerSTD.h"
@@ -2710,6 +2711,7 @@ static void checkMEDShortcuts()
 	edit.vertical=-1;
 	edit.map2=true;
 	prefs.step=0;
+	prefs.playback=4;
 	ClassicPreferences::encode(data,o,prefs,edit,spacing,effects);
 	o=ClassicOptions();
 	edit=EditView();
@@ -2717,6 +2719,18 @@ static void checkMEDShortcuts()
 	effects[1]=false;
 	spacing=1;
 	CHECK(ClassicPreferences::decode(data,o,prefs,edit,spacing,effects));
+	CHECK(prefs.playback==4);
+	const unsigned char savedFlags=data[5];
+	data[5]=5<<3;
+	CHECK(!ClassicPreferences::decode(data,o,prefs,edit,spacing,effects) && prefs.playback==4);
+	data[5]=savedFlags;
+	unsigned short pens[16];
+	const unsigned short palette[]={0x313,0xd36,0x514,0xda3,0xfb0,0x001,0x0ca,0xfbc};
+	MEDPalette::standardPens(pens,palette);
+	CHECK(pens[0]==0xda3 && pens[1]==0x313 && pens[2]==0xd36 && pens[3]==0x514);
+	CHECK(pens[7]==0x313 && pens[15]==1);
+	MEDPalette::standardPens(pens,nullptr);
+	CHECK(pens[0]==0x99a && pens[7]==0 && pens[15]==0xadf);
 	CHECK(o.ptKeys && o.depthTwo && o.eightColumns && !o.removePaths && o.mouseCursor);
 	CHECK(edit.vertical==-1 && edit.map2 && prefs.step==0 && spacing==8 && effects[1]);
 	data[4]=0;

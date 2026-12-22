@@ -50,7 +50,8 @@ public:
 		PlayMode_ProTracker3,
 		PlayMode_ScreamTracker3,
 		PlayMode_FastTracker2,
-		PlayMode_ImpulseTracker
+		PlayMode_ImpulseTracker,
+		PlayMode_OctaMED4
 	};	
 
 	enum PlayModeOptions

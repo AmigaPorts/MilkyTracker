@@ -3,6 +3,7 @@
 
 #include "TrackerUI.h"
 
+struct PPColor;
 class PPScreen;
 class PPContainer;
 class EventListenerInterface;
@@ -13,11 +14,13 @@ class PPUIControlPanel : public TrackerUI, public TrackerUIUpdates
 {
 	EventListenerInterface *listener;
 	PPContainer *root;
+	const int idBase;
+	const PPColor *panelColor;
 protected:
 	PPScreen *screen;
 	PPContainer *panel;
 public:
-	PPUIControlPanel(PPScreen *screen,EventListenerInterface *listener);
+	PPUIControlPanel(PPScreen *screen,EventListenerInterface *listener,int idBase=0,const PPColor *panelColor=nullptr);
 	void create(const Item &item) override;
 	void endPanel() override;
 	void setLabel(int id,const char *label) override;

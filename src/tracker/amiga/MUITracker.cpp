@@ -2,6 +2,7 @@
 // editor and audio engine are shared with the desktop tracker.
 #include "MUIInterface.h"
 #include "MEDShortcuts.h"
+#include "MEDPlayCommands.h"
 #include "ClassicPreferences.h"
 #include "NoteEvents.h"
 #ifdef MILKY_LINK
@@ -259,6 +260,17 @@ class Session
 			new ModuleEditor(4,ModuleEditor::ModSaveTypeMED) : new ModuleEditor);
 	}
 
+	void applyPlaybackMode()
+	{
+		using P=PlayerController;
+		const auto &h=editor->getModule()->header;
+		const auto automatic=(h.flags & XModule::MODULE_MEDTIMING) && h.med.channels ?
+			P::PlayMode_OctaMED4 : P::PlayMode_FastTracker2;
+		const P::PlayModes modes[]={automatic,P::PlayMode_FastTracker2,P::PlayMode_ProTracker2,
+		                            P::PlayMode_ProTracker3,P::PlayMode_OctaMED4};
+		player->switchPlayMode(modes[prefs.playback]);
+	}
+
 	void attach(std::unique_ptr<ModuleEditor> song)
 	{
 		// Keep the previous document alive until the player has switched.
@@ -276,15 +288,17 @@ class Session
 		editor->setCurrentSampleIndex(0);
 		if (editor->getNumInstruments()) editor->reloadSample(0,0);
 		editor->setPlayerController(player);
+		applyPlaybackMode();
 		player->attachModuleEditor(editor.get());
 		player->resetMainVolume();
 		for (int i=0;i<TrackerConfig::numPlayerChannels;++i) player->muteChannel(i,false);
 		editor->attachPlayerCriticalSection(player->getCriticalSection());
+		auto &med=editor->getModule()->header.med;
+		loadColors(med.hasPalette ? med.colors : NULL);
 		if (isClassic()) {
 			notes.discard();
 			view.meters=ClassicMeters();
 			lastDecay=PPGetTickCount();
-			auto &med=editor->getModule()->header.med;
 #ifdef MILKY_MUI_OCTAMED
 			if (!med.notation.initialized) med.notation.reset();
 			score={};
@@ -294,7 +308,6 @@ class Session
 			view.live={};
 			view.live.waves[1].size=128;
 #endif
-			loadColors(med.hasPalette ? med.colors : NULL);
 			readColors(med.colors);
 			med.hasPalette=true;
 		}
@@ -1183,7 +1196,6 @@ class Session
 			return;
 		}
 		int index=order+int(afterLast);
-		mp_sint32 bpm,ticks;
 		switch (action) {
 		case MessageFile:
 			transferMessage();
@@ -1274,26 +1286,6 @@ class Session
 			player->playPatternFromUI(block,order,action==PlayBlock ? 0 : row,muted);
 			return;
 		case Stop: player->stopFromUI(); return;
-		case Hex: case Decimal: {
-			auto &med=doc.getModule()->header.med;
-			if (med.decimalVolume!=(action==Decimal)) {
-				med.decimalVolume=action==Decimal;
-				doc.setChanged();
-			}
-			return;
-		}
-		case ToggleSTSlides: {
-			auto &med=doc.getModule()->header.med;
-			med.slideFirstTick=!med.slideFirstTick;
-			doc.setChanged();
-			return;
-		}
-		case SampleFilter: {
-			const bool enabled=!player->getAmigaFilter();
-			if (doc.getModule()->header.med.filterOn!=enabled) doc.setChanged();
-			player->setAmigaFilter(enabled);
-			return;
-		}
 		case WriteFilter: {
 			const TXMPattern *pattern=edit.getPattern();
 			if (!player->isPlaying() && pattern && pattern->patternData && pattern->effnum &&
@@ -1497,73 +1489,14 @@ class Session
 			if (target>=0 && target<view.tracks) firstTrack=target;
 			return;
 		}
-		case ToggleTempoMode: {
-			auto &h=doc.getModule()->header;
-			if (view.bpm<1 || view.bpm>240) {
-				message("SPD needs a tempo from 1 to 240.");
-				return;
-			}
-			unsigned beat=h.medSPD() ? (h.med.savedBeat ? h.med.savedBeat : 8) : 0;
-			h.setMEDTempo(view.bpm,beat);
-			player->setSpeed(h.speed,h.tempo);
-			estimate=-1;
-			doc.setChanged();
-			return;
-		}
+		case ToggleTempoMode:
 		case SetBPM: case SetTicks: case Slower: case Faster: case FewerTicks: case MoreTicks:
-			estimate=-1;
-			player->getSpeed(bpm,ticks);
-			if (isClassic() && doc.getModule()->header.medSPD()) {
-				auto &h=doc.getModule()->header;
-				int rate=action==SetBPM ? inputValue() : view.bpm+(action==Faster)-(action==Slower);
-				int length=action==SetTicks ? inputValue() : ticks+(action==MoreTicks)-(action==FewerTicks);
-				if (rate<1 || rate>240 || length<1 || length>32) return;
-				h.setMEDTempo(rate,0);
-				player->setSpeed(h.speed,length);
-				doc.setChanged();
-				return;
-			}
-			if (isClassic() && doc.getModule()->header.medRowsPerBeat) {
-				auto &h=doc.getModule()->header;
-				int rate=action==SetBPM ? inputValue() : view.bpm+(action==Faster)-(action==Slower);
-				int beat=action==SetTicks ? inputValue() : h.medRowsPerBeat+(action==MoreTicks)-(action==FewerTicks);
-				if (rate<1 || beat<1 || beat>32 || (rate*beat+2)/4>XModule::MED_MAX_BPM) return;
-				h.setMEDTempo(rate,beat);
-				player->setSpeed(h.speed,ticks);
-				doc.setChanged();
-				return;
-			}
-			player->setSpeed(action==SetBPM ? inputValue() : bpm+(action==Faster)-(action==Slower),
-			                 action==SetTicks ? inputValue() : ticks+(action==MoreTicks)-(action==FewerTicks));
-			doc.setChanged();
-			return;
 		case Channels4: case Channels5: case Channels6: case Channels7: case Channels8:
-		case SplitHQ: {
-			if (player->isPlaying()) return;
-			auto &h=doc.getModule()->header;
-			if (action==SplitHQ) h.med.highQuality=!h.med.highQuality;
-			else {
-				unsigned mode=4+action-Channels4;
-				if (h.med.spd && h.med.rawSpeed) {
-					h.med.channels=mode;
-					player->setSpeed(h.medTempo(h.med.rawSpeed),h.tempo);
-				} else if (!h.medRowsPerBeat && mode>4 && h.med.channels<=4) {
-					h.med.beforeSplit=h.speed;
-					if (!h.med.rawSpeed) {
-						unsigned best=1;
-						for (unsigned s=2;s<=10;++s)
-							if (abs(int(MEDSettings::bpm(s))-h.speed)<abs(int(MEDSettings::bpm(best))-h.speed)) best=s;
-						h.med.rawSpeed=best;
-					}
-					player->setSpeed(MEDSettings::bpm(h.med.rawSpeed),h.tempo);
-				} else if (!h.medRowsPerBeat && mode==4 && h.med.channels>4 && h.med.beforeSplit)
-					player->setSpeed(h.med.beforeSplit,h.tempo);
-				h.med.channels=mode;
-				estimate=-1;
-				doc.setChanged();
-			}
+		case SplitHQ: case Hex: case Decimal: case ToggleSTSlides: case SampleFilter:
+			estimate=-1;
+			if (!applyMEDPlayAction(doc,player,view,action,inputValue(),isClassic()))
+				message("SPD needs a tempo from 1 to 240.");
 			return;
-		}
 		case MoreChannels: case FewerChannels: {
 			int n=int(doc.getNumChannels())+(action==MoreChannels?1:-1);
 			if (!player->isPlaying() && n>=1 && n<=TrackerConfig::numPlayerChannels) {
@@ -1655,6 +1588,7 @@ class Session
 			if (ins>=0 && ins<doc.getNumInstruments()) editSynth(doc,master,action);
 			return;
 		case SectionApplied: case SynthApplied:
+			if (action==SectionApplied) applyPlaybackMode();
 			if (!prefs.medKeys) { editState.column=0; editState.alpha=false; }
 			refreshLists(doc);
 			return;
@@ -1806,18 +1740,7 @@ class Session
 			MEDScore::read(view.bar,score,p,view.row,tracks,MEDScore::base(m.header));
 		}
 #endif
-		view.bpm=bpm;
-		view.ticks=ticks;
-		view.soundMode=m.header.med.channels ? m.header.med.channels : m.header.channum<4 ? 4 : m.header.channum;
-		view.splitHQ=m.header.med.highQuality;
-		view.spd=m.header.medSPD();
-		if (isClassic() && view.spd) {
-			view.bpm=m.header.med.rawSpeed;
-			if (!view.bpm || m.header.medTempo(view.bpm)!=unsigned(bpm)) view.bpm=m.header.medSpeedFor(bpm);
-		} else if (isClassic() && m.header.medRowsPerBeat) {
-			view.ticks=m.header.medRowsPerBeat;
-			view.bpm=m.header.medTempo(m.header.medBPM)==unsigned(bpm) ? m.header.medBPM : (bpm*4+view.ticks/2)/view.ticks;
-		}
+		readMEDTempo(view,m,bpm,ticks,isClassic());
 		view.playing=playing;
 		view.patternPlay=player->isPlayingPattern();
 		view.decimal=classic && m.header.med.decimalVolume;

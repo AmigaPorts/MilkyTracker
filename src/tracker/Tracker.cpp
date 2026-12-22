@@ -217,6 +217,7 @@ Tracker::Tracker(bool small) :
 
 Tracker::~Tracker()
 {
+	disposeMEDPanel();
 #if defined(MILKY_LINK) && !defined(AMIGA_ARCH)
 	TrackerLink::close();
 #endif
@@ -398,10 +399,12 @@ void Tracker::showMainMenu(bool show, bool showInstrumentSelector)
 {
 	if (!smallLayout)
 	{
-		showSongSettings(show);
-		showMainOptions(show);
-		if (showInstrumentSelector)
-			screen->getControlByID(CONTAINER_INSTRUMENTLIST)->show(show);
+		medLayout = screen->getWidth() >= 640 && settingsDatabase->restore("MEDLAYOUT")->getIntValue();
+		showMEDPanel(show && medLayout);
+		showSongSettings(show && !medLayout);
+		showMainOptions(show && !medLayout);
+		if (medLayout || showInstrumentSelector || medPanel)
+			screen->getControlByID(CONTAINER_INSTRUMENTLIST)->show(show ? !medLayout : !showInstrumentSelector);
 	}
 	else
 	{
@@ -576,6 +579,7 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 		});
 #endif
 		doFollowSong();
+		updateMEDPanel();
 	}
 	else if (!smallLayout && event->getID() == eLMouseDown)
 	{
@@ -871,6 +875,7 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 
 				switch (editMode)
 				{
+					case EditModeOctaMED4:
 					case EditModeFastTracker:
 						eventKeyDownBinding_ToggleFT2Edit();
 						break;

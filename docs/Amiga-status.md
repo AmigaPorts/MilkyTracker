@@ -38,10 +38,12 @@ editor's geometry and control IDs through [TrackerUI](../src/tracker/TrackerUI.h
 create their own widgets. Selecting MUI bypasses PPUI widgets, SDL video
 and RTG display initialization. The [classic PLAY panel](../src/tracker/MEDPlayLayout.cpp)
 now defines its geometry, control IDs, slider ranges, order selection and
-highlights in tracker code. Native MUI uses this definition in the app.
-A [PPUI test](../tests/PPUIPlay.cpp) builds the same panel and clicks its
-controls. The rest of the classic interface still needs migration before
-Linux and macOS can offer a complete selectable OctaMED-style editor.
+highlights in tracker code. Native MUI and desktop PPUI use the same
+definition. The [desktop preview](Amiga.md#octamed-controls-in-desktop-ppui)
+is available under **Config → Layout → Global → OctaMED layout**. At 640 pixels
+wide, click the right arrow next to Layout to show Global. A [PPUI test](../tests/PPUIPlay.cpp)
+checks the toolbar and clicks all 16 channel switches. Linux desktop testing
+covered selection and restart. Native Mac testing is pending.
 
 **The shared interface is incomplete.** Many dialogs still construct PPUI
 controls directly. Some tools are available only in the classic layout.
@@ -55,7 +57,7 @@ and actions behind the shared interface.
 | Classic MUI | 640×256 layout, MilkyTracker title and version, low-colour in-app welcome page, native controls, in-app FILES browser and saved MED palettes | Typography, remaining control details and complete parity across screens |
 | Classic transport and display | PLAY and transport highlights, order controls, BPM/SPD sliders, channel mutes, track borders, activity bars and waveforms | The vertical meters approximate the original copper gradient using eight dithered pens |
 | Classic editing | INSTR, BLOCK, EDIT, MISC, VOL, TRANS, RANGE, SLIST, SYNTH and staff entry | Staff ties across bars and printing are missing. Normal layouts still need equivalents for tools such as the staff and SLIST |
-| Keyboard | Optional [MEDKEYS](Amiga.md#optional-octamed-shortcuts) in both MUI layouts, plus programmable input maps | Full OctaMED shortcut coverage and the same shortcut mode in PPUI |
+| Keyboard | Optional [MEDKEYS](Amiga.md#optional-octamed-shortcuts) in both MUI layouts, plus programmable input maps | PPUI offers OctaMED v4 in Config → Misc. → Edit mode. Full shortcut coverage remains open |
 
 Custom drawing remains for the pattern, scopes, meters, notation and waveform
 areas. Native graphics operations scroll the pattern text while the cursor
@@ -107,9 +109,14 @@ Pure synth notes restart the program while keeping the oscillator running.
 The synth volume table sets the channel level directly.
 
 A private set of 21 MMD1 songs was rendered at 44.1 and 48 kHz on Linux.
-Each opening was also recorded from OctaMED Professional 4.00 in PAL FS-UAE
-and compared with playback through the desktop editor and player controller.
-The tests cover the shared playback engine. Native macOS audio, real Paula
+Each song was also recorded from OctaMED Professional 4.00 in PAL FS-UAE.
+The desktop editor and player controller were checked on the openings.
+For the 48 kHz renders, median stereo waveform correlation per song ranged
+from 0.945 to 0.999 across active 100 ms windows after local time alignment
+and emulator crossfeed compensation. The comparison allows differences in
+overall gain. Some sections still diverge, including a late timing shift of
+about 2.13 seconds in one song. These results do not establish exact parity.
+Native macOS audio, real Paula
 DMA timing, external MIDI sound and exact analog filtering remain unverified.
 
 ## MIDI and Link
@@ -194,7 +201,7 @@ OS3, OS4 and MorphOS use CMakeAmigaCommon. CAMD bindings use SFD.
 1. Verify native macOS startup and the new desktop MIDI ports. Investigate intermittent Jenkins failures if they recur.
 2. Finish MIDI input and output, MIDI sync in both directions and Ableton Link across platforms. Keep CAMD specific to Amiga and expose the same controls on Linux and macOS. Address remaining clock jitter, polyphonic MUI audition and Continue within a row. Check clock division with physical gear and Link with a DAW on a LAN.
 3. Put layout and actions in tracker code. Route every control through the shared UI interface to the selected backend. Close the gaps between layouts.
-4. Offer the OctaMED-style layout through PPUI on Linux and macOS using the same definitions as native MUI.
+4. Complete the PPUI OctaMED layout on Linux and macOS. Share the remaining pages, classic grid, visualizers and welcome screen with MUI.
 5. Preserve more SoundStudio data and complete command-page editing, effects and synth playback.
 6. Finish classic control and font details against the original routines and native screen data.
 7. Measure 68k latency and hybrid balance on physical hardware.

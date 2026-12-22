@@ -26,6 +26,7 @@
 #include "BasicTypes.h"
 #include "Event.h"
 #include "EditModes.h"
+#include "MEDPlayLayout.h"
 #include "MEDChordEntry.h"
 #include "FileTypes.h"
 #include "XModule.h"
@@ -260,6 +261,7 @@ private:
 	void updateSamplesListBox(bool repaint = true);
 	void updateInstrumentsListBox(bool repaint = true);
 
+	void updateSongPalette();
 	void updateSongInfo(bool repaint = true);
 
 	void updateTabTitle();
@@ -288,6 +290,12 @@ private:
 	void toggleJamMenuPianoSize();
 	void flipInstrumentListBoxes();
 
+	class MEDPanel;
+	MEDPanel *medPanel = nullptr;
+	bool medLayout = false;
+	void showMEDPanel(bool show);
+	void updateMEDPanel();
+	void disposeMEDPanel();
 	void showMainMenu(bool show, bool showInstrumentSelector);
 
 	void showScopes(bool visible, pp_uint32 style);
@@ -499,6 +507,8 @@ private:
 	void switchEditMode(EditModes mode);
 
 	// Process keyboard events according to current edit mode
+	bool processMEDShortcut(PPEvent* event);
+	bool medAction(TrackerActions::Action action, int value = 0);
 	void processShortcuts(PPEvent* event);
 
 	// Process messagebox shortcuts (RETURN & ESC)

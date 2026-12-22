@@ -772,7 +772,7 @@ void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRe
 	// processes MIDI and commands on those tracks without starting DMA.
 	// Keep the editor's separate audition channels available.
 	const TXMHeader &h=module->header;
-	if (classicMED() && chn>=h.med.channels && chn<h.channum)
+	if (classicMED() && h.med.channels && chn>=h.med.channels && chn<h.channum)
 	{
 		stopSample(chn);
 		return;
@@ -1002,6 +1002,7 @@ void PlayerSTD::updatePlayModeFlags()
 			newInsST3Flag = true;
 			oldPTInsChangeFlag = false;
 			break;
+		case PlayMode_OctaMED4:
 		case PlayMode_FastTracker2:
 			newInsPTFlag = false;
 			newInsST3Flag = false;

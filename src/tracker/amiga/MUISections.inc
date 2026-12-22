@@ -37,10 +37,14 @@ class NativeSections
 		static const char *states[]={"Off","On",NULL};
 		fields[2]=cycle(states,prefs->follow);
 		fields[3]=cycle(states,prefs->wrap);
-		static const char *keys[]={"MilkyTracker","OctaMED",NULL};
+		static const char *keys[]={"MilkyTracker","OctaMED v4",NULL};
+		static const char *playback[]={"Auto","FastTracker 2","ProTracker 2","ProTracker 3","OctaMED v4",NULL};
+		fields[5]=cycle(playback,prefs->playback);
 		fields[4]=cycle(keys,prefs->medKeys);
 		return MUI_NewObject(MUIC_Group,
 			Child,(ULONG)caption(audio),
+			Child,(ULONG)MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
+				Child,(ULONG)caption("Playback"),Child,(ULONG)fields[5],TAG_DONE),
 			Child,(ULONG)MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
 				Child,(ULONG)caption("Shortcuts"),Child,(ULONG)fields[4],TAG_DONE),
 			Child,(ULONG)slider(0,"Octave",0,7,prefs->octave),
@@ -188,6 +192,7 @@ class NativeSections
 			prefs->step=number(1);
 			prefs->follow=value(fields[2],MUIA_Cycle_Active)!=0;
 			prefs->wrap=value(fields[3],MUIA_Cycle_Active)!=0;
+			prefs->playback=value(fields[5],MUIA_Cycle_Active);
 			prefs->medKeys=value(fields[4],MUIA_Cycle_Active)!=0;
 			return;
 		}

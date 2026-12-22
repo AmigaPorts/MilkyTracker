@@ -1,9 +1,9 @@
 #ifndef MILKYTRACKER_MED_SHORTCUTS_H
 #define MILKYTRACKER_MED_SHORTCUTS_H
 
-#include "MUIInterface.h"
+#include "TrackerActions.h"
 
-namespace MUIInterface {
+namespace TrackerActions {
 namespace MEDKeys {
 // Physical Amiga keys, independent of the Workbench language. Fold both
 // shift, alt and Amiga keys. Numeric keypad keys have their own raw codes.

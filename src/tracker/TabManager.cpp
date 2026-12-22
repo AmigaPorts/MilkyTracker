@@ -108,6 +108,8 @@ void TabManager::applyPlayerDefaults(PlayerController* playerController)
 	{
 		playerController->switchPlayMode(PlayerController::PlayMode_ProTracker3, false);
 	}
+	else if (value.compareTo("OCTAMED4")==0)
+		playerController->switchPlayMode(PlayerController::PlayMode_OctaMED4,false);
 	else
 	{
 		playerController->switchPlayMode(PlayerController::PlayMode_FastTracker2, false);

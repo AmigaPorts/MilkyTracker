@@ -133,11 +133,11 @@ bool Tracker::shutDown()
 
 		char buffer[100];
 		// playmode settings
-		const char* playModeStrings[5] = {"AUTO", "PROTRACKER2", "PROTRACKER3", "SCREAMTRACKER3", "FASTTRACKER2"};
+		const char* playModeStrings[] = {"AUTO", "PROTRACKER2", "PROTRACKER3", "SCREAMTRACKER3", "FASTTRACKER2", "IMPULSETRACKER", "OCTAMED4"};
 
 		pp_int32 playMode = playerController->getPlayMode();
 
-		ASSERT(playMode >= 0 && playMode < 5);
+		ASSERT(playMode >= 0 && playMode <= PlayerController::PlayMode_OctaMED4);
 
 		settingsDatabase->store("PLAYMODEKEEPSETTINGS", sectionQuickOptions->keepSettings());
 		settingsDatabase->store("PLAYMODE", sectionQuickOptions->keepSettings() ? playModeStrings[playMode] : playModeStrings[4]);
@@ -201,6 +201,7 @@ bool Tracker::shutDown()
 		settingsDatabase->store("TITLEPAGE", titlePageManager.getCurrentTitlePage());
 
 		// Save colors
+		GlobalColorConfig::getInstance()->setSongPalette(NULL);
 		TColorPalette palette;
 		palette.numColors = GlobalColorConfig::ColorLast;
 		for (i = 0; i < palette.numColors; i++)

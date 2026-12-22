@@ -2,9 +2,11 @@
 #define TRACKER_MED_PLAY_LAYOUT_H
 
 #include "TrackerActions.h"
+#include "TrackerUI.h"
 
-class TrackerUI;
-class TrackerUIUpdates;
+// Shared control rectangles for the v4 page selector and track switches.
+TrackerUI::Item medPageKey(int index);
+TrackerUI::Item medMuteKey(int channel);
 
 struct MEDPlayView {
 	unsigned char orders[256];
@@ -17,6 +19,7 @@ struct MEDPlayOptions {
 	TrackerActions::Action resolve(TrackerActions::Action action,int &input,const MEDPlayView &view);
 };
 
+void buildMEDEditorLayout(TrackerUI &ui,int width,const char *title);
 void buildMEDPlayLayout(TrackerUI &ui);
 void updateMEDPlayLayout(TrackerUIUpdates &ui,const MEDPlayOptions &options,
                          const MEDPlayView &view,const MEDPlayView *previous);

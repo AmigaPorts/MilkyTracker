@@ -29,6 +29,7 @@
  */
 
 #include "GlobalColorConfig.h"
+#include "MEDPalette.h"
 #include "TrackerConfig.h"
 #include "PPUIConfig.h"
 
@@ -300,3 +301,37 @@ void GlobalColorConfig::setColor(GlobalColors whichColor, const PPColor& color)
 	}
 }
 
+
+void GlobalColorConfig::setSongPalette(const unsigned short *rgb)
+{
+	if (!rgb)
+	{
+		if (songPalette)
+			for (int i=0;i<ColorLast;++i) setColor(GlobalColors(i),saved[i]);
+		songPalette=false;
+		return;
+	}
+	if (!songPalette)
+		for (int i=0;i<ColorLast;++i) saved[i]=getColor(GlobalColors(i));
+	songPalette=true;
+
+	using namespace MEDPalette;
+	static const struct { GlobalColors color; Pen pen; } mapping[]={
+		{ColorTheme,Face},{ColorButtons,Face},{ColorForegroundText,Background},
+		{ColorButtonText,Background},{ColorSelection,Text},{ColorListBoxBackground,Face},
+		{ColorScrollBarBackground,Shadow},{ColorPatternSelection,Shadow},
+		{ColorPatternNote,Text},{ColorPatternInstrument,Text},{ColorPatternVolume,Text},
+		{ColorPatternEffect,Text},{ColorPatternOperand,Text},{ColorCursor,Record},
+		{ColorCursorLine,Shadow},{ColorCursorLineHighlighted,Face},
+		{ColorTextHighlited,Accent},{ColorTextHighlitedSecond,Light},
+		{ColorScopes,Highlight},{ColorSampleEditorWaveform,Text},
+		{ColorRowHighlitedFirst,Background},{ColorRowHighlitedSecond,Background},
+		{ColorRecordModeButtonText,Record},{ColorScopesRecordIndicator,Record},
+		{ColorPeakClipIndicator,Record}
+	};
+	for (const auto &role : mapping)
+	{
+		unsigned c=rgb[role.pen];
+		setColor(role.color,PPColor(17*((c>>8)&15),17*((c>>4)&15),17*(c&15)));
+	}
+}

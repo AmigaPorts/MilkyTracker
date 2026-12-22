@@ -358,8 +358,8 @@ static bool openStandard(bool classicLayout)
 	if (!font) return false;
 	prepareTiny();
 	static UWORD pens[]={1,0,1,2,3,4,1,0,2,1,2,1,(UWORD)~0};
-	UWORD palette[]={0x99a,0x000,0xeee,0x445,0xadf,0xfc8,0x9ec,0x000,
-	                 0x99a,0xeee,0xeee,0x445,0x000,0x000,0x000,0xadf};
+	UWORD palette[16];
+	MEDPalette::standardPens(palette,NULL);
 	if (!editorScreen(pens,palette,smallLayout?240:480)) return false;
 	if (!show(normal.root(classicLayout),MILKYTRACKER_VERSION_STRING,classicScreen)) return false;
 	normal.connect();

@@ -1,0 +1,20 @@
+#ifndef MILKYTRACKER_MEDPALETTE_H
+#define MILKYTRACKER_MEDPALETTE_H
+
+// OctaMED's eight RGB4 entries have fixed roles. Keep the original words
+// in the document even on a public screen with fewer available colours.
+namespace MEDPalette {
+enum Pen { Background, Text, Shadow, Face, Record, Accent, Highlight, Light };
+
+inline void standardPens(unsigned short *out,const unsigned short *song)
+{
+	// MUI standard uses different pen numbers for screen chrome, the
+	// grid and scopes. Keep the trace pair at 7 and 15 for planar blits.
+	static const Pen roles[]={Face,Background,Text,Shadow,Accent,Record,Highlight,Background,
+	                          Face,Text,Light,Shadow,Background,Background,Background,Accent};
+	static const unsigned short defaults[]={0x99a,0x000,0xeee,0x445,0xadf,0xfc8,0x9ec,0x000,
+	                                        0x99a,0xeee,0xeee,0x445,0x000,0x000,0x000,0xadf};
+	for (int i=0;i<16;++i) out[i]=song ? song[roles[i]] : defaults[i];
+}
+}
+#endif

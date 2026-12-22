@@ -116,7 +116,7 @@ namespace MUIInterface
 #endif
 	void selectPage(Action page);
 	struct Preferences {
-		int octave=4,step=1;
+		int octave=4,step=1,playback=0;
 		bool follow=true,wrap=true,medKeys=false;
 	};
 	struct PatternEdit {

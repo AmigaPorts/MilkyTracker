@@ -21,6 +21,39 @@ a screen at run time.
 | SDL12 | SDL 1.2 RTG window or fullscreen, RGB565 software surface | CGX or Picasso96 with CGX support |
 | SDL2 | SDL2 RTG window or fullscreen, RGB565 software surface | Matching sdl2.library v33 in LIBS: for the shared build |
 
+### OctaMED controls in desktop PPUI
+
+Use a full-size editor at least 640 pixels wide. On macOS and Linux, open
+**Config → Layout → Global**, enable **OctaMED layout** and click **OK**.
+At 640 pixels wide, click **>** next to Layout to reach Global. Open **CONFIG**
+on the toolbar and clear the checkbox to switch back. **Classic UX** keeps
+its own setting. The 320×240 editor retains its standard pages.
+
+The desktop layout is a preview. It shares PLAY, transport, tempo, order,
+page selector and channel switch geometry with native MUI. It keeps the PPUI
+pattern editor, scopes and tabs. FILES opens the tracker disk menu. BLOCK,
+EDIT and RANGE use Advanced Edit. HELP takes the notation slot. E1–E3 are
+disabled pending the classic visualizers. The full native pages, welcome
+screen and classic grid have yet to be ported.
+
+Two independent choices work in either desktop layout.
+
+* **Config → Misc. → Edit mode → OctaMED v4** selects the MED keyboard.
+  Space stops, Shift+Space continues the song, Alt+Space continues the block,
+  Shift+Alt+Space starts the song and Ctrl+Space plays the block.
+  Escape toggles entry. F1–F5 select octave pairs, F6–F10 jump to positions
+  in the block. Shift+Up/Down selects blocks and Shift+Left/Right changes
+  instruments. Unassigned keys retain the FastTracker editing bindings.
+* **Quick Options → Playback mode → OctaMED v4** selects the PAL period
+  table. Use **PLAY MODE** on the OctaMED toolbar. Classic MED songs select
+  this mode automatically unless **Keep settings** is on. The song still
+  determines which MED commands, samples and synth programs play.
+
+Embedded MED colours follow the current song in standard and OctaMED
+layouts. Config edits the underlying PPUI theme. Switching back to a
+song without a palette restores that theme. Native MUI uses the song
+palette on private screens and requests available pens on Workbench.
+
 ### Optional MUI interfaces
 
 Each Amiga display backend has two independent build options,
@@ -291,7 +324,7 @@ and choose Apply. Choose MilkyTracker to switch back. The setting lasts
 for the session unless saved with MISC → SAVE PREFS in classic mode.
 To start in this mode use `MilkyTracker OCTAMED MEDKEYS`
 or `MilkyTracker MUI MEDKEYS` on 68k. On PPC add `-medkeys` to `-mui`
-or `-octamed`. PPUI keeps its own key bindings.
+or `-octamed`. PPUI has a separate [edit mode](#octamed-controls-in-desktop-ppui).
 
 | Keys | Action |
 | --- | --- |

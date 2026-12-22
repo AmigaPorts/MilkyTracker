@@ -136,6 +136,7 @@ void Tracker::buildDefaultSettings()
 	
 	// classic UX
 	settingsDatabase->store("CLASSIC", 0);
+	settingsDatabase->store("MEDLAYOUT", 0);
 
 	// Scopes?
 	settingsDatabase->store("SCOPES", 1);
@@ -346,6 +347,11 @@ void Tracker::applySettingByKey(PPDictionaryKey* theKey, TMixerSettings& setting
 		{
 			playerController->switchPlayMode(PlayerController::PlayMode_ProTracker3, false);
 			// see above comment
+			setModuleNumChannels(4);
+		}
+		else if (str.compareTo("OCTAMED4")==0)
+		{
+			playerController->switchPlayMode(PlayerController::PlayMode_OctaMED4,false);
 			setModuleNumChannels(4);
 		}
 		else playerController->switchPlayMode(PlayerController::PlayMode_FastTracker2, false);

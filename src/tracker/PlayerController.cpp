@@ -1211,6 +1211,15 @@ void PlayerController::switchPlayMode(PlayModes playMode, bool exactSwitch/* = t
 			}
 			player->setPlayMode(PlayerBase::PlayMode_ProTracker3);
 			break;
+		case PlayMode_OctaMED4:
+			if (exactSwitch)
+			{
+				player->enable(PlayerSTD::PlayModeOptionPanningE8x, false);
+				player->enable(PlayerSTD::PlayModeOptionPanning8xx, false);
+				player->enable(PlayerSTD::PlayModeOptionForcePTPitchLimit, false);
+			}
+			player->setPlayMode(PlayerBase::PlayMode_OctaMED4);
+			break;
 		case PlayMode_FastTracker2:
 			if (exactSwitch)
 			{
@@ -1240,6 +1249,8 @@ PlayerController::PlayModes PlayerController::getPlayMode()
 			return PlayMode_ProTracker2;
 		case PlayerBase::PlayMode_ProTracker3:
 			return PlayMode_ProTracker3;
+		case PlayerBase::PlayMode_OctaMED4:
+			return PlayMode_OctaMED4;
 		case PlayerBase::PlayMode_FastTracker2:
 			return PlayMode_FastTracker2;
 		default:

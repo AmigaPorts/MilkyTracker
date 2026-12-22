@@ -347,7 +347,8 @@ private:
 	bool classicMED() const
 	{
 		const TXMHeader &h=module->header;
-		return (h.flags & XModule::MODULE_MEDTIMING) && h.med.channels && !(h.freqtab&1);
+		return playMode==PlayMode_OctaMED4 ||
+		       ((h.flags & XModule::MODULE_MEDTIMING) && h.med.channels && !(h.freqtab&1));
 	}
 
 	mp_sint32		getperiod(mp_sint32 note,mp_sint32 relnote,mp_sint32 finetune)

@@ -175,6 +175,7 @@ enum ControlIDs
 	CHECKBOX_SETTINGS_FULLSCREEN,
 	CHECKBOX_SETTINGS_FLATCONTROLS,
 	CHECKBOX_SETTINGS_CLASSIC,
+	CHECKBOX_SETTINGS_MEDLAYOUT,
 	LISTBOX_SETTINGS_RESOLUTIONS,
 	BUTTON_RESOLUTIONS_CUSTOM,
 	BUTTON_RESOLUTIONS_FULL,
@@ -1411,6 +1412,11 @@ public:
 		container->addControl(checkBox);
 		container->addControl( new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "classic UX", checkBox, true));
 
+		y2+=12;
+		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_MEDLAYOUT, screen, this, PPPoint(x2 + 144, y2 - 1));
+		container->addControl(checkBox);
+		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "OctaMED layout", checkBox, true));
+
 	}
 
 	virtual void update(PPScreen* screen, TrackerSettingsDatabase* settingsDatabase, ModuleEditor& moduleEditor)
@@ -1423,6 +1429,8 @@ public:
 
 		v = settingsDatabase->restore("CLASSIC")->getIntValue();
 		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_CLASSIC))->checkIt(v!=0);
+		v = settingsDatabase->restore("MEDLAYOUT")->getIntValue();
+		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_MEDLAYOUT))->checkIt(v!=0);
 	}
 
 };
@@ -1571,11 +1579,12 @@ public:
 
 		container->addControl(new PPStaticText(0, NULL, NULL, PPPoint(x2 + 2, y2 + 2), "Edit mode", true, true));
 
-		PPRadioGroup* radioGroup = new PPRadioGroup(RADIOGROUP_SETTINGS_EDITMODE, screen, this, PPPoint(x2, y2+2+11), PPSize(160, 42));
+		PPRadioGroup* radioGroup = new PPRadioGroup(RADIOGROUP_SETTINGS_EDITMODE, screen, this, PPPoint(x2, y2+2+11), PPSize(160, 30), 1);
 		radioGroup->setColor(TrackerConfig::colorThemeMain);
 
 		radioGroup->addItem("MilkyTracker");
 		radioGroup->addItem("Fasttracker II");
+		radioGroup->addItem("OctaMED v4");
 		container->addControl(radioGroup);
 
 		y2+=3*12+8;
@@ -2291,6 +2300,11 @@ pp_int32 SectionSettings::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 			}
 
+			case CHECKBOX_SETTINGS_MEDLAYOUT:
+				if (event->getID() == eCommand)
+					tracker.settingsDatabase->store("MEDLAYOUT", (pp_int32)reinterpret_cast<PPCheckBox*>(sender)->isChecked());
+				break;
+
 			case CHECKBOX_SETTINGS_CLASSIC:
 			{
 				if (event->getID() != eCommand)
@@ -2950,6 +2964,8 @@ void SectionSettings::show(bool bShow)
 	PPScreen* screen = tracker.screen;
 
 	visible = bShow;
+	// Edit and save the underlying user theme, even with a MED open.
+	tracker.updateSongPalette();
 
 	if (!initialised)
 	{

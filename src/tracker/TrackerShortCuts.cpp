@@ -42,6 +42,7 @@
 
 #include "ModuleEditor.h"
 #include "MEDMappedCell.h"
+#include "MEDShortcuts.h"
 #include "PatternTools.h"
 #include "TrackerConfig.h"
 
@@ -203,6 +204,14 @@ void Tracker::processShortcuts(PPEvent* event)
 			processShortcutsMilkyTracker(event);
 			break;
 
+		case EditModeOctaMED4:
+			if (processMEDShortcut(event))
+			{
+				event->cancel();
+				break;
+			}
+			// Retain the grid and text editing bindings for unassigned keys.
+			// fall through
 		case EditModeFastTracker:
 			processShortcutsFastTracker(event);
 			break;
@@ -827,6 +836,7 @@ processOthers:
 
 void Tracker::switchEditMode(EditModes mode)
 {
+	if (mode < EditModeMilkyTracker || mode > EditModeOctaMED4) mode = EditModeMilkyTracker;
 	bool b = (mode == EditModeMilkyTracker);
 
 	PPContainer* container = static_cast<PPContainer*>(screen->getControlByID(CONTAINER_MENU));
@@ -964,4 +974,37 @@ void Tracker::doASCIISTEP16( pp_uint8 character, bool chselect ){
 		getPatternEditor()->writeStep( patternEditorControl->getCurrentChannel(), step, note, bar * (16*stepsize),true);
 		updatePatternEditorControl(true);
 	}
+}
+
+// Translate desktop keys once and use the same raw-key table as Amiga.
+bool Tracker::processMEDShortcut(PPEvent *event)
+{
+	if (event->getID()!=eKeyDown || forwardingMidi || screen->getModalControl() ||
+	    isActiveEditing() || sectionDiskMenu->fileBrowserHasFocus()) return false;
+	const unsigned key=*static_cast<const pp_uint16 *>(event->getDataPtr());
+	const int mod=::getKeyModifier();
+	unsigned raw;
+	if (key>=VK_F1 && key<=VK_F10) raw=0x50+key-VK_F1;
+	else if (key>=VK_NUMPAD0 && key<=VK_NUMPAD9) {
+		static const unsigned pad[]={0x0f,0x1d,0x1e,0x1f,0x2d,0x2e,0x2f,0x3d,0x3e,0x3f};
+		raw=pad[key-VK_NUMPAD0];
+	} else switch (key) {
+		case VK_SPACE: raw=0x40; break;
+		case VK_ESCAPE: raw=0x45; break;
+		case VK_OEM_3: raw=0; break;
+		case VK_BACK: raw=0x41; break;
+		case VK_DELETE: raw=0x46; break;
+		case VK_UP: raw=0x4c; break;
+		case VK_DOWN: raw=0x4d; break;
+		case VK_LEFT: raw=0x4f; break;
+		case VK_RIGHT: raw=0x4e; break;
+		case VK_DECIMAL: raw=0x3c; break;
+		default: return false;
+	}
+	const unsigned qualifier=(mod&KeyModifierSHIFT ? 1:0) | (mod&KeyModifierALT ? 16:0) |
+		(mod&KeyModifierCTRL ? (key==VK_SPACE ? 64:8):0);
+	auto action=TrackerActions::MEDKeys::lookup(raw,qualifier,false);
+	if (action==TrackerActions::None && !mod && key>=VK_NUMPAD0 && key<=VK_NUMPAD9)
+		action=TrackerActions::MEDKeys::keypad(raw,false,true);
+	return action!=TrackerActions::None && medAction(action);
 }

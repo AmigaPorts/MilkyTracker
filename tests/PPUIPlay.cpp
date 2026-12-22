@@ -32,6 +32,7 @@ public:
 struct Commands : EventListenerInterface {
 	MEDPlayView view={};
 	MEDPlayOptions options={};
+	int base=0;
 	Action action=None;
 	int value=0;
 	pp_int32 handleEvent(PPObject *sender,PPEvent *event) override
@@ -39,7 +40,7 @@ struct Commands : EventListenerInterface {
 		if (event->getID()!=eCommand && event->getID()!=eValueChanged) return 0;
 		auto *control=static_cast<PPControl *>(sender);
 		if (event->getID()==eValueChanged) value=static_cast<PPSlider *>(control)->getCurrentValue();
-		action=options.resolve(Action(control->getID()),value,view);
+		action=options.resolve(Action(control->getID()-base),value,view);
 		return 0;
 	}
 };
@@ -94,5 +95,25 @@ int main()
 	CHECK(commands.action==ContinueBlock);
 	click(284,25);
 	CHECK(commands.action==SetBPM && commands.value==261);
+
+	// Switch to the full toolbar on the same display. Its controls must
+	// coexist with controls that use the same local IDs.
+	screen.getControlByID(PlayPanel)->show(false);
+	commands.base=0x10000;
+	PPUIControlPanel full(&screen,&commands,commands.base);
+	buildMEDEditorLayout(full,640,"MilkyTracker");
+	updateMEDPlayLayout(full,commands.options,v,nullptr);
+	screen.paint();
+	CHECK(!key(Play)->isVisible() && key(commands.base+Play)->isVisible());
+	click(548,39);
+	CHECK(commands.action==Settings);
+	click(265,47);
+	CHECK(commands.action==Play);
+	for (int i=0;i<16;++i) {
+		click(251+7*(i%8),67+6*(i/8));
+		CHECK(commands.action==Mute0+i);
+	}
+	click(580,70);
+	CHECK(commands.action==NextInstrument);
 	return 0;
 }

@@ -23,6 +23,8 @@
 #include "Tracker.h"
 #include "TabManager.h"
 #include "TrackerConfig.h"
+#include "GlobalColorConfig.h"
+#include "MEDPalette.h"
 #include "PlayerController.h"
 #include "PlayerMaster.h"
 #include "ModuleEditor.h"
@@ -541,8 +543,20 @@ void Tracker::updateSampleEditorAndInstrumentSection(bool repaint/* = true*/)
 	sectionInstruments->update(repaint);
 }
 
+void Tracker::updateSongPalette()
+{
+	const auto &med=moduleEditor->getModule()->header.med;
+	const bool show=med.hasPalette && !sectionSettings->isVisible();
+	auto *config=GlobalColorConfig::getInstance();
+	config->setSongPalette(show ? med.colors : NULL);
+	const unsigned bg=med.colors[MEDPalette::Background];
+	getPatternEditorControl()->setColor(show ? PPColor((bg>>8)*17,((bg>>4)&15)*17,(bg&15)*17)
+	                                         : TrackerConfig::colorPatternEditorBackground);
+}
+
 void Tracker::updateSongInfo(bool repaint/* = true*/)
 {
+	updateSongPalette();
 	updateSongTitle(repaint);
 				
 	updateSongLength(repaint);
@@ -1051,7 +1065,10 @@ void Tracker::updateAfterLoad(bool loadResult, bool wasPlaying, bool wasPlayingP
 
 		if (!sectionQuickOptions->keepSettings())
 		{
-			switch (moduleEditor->getSaveType())
+			const auto &h=moduleEditor->getModule()->header;
+			if ((h.flags & XModule::MODULE_MEDTIMING) && h.med.channels)
+				playerController->switchPlayMode(PlayerController::PlayMode_OctaMED4);
+			else switch (moduleEditor->getSaveType())
 			{
 				case ModuleEditor::ModSaveTypeMOD:
 					if (moduleEditor->getNumChannels() == 4)
@@ -1059,6 +1076,8 @@ void Tracker::updateAfterLoad(bool loadResult, bool wasPlaying, bool wasPlayingP
 					else
 						playerController->switchPlayMode(PlayerController::PlayMode_ProTracker3);
 					break;
+				case ModuleEditor::ModSaveTypeMED:
+				case ModuleEditor::ModSaveTypeTMM:
 				case ModuleEditor::ModSaveTypeXM:
 					playerController->switchPlayMode(PlayerController::PlayMode_FastTracker2);
 					break;
@@ -1091,6 +1110,7 @@ void Tracker::updateAfterLoad(bool loadResult, bool wasPlaying, bool wasPlayingP
 
 void Tracker::updateAfterTabSwitch()
 {
+	updateSongPalette();
 	pp_int32 i;
 	
 	getPatternEditorControl()->attachPatternEditor(moduleEditor->getPatternEditor());

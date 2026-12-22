@@ -403,27 +403,34 @@ static Object *classicRoot()
 		{field("/",0,false,false,font),116,67,8,8},
 		{ui.blocks=field("",0,false),126,67,24,8}
 	},Raised);
-	Object *strip=status.make(2,64,636,12,{
+	std::vector<ClassicSlot> stripItems={
 		{orderCount,3,65,84,11},{blockCount,87,65,68,11},
 		{ui.octave=key(CycleOctave,"12"),155,65,22,11},{ui.entry=key(ToggleEntry,"E"),177,65,14,11},
 		{ui.space=key(AutoSpace,"SP"),191,65,22,11},{ui.chord=key(ToggleChord,"CHRD"),213,65,35,11},
-		{muteKey(0),248,64,7,6},{muteKey(1),255,64,7,6},{muteKey(2),262,64,7,6},{muteKey(3),269,64,7,6},
-		{muteKey(4),276,64,7,6},{muteKey(5),283,64,7,6},{muteKey(6),290,64,7,6},{muteKey(7),297,64,7,6},
-		{muteKey(8),248,70,7,6},{muteKey(9),255,70,7,6},{muteKey(10),262,70,7,6},{muteKey(11),269,70,7,6},
-		{muteKey(12),276,70,7,6},{muteKey(13),283,70,7,6},{muteKey(14),290,70,7,6},{muteKey(15),297,70,7,6},
+	};
+	for (int i=0;i<16;++i) {
+		auto item=medMuteKey(i);
+		stripItems.push_back({muteKey(i),WORD(item.x),WORD(item.y),WORD(item.width),WORD(item.height)});
+	}
+	stripItems.insert(stripItems.end(),{
 		{framed(ui.number=field("",0,false),Raised),304,65,20,11},
 		{framed(ui.name=field("",0,false,true),Raised),324,65,237,11},
 		{arrow(PrevInstrument,MUII_ArrowLeft,13),561,65,13,11},
 		{arrow(NextInstrument,MUII_ArrowRight,13),574,65,13,11},{framed(field("01/01",0,false,false,font),Raised),587,65,49,11}
 	});
-	Object *top=toolbar.make(2,14,636,62,{
-		{ui.pages,8,17,452,47},{strip,2,64,636,12},
-		{key(FilePage,"FILES"),462,15,58,10},{key(MiscPage,"MISC"),520,15,58,10},{ui.patternKey=key(PatternPage,"===="),578,15,58,10},
-		{key(PlayPage,"PLAY"),462,25,58,10},{key(VolumePage,"VOL"),520,25,58,10},{ui.notationKey=notationPanel.keyButton(),578,25,58,10},
-		{key(InstrumentPage,"INSTR"),462,35,58,10},{key(Settings,"CONFIG"),520,35,58,10},{ui.synthKey=key(LiveSynthPage,"SYNTH"),578,35,58,10},
-		{key(BlockPage,"BLOCK"),462,45,58,10},{key(TransposePage,"TRANS"),520,45,58,10},{key(Samples,"SMPED"),578,45,58,10},
-		{key(EditPage,"EDIT"),462,55,58,10},{key(RangePage,"RANGE"),520,55,58,10},{ui.slistKey=key(SampleList,"SLIST"),578,55,58,10}
-	},Raised);
+	Object *strip=status.makeGroup(2,64,636,12,stripItems,Flat);
+	std::vector<ClassicSlot> topItems={{ui.pages,8,17,452,47},{strip,2,64,636,12}};
+	for (int i=0;i<15;++i) {
+		const auto item=medPageKey(i);
+		const auto action=Action(item.id);
+		Object *obj=action==NotationPage ? notationPanel.keyButton() : key(action,item.text);
+		if (action==PatternPage) ui.patternKey=obj;
+		if (action==NotationPage) ui.notationKey=obj;
+		if (action==LiveSynthPage) ui.synthKey=obj;
+		if (action==SampleList) ui.slistKey=obj;
+		topItems.push_back({obj,WORD(item.x),WORD(item.y),WORD(item.width),WORD(item.height)});
+	}
+	Object *top=toolbar.makeGroup(2,14,636,62,topItems,Raised);
 	// MUI clearing the area before the bitmap blit exposes a blank grid
 	// on Workbench. Both the grid and the history supply their own backgrounds.
 	pattern=bindControl((Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_FillArea,FALSE,MUIA_InputMode,MUIV_InputMode_RelVerify,

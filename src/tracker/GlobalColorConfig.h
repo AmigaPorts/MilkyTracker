@@ -91,6 +91,14 @@ public:
 
 	void setColor(GlobalColors whichColor, const PPColor& color);
 
+	// A temporary document palette must never become the saved user theme.
+	void setSongPalette(const unsigned short *rgb);
+
+private:
+	PPColor saved[ColorLast];
+	bool songPalette=false;
+
+public:
 	GlobalColorConfig()
 	{
 		dummy.set(0, 0, 0);

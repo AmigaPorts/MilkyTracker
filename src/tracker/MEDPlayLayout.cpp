@@ -118,3 +118,59 @@ void updateMEDPlayLayout(TrackerUIUpdates &ui,const MEDPlayOptions &options,
 	if (!old)
 		for (int i=0;i<4;++i) ui.select(History+i,options.effects[i]);
 }
+
+// The full-size editor keeps the normal tracker grid, scopes and tabs below
+// the 118-pixel control area. Backends receive absolute gadget rectangles.
+void buildMEDEditorLayout(TrackerUI &ui,int width,const char *title)
+{
+	using U=TrackerUI;
+	ui.create({U::Panel,EditorPanel,0,0,width,118,"",U::RaisedFrame});
+	ui.create({U::Label,EditorTitle,245,4,190,9,title,0});
+	buildMEDPlayLayout(ui);
+	auto key=[&](Action action,int x,int y,int w,int h,const char *label,unsigned style=U::Compact) {
+		ui.create({U::Button,action,x,y,w,h,label,style});
+	};
+	for (int i=0;i<15;++i) {
+		auto page=medPageKey(i);
+		if (page.id==NotationPage) { page.id=EditorHelp; page.text="HELP"; }
+		ui.create(page);
+	}
+	ui.create({U::Label,OrderValue,6,67,74,8,"",0});
+	ui.create({U::Label,BlockValue,90,67,62,8,"",0});
+	key(CycleOctave,155,65,22,11,"12");
+	key(ToggleEntry,177,65,14,11,"E");
+	key(AutoSpace,191,65,22,11,"SP");
+	key(ToggleChord,213,65,35,11,"CHRD");
+	for (int i=0;i<16;++i) ui.create(medMuteKey(i));
+	ui.create({U::Label,InstrumentValue,306,67,250,8,"",0});
+	key(PrevInstrument,561,65,13,11,"",U::Left);
+	key(NextInstrument,574,65,13,11,"",U::Right);
+	key(PrevBlock,588,65,24,11,"-",U::Compact);
+	key(NextBlock,612,65,24,11,"+",U::Compact);
+	key(Open,4,84,66,14,"LOAD");
+	key(Save,70,84,66,14,"SAVE");
+	key(Quick,136,84,98,14,"PLAY MODE");
+	key(Advanced,234,84,98,14,"ADV. EDIT");
+	key(Optimize,332,84,98,14,"OPTIMIZE");
+	key(About,430,84,98,14,"ABOUT");
+	key(Instruments,528,84,108,14,"INSTRUMENTS");
+	ui.create({U::Label,SongTitleValue,6,103,360,8,"",0});
+	ui.endPanel();
+}
+
+TrackerUI::Item medPageKey(int i)
+{
+	static const struct { Action action; const char *text; } pages[]={
+		{FilePage,"FILES"},{MiscPage,"MISC"},{PatternPage,"===="},
+		{PlayPage,"PLAY"},{VolumePage,"VOL"},{NotationPage,"NOTES"},
+		{InstrumentPage,"INSTR"},{Settings,"CONFIG"},{LiveSynthPage,"SYNTH"},
+		{BlockPage,"BLOCK"},{TransposePage,"TRANS"},{Samples,"SMPED"},
+		{EditPage,"EDIT"},{RangePage,"RANGE"},{SampleList,"SLIST"}
+	};
+	return {TrackerUI::Button,pages[i].action,462+58*(i%3),15+10*(i/3),58,10,pages[i].text,TrackerUI::Compact};
+}
+
+TrackerUI::Item medMuteKey(int i)
+{
+	return {TrackerUI::Button,Mute0+i,248+7*(i%8),64+6*(i/8),7,6,"",0};
+}

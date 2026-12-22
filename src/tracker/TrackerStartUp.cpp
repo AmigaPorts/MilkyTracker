@@ -239,6 +239,7 @@ void Tracker::startUp(bool forceNoSplash/* = false*/)
 
 	// apply ALL settings, not just the different ones
 	applySettings(settingsDatabase, NULL, true, false);
+	if (!smallLayout) showMainMenu(true,true);
 
 	// Application of settings could have changed palette, update it
 	updateDisplayPalette();

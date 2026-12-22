@@ -1,6 +1,7 @@
 // Native MUI windows and notifications. Tracker commands run on the application thread.
 #include "MUIInterface.h"
 #include "MEDShortcuts.h"
+#include "MEDPalette.h"
 #include "version.h"
 #include "TrackerUI.h"
 #include "ControlIDs.h"
@@ -831,6 +832,15 @@ void loadColors(const unsigned short *rgb)
 		memcpy(ui.colors,rgb ? rgb : defaults,sizeof(ui.colors));
 		memcpy(ui.original,ui.colors,sizeof(ui.colors));
 		updateColors(true);
+		return;
+	}
+#endif
+#ifdef MILKY_MUI_STANDARD
+	if (classicScreen) {
+		UWORD palette[16];
+		MEDPalette::standardPens(palette,rgb);
+		mapColors(palette,16);
+		redraw=true;
 	}
 #endif
 }

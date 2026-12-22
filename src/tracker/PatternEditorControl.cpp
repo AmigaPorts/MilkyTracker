@@ -1587,6 +1587,7 @@ void PatternEditorControl::switchEditMode(EditModes mode)
 			break;
 		}
 
+		case EditModeOctaMED4:
 		case EditModeFastTracker:
 		{
 			// Assign keyboard bindings
