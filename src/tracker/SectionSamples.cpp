@@ -862,6 +862,12 @@ void SectionSamples::initSmallControls(pp_int32 x, pp_int32 y)
 	button->setText("Stop");
 	container->addControl(button);
 
+#ifdef SYNTH
+	button = new PPButton(BUTTON_SAMPLE_SYNTH, screen, this, PPPoint(x2+2, y2+2), PPSize(54, 11));
+	button->setText("Synth");
+	container->addControl(button);
+#endif
+
 	button = new PPButton(BUTTON_SAMPLE_PLAY_WAVE, screen, this, PPPoint(x2+2 + 56, y2+2), PPSize(26, 11));
 	button->setText("Wav");
 	container->addControl(button);
@@ -1296,14 +1302,12 @@ void SectionSamples::realUpdate(bool repaint, bool force, bool reAttach)
 	static_cast<PPButton*>(container7->getControlByID(BUTTON_SAMPLE_PLAY_DISPLAY))->setClickable(!sampleEditor->isEmptySample());	
 
 #ifdef SYNTH
-	static_cast<PPButton*>(container7->getControlByID(BUTTON_SAMPLE_SYNTH_PREV))->setClickable(
-			sampleEditor->isEmptySample() || 
-			sampleEditor->wasGeneratedByMilkySynth() 
-	);
-	static_cast<PPButton*>(container7->getControlByID(BUTTON_SAMPLE_SYNTH_NEXT))->setClickable(
-			sampleEditor->isEmptySample() || 
-			sampleEditor->wasGeneratedByMilkySynth() 
-	);
+	if (!tracker.isSmall())
+	{
+		const bool canCycle = sampleEditor->isEmptySample() || sampleEditor->wasGeneratedByMilkySynth();
+		static_cast<PPButton*>(container7->getControlByID(BUTTON_SAMPLE_SYNTH_PREV))->setClickable(canCycle);
+		static_cast<PPButton*>(container7->getControlByID(BUTTON_SAMPLE_SYNTH_NEXT))->setClickable(canCycle);
+	}
 #endif
 	
 	PPContainer* container9 = static_cast<PPContainer*>(screen->getControlByID(CONTAINER_SAMPLE_EDIT1));

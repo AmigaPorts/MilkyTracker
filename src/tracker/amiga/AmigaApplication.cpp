@@ -562,7 +562,7 @@ AmigaApplication::loop()
                                 PPEvent keyDownEvent(eKeyDown, &chr, sizeof(chr));
                                 raiseEventSynchronized(&keyDownEvent);
 
-                                if (key.sym >= 0x20 && key.sym <= 0x7f) {
+                                if (key.sym >= 0x20 && key.sym < 0x7f) {
                                     pp_uint8 character = (pp_uint8) key.sym;
                                     PPEvent keyCharEvent(eKeyChar, &character, sizeof(pp_uint8));
                                     raiseEventSynchronized(&keyCharEvent);

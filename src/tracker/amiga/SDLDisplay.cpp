@@ -163,7 +163,7 @@ void AmigaApplication::loop()
 				PPEvent event(e.type == SDL_KEYDOWN ? eKeyDown : eKeyUp,codes,sizeof(codes));
 				raiseEventSynchronized(&event);
 #if SDL_MAJOR_VERSION == 1
-				if (e.type==SDL_KEYDOWN && key.unicode>=32 && key.unicode<128) {
+				if (e.type==SDL_KEYDOWN && key.unicode>=32 && key.unicode<127) {
 					pp_uint8 c = key.unicode;
 					PPEvent text(eKeyChar,&c,1);
 					raiseEventSynchronized(&text);

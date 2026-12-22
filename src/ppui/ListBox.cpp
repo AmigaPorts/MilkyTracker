@@ -751,7 +751,13 @@ placeCursor:
 				columnSelectionStart < 0*/)
 				break;
 			
-			pp_uint16 keyCode = *((pp_uint16*)event->getDataPtr());
+			// Native and SDL keyboards supply one byte. Dialog keypads
+			// supply a word, whose first byte is zero on big-endian hosts.
+			if (event->getDataSize() < 1)
+				break;
+			const pp_uint16 keyCode = event->getDataSize() == 1
+				? *static_cast<const pp_uint8*>(event->getDataPtr())
+				: *static_cast<const pp_uint16*>(event->getDataPtr());
 
 			if (selectionIndex >= 0 &&
 				columnSelectionStart > (signed)getItem(selectionIndex).length())
