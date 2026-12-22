@@ -48,6 +48,8 @@ class MidiStream;
 class PlayerSTD : public PlayerBase
 {
 public:
+	static mp_sint32 getMEDPeriod(int note, int fine);
+
 	// Pattern slide commands change the period by four units per tick.
 	static mp_sint32 slidePeriod(int note,int relnote,int fine,bool linear)
 	{
@@ -342,8 +344,16 @@ private:
 		return (mp_uint32)(t/timerBase);
 	}
 
+	bool classicMED() const
+	{
+		const TXMHeader &h=module->header;
+		return (h.flags & XModule::MODULE_MEDTIMING) && h.med.channels && !(h.freqtab&1);
+	}
+
 	mp_sint32		getperiod(mp_sint32 note,mp_sint32 relnote,mp_sint32 finetune)
 	{
+		if (classicMED())
+			return getMEDPeriod(note+relnote,finetune);
 		if (playModeFT2)
 		{
 			// FT2 doesn't support lower 3 bits
@@ -370,7 +380,8 @@ private:
 	mp_sint32		getvolume(mp_sint32 c,mp_sint32 nv)
 	{
 		const TModuleChannel &ch = chninfo[c];
-		mp_sint32 level = ch.med.instrument ? ch.med.volume : getenvval(c,&chninfo[c].venv,256);
+		mp_sint32 level = ch.med.instrument ? (classicMED() ? 256 : ch.med.volume)
+		                                    : getenvval(c,&chninfo[c].venv,256);
 		mp_sint32 vol = (nv*level)>>7;
 		vol = (vol*chninfo[c].fadevolstart)>>16;
 		vol = (vol*chninfo[c].masterVol)>>8;
@@ -388,18 +399,23 @@ private:
 		return finalpan;
 	}
 
-	mp_sint32		getfreq(mp_sint32 c,mp_sint32 per,mp_sword freqadjust)
+	void applyPeriod(mp_sint32 c, mp_sint32 per, mp_sword freqadjust)
 	{
-		if (per<1) return 0;
-		mp_sint32 eval = getenvval(c,&chninfo[c].fenv,128)-128;
-		mp_uint32 freq;
-
-		freq = (module->header.freqtab&1) ? getlinfreq(per) : getlogfreq(per);
-
-		mp_sint32 finalFreq = (freq+(eval*63))+freqadjust;
-		if (finalFreq < 0) finalFreq = 0;
-
-		return finalFreq;
+		if (per<1)
+		{
+			setFreq(c,0,per);
+			return;
+		}
+		const mp_sint32 eval=getenvval(c,&chninfo[c].fenv,128)-128;
+		if (classicMED() && !(per&255) && !eval && !freqadjust)
+		{
+			// Rounding to integer Hz first detunes sustained synth waves.
+			setPALPeriod(c,per);
+			return;
+		}
+		const mp_sint32 freq=(module->header.freqtab&1) ? getlinfreq(per) : getlogfreq(per);
+		const mp_sint32 finalFreq=freq+eval*63+freqadjust;
+		setFreq(c,finalFreq<0 ? 0 : finalFreq,per);
 	}
 
 	mp_sint32		getfinalperiod(mp_sint32 c, mp_sint32 p);
@@ -460,9 +476,15 @@ private:
 	void			setNewPosition(mp_sint32 poscnt);
 
 	void			tickhandler();
-	void			processTimer(mp_sint32 currentBeatPacket, bool songTick);
+	enum class TickSource { Timer, Due, Waiting };
+	void processTimer(mp_sint32 currentBeatPacket, TickSource source);
+	mp_uint32 mixTick(mp_uint32 index, mp_uint32 frames) override;
+	void setMEDClock(unsigned raw);
+	mp_uint32 medClockBPM = 0;
+	mp_uint32 medCycles = 0;
+	mp_int64 medClock = 0;
 	unsigned		hardwareTempo() const override { return bpm; }
-	void			hardwareTick() override { processTimer(0,true); }
+	void			hardwareTick() override { processTimer(0,TickSource::Due); }
 
 	mp_sint32		allocateStructures();
 	void			freeMemory();

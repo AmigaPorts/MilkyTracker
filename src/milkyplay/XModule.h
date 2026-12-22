@@ -86,11 +86,17 @@ struct MEDSettings
 
 	// PAL CIA timer periods for the ten fixed v4 speeds. Above 10 the
 	// player divides 470000 by the speed before programming the timer.
-	static unsigned ciaBPM(unsigned speed)
+	static unsigned ciaPeriod(unsigned speed)
 	{
 		static const mp_uword periods[] = {2417,4833,7250,9666,12083,14500,16916,19332,21436,24163};
-		if (!speed || speed>240) return 125;
-		unsigned period=speed<=10 ? periods[speed-1] : 470000/speed;
+		if (!speed || speed>240) return 0;
+		return speed<=10 ? periods[speed-1] : 470000/speed;
+	}
+
+	static unsigned ciaBPM(unsigned speed)
+	{
+		unsigned period=ciaPeriod(speed);
+		if (!period) return 125;
 		unsigned result=(1773447+period/2)/period;
 		return result>maxBPM ? maxBPM : result;
 	}

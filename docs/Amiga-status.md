@@ -90,12 +90,27 @@ now work directly in PPUI and both MUI layouts without a temporary XM file.
 | Files | Import MMD0–MMD3 and compressed MMDC. Export classic and SoundStudio MED. Choose a linked song and save Current or All | No MMDC compression on save. All requires compatible linked records and a shared instrument bank |
 | Patterns | Variable widths, high notes, line marks, unused blocks and up to four command columns including gaps | 32 editor tracks, 64 player tracks, 256 orders and patterns each. No page selector. Further command columns are ignored |
 | Song data | Timing, playback transpose, track levels, panning, annotations, MIDI data and colours | The active song's sequence is flattened and its block titles are lost. Pasting into a narrower block copies only columns that fit |
-| Playback | PCM, synth and hybrid instruments, live wave switching, hold and decay, BPM/SPD and many MED effects | Some table commands, pitch and timing differ. SoundStudio echo and some extended effects are missing. Stereo samples are mixed to mono |
+| Playback | PCM, synth and hybrid instruments, live wave switching, hold and decay, BPM/SPD and many MED effects | Some table commands and hardware timing still need verification. SoundStudio echo and some extended effects are missing. Stereo samples are mixed to mono |
 | Synth editor | [Shared tools](Amiga.md#synth-playback-and-editing) for MilkySynth sample generation and live MED table, wave and bank editing | XM renders a live synth to a PCM sample. Its program and MIDI routing cannot be recovered from the XM |
 
 MED export supports up to 63 instruments. It rejects some edits, including
 multiple mapped samples in one instrument and effects it cannot encode.
 XM export rejects MED blocks over 256 rows when included in the output.
+
+### Classic MED playback checks
+
+The shared player uses integer PAL periods and the original high octave
+mapping for MMD0 and MMD1. Four-voice software playback schedules the next
+tick from the CIA timer latch, including speeds above 250 ticks per second.
+MIDI columns outside the selected audio mode no longer double the samples.
+Pure synth notes restart the program while keeping the oscillator running.
+The synth volume table sets the channel level directly.
+
+A private set of 21 MMD1 songs was rendered at 44.1 and 48 kHz on Linux.
+Each opening was also recorded from OctaMED Professional 4.00 in PAL FS-UAE
+and compared with playback through the desktop editor and player controller.
+The tests cover the shared playback engine. Native macOS audio, real Paula
+DMA timing, external MIDI sound and exact analog filtering remain unverified.
 
 ## MIDI and Link
 

@@ -176,6 +176,101 @@ mp_sint32	PlayerSTD::getlogfreq(mp_sint32 per)
 	return fixeddiv(14317056, per)>>8;
 }
 
+// Classic MED uses integer PAL periods. The first two octaves are for
+// synth waveforms (mapped down 24 semitones by the loader). PCM starts
+// at 856. Beyond the last octave the player repeats that octave, even
+// for high notes written directly into the pattern.
+mp_sint32 PlayerSTD::getMEDPeriod(int note, int fine)
+{
+	// Paula clock cycles per sample, indexed by the MOD finetune nibble.
+	static const mp_uword periods[16][60] = {
+		{3424,3232,3048,2880,2712,2560,2416,2280,2152,2032,1920,1812,
+		 1712,1616,1524,1440,1356,1280,1208,1140,1076,1016, 960, 906,
+		  856, 808, 762, 720, 678, 640, 604, 570, 538, 508, 480, 453,
+		  428, 404, 381, 360, 339, 320, 302, 285, 269, 254, 240, 226,
+		  214, 202, 190, 180, 170, 160, 151, 143, 135, 127, 120, 113},
+		{3400,3209,3029,2859,2699,2547,2404,2269,2142,2022,1908,1801,
+		 1700,1605,1515,1430,1349,1274,1202,1135,1071,1011, 954, 901,
+		  850, 802, 757, 715, 674, 637, 601, 567, 535, 505, 477, 450,
+		  425, 401, 379, 357, 337, 318, 300, 284, 268, 253, 239, 225,
+		  213, 201, 189, 179, 169, 159, 150, 142, 134, 126, 119, 113},
+		{3376,3187,3008,2839,2680,2529,2387,2253,2127,2007,1895,1788,
+		 1688,1593,1504,1419,1340,1265,1194,1127,1063,1004, 947, 894,
+		  844, 796, 752, 709, 670, 632, 597, 563, 532, 502, 474, 447,
+		  422, 398, 376, 355, 335, 316, 298, 282, 266, 251, 237, 224,
+		  211, 199, 188, 177, 167, 158, 149, 141, 133, 125, 118, 112},
+		{3352,3164,2986,2819,2660,2511,2370,2237,2112,1993,1881,1776,
+		 1676,1582,1493,1409,1330,1256,1185,1119,1056, 997, 941, 888,
+		  838, 791, 746, 704, 665, 628, 592, 559, 528, 498, 470, 444,
+		  419, 395, 373, 352, 332, 314, 296, 280, 264, 249, 235, 222,
+		  209, 198, 187, 176, 166, 157, 148, 140, 132, 125, 118, 111},
+		{3328,3141,2965,2799,2641,2493,2353,2221,2097,1979,1868,1763,
+		 1664,1571,1482,1399,1321,1247,1177,1111,1048, 989, 934, 881,
+		  832, 785, 741, 699, 660, 623, 588, 555, 524, 495, 467, 441,
+		  416, 392, 370, 350, 330, 312, 294, 278, 262, 247, 233, 220,
+		  208, 196, 185, 175, 165, 156, 147, 139, 131, 124, 117, 110},
+		{3304,3119,2944,2778,2622,2475,2336,2205,2081,1965,1854,1750,
+		 1652,1559,1472,1389,1311,1238,1168,1103,1041, 982, 927, 875,
+		  826, 779, 736, 694, 655, 619, 584, 551, 520, 491, 463, 437,
+		  413, 390, 368, 347, 328, 309, 292, 276, 260, 245, 232, 219,
+		  206, 195, 184, 174, 164, 155, 146, 138, 130, 123, 116, 109},
+		{3280,3096,2922,2758,2603,2457,2319,2189,2066,1950,1841,1738,
+		 1640,1548,1461,1379,1302,1229,1160,1095,1033, 975, 920, 869,
+		  820, 774, 730, 689, 651, 614, 580, 547, 516, 487, 460, 434,
+		  410, 387, 365, 345, 325, 307, 290, 274, 258, 244, 230, 217,
+		  205, 193, 183, 172, 163, 154, 145, 137, 129, 122, 115, 109},
+		{3256,3073,2901,2738,2584,2439,2302,2173,2051,1936,1827,1725,
+		 1628,1537,1450,1369,1292,1220,1151,1087,1026, 968, 914, 862,
+		  814, 768, 725, 684, 646, 610, 575, 543, 513, 484, 457, 431,
+		  407, 384, 363, 342, 323, 305, 288, 272, 256, 242, 228, 216,
+		  204, 192, 181, 171, 161, 152, 144, 136, 128, 121, 114, 108},
+		{3628,3424,3232,3051,2880,2718,2565,2421,2285,2157,2036,1922,
+		 1814,1712,1616,1525,1440,1359,1283,1211,1143,1079,1018, 961,
+		  907, 856, 808, 762, 720, 678, 640, 604, 570, 538, 508, 480,
+		  453, 428, 404, 381, 360, 339, 320, 302, 285, 269, 254, 240,
+		  226, 214, 202, 190, 180, 170, 160, 151, 143, 135, 127, 120},
+		{3588,3387,3197,3017,2848,2688,2537,2395,2260,2133,2014,1901,
+		 1794,1693,1598,1509,1424,1344,1269,1197,1130,1067,1007, 950,
+		  900, 850, 802, 757, 715, 675, 636, 601, 567, 535, 505, 477,
+		  450, 425, 401, 379, 357, 337, 318, 300, 284, 268, 253, 238,
+		  225, 212, 200, 189, 179, 169, 159, 150, 142, 134, 126, 119},
+		{3576,3375,3186,3007,2838,2679,2529,2387,2253,2126,2007,1894,
+		 1788,1688,1593,1504,1419,1339,1264,1193,1126,1063,1003, 947,
+		  894, 844, 796, 752, 709, 670, 632, 597, 563, 532, 502, 474,
+		  447, 422, 398, 376, 355, 335, 316, 298, 282, 266, 251, 237,
+		  223, 211, 199, 188, 177, 167, 158, 149, 141, 133, 125, 118},
+		{3548,3349,3161,2984,2816,2658,2509,2368,2235,2110,1991,1879,
+		 1774,1674,1580,1492,1408,1329,1254,1184,1118,1055, 996, 940,
+		  887, 838, 791, 746, 704, 665, 628, 592, 559, 528, 498, 470,
+		  444, 419, 395, 373, 352, 332, 314, 296, 280, 264, 249, 235,
+		  222, 209, 198, 187, 176, 166, 157, 148, 140, 132, 125, 118},
+		{3524,3326,3140,2963,2797,2640,2492,2352,2220,2095,1978,1867,
+		 1762,1663,1570,1482,1399,1320,1246,1176,1110,1048, 989, 933,
+		  881, 832, 785, 741, 699, 660, 623, 588, 555, 524, 494, 467,
+		  441, 416, 392, 370, 350, 330, 312, 294, 278, 262, 247, 233,
+		  220, 208, 196, 185, 175, 165, 156, 147, 139, 131, 123, 117},
+		{3500,3304,3118,2943,2778,2622,2475,2336,2205,2081,1964,1854,
+		 1750,1652,1559,1472,1389,1311,1237,1168,1102,1041, 982, 927,
+		  875, 826, 779, 736, 694, 655, 619, 584, 551, 520, 491, 463,
+		  437, 413, 390, 368, 347, 328, 309, 292, 276, 260, 245, 232,
+		  219, 206, 195, 184, 174, 164, 155, 146, 138, 130, 123, 116},
+		{3472,3277,3093,2920,2756,2601,2455,2317,2187,2064,1949,1839,
+		 1736,1639,1547,1460,1378,1301,1228,1159,1094,1032, 974, 920,
+		  868, 820, 774, 730, 689, 651, 614, 580, 547, 516, 487, 460,
+		  434, 410, 387, 365, 345, 325, 307, 290, 274, 258, 244, 230,
+		  217, 205, 193, 183, 172, 163, 154, 145, 137, 129, 122, 115},
+		{3448,3254,3072,2899,2737,2583,2438,2301,2172,2050,1935,1827,
+		 1724,1627,1536,1450,1368,1292,1219,1151,1086,1025, 968, 913,
+		  862, 814, 768, 725, 684, 646, 610, 575, 543, 513, 484, 457,
+		  431, 407, 384, 363, 342, 323, 305, 288, 272, 256, 242, 228,
+		  216, 203, 192, 181, 171, 161, 152, 144, 136, 128, 121, 114}
+	};
+	int index=note-13;
+	if (index<0) index=(index%12+12)%12;
+	if (index>=60) index=48+index%12;
+	return periods[(fine/16)&15][index]*4;
+}
+
 mp_sint32	PlayerSTD::getlinperiod(mp_sint32 note,mp_sint32 relnote,mp_sint32 finetune)
 {
 	note+=relnote;
@@ -283,10 +378,54 @@ mp_sint32 PlayerSTD::setBufferSize(mp_uint32 bufferSize)
 
 void PlayerSTD::timerHandler(mp_sint32 currentBeatPacket)
 {
-	processTimer(currentBeatPacket,false);
+	processTimer(currentBeatPacket,TickSource::Timer);
 }
 
-void PlayerSTD::processTimer(mp_sint32 currentBeatPacket, bool songTick)
+void PlayerSTD::setMEDClock(unsigned raw)
+{
+	const TXMHeader &h=module->header;
+	medCycles=0;
+	if (!raw || h.med.channels!=4 || !(h.flags & XModule::MODULE_MEDTIMING)) return;
+
+	// CIA timer A counts zero. The v4 BPM interrupt counts down four
+	// expiries per tracker tick. Divide before multiplying by four.
+	if (h.med.spd)
+		medCycles=MEDSettings::ciaPeriod(raw)+1;
+	else if (h.medRowsPerBeat)
+		medCycles=4*(1773447u/(raw*h.medRowsPerBeat)+1);
+	medClockBPM=h.medTempo(raw);
+}
+
+mp_uint32 PlayerSTD::mixTick(mp_uint32 index, mp_uint32 frames)
+{
+	// Four-voice OctaMED runs on the CIA. SPD 231, for example, needs
+	// about 349 ticks/s. Rounding to BPM and polling at 250 Hz loses
+	// both the latch precision and entire ticks. Keep fractional sample
+	// time across callbacks and split the mix at each timer expiry.
+	const TXMHeader &h=module->header;
+	if (!medCycles || !adder || idle || h.med.channels!=4 ||
+	    (midi && midi->external()) || medClockBPM!=bpm)
+	{
+		medClock=0;
+		return ChannelMixer::mixTick(index,frames);
+	}
+
+	const unsigned ciaHz=709379;
+	const bool tick=medClock<=0;
+	processTimer(index,tick ? TickSource::Due : TickSource::Waiting);
+	// Read the tempo after this tick's Fxx command.
+	if (tick)
+	{
+		if (!medCycles) return frames;
+		medClock+=mp_int64(medCycles)*getMixFrequency();
+	}
+	if (medClock < mp_int64(frames)*ciaHz)
+		frames=mp_uint32((medClock+ciaHz-1)/ciaHz);
+	medClock-=mp_int64(frames)*ciaHz;
+	return frames;
+}
+
+void PlayerSTD::processTimer(mp_sint32 currentBeatPacket, TickSource source)
 {
 	PlayerBase::timerHandler(currentBeatPacket);
 
@@ -297,8 +436,9 @@ void PlayerSTD::processTimer(mp_sint32 currentBeatPacket, bool songTick)
 		statusEventListener->timerTickStarted(*this, *module);
 
 	// A zero adder also stops one-row playback and a halted song.
-	if (!songTick) BPMCounter+=adder;
-	const bool internal=songTick ? adder!=0 : BPMCounter<adder;
+	const bool timer=source==TickSource::Timer;
+	if (timer) BPMCounter+=adder;
+	const bool internal=timer ? BPMCounter<adder : source==TickSource::Due && adder;
 	const bool due=midi && !idle && adder ? midi->due(internal) : internal;
 	if (due)
 	{
@@ -375,6 +515,8 @@ void PlayerSTD::restart(mp_uint32 startPosition/* = 0*/, mp_uint32 startRow/* = 
 	PlayerBase::restart(startPosition, startRow, resetMixer, customPanningTable, playOneRowOnly);
 
 	this->adder = getbpmrate(this->bpm);
+	setMEDClock(module->header.med.rawSpeed);
+	medClock=mp_int64(medCycles)*getMixFrequency();
 
 	mp_sint32 i,j;
 
@@ -422,6 +564,8 @@ void PlayerSTD::resetAllSpeed()
 	ticker = 0;
 
 	this->adder = getbpmrate(this->bpm);
+	setMEDClock(module->header.med.rawSpeed);
+	medClock=mp_int64(medCycles)*getMixFrequency();
 }
 
 mp_sint32 PlayerSTD::allocateStructures()
@@ -624,6 +768,15 @@ mp_sint32 PlayerSTD::getfinalperiod(mp_sint32 c,mp_sint32 p)
 
 void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRestart/* = false*/)
 {
+	// A block can have more columns than the selected audio mode. v4
+	// processes MIDI and commands on those tracks without starting DMA.
+	// Keep the editor's separate audition channels available.
+	const TXMHeader &h=module->header;
+	if (classicMED() && chn>=h.med.channels && chn<h.channum)
+	{
+		stopSample(chn);
+		return;
+	}
 	if (chnInf->ins && chnInf->ins <= module->header.insnum) {
 		if (module->instr[chnInf->ins-1].samp && chnInf->smp != -1)
 		{
@@ -631,15 +784,27 @@ void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRe
 
 			mp_sint32 i = chnInf->smp;
 
+			bool keepOscillator=false;
 			if (!bNoRestart)
 			{
+				const unsigned previous=chnInf->med.instrument;
 				chnInf->med.instrument = 0;
 				if (module->medBank)
 				{
 					const MEDProgram *prog = module->medBank->find(chnInf->ins,module->smp[i]);
 					if (prog)
 					{
+						// Another note on a pure synth restarts the tables,
+						// but v4 leaves Paula running through the pitch change.
+						keepOscillator=classicMED() && !prog->hybrid && previous==chnInf->ins &&
+						               isChannelPlaying(chn);
+						const unsigned wave=chnInf->med.waveform;
 						chnInf->med.start(chnInf->ins,*prog);
+						if (keepOscillator)
+						{
+							chnInf->med.firstTick=false;
+							chnInf->med.waveform=wave;
+						}
 						// XM preview vibrato is replaced by the live synth.
 						chnInf->avibused = 0;
 					}
@@ -675,6 +840,7 @@ void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRe
 				                  mp_ubyte(chnInf->note),mp_ubyte(volume>>12)});
 			}
 
+			if (keepOscillator) return;
 			if (flags&3)
 			{
 
@@ -784,6 +950,9 @@ void PlayerSTD::advanceMEDVoices()
 		const bool trigger = voice.firstTick;
 		unsigned old = voice.waveform;
 		voice.tick(*program,base);
+		// In v4 the synth writes the channel volume register directly.
+		// Applying the instrument's default again attenuates it twice.
+		if (classicMED()) ch.vol=XModule::vol64to255(voice.volume>>2);
 		if (old==voice.waveform) continue;
 		const TXMSample *s = program->wave(base,voice.waveform);
 		if (!s || !s->samplen) continue;
@@ -989,7 +1158,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 			}
 
 			mp_sint32 finalper = getfinalperiod(chn,vmp);
-			setFreq(chn,getfreq(chn,finalper,chnInf->freqadjust),finalper);
+			applyPeriod(chn,finalper,chnInf->freqadjust);
 			break;
 		}
 
@@ -1043,7 +1212,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 				chnInf->vibpos[effcnt]+=chnInf->vibspeed[effcnt];
 
 			mp_sint32 finalper = getfinalperiod(chn,chnInf->per+vm);
-			setFreq(chn,getfreq(chn,finalper,chnInf->freqadjust),finalper);
+			applyPeriod(chn,finalper,chnInf->freqadjust);
 
 			x = chnInf->old[effcnt].volslide>>4;
 			y = chnInf->old[effcnt].volslide&0xf;
@@ -1390,7 +1559,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 					chnInf->per = getperiod(note,relnote,finetune);
 
 					mp_sint32 finalper = getfinalperiod(chn,chnInf->per);
-					setFreq(chn,getfreq(chn,finalper,chnInf->freqadjust),finalper);
+					applyPeriod(chn,finalper,chnInf->freqadjust);
 				}
 				else
 				{
@@ -1404,7 +1573,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 					nper+=chnInf->per;
 
 					mp_sint32 finalper = getfinalperiod(chn,nper);
-					setFreq(chn,getfreq(chn,finalper,chnInf->freqadjust),finalper);
+					applyPeriod(chn,finalper,chnInf->freqadjust);
 				}
 			}
 			break;
@@ -1572,7 +1741,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 				chnInf->vibpos[effcnt]+=chnInf->vibspeed[effcnt];
 
 			mp_sint32 finalper = getfinalperiod(chn,vmp);
-			setFreq(chn,getfreq(chn,finalper,chnInf->freqadjust),finalper);
+			applyPeriod(chn,finalper,chnInf->freqadjust);
 			break;
 		}
 
@@ -1709,7 +1878,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 				nper+=chnInf->per;
 
 				mp_sint32 finalper = getfinalperiod(chn,nper);
-				setFreq(chn,getfreq(chn,finalper,chnInf->freqadjust),finalper);
+				applyPeriod(chn,finalper,chnInf->freqadjust);
 			}
 			break;
 		}
@@ -1842,6 +2011,7 @@ void PlayerSTD::doEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 effcnt
 					}
 		case XModule::MEDTempo:
 			if (eop && eop<=0xf0) {
+				setMEDClock(eop);
 				bpm=module->header.medTempo(eop);
 				this->adder=getbpmrate(bpm);
 			}
@@ -2791,7 +2961,7 @@ void PlayerSTD::update()
 
 		if ((chnInf->per)&&(!dfs)) {
 			mp_sint32 finalper = getfinalperiod(c,chnInf->hasVibrato ? chnInf->finalVibratoPer : chnInf->per);
-			setFreq(c,getfreq(c,finalper,chnInf->freqadjust),finalper);
+			applyPeriod(c,finalper,chnInf->freqadjust);
 		}
 
 		if (!dvs)
@@ -2903,7 +3073,7 @@ void PlayerSTD::updateBPMIndependent()
 
 				if ((chnInf->per)&&(!dfs)) {
 					mp_sint32 finalper = getfinalperiod(c,chnInf->per);
-					setFreq(c,getfreq(c,finalper,chnInf->freqadjust),finalper);
+					applyPeriod(c,finalper,chnInf->freqadjust);
 				}
 			}
 		}
@@ -2921,7 +3091,7 @@ void PlayerSTD::updateBPMIndependent()
 				prenvelope(c,&chnInf->vibenv,chnInf->keyon);
 				if ((chnInf->per)&&(!dfs)) {
 					mp_sint32 finalper = getfinalperiod(c,chnInf->per);
-					setFreq(c,getfreq(c,finalper,chnInf->freqadjust),finalper);
+					applyPeriod(c,finalper,chnInf->freqadjust);
 				}
 			}
 		}

@@ -2208,6 +2208,119 @@ void testMEDPlayFlags(bool sts, bool decimal, bool initialFilter)
 	player.stopPlaying();
 }
 
+void testClassicSampleClock()
+{
+	// An eight-column block can still be in four-voice Paula mode.
+	Fixture b(1);
+	b.word(960,8);
+	b.word(962,5);
+	b[64+768]=0;
+	b[64+769]=13;
+	b.word(64+764,231);
+	b[968]=49; b[970]=0; b[971]=0;
+	b[968+16]=25; b[969+16]=1;
+	b[64+7]=0;
+	b[64+774]=64;
+	XModule m;
+	CHECK(b.load(m)==MP_OK && m.header.med.channels==4 && m.header.channum==8);
+	CHECK(m.header.med.rawSpeed==231 && m.header.speed==XModule::MED_MAX_BPM);
+	for (unsigned rate : {44100u,48000u})
+	{
+		struct Counter : PlayerSTD::StatusEventListener {
+			unsigned ticks=0;
+			void playerTickStarted(PlayerSTD &, XModule &) override { ++ticks; }
+		} counter;
+		PlayerSTD player(rate,&counter);
+		const unsigned packet=rate/250;
+		player.setBufferSize(packet);
+		CHECK(player.startPlaying(&m)==MP_OK);
+		MixerProxyMixDown proxy;
+		mp_sword out[384];
+		proxy.setBuffer(MixerProxyMixDown::MixDownBuffer,out);
+		// The PAL CIA latch is floor(470000/231)=2034, plus one
+		// cycle for zero. Check the boundary of every audio packet.
+		for (unsigned i=1;i<=40;++i) {
+			CHECK(proxy.lock(packet,8));
+			player.mix(&proxy);
+			proxy.unlock(NULL);
+			const unsigned expected=(i*packet-1LL)*709379/(2035LL*rate);
+			CHECK(counter.ticks==expected);
+		}
+		CHECK(counter.ticks>40);
+		player.stopPlaying();
+	}
+	struct Trace : Paula {
+		int period=0, step=0;
+		BlockTiming beginBlock(const TXMHeader *,unsigned,mp_uint32 &) override { return {1,true}; }
+		void playSample(ChannelMixer::TMixerChannel *c) override {
+			if (!c->index) { period=c->period; step=c->smpadd; }
+			Paula::playSample(c);
+		}
+	} trace;
+	MixerProxyHardwareOut output(8,&trace);
+	PlayerSTD player(48000);
+	player.setBufferSize(512);
+	CHECK(player.startPlaying(&m)==MP_OK);
+	CHECK(output.lock(512,8));
+	player.mix(&output);
+	output.unlock(NULL);
+	CHECK(trace.voices==1);
+	CHECK(trace.period==214*1024);
+	CHECK(trace.step==(3546895LL*65536+214*24000)/(214*48000));
+	player.stopPlaying();
+	CHECK(PlayerSTD::getMEDPeriod(37,0)==856*4);
+	CHECK(PlayerSTD::getMEDPeriod(49,-16)==431*4);
+	CHECK(PlayerSTD::getMEDPeriod(61,32)==211*4);
+	CHECK(PlayerSTD::getMEDPeriod(13,0)==3424*4);
+}
+
+void testClassicSynthRetrigger()
+{
+	Fixture b(1);
+	b.resize(1640);
+	b.dword(4,b.size());
+	b.word(962,3);
+	b[64+6]=2; // The instrument default is much quieter than its table.
+	b[64+7]=0;
+	b[64+770]=64;
+	b[64+769]=1;
+	b[970]=b[971]=0;
+	b[984]=5; b[985]=1;
+	b.word(1204,0xffff);
+	b.word(1214,2); b.word(1216,2);
+	b[1218]=b[1219]=1; b.word(1220,1);
+	b[1222]=64; b[1223]=0xff;
+	b[1350]=0; b[1351]=0xff;
+	b.dword(1478,282); b.word(1482,64); b[1484]=42;
+
+	XModule m;
+	CHECK(b.load(m)==MP_OK);
+	struct Trace : Paula {
+		unsigned triggers=0;
+		int period=0,level=0;
+		BlockTiming beginBlock(const TXMHeader *,unsigned,mp_uint32 &) override { return {1,true}; }
+		void playSample(ChannelMixer::TMixerChannel *c) override {
+			if (!c->index) ++triggers;
+		}
+		void tickDone(ChannelMixer::TMixerChannel *ch,mp_uint32,bool) override {
+			period=ch->period;
+			level=ch->vol;
+		}
+	} trace;
+	MixerProxyHardwareOut output(4,&trace);
+	PlayerSTD player(48000);
+	player.setBufferSize(512);
+	CHECK(player.startPlaying(&m)==MP_OK);
+	for (int i=0;i<2;++i) {
+		CHECK(output.lock(512,8));
+		player.mix(&output);
+		output.unlock(NULL);
+		CHECK(trace.level>480 && trace.triggers==1);
+		CHECK(trace.period==(i ? 2712 : 3424)*1024);
+	}
+	player.stopPlaying();
+}
+
 void testSplitClock(bool hq)
 {
 	// SPD 6, five ticks per row. F01 on the second row must change
@@ -2736,6 +2849,8 @@ int main(int argc, char **argv)
 	testClassicMeters();
 	for (unsigned flags=0;flags<8;++flags) testMEDPlayFlags(flags&1,flags&2,flags&4);
 	testPaulaSplit();
+	testClassicSampleClock();
+	testClassicSynthRetrigger();
 	testSplitClock(false);
 	testSplitClock(true);
 	testSynthEditor();

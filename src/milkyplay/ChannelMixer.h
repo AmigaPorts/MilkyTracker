@@ -368,6 +368,7 @@ private:
 	mp_uint32	mixerLastNumAllocatedChannels;
 
 	mp_uint32	mixFrequency;				// Mixing frequency
+	mp_uint32	palStep;                 // 16.16 step numerator for quarter-periods
 	mp_uint32	rMixFrequency;				// 0x7FFFFFFF/mixFrequency
 
 	mp_sint32* 	mixbuffBeatPacket;
@@ -422,6 +423,14 @@ public:
 
 	mp_uint32		getMixBufferSize() const { return mixBufferSize; }
 
+	// A player with a sample clock can end a slice inside a beat packet.
+	// The packet index used by position and envelope displays stays fixed.
+	virtual mp_uint32 mixTick(mp_uint32 index, mp_uint32 frames)
+	{
+		timer(index);
+		return frames;
+	}
+	void mixPacket(MixerProxy *proxy, mp_sint32 *buffer, mp_uint32 index);
 	void			mixDown(MixerProxy * mixerProxy);
 	void			directOut(MixerProxy * mixerProxy);
 	void			hardwareOutChannel(MixerProxy * mixerProxy, mp_uint32 c);
@@ -505,6 +514,13 @@ public:
 	{
 		(this->*setFreqFuncTable[resamplerType])(c, f, per);
 	}
+
+	void setPALPeriod(mp_sint32 c, mp_sint32 per)
+	{
+		const mp_uint32 quarterPeriod=per>>8;
+		setSampleStep(c,(palStep+quarterPeriod/2)/quarterPeriod,per);
+	}
+	void setSampleStep(mp_sint32 c, mp_sint32 step, mp_sint32 per);
 
 	// Default low precision calculations
 	void			setChannelFrequency(mp_sint32 c, mp_sint32 f, mp_sint32 per);
