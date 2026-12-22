@@ -184,6 +184,7 @@ public:
 		unsigned quantum=4,firstBeat=0,loopBeats=0;
 	};
 	LinkLaunch linkLaunch;
+	bool linkPreroll=false;
 	bool linkRegion(const LinkLaunch &launch,unsigned rows,unsigned resolution,
 	                unsigned &order,unsigned &row,unsigned &length) const;
 	void startLinkSong(unsigned resolution);

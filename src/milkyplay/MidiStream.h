@@ -38,6 +38,17 @@ class MidiStream
 	LinkPulseWindow window={};
 	uint32_t (*readMicros)()=nullptr;
 	unsigned projected=0;
+	unsigned renderFrame=0,renderRate=0;
+	int64_t firstDeadline=0;
+
+	// Signed time remaining to the projected pulse, in sample frames.
+	// Keep fractional microseconds until the final rounding to a sample.
+	int64_t framesToPulse() const
+	{
+		const int64_t units=1000000LL*window.resolution;
+		const int64_t delay=firstDeadline+window.deadline;
+		return delay<=0 ? 0 : (delay*renderRate+units-1)/units-renderFrame;
+	}
 
 	void receiveLink()
 	{
@@ -55,6 +66,7 @@ class MidiStream
 		pulses.store(0);
 		window={};
 		projected=0;
+		renderRate=0;
 		offset=interval=elapsedFrames=beatTicks=0;
 	}
 
@@ -163,6 +175,17 @@ public:
 	{
 		if (linkIn && running) linkQueue->publish(count,next);
 	}
+	void beginLinkBuffer(uint64_t presentation,unsigned buffered,unsigned rate)
+	{
+		if (!linkQueue) return;
+		// Freeze one projection across the whole callback. Frames left
+		// over from the previous mixer packet already have their audio.
+		receiveLink();
+		renderFrame=buffered;
+		renderRate=rate;
+		const uint32_t origin=presentation ? uint32_t(presentation) : readMicros();
+		firstDeadline=int64_t(int32_t(window.origin-origin))*window.resolution;
+	}
 	// Publish under the platform's audio exclusion mechanism. All socket
 	// handling and timeline arithmetic happen before entering this method.
 	void scheduleLink(unsigned count,const LinkPulseWindow &next,uint32_t (*micros)())
@@ -179,23 +202,40 @@ public:
 	bool due(bool internal)
 	{
 		if (!external() || !running) return internal;
-		if (linkIn) receiveLink();
+		if (linkIn && !renderRate) receiveLink();
 		if (pulses.load()) {
 			pulses.fetch_sub(1);
 			return true;
 		}
 		if (!linkIn || !window.period || window.deadline>window.end) return false;
-		const uint32_t elapsed=readMicros()-window.origin;
-		if (elapsed>LinkPulseWindow::HorizonUs ||
-		    elapsed*window.resolution<window.deadline) return false;
+		if (renderRate) {
+			if (framesToPulse()>0 || firstDeadline < -int64_t(window.end)) return false;
+		} else {
+			const uint32_t elapsed=readMicros()-window.origin;
+			if (elapsed>LinkPulseWindow::HorizonUs ||
+			    elapsed*window.resolution<window.deadline) return false;
+		}
 		window.deadline+=window.period;
 		++projected;
 		return true;
 	}
+	bool externalTick(unsigned ticks,unsigned frequency,unsigned &frames)
+	{
+		const bool play=advanceTick(ticks,frequency,frames);
+		if (renderRate) {
+			if (window.period && window.deadline<=window.end) {
+				const auto left=framesToPulse();
+				if (left>0 && left<frames) frames=unsigned(left);
+			}
+			renderFrame+=frames;
+		}
+		return play;
+	}
+private:
 	// Map one 24 PPQN pulse to the half-open interval of tracker ticks
 	// it owns. The remainder carries across pulses, even for odd groups
 	// such as 13 rows of 13 ticks. Never advance past the last pulse.
-	bool externalTick(unsigned ticks,unsigned frequency,unsigned &frames)
+	bool advanceTick(unsigned ticks,unsigned frequency,unsigned &frames)
 	{
 		if (!beatTicks || offset>=beatTicks) {
 			if (!due(false)) return false;
@@ -226,6 +266,7 @@ public:
 		elapsedFrames+=frames;
 		return play;
 	}
+public:
 	void trackerTick(unsigned ticks)
 	{
 		if (!running || !divisor || !ticks) return;

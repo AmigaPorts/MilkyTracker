@@ -396,6 +396,13 @@ void PlayerSTD::setMEDClock(unsigned raw)
 	medClockBPM=h.medTempo(raw);
 }
 
+void PlayerSTD::mix(MixerProxy *proxy)
+{
+	if (midi && midi->linkIn && midi->activeClock() && proxy->getProcessingType()==MixerProxy::MixDown)
+		midi->beginLinkBuffer(proxy->outputTimeUs,getBufferedFrames(),getMixFrequency());
+	PlayerBase::mix(proxy);
+}
+
 mp_uint32 PlayerSTD::mixTick(mp_uint32 index, mp_uint32 frames)
 {
 	// Four-voice OctaMED runs on the CIA. SPD 231, for example, needs

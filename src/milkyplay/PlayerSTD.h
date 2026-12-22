@@ -506,6 +506,7 @@ public:
 							  StatusEventListener* statusEventListener = NULL);
 
 	virtual			~PlayerSTD();
+	void mix(MixerProxy *proxy) override;
 	// Set before starting audio. The consumer must outlive the player.
 	void resetTrackVolume(unsigned channel)
 	{

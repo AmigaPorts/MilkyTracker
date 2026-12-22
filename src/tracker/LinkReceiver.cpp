@@ -265,7 +265,12 @@ LinkClock::Step LinkReceiver::service(int64_t now,bool playing,bool followTransp
 	if (outputPeriod && clock.participating() && clock.sessionPeriod()!=outputPeriod &&
 	    LinkClock::validPeriod(outputPeriod))
 		setPeriod(outputPeriod,now);
-	auto step=clock.advance(now,playing,followTransport,quantum);
+#ifdef AMIGA_ARCH
+	constexpr bool preroll=false;
+#else
+	constexpr bool preroll=true;
+#endif
+	auto step=clock.advance(now,playing,followTransport,quantum,preroll);
 #ifndef AMIGA_ARCH
 	// Let the SDK count and measure this follower. Reply on the route
 	// to the actual peer, preserving the incoming timeline and transport.

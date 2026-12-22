@@ -209,6 +209,50 @@ void delayedFrames()
 uint32_t audioNow;
 uint32_t readTime() { return audioNow; }
 
+void preroll()
+{
+	for (unsigned resolution : {12u,24u,48u}) {
+		LinkClock clock;
+		CHECK(receive(clock,alive(480000,0,0,true,1200000),0));
+		lock(clock);
+		clock.setResolution(resolution);
+		CHECK(!clock.advance(host+1700000,false,true,4,true).prepare);
+		const auto ready=clock.advance(host+1840000,false,true,4,true);
+		CHECK(ready.prepare && !ready.start && !ready.pulses);
+		MidiStream stream(false,true,1);
+		stream.linkIn=true;
+		stream.useLinkQueue(readTime);
+		stream.start();
+		stream.publishLink(ready.pulses,ready.window);
+		// The driver requests a buffer 12 ms ahead. It already holds
+		// 31 frames from the preceding packet. The bar falls at frame 480.
+		audioNow=uint32_t(host+1898000);
+		stream.beginLinkBuffer(host+1910000,31,48000);
+		unsigned frames=1024,msg;
+		CHECK(!stream.externalTick(24,48000,frames) && frames==449);
+		CHECK(!stream.pop(msg));
+		frames=575;
+		CHECK(stream.externalTick(24,48000,frames));
+		CHECK(stream.pop(msg) && msg==0xfa000000);
+		CHECK(stream.pop(msg) && msg==0xf8000000 && !stream.pop(msg));
+		const auto bar=clock.advance(host+1920000,true,true,4,true);
+		CHECK(!bar.prepare && !bar.start && bar.pulses==1);
+		stream.publishLink(bar.pulses,bar.window);
+		// Publication of the same pulse at wall time cannot replay it.
+		stream.beginLinkBuffer(host+1925000,0,48000);
+		frames=64;
+		CHECK(!stream.externalTick(24,48000,frames) && !stream.pop(msg));
+	}
+	LinkClock clock;
+	CHECK(receive(clock,alive(480000,0,0,true,1200000),0));
+	lock(clock);
+	CHECK(clock.advance(host+1840000,false,true,4,true).prepare);
+	CHECK(receive(clock,alive(480000,0,0,false,3900000,1860000),1860000));
+	const auto cancelled=clock.advance(host+1880000,true,true,4,true);
+	CHECK(cancelled.stop && !cancelled.pulses && !cancelled.window.period);
+	CHECK(!clock.advance(host+1920000,false,true,4,true).start);
+}
+
 void audioDeadlines()
 {
 	LinkClock clock;
@@ -594,6 +638,7 @@ int main()
 	launchGrid();
 	scaledTempo();
 	delayedFrames();
+	preroll();
 	audioDeadlines();
 	desktopClock();
 	scheduledStop();

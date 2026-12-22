@@ -30,6 +30,7 @@
 #ifndef __MIXER_PROXY_H__
 #define __MIXER_PROXY_H__
 
+#include <cstdint>
 #include "MilkyPlayTypes.h"
 
 #include <string.h>
@@ -61,6 +62,9 @@ protected:
 	mp_uint32 			sampleShift;
 
 public:
+	// Presentation time of frame zero in monotonic microseconds.
+	// Drivers without an output timestamp leave this at zero.
+	uint64_t outputTimeUs=0;
 	template <class SampleType>
 	void setBuffer(mp_uint32 idx, SampleType * buffer) {
 		buffers[idx] = buffer;

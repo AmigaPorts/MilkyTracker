@@ -97,7 +97,7 @@ public:
 	bool resumeDevice(Mixable* device);
 	bool isDevicePaused(Mixable* device);
 
-	void mixerHandler(mp_sword* buffer, MixerProxy * mixerProxy = 0);
+	void mixerHandler(mp_sword* buffer, MixerProxy * mixerProxy = 0, uint64_t outputTimeUs = 0);
 
 	// allows to control the loudness of the resulting output stream
 	// by bit-shifting the output *right* (dividing by 2^shift)

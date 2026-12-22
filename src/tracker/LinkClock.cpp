@@ -432,7 +432,7 @@ int64_t LinkClock::tickAt(int64_t now) const
 	return whole*resolutionPerBeat+floorDiv(frac*resolutionPerBeat,int64_t(period)*1000000);
 }
 
-LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport,unsigned quantum)
+LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport,unsigned quantum,bool preroll)
 {
 	Step step={};
 	if (active) expireMembers(now);
@@ -459,6 +459,17 @@ LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport
 	const int64_t grid=int64_t(quantum && quantum<=16 ? quantum : 1)*1000000;
 	const int64_t launch=pending && statePlaying ? -floorDiv(-stateBeat,grid)*grid : stateBeat;
 	const int64_t eventTick=pending ? -floorDiv(-launch*resolutionPerBeat,1000000) : 0;
+	// Reserve time to suspend and restart a desktop mixer. The first
+	// pulse is still due at the boundary, even if polling stalls here.
+	if (preroll && pending && statePlaying && followTransport && !playing &&
+	    tick<eventTick && eventTick-tick<=resolutionPerBeat &&
+	    (eventTick-tick)*period<=int64_t(LinkPulseWindow::HorizonUs)*resolutionPerBeat) {
+		step.prepare=true;
+		step.window.reset=true;
+		nextTick=eventTick;
+		pending=false;
+		armed=playing=true;
+	}
 	if (pending && tick>=eventTick) {
 		pending=false;
 		if (followTransport && !statePlaying) {

@@ -378,7 +378,7 @@ bool MasterMixer::isDevicePaused(Mixable* device)
 	return false;
 }
 
-void MasterMixer::mixerHandler(mp_sword* buffer, MixerProxy * mixerProxy)
+void MasterMixer::mixerHandler(mp_sword* buffer, MixerProxy * mixerProxy, uint64_t outputTimeUs)
 {
 	bool mixDown = buffer && !mixerProxy;
 
@@ -404,6 +404,7 @@ void MasterMixer::mixerHandler(mp_sword* buffer, MixerProxy * mixerProxy)
 	}
 
 	// Lock the mix buffer(s)
+	mixerProxy->outputTimeUs=outputTimeUs;
 	if (!disableMixing)
 		mixerProxy->lock(bufferSize, sampleShift);
 

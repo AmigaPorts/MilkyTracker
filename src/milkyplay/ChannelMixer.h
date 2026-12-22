@@ -422,6 +422,7 @@ public:
 	virtual			~ChannelMixer();
 
 	mp_uint32		getMixBufferSize() const { return mixBufferSize; }
+	mp_uint32		getBufferedFrames() const { return lastBeatRemainder; }
 
 	// A player with a sample clock can end a slice inside a beat packet.
 	// The packet index used by position and envelope displays stays fixed.

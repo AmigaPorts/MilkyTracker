@@ -10,6 +10,9 @@
 #else
 #include <chrono>
 #include <cstdio>
+#ifdef __APPLE__
+#include <CoreAudio/HostTime.h>
+#endif
 #endif
 
 namespace {
@@ -40,8 +43,13 @@ int64_t currentTime()
 #else
 int64_t currentTime()
 {
+#ifdef __APPLE__
+	// Match the output timestamps supplied by AudioDeviceIOProc.
+	return AudioConvertHostTimeToNanos(AudioGetCurrentHostTime())/1000;
+#else
 	using namespace std::chrono;
 	return duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
+#endif
 }
 #endif
 }
@@ -162,7 +170,7 @@ bool TrackerLink::service(PlayerController &player)
 	auto *stream=player.midiStream();
 	// A background document must not be left waiting on a frozen timeline.
 	if (current && current!=&player) {
-		if (current->isPlaying()) current->stop();
+		if (current->isPlaying() || current->linkPreroll) current->stop();
 		current->followLink(false);
 		detach(*current);
 	}
@@ -186,9 +194,15 @@ bool TrackerLink::service(PlayerController &player)
 		player.stop();
 		return true;
 	}
-	const auto step=receiver.service(micros,player.isPlaying() && !player.isPlayingRowOnly(),
+	const bool active=player.linkPreroll || (player.isPlaying() && !player.isPlayingRowOnly());
+	const auto step=receiver.service(micros,active,
 		directions.receive,output ? LinkClock::scaledPeriod(player.songPeriod(),ratio) : 0,player.linkLaunch.quantum);
-	if (step.start) player.startLinkSong(LinkClock::resolution(ratio,false));
+	if (step.start || step.prepare) {
+		player.startLinkSong(LinkClock::resolution(ratio,false));
+		player.linkPreroll=step.prepare && player.isPlaying();
+	}
+	const bool launched=player.linkPreroll && step.pulses;
+	if (launched) player.linkPreroll=false;
 #ifdef AMIGA_ARCH
 	// Single-CPU OS3. Publish one consistent window to the audio interrupt.
 	Disable();
@@ -206,5 +220,5 @@ bool TrackerLink::service(PlayerController &player)
 		}
 		player.stop();
 	}
-	return step.start || step.stop;
+	return step.start || launched || step.stop;
 }

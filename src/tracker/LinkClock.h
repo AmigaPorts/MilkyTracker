@@ -15,7 +15,7 @@ public:
 		uint16_t port;
 	};
 	struct Step {
-		bool start,stop;
+		bool start,stop,prepare;
 		unsigned pulses;
 		LinkPulseWindow window;
 	};
@@ -73,7 +73,7 @@ public:
 	unsigned pulsesBeforeStop(int64_t now) const;
 	bool announcement(int64_t now,Reply &reply,bool leaving=false);
 	bool pong(const uint8_t *bytes,size_t size,Endpoint from,int64_t now,Reply &reply) const;
-	Step advance(int64_t now,bool playing,bool followTransport,unsigned quantum=1);
+	Step advance(int64_t now,bool playing,bool followTransport,unsigned quantum=1,bool preroll=false);
 	unsigned bpm() const { return locked ? (60000000+period/2)/period : 0; }
 	void disarm() { armed=false; }
 

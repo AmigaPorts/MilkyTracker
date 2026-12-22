@@ -478,6 +478,9 @@ void PlayerController::playSong(mp_sint32 startIndex, mp_sint32 rowPosition, boo
 		this->muteChannels[i] = muteChannels[i];
 	}
 	player->restart(startIndex, rowPosition, false, panning);
+#ifdef MILKY_LINK
+	linkPreroll=false;
+#endif
 	if (loopRows) player->setRowLoop(startIndex,rowPosition,loopRows);
 	if (midi) midi->start(startIndex || rowPosition);
 	player->setIdle(false);
@@ -562,6 +565,7 @@ void PlayerController::stopInternal(bool bResetMainVolume,bool userCommand)
 #ifdef MILKY_LINK
 	const bool localStop=userCommand && midi && midi->linkIn && isPlaying() && !playRowOnly;
 	const unsigned finalClocks=localStop ? TrackerLink::sendTransport(*this,false) : 0;
+	linkPreroll=false;
 #endif
 	if (!suspended)
 		criticalSection->enter(false);
@@ -755,6 +759,9 @@ void PlayerController::restartPlaying()
 
 bool PlayerController::isPlaying() const
 {
+#ifdef MILKY_LINK
+	if (linkPreroll) return false;
+#endif
 	if (!player)
 		return false;
 
