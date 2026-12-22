@@ -265,6 +265,9 @@ int main()
 		{BlockPage,Width4,342,23},{BlockPage,Width16,441,23},
 		{BlockPage,SplitBlock,390,56},{BlockPage,JoinBlock,431,56},{EditPage,PickNote,264,57},
 		{InstrumentPage,InstrumentMidi,330,23},{InstrumentPage,FineUp,301,41},
+		{InstrumentPage,PitchDown,209,41},{InstrumentPage,PitchUp,225,41},
+		{InstrumentPage,FineDown,285,41},{InstrumentPage,LevelDown,431,56},
+		{InstrumentPage,LevelUp,449,56},{InstrumentPage,LastUsedInstrument,148,34},
 		{MiscPage,ResetColors,180,28},{VolumePage,TrackDown1,107,56},
 		{TransposePage,AffectTracks,248,22},{TransposePage,AffectCurrent,440,22},
 		{TransposePage,SourceNote,187,34},{TransposePage,TargetNote,256,34},
@@ -313,6 +316,39 @@ int main()
 			CHECK(!std::strcmp(field->getItem(0),"125"));
 			send(VK_ESCAPE);
 			CHECK(!field->isEditing() && !std::strcmp(field->getItem(0),"256"));
+		}
+		if (i==InstrumentPage) {
+			MEDInstrumentView ins={32,"sample one",{}};
+			ins.details.level=42;
+			ins.details.length=6200;
+			ins.details.pitch=-7;
+			ins.details.fine=-3;
+			ins.details.hold=5;
+			ins.details.decay=7;
+			ins.update(page);
+			screen.paint();
+			CHECK(display.pixel(13,18)==shadow && display.pixel(14,18)==light);
+			CHECK(!std::strcmp(label(commands.base+InstrumentNumber)->getText(),"10"));
+			CHECK(!std::strcmp(label(commands.base+InstrumentLength)->getText(),"  6200"));
+			CHECK(!std::strcmp(label(commands.base+LevelValue)->getText(),"42/2A"));
+			CHECK(static_cast<PPSlider *>(page.find(SampleLevel))->getCurrentValue()==42);
+			auto field=[&](int id) { return static_cast<PPListBox *>(page.find(id))->getItem(0); };
+			CHECK(!std::strcmp(field(InstrumentName),"sample one"));
+			CHECK(!std::strcmp(field(SamplePitch),"-7") && !std::strcmp(field(SampleFine),"-3"));
+			CHECK(!std::strcmp(field(SampleHold),"5") && !std::strcmp(field(SampleDecay),"7"));
+			CHECK(key(commands.base+Samples)->isPressed());
+			auto next=ins;
+			next.details.kind=InstrumentView::Hybrid;
+			next.details.length=1048576;
+			next.update(page,&ins);
+			CHECK(!std::strcmp(label(commands.base+InstrumentLength)->getText()," 1024K"));
+			CHECK(!key(commands.base+Samples)->isPressed());
+#ifdef SYNTH
+			CHECK(key(commands.base+MEDHybrid)->isPressed());
+#endif
+			CHECK(MEDInstrumentView::pitchStep(false)==1 && MEDInstrumentView::pitchStep(true)==12);
+			CHECK(MEDInstrumentView::repeats(PitchDown) && MEDInstrumentView::repeats(LevelUp));
+			CHECK(!MEDInstrumentView::repeats(ClearInstrument));
 		}
 		if (i==VolumePage) {
 			MEDVolumeView volume={0,15,42,{}};

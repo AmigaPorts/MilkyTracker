@@ -26,6 +26,56 @@ void buildMEDWelcomeLayout(TrackerUI &ui)
 
 using namespace TrackerActions;
 
+// v4 hunk 9+$40c marks repeating controls. Shift changes the
+// transpose increment in 16+$2128, independently of finetune.
+bool MEDInstrumentView::repeats(int action)
+{
+	return action==PrevInstrument || action==NextInstrument ||
+	       action==PitchDown || action==PitchUp || action==FineDown || action==FineUp ||
+	       action==LevelDown || action==LevelUp;
+}
+
+void MEDInstrumentView::update(TrackerUIUpdates &ui,const MEDInstrumentView *old) const
+{
+	char text[24];
+	if (!old || number!=old->number) {
+		text[0]=instrumentDigit(number>>5);
+		text[1]=instrumentDigit(number);
+		text[2]=0;
+		ui.setLabel(InstrumentNumber,text);
+	}
+	if (!old || std::strcmp(name,old->name)) ui.setLabel(InstrumentName,name);
+	const auto &s=details;
+	const auto &last=old ? old->details : details;
+	if (!old || s.length!=last.length) {
+		if (s.length>999999) std::snprintf(text,sizeof(text),"%5uK",s.length/1024);
+		else if (s.length) std::snprintf(text,sizeof(text),"%6u",s.length);
+		else std::strcpy(text,"     -");
+		ui.setLabel(InstrumentLength,text);
+	}
+	auto set=[&](Action id,int value,int previous) {
+		if (old && value==previous) return;
+		std::snprintf(text,sizeof(text),"%d",value);
+		ui.setLabel(id,text);
+	};
+	set(LoopStart,s.start,last.start);
+	set(LoopLength,s.repeat,last.repeat);
+	set(SamplePitch,s.pitch,last.pitch);
+	set(SampleFine,s.fine,last.fine);
+	set(SampleHold,s.hold,last.hold);
+	set(SampleDecay,s.decay,last.decay);
+	if (!old || s.kind!=last.kind) {
+		ui.select(Samples,s.kind==InstrumentView::Sample);
+		ui.select(MEDSynth,s.kind==InstrumentView::Synth);
+		ui.select(MEDHybrid,s.kind==InstrumentView::Hybrid);
+	}
+	if (!old || s.level!=last.level) {
+		std::snprintf(text,sizeof(text),"%02d/%02X",s.level,unsigned(s.level));
+		ui.setLabel(LevelValue,text);
+		ui.setValue(SampleLevel,s.level,64);
+	}
+}
+
 void MEDTransposeView::update(TrackerUIUpdates &ui,const MEDTransposeView *old) const
 {
 	char text[16];
@@ -500,41 +550,45 @@ void buildMEDPageLayout(TrackerUI &ui,Action page)
 		ui.create({U::Entry,SetAnnotation,50,51,408,11,"",U::ClassicBevel|U::InsetFrame});
 		break;
 	}
-	case InstrumentPage:
-		text(InstrumentNumber,12,18,20,10,"");
-		entry(InstrumentName,32,18,280,10);
-		key(InstrumentMidi,312,18,60,10,"MIDI");
-		key(FirstInstrument,12,28,31,11,"|<");
-		key(PrevInstrument,43,28,31,11,"",U::Left);
-		key(NextInstrument,74,28,31,11,"",U::Right);
-		key(LastInstrument,105,28,31,11,">|");
-		key(LastUsedInstrument,136,28,22,11,">>");
-		key(ClearInstrument,12,39,44,11,"CLEAR");
-		key(LoadInstrument,56,39,102,11,"LOAD INSTR");
-		ui.create({U::Panel,PitchGroup,158,28,84,22,"",0});
+	case InstrumentPage: {
+		const unsigned frame=U::RaisedFrame|U::CenterText;
+		const unsigned keyFace=U::ClassicBevel;
+		const unsigned caption=U::ClassicCaption|U::Caption;
+		text(InstrumentNumber,12,18,20,10,"",frame);
+		ui.create({U::Entry,InstrumentName,32,18,280,10,"",U::ClassicBevel|U::RaisedFrame});
+		key(InstrumentMidi,312,18,60,10,"MIDI",keyFace);
+		key(FirstInstrument,12,28,31,11,"|<",keyFace);
+		key(PrevInstrument,43,28,31,11,"",keyFace|U::Left);
+		key(NextInstrument,74,28,31,11,"",keyFace|U::Right);
+		key(LastInstrument,105,28,31,11,">|",keyFace);
+		key(LastUsedInstrument,136,28,22,11,">>",keyFace);
+		key(ClearInstrument,12,39,44,11,"CLEAR",keyFace|U::Compact);
+		key(LoadInstrument,56,39,102,11,"LOAD INSTR",keyFace|U::Compact);
+		ui.create({U::Panel,PitchGroup,158,28,84,22,"",U::RaisedFrame|U::ClassicBevel});
 		ui.endPanel();
-		ui.create({U::Panel,FineGroup,242,28,76,22,"",0});
+		ui.create({U::Panel,FineGroup,242,28,76,22,"",U::RaisedFrame|U::ClassicBevel});
 		ui.endPanel();
-		text(None,318,28,26,11,"HLD:");
-		entry(SampleHold,344,28,28,11);
-		text(None,318,39,26,11,"DEC:");
-		entry(SampleDecay,344,39,28,11);
-		text(None,372,18,32,10,"LEN:");
-		text(InstrumentLength,404,18,52,10,"");
-		text(None,372,28,32,11,"REP:");
-		entry(LoopStart,404,28,52,11);
-		text(None,372,39,32,11,"RPL:");
-		entry(LoopLength,404,39,52,11);
-		text(None,11,50,36,13,"TYPE:");
-		key(Samples,47,50,50,13,"SAMPLE");
-		key(MEDSynth,97,50,50,13,"SYNTH");
-		key(MEDHybrid,147,50,50,13,"HYBRID");
-		text(None,197,50,37,13,"VOL:");
-		text(LevelValue,234,50,50,13,"");
+		text(None,318,28,26,11,"HLD:",caption);
+		ui.create({U::Entry,SampleHold,344,28,28,11,"",U::ClassicBevel|U::InsetFrame});
+		text(None,318,39,26,11,"DEC:",caption);
+		ui.create({U::Entry,SampleDecay,344,39,28,11,"",U::ClassicBevel|U::InsetFrame});
+		text(None,372,18,32,10,"LEN:",caption);
+		text(InstrumentLength,404,18,52,10,"",frame);
+		text(None,372,28,32,11,"REP:",caption);
+		ui.create({U::Entry,LoopStart,404,28,52,11,"",U::ClassicBevel|U::RaisedFrame});
+		text(None,372,39,32,11,"RPL:",caption);
+		ui.create({U::Entry,LoopLength,404,39,52,11,"",U::ClassicBevel|U::RaisedFrame});
+		text(None,11,50,36,13,"TYPE:",caption);
+		key(Samples,47,50,50,13,"SAMPLE",keyFace|U::Caption);
+		key(MEDSynth,97,50,50,13,"SYNTH",keyFace|U::Compact);
+		key(MEDHybrid,147,50,50,13,"HYBRID",keyFace|U::Caption);
+		text(None,197,50,37,13,"VOL:",caption);
+		text(LevelValue,234,50,50,13,"",frame);
 		ui.create({U::Slider,SampleLevel,284,50,138,13,"Sample volume",U::ClassicBevel,&volume});
-		key(LevelDown,422,50,18,13,"",U::Left);
-		key(LevelUp,440,50,18,13,"",U::Right);
+		key(LevelDown,422,50,18,13,"",keyFace|U::Left);
+		key(LevelUp,440,50,18,13,"",keyFace|U::Right);
 		break;
+	}
 	case MiscPage:
 		text(None,13,20,11,10,"R");
 		text(None,13,30,11,10,"G");
@@ -567,16 +621,17 @@ void buildMEDPageLayout(TrackerUI &ui,Action page)
 		key(ConfirmMisc,340,51,118,12,"^  CONFIRM  ^");
 		break;
 	case PitchGroup: case FineGroup: {
+		const unsigned keyFace=U::ClassicBevel,caption=U::ClassicCaption|U::Caption;
 		const bool pitch=page==PitchGroup;
 		if (pitch) {
-			text(None,160,29,80,7,"TRANSPOSE");
-			entry(SamplePitch,164,36,36,11);
+			text(None,160,29,80,7,"TRANSPOSE",caption);
+			ui.create({U::Entry,SamplePitch,164,36,36,11,"",U::ClassicBevel|U::InsetFrame});
 		} else {
-			text(None,244,29,72,7,"FINETUNE");
-			entry(SampleFine,248,36,28,11);
+			text(None,244,29,72,7,"FINETUNE",caption);
+			ui.create({U::Entry,SampleFine,248,36,28,11,"",U::ClassicBevel|U::InsetFrame});
 		}
-		key(pitch?PitchDown:FineDown,pitch?200:276,36,18,11,"-");
-		key(pitch?PitchUp:FineUp,pitch?218:294,36,18,11,"+");
+		key(pitch?PitchDown:FineDown,pitch?200:276,36,18,11,"-",keyFace);
+		key(pitch?PitchUp:FineUp,pitch?218:294,36,18,11,"+",keyFace);
 		break;
 	}
 	case SaveFormatGroup:

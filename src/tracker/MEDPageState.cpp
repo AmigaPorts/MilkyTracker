@@ -193,6 +193,7 @@ bool MEDPageState::programCommand(PatternEditor &edit,Action action)
 
 InstrumentView MEDPageState::instrumentDetails(ModuleEditor *editor)
 {
+	static_assert(int(ModuleEditor::MAX_INSTEXT)==int(MEDInstrumentView::NameLength),"Instrument name field size");
 	InstrumentView result={};
 	const int i=editor->getCurrentInstrumentIndex();
 	auto &s=*editor->getSampleEditor();

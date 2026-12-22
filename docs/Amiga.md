@@ -315,9 +315,9 @@ first or last page.
 | EDIT → PICK | NOTE captures the current cell. Shift-click a second cell to select a rectangle, then use RANGE to capture it. BUF takes a copy of the BLOCK clipboard |
 | EDIT → CLR | Clear the selected programmed key. The arrows cycle through keys 0–9. L.ALT and R.ALT select effect modifiers |
 | INSTR | Select the first, previous, next, last or last populated instrument. Edit the name and press Return to apply |
-| INSTR → TRANSPOSE, FINETUNE | Step in semitones or sixteenths of a semitone. Shift-click transpose for an octave |
+| INSTR → TRANSPOSE, FINETUNE | Step in semitones or sixteenths of a semitone. Hold a button to repeat. Shift-click transpose for an octave |
 | INSTR → LEN, REP, RPL | Read sample length, set loop start and set repeat length in sample frames. Zero repeat length disables looping |
-| INSTR → HLD, DEC | Set MED Hold and Decay (0–127). An active custom envelope is protected |
+| INSTR → HLD, DEC | Set MED Hold and Decay (0–127) even if the loaded sample has Hold disabled. An active custom envelope is protected |
 | INSTR → VOL | Set sample volume from 0 to 64. The display shows decimal and hexadecimal values |
 | INSTR → SAMPLE | Open the sample editor for the selected slot |
 | INSTR → SYNTH, HYBRID | Edit a live MED program. SYNTH requires a fully looped even-length 8-bit waveform. HYBRID accepts PCM as wave zero. Apply commits the change |

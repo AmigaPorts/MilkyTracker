@@ -10,6 +10,16 @@ TrackerUI::Item medToolbarPanel();
 TrackerUI::Item medPageKey(int index);
 TrackerUI::Item medMuteKey(int channel);
 
+struct MEDInstrumentView {
+	enum { NameLength=22, NumericLength=10 };
+	int number;
+	const char *name;
+	TrackerActions::InstrumentView details;
+	void update(TrackerUIUpdates &ui,const MEDInstrumentView *old=nullptr) const;
+	static bool repeats(int action);
+	static int pitchStep(bool shift) { return shift ? 12 : 1; }
+};
+
 // The v4 numeric fields sit inside the frame. Their text baseline and
 // capacity are independent of the platform's preferred control height.
 struct MEDNumberField {
@@ -19,7 +29,8 @@ struct MEDNumberField {
 		left=item.style&TrackerUI::Padded ? 4 : 2;
 		top=item.height-9;
 		width=item.width-2*left;
-		digits=item.id==TrackerActions::SetBlockRows ? 4 :
+		digits=item.id>=TrackerActions::LoopStart && item.id<=TrackerActions::SampleDecay ? int(MEDInstrumentView::NumericLength) :
+		       item.id==TrackerActions::SetBlockRows ? 4 :
 		       item.id==TrackerActions::EchoDistance || item.id==TrackerActions::EchoMinimum ? 3 : 2;
 	}
 };

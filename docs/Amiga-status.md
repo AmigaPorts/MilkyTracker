@@ -63,6 +63,16 @@ filters, note selection, all 25 playback offsets and annotation edits.
 Linux PPUI tests also checked note and instrument replacement, swaps,
 deletion with effects preserved, and a MED round trip with a 70-byte
 annotation. The signed playback shift survives with INFO on or off.
+
+INSTR matched in 29 comparisons including switching instruments, changing
+pitch, finetune and volume, and typing Hold and Decay. The two backends
+now build the nested tuning panels from the same layout. A Linux PPUI
+test saved and reopened Fairlight with pitch −7, finetune −3, volume 42,
+loop start 24, loop length 100, Hold 5 and Decay 7. The first 11 seconds
+of each of the 21 test songs rendered identically before and after the
+envelope fix at 44.1 and 48 kHz. This checks for a regression in the
+editor. The comparison with the original player is tracked separately.
+
 Both backends use the [same octave rules](../src/tracker/MEDShortcuts.h) for samples
 and MIDI instruments. The tests compared native bitplanes with the
 PPUI framebuffer. They cover the toolbar

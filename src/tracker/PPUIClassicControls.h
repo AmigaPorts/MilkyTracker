@@ -24,7 +24,7 @@ namespace PPUIClassic
 {
 using U=TrackerUI;
 
-inline void bevel(PPGraphicsAbstract &g,PPPoint p,PPSize size,bool inset)
+inline void bevel(PPGraphicsAbstract &g,PPPoint p,PPSize size,bool inset,bool squareCorner=false)
 {
 	const auto &light=TrackerConfig::colorPatternEditorNote;
 	const auto &shadow=TrackerConfig::colorPatternEditorCursorLine;
@@ -36,7 +36,7 @@ inline void bevel(PPGraphicsAbstract &g,PPPoint p,PPSize size,bool inset)
 	g.setColor(inset ? light : shadow);
 	g.drawHLine(x,right-1,bottom-1);
 	g.drawVLine(y,bottom-1,x);
-	g.drawVLine(y+1,bottom-1,x+1);
+	g.drawVLine(y+(squareCorner ? 0 : 1),bottom-1,x+1);
 }
 
 class Panel final : public PPContainer
@@ -236,9 +236,11 @@ class Label final : public PPStaticText
 	unsigned style;
 	PPSize bounds;
 	const U::Bitmap *bitmap;
+	bool squareCorner;
 public:
 	Label(int id,PPScreen *screen,const U::Item &item)
-		:PPStaticText(id,screen,nullptr,PPPoint(item.x,item.y),item.text),style(item.style),bounds(item.width,item.height),bitmap(item.bitmap) {}
+		:PPStaticText(id,screen,nullptr,PPPoint(item.x,item.y),item.text),style(item.style),
+		 bounds(item.width,item.height),bitmap(item.bitmap),squareCorner(item.id==TrackerActions::InstrumentNumber) {}
 	// PPStaticText measures its default font even when the caption is
 	// narrower. Decorative labels must never intercept adjacent gadgets.
 	bool isActive() const override { return false; }
@@ -246,7 +248,7 @@ public:
 	{
 		if (!isVisible()) return;
 		g->setRect(location.x,location.y,location.x+bounds.width,location.y+bounds.height);
-		if (style&(U::RaisedFrame|U::InsetFrame)) bevel(*g,location,bounds,style&U::InsetFrame);
+		if (style&(U::RaisedFrame|U::InsetFrame)) bevel(*g,location,bounds,style&U::InsetFrame,squareCorner);
 		g->setColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
 		if (bitmap) paintBitmap(*g,*bitmap,location,bounds);
 		else if (style&U::CenterText) {
@@ -263,20 +265,25 @@ public:
 class Entry final : public PPListBox
 {
 	MEDNumberField field;
-	bool inset,numeric;
+	bool inset,numeric,signedNumber;
 public:
 	Entry(int id,PPScreen *screen,EventListenerInterface *events,const U::Item &item)
 		:PPListBox(id,screen,events,PPPoint(item.x,item.y),PPSize(item.width,item.height),true,true,false),
-		 field(item),inset(item.style&U::InsetFrame),numeric(item.id!=TrackerActions::SetAnnotation)
+		 field(item),inset(item.style&U::InsetFrame),numeric(item.id!=TrackerActions::SetAnnotation && item.id!=TrackerActions::InstrumentName),
+		 signedNumber(item.id==TrackerActions::SamplePitch || item.id==TrackerActions::SampleFine)
 	{
-		setMaxEditSize(numeric ? field.digits : int(MEDTransposeView::AnnotationLength));
+		setMaxEditSize(numeric ? field.digits : item.id==TrackerActions::InstrumentName ?
+		               int(MEDInstrumentView::NameLength) : int(MEDTransposeView::AnnotationLength));
 	}
 	pp_int32 dispatchEvent(PPEvent *event) override
 	{
 		if (numeric && isEditing() && event->getID()==eKeyChar && event->getDataSize()) {
 			const auto code=event->getDataSize()==1 ? *static_cast<const pp_uint8 *>(event->getDataPtr()) :
 			                *static_cast<const pp_uint16 *>(event->getDataPtr());
-			if (code<'0' || code>'9') return 0;
+			if (code<'0' || code>'9') {
+				if (!signedNumber || code!='-' || getEditColumn()!=0 ||
+				    (getNumItems() && getItem(0).length() && getItem(0)[0]=='-')) return 0;
+			}
 		}
 		if (isEditing() && event->getID()==eKeyDown && event->getDataSize()>=sizeof(pp_uint16)) {
 			switch (*static_cast<const pp_uint16 *>(event->getDataPtr())) {

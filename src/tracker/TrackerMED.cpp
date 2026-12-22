@@ -465,29 +465,9 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 		case TransposePage:
 			state.transposeView(m).update(p);
 			break;
-		case InstrumentPage: {
-			auto v=state.instrumentDetails(&doc);
-			buf[0]=instrumentDigit(view.ins>>5);
-			buf[1]=instrumentDigit(view.ins);
-			buf[2]=0;
-			p.setLabel(InstrumentNumber,buf);
-			p.put(InstrumentName,view.instrument);
-			std::snprintf(buf,sizeof(buf),"%u",v.length);
-			p.setLabel(InstrumentLength,buf);
-			p.number(SamplePitch,v.pitch);
-			p.number(SampleFine,v.fine);
-			p.number(SampleHold,v.hold);
-			p.number(SampleDecay,v.decay);
-			p.number(LoopStart,v.start);
-			p.number(LoopLength,v.repeat);
-			p.setValue(SampleLevel,v.level,64);
-			std::snprintf(buf,sizeof(buf),"%d",v.level);
-			p.setLabel(LevelValue,buf);
-			p.select(Samples,v.kind==InstrumentView::Sample);
-			p.select(MEDSynth,v.kind==InstrumentView::Synth);
-			p.select(MEDHybrid,v.kind==InstrumentView::Hybrid);
+		case InstrumentPage:
+			MEDInstrumentView{view.ins,view.instrument,state.instrumentDetails(&doc)}.update(p);
 			break;
-		}
 		case EditPage: {
 			const auto &program=state.program;
 			const int key=program.current();
@@ -1006,7 +986,7 @@ public:
 		int instrument=doc.getCurrentInstrumentIndex();
 		char text[64];
 		if (instrument>=0 && instrument<doc.getNumInstruments())
-			doc.getInstrumentName(instrument,next.instrument,22);
+			doc.getInstrumentName(instrument,next.instrument,ModuleEditor::MAX_INSTEXT);
 		const int width=tracks();
 		syncGridWidth(width);
 		const int bank=doc.getPatternEditor()->getCursor().channel&~15;
@@ -1128,6 +1108,8 @@ public:
 			const int command=id-pageBase-stride*(active-PlayPage);
 			if (active==VolumePage) {
 				if (MEDVolumeView::arrow(command)<0) return 0;
+			} else if (active==InstrumentPage) {
+				if (!MEDInstrumentView::repeats(command)) return 0;
 			} else if (active!=TransposePage || (command!=PlayTransposeDown && command!=PlayTransposeUp)) return 0;
 		}
 		if (id==welcomeBase+PlayPage) {
@@ -1170,7 +1152,8 @@ public:
 					value=int(n);
 				}
 			}
-		} else if (action==PitchUp || action==PitchDown) value=1;
+		} else if (action==PitchUp || action==PitchDown)
+			value=MEDInstrumentView::pitchStep(getKeyModifier()&KeyModifierSHIFT);
 		if (!child) action=options.resolve(action,value,view);
 		if (child && (action==FileInfo || action==AddPaths || action==RemovePaths || action==NoteB ||
 		              action==EightColumns || action==MouseCursor || action==PTKeys)) {
