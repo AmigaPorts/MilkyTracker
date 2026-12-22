@@ -1,5 +1,7 @@
 #include "AmigaMIDI.h"
 #include "PlayerController.h"
+#include "ModuleEditor.h"
+#include "XModule.h"
 #include "MidiStream.h"
 #include <new>
 #include <cstring>
@@ -28,8 +30,8 @@ void transmit(unsigned msg)
 {
 	unsigned status=msg>>24,key=(msg>>16)&127;
 	auto &bits=sounding[status&15][key/8];
-	if ((status&240)==MS_NoteOn) bits|=1<<(key%8);
-	if ((status&240)==MS_NoteOff) bits&=~(1<<(key%8));
+	if ((status&240)==MS_NoteOn && (msg&0xff00)) bits|=1<<(key%8);
+	else if ((status&240)==MS_NoteOff || (status&240)==MS_NoteOn) bits&=~(1<<(key%8));
 	if ((status&240)==MS_Ctrl && key==64) sustained[status&15]=(msg&0x4000)!=0;
 	if ((status&240)==MS_PitchBend) bent[status&15]=(msg&0xffff00)!=0x4000;
 	PutMidi(sender,msg);
@@ -49,12 +51,27 @@ void silence(bool resetControllers=true)
 	}
 }
 
-void drain(MidiStream &stream)
+void sysex(const unsigned char *data,unsigned)
+{
+	// CAMD's read-only input buffer predates const-correct prototypes.
+	PutSysEx(sender,const_cast<UBYTE *>(data));
+}
+
+void drain(MidiStream &stream,PlayerController *player=nullptr)
 {
 	if (!sender) return;
 	unsigned msg;
 	while (stream.pop(msg)) {
-		if (msg) transmit(msg);
+		if ((msg>>24)==MidiStream::DumpRequest) {
+			// Closing or replacing a document drains pending output without
+			// dereferencing an old bank or sending a different song's data.
+			if (!player || !player->getModuleEditor()) continue;
+			auto *module=player->getModuleEditor()->getModule();
+			unsigned index=(msg>>16)&255;
+			if (module && module->sendMEDDumps && index<module->medDumps.size())
+				module->medDumps[index].send(transmit,sysex);
+		} else if ((msg>>24)==MidiStream::EndDumps) silence();
+		else if (msg) transmit(msg);
 		else silence(false);
 	}
 	if (stream.overflowed()) {
@@ -119,7 +136,7 @@ bool AmigaMIDI::service(PlayerController &player,void *context,NoteHandler handl
 {
 	auto *stream=player.midiStream();
 	if (!stream) return false;
-	drain(*stream);
+	drain(*stream,&player);
 	if (!receiver) return false;
 	bool changed=false;
 	MidiMsg msg;

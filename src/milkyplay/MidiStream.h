@@ -14,6 +14,8 @@ class MidiStream
 	struct Voice { unsigned char channel,key; bool suppress; };
 	Voice voice[Tracks]={};
 	unsigned char instrument[Tracks]={},preset[16]={};
+	unsigned char presetOverride[63]={}; // 0 inherits, 1..129 encode MED presets 0..128
+	bool sentDump=false;
 	// MED keeps these per MIDI channel, shared by all tracks addressing it.
 	unsigned char controller[16]={};
 	short bend[16]={}; // signed offset from centre
@@ -52,6 +54,8 @@ class MidiStream
 	}
 public:
 	enum { InstrumentLevel=256 };
+	// Internal queue markers use status bytes below the MIDI range.
+	enum { DumpRequest=1, EndDumps=2 };
 	bool clockIn;
 	bool linkIn=false;
 	bool external() const { return clockIn || linkIn; }
@@ -141,16 +145,32 @@ public:
 		if (output) {
 			for (unsigned i=0;i<Tracks;++i) release(i,true);
 			// A zero word is an internal request to release older sustained notes.
-			if (deferredOff) enqueue(0);
+			if (deferredOff && !sentDump) enqueue(0);
 			deferredOff=false;
 			for (unsigned ch=0;ch<16;++ch) {
 				if (pedals&(1u<<ch)) control(ch,64,0);
 				if (bend[ch]) pitchBend(ch,0);
 			}
+			if (sentDump) enqueue(EndDumps);
+			sentDump=false;
 			std::memset(controller,0,sizeof controller);
 			std::memset(preset,0,sizeof preset);
+			std::memset(presetOverride,0,sizeof presetOverride);
 			std::memset(instrument,0,sizeof instrument);
 		}
+	}
+	void requestDump(unsigned index)
+	{
+		if (!output || index>255) return;
+		// Only the index crosses the audio queue. CAMD runs on the app task.
+		enqueue(DumpRequest,index);
+		sentDump=true;
+	}
+	void changePreset(unsigned track,unsigned ins,unsigned value)
+	{
+		if (!output || track>=Tracks || value>128) return;
+		if (!ins) ins=instrument[track];
+		if (ins && ins<=63) presetOverride[ins-1]=value+1;
 	}
 	// Called with the original MMD command, after any note on this tick.
 	void medEffect(unsigned track,const MidiRoute *routes,unsigned cmd,unsigned value,bool first)
@@ -203,9 +223,11 @@ public:
 			velocity=level>255 ? 127 : level<2 ? 1 : (level*127+127)/255;
 		}
 		unsigned channel=r.channel-1,key=pitch+11; // tracker C-4 (49) = MIDI 60
-		if (r.preset && r.preset<=128 && r.preset!=preset[channel]) {
-			enqueue(0xc0+channel,r.preset-1);
-			preset[channel]=r.preset;
+		unsigned change=presetOverride[number-1];
+		unsigned program=change ? change-1 : r.preset;
+		if (program && program<=128 && program!=preset[channel]) {
+			enqueue(0xc0+channel,program-1);
+			preset[channel]=program;
 		}
 		enqueue(0x90+channel,key,velocity);
 		voice[track]={r.channel,static_cast<unsigned char>(key),r.suppressOff!=0};

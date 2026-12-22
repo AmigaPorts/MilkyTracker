@@ -327,7 +327,8 @@ The normal keypad map uses the 16 keys from the upper left to the lower
 right of the main four-by-four pad. MAP2 uses the digit keys. In track mode
 decimal mutes the bank and Enter enables it. In instrument mode decimal
 switches banks and Enter selects an instrument by letter A through V.
-MIDI commands, slide generators and the separate PTKEY map are absent.
+The original MIDI keyboard shortcuts, slide generators and separate PTKEY
+map are absent.
 
 ### Default shortcuts
 
@@ -474,12 +475,31 @@ instrument the sample or synth still receives its own effect. For example,
 | 0Exx | Pan |
 | 17xx | Channel volume |
 | 0FFA / 0FFB | Sustain pedal down / up |
+| 1Cxx | Set the instrument's playback preset to 01 through 80 hex. 00 disables program changes for that instrument. |
+| 10xx | Send message xx from the song's MIDI dump bank when enabled. 1000 selects the first message. |
 
 When entering a command, put the routed instrument on that row or on
 an earlier row in the same track and block. The regular one-character
-effect column uses W for 0E, J for 13 and N for 17. Stop releases held
-pedals and centers bends on affected channels. MIDI dump playback (10xx)
-and per-row preset changes (1Cxx) are still unsupported.
+effect column uses W for 0E, J for 13, N for 17, S for 1C and Y for 10.
+1Cxx takes effect before a note on the same row. Without a note it sets
+the preset for the next note using that instrument, including on another
+track. Stop restores the saved preset for subsequent playback, releases
+held pedals and centers bends on affected channels.
+
+#### Embedded MIDI messages
+
+**MIDI dumps can change settings on connected devices.** Output starts
+disabled whenever you load a song. For a trusted song with a message
+bank, open **MIDI sync**, set **Send MED dumps** to 1 and choose **Apply**.
+This requires a CAMD output. The setting applies only to the open song.
+
+10xx uses the MIDI channels in the message itself, so a sample track can
+also trigger it. Messages precede notes on the same tick. The player
+accepts complete MIDI messages, including running status and framed SysEx.
+It skips the entire entry if it contains an incomplete message or a status
+byte inside a SysEx payload. Large SysEx transfers can delay other events
+while CAMD waits for the device. MED saves preserve the bank, names and
+original message bytes even with dump output off. XM export omits them.
 
 #### Clock settings
 

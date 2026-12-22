@@ -5,14 +5,14 @@
 // Preserve its original byte in the pattern and translate only at playback
 // or XM export. In particular 04xx loses bits when converted to vibrato.
 namespace MEDEffect {
-enum { Base=0xa0 };
+enum { Base=0xa0, Dump=Base+0x10, Preset=Base+0x1c };
 inline bool dual(unsigned command,unsigned value)
 {
 	return (!command && value) || (command>=1 && command<=5) || command==0x0a || command==0x0d ||
 	       (command==0x0f && (value==0xfa || value==0xfb)) ||
-	       command==0x13 || command==0x17;
+	       command==0x10 || command==0x13 || command==0x17 || command==0x1c;
 }
-inline bool stored(unsigned effect) { return effect>=Base && effect<=Base+0x17; }
+inline bool stored(unsigned effect) { return effect>=Base && effect<=Preset; }
 
 inline void sample(unsigned char &effect,unsigned char &value)
 {

@@ -53,6 +53,40 @@ struct MED
 		return base ? base + index*stride : NULL;
 	}
 
+	// FileFormat.doc, MMD0exp.dumps. The count is a word but 10xx
+	// addresses only the first 256 entries. Preserve later slots on save.
+	bool readDumps()
+	{
+		if (!expansion || !at(dword(data+32),56)) return true;
+		Offset offset=dword(expansion+52);
+		if (!offset) return true;
+		const Byte *table=at(offset,8);
+		if (!table) return false;
+		unsigned count=word(table);
+		if (!at(offset,8+4*count)) return false;
+		// Avoid expanding aliased offsets into more payload than the file.
+		Offset remaining=size;
+		mod.medDumps.resize(count);
+		for (unsigned i=0;i<count;++i) {
+			Offset entryOffset=dword(table+8+4*i);
+			if (!entryOffset) continue;
+			const Byte *entry=at(entryOffset,10);
+			if (!entry) return false;
+			unsigned ext=word(entry+8);
+			Offset length=dword(entry);
+			if (!at(entryOffset,10+ext) || ext>remaining || length>remaining-ext) return false;
+			remaining-=ext+length;
+			auto &dump=mod.medDumps[i];
+			dump.extension.assign(entry+10,entry+10+ext);
+			if (length) {
+				const Byte *payload=at(dword(entry+4),length);
+				if (!payload) return false;
+				dump.data.assign(payload,payload+length);
+			}
+		}
+		return true;
+	}
+
 	int tempo(unsigned value) const
 	{
 		if (h.med.spd) return h.medTempo(value);
@@ -570,7 +604,7 @@ struct MED
 
 	mp_sint32 read()
 	{
-		if (!song || (dword(data+32) && !expansion)) return MP_LOADER_FAILED;
+		if (!song || (dword(data+32) && !expansion) || !readDumps()) return MP_LOADER_FAILED;
 		h.patnum = word(song+504);
 		h.insnum = song[787];
 		if (!h.patnum || h.patnum > MP_MAXPATTERNS || h.insnum > 63 || !orders())

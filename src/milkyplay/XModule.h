@@ -40,6 +40,7 @@
 #include "SamplePool.h"
 #include "MEDSynth.h"
 #include "MidiRoute.h"
+#include "MEDMidiDump.h"
 #include "MEDNotation.h"
 #include <vector>
 
@@ -691,6 +692,8 @@ public:
 	};
 
 	std::unique_ptr<MEDBank> medBank;
+	std::vector<MEDMidiDump> medDumps;
+	bool sendMEDDumps=false; // per-document opt-in, never persisted
 	// MMD1+ BlockInfo stores one bit per row, least significant bit first.
 	// Keep optional masks out of the byte-copied TXMPattern descriptors.
 	typedef std::vector<mp_uint32> MEDMask;

@@ -58,6 +58,7 @@ private:
 	MidiRoute midi={};
 #ifdef MILKY_CAMD
 	int syncIn=0,clockDiv=0;
+	bool sendDumps=false;
 #endif
 #ifdef MILKY_LINK
 	bool linkIn=false,linkReceive=false,linkSend=false,linkCreate=false;

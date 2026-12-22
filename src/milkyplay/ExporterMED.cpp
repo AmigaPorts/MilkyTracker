@@ -258,6 +258,25 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 	unsigned blocks=b.pointer(16,h.patnum*4);
 	unsigned instruments=b.pointer(24,h.insnum*4);
 	unsigned exp=b.pointer(32,84);
+	// The message bank is part of playback even when song info is omitted.
+	if (!medDumps.empty()) {
+		if (medDumps.size()>65535) return MP_UNSUPPORTED;
+		unsigned table=b.pointer(exp+52,8+4*medDumps.size());
+		b.word(table,medDumps.size());
+		for (unsigned i=0;i<medDumps.size();++i) {
+			const auto &dump=medDumps[i];
+			if (dump.extension.size()>65535 || dump.data.size()>0x7fffffff) return MP_UNSUPPORTED;
+			if (dump.extension.empty() && dump.data.empty()) continue;
+			unsigned entry=b.pointer(table+8+4*i,10+dump.extension.size());
+			b.word(entry+8,dump.extension.size());
+			if (!dump.extension.empty()) memcpy(b.data()+entry+10,dump.extension.data(),dump.extension.size());
+			if (!dump.data.empty()) {
+				b.dword(entry,dump.data.size());
+				unsigned payload=b.pointer(entry+4,dump.data.size());
+				memcpy(b.data()+payload,dump.data.data(),dump.data.size());
+			}
+		}
+	}
 	if (split) for (unsigned i=h.med.channels-4;i<4;++i) b[exp+36+i]=1;
 	if (includeInfo && h.med.hasPalette) {
 		unsigned rgb=b.pointer(exp+32,16);

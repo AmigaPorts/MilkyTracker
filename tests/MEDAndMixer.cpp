@@ -1131,6 +1131,118 @@ void testMEDMidiEffects()
 	CHECK(!stream.pop(msg));
 }
 
+void testMEDMidiMessages()
+{
+	// MMD1 expansion with an empty slot and a named message using running
+	// status followed by a non-commercial SysEx packet.
+	Fixture b(1);
+	b.resize(1536);
+	b.dword(4,b.size());
+	b[68]=3; b[69]=8;
+	b.dword(32,1240); b.dword(1240+52,1340);
+	b.word(1340,2); b.dword(1352,1360);
+	b.dword(1364,1400); b.word(1368,22);
+	std::memcpy(b.data()+1370,"Local MIDI test",15);
+	b[1391]=0x42;
+	const std::vector<mp_ubyte> payload={0xb2,10,33,7,64,0xf0,0x7d,1,2,3,0xf7};
+	b.dword(1360,payload.size());
+	std::copy(payload.begin(),payload.end(),b.begin()+1400);
+	b[970]=0x1c; b[971]=9;     // program on the note row
+	b[974]=0x10; b[975]=1;     // dump on a different, empty track
+	b[64+769]=1;
+	b.word(962,4);
+	b[986]=0x1c; b[987]=18;   // effect-only, inherited instrument
+	b[1000]=2;
+	b[1016]=3; b[1018]=0x1c; // 1C00 leaves current hardware program alone
+
+	XModule m;
+	CHECK(b.load(m)==MP_OK && m.medDumps.size()==2 && !m.sendMEDDumps);
+	CHECK(m.medDumps[0].data.empty() && m.medDumps[1].data==payload);
+	convertForEditor(m,"milkyplay-dumps.xm");
+	CHECK(m.medDumps.size()==2 && m.medDumps[1].data==payload);
+	const char *out="milkyplay-dumps.med";
+	reserveOutput(out);
+	m.sendMEDDumps=true;
+	CHECK(m.saveMEDModule(out,false)==MP_OK && m.loadModule(out)==MP_OK);
+	std::remove(out);
+	CHECK(!m.sendMEDDumps && m.medDumps.size()==2);
+	const auto &dump=m.medDumps[1];
+	CHECK(dump.data==payload && dump.extension.size()==22);
+	CHECK(!std::memcmp(dump.extension.data(),b.data()+1370,22));
+	static std::vector<unsigned> received;
+	static std::vector<mp_ubyte> sysex;
+	auto message=[](unsigned msg) { received.push_back(msg); };
+	auto exclusive=[](const mp_ubyte *bytes,unsigned size) { sysex.assign(bytes,bytes+size); };
+	CHECK(dump.send(message,exclusive));
+	CHECK(received.size()==2 && received[0]==0xb20a2100 && received[1]==0xb2074000);
+	CHECK(sysex.size()==6 && std::equal(sysex.begin(),sysex.end(),payload.begin()+5));
+	received.clear();
+	sysex.clear();
+	MEDMidiDump bad;
+	bad.data=payload;
+	bad.data.pop_back();
+	CHECK(!bad.send(message,exclusive) && received.empty() && sysex.empty());
+	bad.data={0xf0,0x7d,0x80,0xf7};
+	CHECK(!bad.send(message,exclusive));
+	bad.data={0xb0,0x10};
+	CHECK(!bad.send(message,exclusive));
+	bad.data={0x01,0x02};
+	CHECK(!bad.send(message,exclusive));
+
+	for (bool enabled : {false,true}) {
+		m.sendMEDDumps=enabled;
+		struct Output : Paula {
+			BlockTiming beginBlock(const TXMHeader *,unsigned,mp_uint32 &) override { return {1,true}; }
+		} output;
+		MixerProxyHardwareOut proxy(4,&output);
+		MidiStream stream(true,true,0);
+		PlayerSTD player(22050);
+		player.setMidiStream(&stream);
+		player.setBufferSize(512);
+		CHECK(player.startPlaying(&m)==MP_OK);
+		stream.start();
+		auto tick=[&]() {
+			stream.pulse();
+			CHECK(proxy.lock(512,8));
+			player.mix(&proxy);
+			proxy.unlock(NULL);
+		};
+		unsigned msg;
+		auto expect=[&](unsigned word) { CHECK(stream.pop(msg) && msg==word); };
+		tick();
+		if (enabled) expect((MidiStream::DumpRequest<<24)|(1<<16));
+		expect(0xc2080000);
+		expect(0x92307f00);
+		tick();
+		CHECK(!stream.pop(msg));
+		tick();
+		expect(0x82300000);
+		expect(0xc2110000);
+		expect(0x92317f00);
+		tick();
+		expect(0x82310000);
+		expect(0x92327f00);
+		// PlayerController resets the running song with restart on Stop.
+		player.restart();
+		expect(0x82320000);
+		if (enabled) expect(MidiStream::EndDumps<<24);
+		CHECK(!stream.pop(msg));
+		CHECK(m.header.med.midi[0].preset==8);
+		stream.note(0,m.header.med.midi,1,37,255,false);
+		expect(0xc2070000);
+		player.stopPlaying();
+	}
+
+	b.dword(1360,0xffffffff);
+	CHECK(b.load(m)!=MP_OK);
+	b.dword(1360,10); b.dword(1364,b.size()-1);
+	CHECK(b.load(m)!=MP_OK);
+	b.dword(1364,1400); b.word(1368,0xffff);
+	CHECK(b.load(m)!=MP_OK);
+	b.word(1340,0xffff);
+	CHECK(b.load(m)!=MP_OK);
+}
+
 void testClassicMeters()
 {
 	using namespace MUIInterface;
@@ -1837,6 +1949,7 @@ int main(int argc, char **argv)
 	testClassicTempo();
 	testMidi();
 	testMEDMidiEffects();
+	testMEDMidiMessages();
 	testClassicMeters();
 	for (unsigned flags=0;flags<8;++flags) testMEDPlayFlags(flags&1,flags&2,flags&4);
 	testPaulaSplit();

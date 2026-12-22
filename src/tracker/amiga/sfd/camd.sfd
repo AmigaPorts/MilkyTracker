@@ -15,6 +15,8 @@ void RemoveMidiLink(struct MidiLink *link) (a0)
 ==bias 138
 void PutMidi(struct MidiLink *link, LONG message) (a0,d0)
 BOOL GetMidi(struct MidiNode *node, MidiMsg *message) (a0,a1)
+==bias 156
+void PutSysEx(struct MidiLink *link, UBYTE *buffer) (a0,a1)
 ==bias 180
 UBYTE GetMidiErr(struct MidiNode *node) (a0)
 ==end

@@ -25,6 +25,7 @@
 #include "SampleLoaderGeneric.h"
 #include "SongLengthEstimator.h"
 #include "PatternTools.h"
+#include "MEDEffect.h"
 #include "XMFile.h"
 #include "version.h"
 #include <cstdio>
@@ -48,6 +49,7 @@ void cell(char *out, const mp_ubyte *slot, unsigned effects, bool classic, bool 
 		int e=slot[2+j*2], v=slot[3+j*2];
 		if (!e && !v) continue;
 		if (e==XModule::MEDSynthJump) { command=classic?14:32; param=v; }
+		else if (classic && e==MEDEffect::Dump) { command=0x10; param=v; }
 		else if (classic && e==0x30 && v<=1) { command=15; param=0xf9-v; }
 		else if (e==0x1c) { command=9; param=v; }
 		else if (e==0x0c) { command=12; param=(v*64+127)/255; }
@@ -606,6 +608,7 @@ class Session
 					auto *fx=slot+2*pat.effnum;
 					int cmd=fx[0], arg=fx[1];
 					if (cmd==XModule::MEDSynthJump) cmd=14;
+					else if (cmd==MEDEffect::Dump) cmd=0x10;
 					else PatternTools::convertEffectsToFT2(cmd,arg);
 					int &byte=e.column<5?cmd:arg;
 					byte=(e.column&1)?(byte&15)+digit*16:(byte&240)+digit;

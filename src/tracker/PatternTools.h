@@ -67,7 +67,8 @@ public:
 	void setEffect(pp_int32 currentEffectIndex, pp_int32 effect, pp_int32 operand);
 
 	// Wxx in the pattern editor maps to OctaMED's 0Exx waveform jump.
-	enum { MEDWaveJump = 0x20 };
+	// Gxx already sets global volume. Use Yxx for MIDI dump 10xx.
+	enum { MEDWaveJump = 0x20, MEDDump = 0x22 };
 	static void convertEffectsToFT2(pp_int32& eff, pp_int32& op);
 	static void convertEffectsFromFT2(pp_int32& eff, pp_int32& op);
 	void encodeEffect(const XModule *module,pp_int32 previous,pp_int32 &eff,pp_int32 &op,bool classic=false) const;

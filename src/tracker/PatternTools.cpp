@@ -182,7 +182,7 @@ void PatternTools::convertEffectsToFT2(pp_int32& eff, pp_int32& op)
 		return;
 
 	if (MEDEffect::stored(eff)) {
-		eff-=MEDEffect::Base;
+		eff=eff==MEDEffect::Dump ? MEDDump : eff-MEDEffect::Base;
 		return;
 	}
 	pp_uint32 effIn = eff;
@@ -513,6 +513,12 @@ void PatternTools::convertEffectsToFT2(pp_int32& eff, pp_int32& op)
 // Keep imported MED operands editable across block boundaries.
 void PatternTools::encodeEffect(const XModule *module,pp_int32 previous,pp_int32 &eff,pp_int32 &op,bool classic) const
 {
+	if ((classic && eff==0x10) || (!classic && eff==MEDDump)) {
+		if (previous==MEDEffect::Dump || (module && !module->medDumps.empty())) {
+			eff=MEDEffect::Dump;
+			return;
+		}
+	}
 	bool routed=false;
 	if (module && pattern && offset>=0 && pattern->patternData && pattern->channum) {
 		const int stride=pattern->channum*(2+2*pattern->effnum);
@@ -527,7 +533,7 @@ void PatternTools::encodeEffect(const XModule *module,pp_int32 previous,pp_int32
 		eff=XModule::MEDSynthJump;
 		return;
 	}
-	if (MEDEffect::dual(eff,op) && (routed || previous==MEDEffect::Base+eff)) {
+	if (eff!=0x10 && MEDEffect::dual(eff,op) && (routed || previous==MEDEffect::Base+eff)) {
 		eff+=MEDEffect::Base;
 		return;
 	}

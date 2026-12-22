@@ -1791,6 +1791,8 @@ void XModule::fixEnvelopes(TEnvelope* envs, mp_uint32 numEnvs)
 bool XModule::cleanUp()
 {
 	medHighlights.clear();
+	medDumps.clear();
+	sendMEDDumps=false;
 	medBank.reset();
 	if (venvs)
 	{
@@ -2680,6 +2682,8 @@ void XModule::createEmptySong(bool clearPatterns/* = true*/, bool clearInstrumen
 	if (clearPatterns)
 	{
 		medHighlights.clear();
+		medDumps.clear();
+		sendMEDDumps=false;
 #ifdef MILKYTRACKER
 		for (i = 0; i < 256; i++)
 #else

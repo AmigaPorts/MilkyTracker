@@ -2365,6 +2365,18 @@ void PlayerSTD::progressRow()
 	mp_ubyte *row = pattern->patternData+
 						 (pattern->channum*slotsize*rowcnt);
 
+	// OctaMED prioritizes 10xx messages over all notes on the same tick.
+	// A sample track can send one even without a MIDI instrument.
+	if (midi && midi->output && module->sendMEDDumps && ticker<tickSpeed) {
+		for (int ch=0;ch<numChannels;++ch) {
+			if (ticker!=attick[ch] || isChannelMuted(ch)) continue;
+			const auto *fx=row+slotsize*ch+2;
+			for (int e=0;e<numEffects;++e,fx+=2)
+				if (fx[0]==MEDEffect::Dump && fx[1]<module->medDumps.size())
+					midi->requestDump(fx[1]);
+		}
+	}
+
 	//for (mp_sint32 chn=0;chn<1;chn++) {
 	for (mp_sint32 chn=0;chn<numChannels;chn++) {
 
@@ -2389,6 +2401,8 @@ void PlayerSTD::progressRow()
 			for (effcnt = 0; effcnt < numEffects; effcnt++) {
 				chnInf->eff[effcnt] = row[(pp+2)+(effcnt*2)];
 				chnInf->eop[effcnt] = row[(pp+2)+(effcnt*2+1)];
+				if (chnInf->eff[effcnt]==MEDEffect::Preset && midi && !isChannelMuted(chn))
+					midi->changePreset(chn,i,chnInf->eop[effcnt]);
 				MEDEffect::sample(chnInf->eff[effcnt],chnInf->eop[effcnt]);
 				switch (chnInf->eff[effcnt])
 				{

@@ -53,6 +53,7 @@ SynthEditorModel::SynthEditorModel(ModuleEditor &doc,PlayerMaster &audio) :
 	if (controller && controller->midiStream()) {
 		syncIn=controller->midiStream()->clockIn;
 		clockDiv=controller->midiStream()->divisor;
+		sendDumps=doc.getModule()->sendMEDDumps;
 	}
 #endif
 #ifdef MILKY_LINK
@@ -150,6 +151,7 @@ SynthEditorModel::Field SynthEditorModel::toolField(int row) const
 	if (selected==MidiSync) {
 		if (!row) return {"Follow clock",0,1,syncIn,false};
 		if (row==1) return {"Out div (0 off)",0,24,clockDiv,false};
+		if (row==2 && !module.getModule()->medDumps.empty()) return {"Send MED dumps",0,1,sendDumps,false};
 		return {};
 	}
 #endif
@@ -279,7 +281,8 @@ void SynthEditorModel::change(int row,int value)
 #ifdef MILKY_CAMD
 	if (selected==MidiSync) {
 		if (!row) syncIn=value;
-		else clockDiv=value;
+		else if (row==1) clockDiv=value;
+		else if (row==2) sendDumps=value;
 		return;
 	}
 #endif
@@ -349,6 +352,11 @@ void SynthEditorModel::describe(char *text,unsigned size)
 {
 #ifdef MILKY_CAMD
 	if (selected==MidiSync) {
+		if (!module.getModule()->medDumps.empty()) {
+			snprintf(text,size,"%u MED dumps / %s",unsigned(module.getModule()->medDumps.size()),
+				sendDumps ? "can change device settings" : "output disabled");
+			return;
+		}
 		snprintf(text,size,"Clock in %s / out %s",syncIn?"on":"off",
 			!clockDiv?"off":clockDiv==1?"normal":clockDiv==2?"half speed":"divided");
 		return;
@@ -502,7 +510,10 @@ const char *SynthEditorModel::apply()
 		auto *controller=module.getPlayerController();
 		if (!controller || !controller->midiStream()) return "Start MilkyTracker with CAMD.";
 		if (syncIn && controller->midiStream()->linkIn) return "Turn off Link first.";
-		return AmigaMIDI::configure(*controller,syncIn,clockDiv) ? NULL : "Check MIDIIN and MIDIOUT.";
+		if (sendDumps && !controller->midiStream()->output) return "MED dumps require MIDIOUT.";
+		if (!AmigaMIDI::configure(*controller,syncIn,clockDiv)) return "Check MIDIIN and MIDIOUT.";
+		module.getModule()->sendMEDDumps=sendDumps;
+		return NULL;
 	}
 #endif
 #ifdef MILKY_LINK
