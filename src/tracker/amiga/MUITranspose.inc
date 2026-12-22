@@ -68,38 +68,38 @@ public:
 		prepareSymbols();
 		text=bindControl(MUI_NewObject(MUIC_String,NoFrame,InnerSpacing(0,0),MUIA_Font,(ULONG)font,
 			MUIA_String_MaxLen,71,MUIA_CycleChain,TRUE,TAG_DONE),SetAnnotation,MUIA_String_Acknowledge,MUIV_EveryTime);
-		return panel.make(10,18,448,45,{
-			{caption("AFFECT:"),22,21,48,5},
-			{scope[0]=key(AffectSong,"  SONG",0,0,&letters),70,18,50,11},
-			{scope[1]=key(AffectBlock," BLOCK",0,0,&letters),120,18,52,11},
-			{scope[2]=key(AffectTrack," TRACK",0,0,&letters),172,18,50,11},
-			{scope[3]=key(AffectTracks," SEL.TRKS",0,0,&compact),222,18,56,11},
-			{scope[4]=key(AffectRange,"RANGE",0,0,&letters),278,18,54,11},
-			{caption("INSTR:"),339,21,41,5},
-			{filter[0]=key(AffectAll,"  ALL",0,0,&letters),380,18,34,11},
-			{filter[1]=key(AffectCurrent,"  CURR",0,0,&letters),414,18,44,11},
-			{caption("INSTR:"),15,33,41,5},{caption("NO"),142,32,16,5},{caption("TE:"),158,32,20,5},
-			{notes[0]=key(SourceNote,"---",0,0,font),178,29,28,11},
-			{key(ReplaceNote,">",0,0,&symbols),206,29,20,11},
-			{key(SwapNotes,"=",0,0,&symbols),226,29,20,11},
-			{notes[1]=key(TargetNote,"---",0,0,font),246,29,28,11},
-			{key(TransposeUp,"1/2^",0,0,&symbols),274,29,44,11},
-			{key(TransposeDown,"1/2v",0,0,&symbols),318,29,44,11},
-			{key(OctaveUp," OCT^",0,0,&symbols),362,29,48,11},
-			{key(OctaveDown," OCTv",0,0,&symbols),410,29,48,11},
-			{key(DeleteInstrumentNotes," DEL",0,0,&letters),12,40,34,11},
-			{instrument(0),46,40,20,11},
-			{key(ReplaceInstrument,">",0,0,&symbols),66,40,20,11},
-			{key(SwapInstruments,"=",0,0,&symbols),86,40,20,11},
-			{instrument(1),106,40,20,11},
-			{caption("PLAY"),138,43,37,5},{caption("TRANSPOSE:"),175,43,76,5},
-			{amountSlider=slider(SetPlayTranspose,-12,12,0,"Playback semitones"),251,40,132,11},
-			{key(PlayTransposeDown,"[",0,0,&symbols,true),383,40,22,11},
-			{key(PlayTransposeUp," ]",0,0,&symbols,true),405,40,22,11},
-			{framed(number=field("",0,false,false,font),Recessed),427,40,31,11},
-			{caption("TEXT:"),15,54,35,5},
-			{textBox.make(52,52,404,9,{{text,52,53,404,8}},Recessed),50,51,408,11}
-		},Recessed);
+		return nativeMEDPage(panel,TransposePage,[&](const TrackerUI::Item &item)->Object * {
+			const auto action=Action(item.id);
+			if (action==None) return caption(item.text);
+			switch (action) {
+			case AffectSong: return scope[0]=key(action,item.text,0,0,&letters);
+			case AffectBlock: return scope[1]=key(action,item.text,0,0,&letters);
+			case AffectTrack: return scope[2]=key(action,item.text,0,0,&letters);
+			case AffectTracks: return scope[3]=key(action,item.text,0,0,&compact);
+			case AffectRange: return scope[4]=key(action,item.text,0,0,&letters);
+			case AffectAll: return filter[0]=key(action,item.text,0,0,&letters);
+			case AffectCurrent: return filter[1]=key(action,item.text,0,0,&letters);
+			case SourceNote: return notes[0]=key(action,item.text,0,0,font);
+			case ReplaceNote: return key(action,item.text,0,0,&symbols);
+			case SwapNotes: return key(action,item.text,0,0,&symbols);
+			case TargetNote: return notes[1]=key(action,item.text,0,0,font);
+			case TransposeUp: return key(action,item.text,0,0,&symbols);
+			case TransposeDown: return key(action,item.text,0,0,&symbols);
+			case OctaveUp: return key(action,item.text,0,0,&symbols);
+			case OctaveDown: return key(action,item.text,0,0,&symbols);
+			case DeleteInstrumentNotes: return key(action,item.text,0,0,&letters);
+			case SourceInstrument: return instrument(0);
+			case ReplaceInstrument: return key(action,item.text,0,0,&symbols);
+			case SwapInstruments: return key(action,item.text,0,0,&symbols);
+			case TargetInstrument: return instrument(1);
+			case SetPlayTranspose: return amountSlider=slider(action,item.range->min,item.range->max,item.range->initial,item.text);
+			case PlayTransposeDown: return key(action,item.text,0,0,&symbols,true);
+			case PlayTransposeUp: return key(action,item.text,0,0,&symbols,true);
+			case TransposeValue: return framed(number=field("",0,false,false,font),Recessed);
+			case SetAnnotation: return textBox.make(52,52,404,9,{{text,52,53,404,8}},Recessed);
+			default: return key(action,item.text,0,0,&small);
+			}
+		});
 	}
 
 	int amount() const { return (LONG)value(amountSlider,MUIA_Numeric_Value); }

@@ -19,20 +19,20 @@ class RangePanel
 		letters.tf_CharSpace=letterWidths;
 	}
 
-	ClassicSlot track(int i)
+	Object *track(int i)
 	{
 		char label[]={"0123456789ABCDEF"[i],0};
 		tracks[i]=key(Action(RangeTrack0+i),label,0,0,&wide);
-		return {tracks[i],WORD(58+22*i),18,22,11};
+		return tracks[i];
 	}
 
-	ClassicSlot entry(int i,WORD x)
+	Object *entry(int i,WORD x)
 	{
 		Object *obj=MUI_NewObject(MUIC_String,NoFrame,InnerSpacing(0,0),MUIA_Font,(ULONG)font,
 			MUIA_String_MaxLen,4,MUIA_String_Accept,(ULONG)"0123456789",MUIA_CycleChain,TRUE,TAG_DONE);
 		entries[i]=bindControl(obj,i?EchoMinimum:EchoDistance,MUIA_String_Acknowledge,MUIV_EveryTime);
 		WORD left=x+2;
-		return {entryBox[i].make(left,53,24,9,{{obj,left,54,24,8}},Recessed),x,52,28,11};
+		return entryBox[i].make(left,53,24,9,{{obj,left,54,24,8}},Recessed);
 	}
 
 	Object *chordSwitch()
@@ -54,37 +54,42 @@ public:
 	Object *make()
 	{
 		prepareLabels();
-		return panel.make(10,18,448,45,{
-			{field("SELECT",0,false,true,&panelKeyFont),14,21,39,5},{colon(),53,21,5,5},
-			track(0),track(1),track(2),track(3),track(4),track(5),track(6),track(7),
-			track(8),track(9),track(10),track(11),track(12),track(13),track(14),track(15),
-			{key(RangeSet,"SET",0,0,&panelKeyFont),410,18,24,11},
-			{key(RangeClearTracks,"CLR",0,0,&panelKeyFont),434,18,24,11},
-			{key(RangeSelectTrack,"SELECT TRACK",0,0,&letters),10,29,104,11},
-			{key(RangeCut,"CUT",0,0,&letters),114,29,58,11},
-			{key(RangeCopy,"COPY",0,0,&letters),172,29,58,11},
-			{key(RangePaste,"PASTE",0,0,&letters),230,29,58,11},
-			{key(RangePasteSelected,"PASTE SELECT",0,0,&panelKeyFont),288,29,80,11},
-			{chordSwitch(),368,29,90,11},
-			{key(RangeSelectBlock,"SELECT BLOCK",0,0,&letters),10,40,104,11},
-			{key(RangeClear,"CLEAR",0,0,&letters),114,40,58,11},
-			{key(RangeCancel,"CANCEL",0,0,&letters),172,40,58,11},
-			{field("SPREAD",0,false,true,&letters),238,43,46,5},{colon(),284,43,4,5},
-			{key(RangeSpread2,"2",0,0,&panelNumbers),288,40,14,11},
-			{key(RangeSpread3,"3",0,0,&panelNumbers),302,40,14,11},
-			{key(RangeSpread4,"4",0,0,&panelNumbers),316,40,14,11},
-			{field("SLIDE",0,false,true,&letters),349,43,33,5},{colon(),382,43,4,5},
-			{key(RangeSlide1,"1",0,0,&panelNumbers),386,40,18,11},
-			{key(RangeSlide2,"2",0,0,&panelNumbers),404,40,18,11},
-			{key(RangeSlideVolume,"VOL",0,0,&letters),422,40,36,11},
-			{key(RangeEcho,"NOTE ECHO",0,0,&letters),10,52,76,11},
-			{caption("DIST"),90,55,27,5},entry(0,117),
-			{caption("MIN"),150,55,22,5},entry(1,172),
-			{caption("RANGE"),305,55,39,5},{colon(),344,55,4,5},
-			{endpoint(0),348,52,12,11},{caption(">"),362,55,8,5},
-			{endpoint(1),370,52,12,11},{endpoint(2),386,52,28,11},
-			{caption(">"),416,55,8,5},{endpoint(3),424,52,28,11}
-		},Recessed);
+		return nativeMEDPage(panel,RangePage,[&](const TrackerUI::Item &item)->Object * {
+			const auto action=Action(item.id);
+			if (action==None) {
+				if (*item.text==':') return colon();
+				if (item.style==TrackerUI::Caption) return caption(item.text);
+				return field(item.text,0,false,true,item.style==TrackerUI::Tiny ? &letters : &panelKeyFont);
+			}
+			if (action>=RangeTrack0 && action<RangeTrack0+16) return track(action-RangeTrack0);
+			switch (action) {
+			case RangeSet: return key(action,item.text,0,0,&panelKeyFont);
+			case RangeClearTracks: return key(action,item.text,0,0,&panelKeyFont);
+			case RangeSelectTrack: return key(action,item.text,0,0,&letters);
+			case RangeCut: return key(action,item.text,0,0,&letters);
+			case RangeCopy: return key(action,item.text,0,0,&letters);
+			case RangePaste: return key(action,item.text,0,0,&letters);
+			case RangePasteSelected: return key(action,item.text,0,0,&panelKeyFont);
+			case ChordMode: return chordSwitch();
+			case RangeSelectBlock: return key(action,item.text,0,0,&letters);
+			case RangeClear: return key(action,item.text,0,0,&letters);
+			case RangeCancel: return key(action,item.text,0,0,&letters);
+			case RangeSpread2: return key(action,item.text,0,0,&panelNumbers);
+			case RangeSpread3: return key(action,item.text,0,0,&panelNumbers);
+			case RangeSpread4: return key(action,item.text,0,0,&panelNumbers);
+			case RangeSlide1: return key(action,item.text,0,0,&panelNumbers);
+			case RangeSlide2: return key(action,item.text,0,0,&panelNumbers);
+			case RangeSlideVolume: return key(action,item.text,0,0,&letters);
+			case RangeEcho: return key(action,item.text,0,0,&letters);
+			case EchoDistance: return entry(0,item.x);
+			case EchoMinimum: return entry(1,item.x);
+			case RangeEndpoint0: return endpoint(0);
+			case RangeEndpoint1: return endpoint(1);
+			case RangeEndpoint2: return endpoint(2);
+			case RangeEndpoint3: return endpoint(3);
+			default: return key(action,item.text,0,0,&small);
+			}
+		});
 	}
 
 	bool editing(ULONG active) const

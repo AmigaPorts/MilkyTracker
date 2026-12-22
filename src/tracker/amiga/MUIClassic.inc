@@ -334,6 +334,25 @@ public:
 };
 static MUIControlPanel playControls;
 
+// The shared page owns placement and commands. The native factory provides
+// gadgets and keeps the references needed for live updates and notifications.
+template<unsigned N,class Factory>
+static Object *nativeMEDPage(ClassicPanel<N> &panel,Action page,Factory factory)
+{
+	struct Backend : TrackerUI {
+		Factory &make;
+		std::vector<ClassicSlot> children;
+		explicit Backend(Factory &f):make(f) { children.reserve(N); }
+		void create(const Item &item) override
+		{
+			children.push_back({make(item),WORD(item.x),WORD(item.y),WORD(item.width),WORD(item.height)});
+		}
+		void endPanel() override {}
+	} ui(factory);
+	buildMEDPageLayout(ui,page);
+	return panel.makeGroup(10,18,448,45,ui.children,Recessed);
+}
+
 #include "MUIFiles.inc"
 #include "MUISampleList.inc"
 #include "MUINotation.inc"

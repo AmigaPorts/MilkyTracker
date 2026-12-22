@@ -31,14 +31,14 @@ class MiscPanel
 		components.tf_Modulo=sizeof(shapes[0]);
 	}
 
-	ClassicSlot swatch(int i)
+	Object *swatch(int i)
 	{
 		snprintf(ui.backgrounds[i],sizeof(ui.backgrounds[i]),"2:p%lu",pen(i));
 		ui.swatches[i]=bindControl((Object *)NewObject(frameSwitchClass->mcc_Class,NULL,
 			NoFrame,InnerSpacing(2,1),MUIA_InputMode,MUIV_InputMode_RelVerify,
 			MUIA_CycleChain,TRUE,MUIA_ShowSelState,FALSE,
 			MUIA_Background,(ULONG)ui.backgrounds[i],TAG_DONE),Action(Color0+i));
-		return {ui.swatches[i],WORD(10+20*i),50,20,12};
+		return ui.swatches[i];
 	}
 
 	Object *option(Action action,const char *label,TextFont *face=&panelKeyFont)
@@ -51,35 +51,36 @@ public:
 	{
 		armed=None;
 		prepareComponents();
-		return panel.make(10,18,448,45,{
-			{field("R",0,false,true,&components),13,20,11,10},
-			{field("G",0,false,true,&components),13,30,11,10},
-			{field("B",0,false,true,&components),13,40,11,10},
-			{ui.rgb[0]=slider(RedLevel,0,15,0,"Red"),24,20,134,10},
-			{ui.rgb[1]=slider(GreenLevel,0,15,0,"Green"),24,30,134,10},
-			{ui.rgb[2]=slider(BlueLevel,0,15,0,"Blue"),24,40,134,10},
-			{ui.colorValues[0]=framed(field("0",0,false,false,font),Raised),158,20,12,10},
-			{ui.colorValues[1]=framed(field("0",0,false,false,font),Raised),158,30,12,10},
-			{ui.colorValues[2]=framed(field("0",0,false,false,font),Raised),158,40,12,10},
-			swatch(0),swatch(1),swatch(2),swatch(3),swatch(4),swatch(5),swatch(6),swatch(7),
-			{key(ResetColors,"R\nE\nS",0,0,&small),170,20,22,21},
-			{key(UndoColors,"UN\nDO",0,0,&small),170,41,22,21},
-			{option(PTKeys,"PTKEY",&captionFont),192,18,37,11},
-			{field("PATHS:",0,false,true,&panelFont),231,18,43,11},
-			{option(AddPaths,"ADD"),274,18,32,11},{option(RemovePaths,"REM"),306,18,32,11},
-			{option(NoteB,"H>B"),192,29,37,11},
-			{field("WB:",0,false,true,&panelFont),231,29,21,11},
-			{key(WorkbenchOpen,"OPEN",0,0,&panelKeyFont),252,29,43,11},
-			{key(WorkbenchClose,"CLOSE",0,0,&panelKeyFont),295,29,43,11},
-			{key(Optimize,"OPTIMIZE",0,0,&captionFont),192,40,57,11},
-			{option(MouseCursor,"MOUSE2"),249,40,54,11},
-			{key(SaveClassicPrefs,"SAVE PREFS",0,0,&panelKeyFont),192,51,76,11},
-			{option(EightColumns,"NO16"),268,51,35,11},{option(DepthTwo,"DEP2"),303,51,35,11},
-			{choices[0]=key(ArmAll,"CLEAR ALL",0,0,&panelFont),340,18,118,11},
-			{choices[1]=key(ArmSong,"CLEAR SONG ONLY",0,0,&panelFont),340,29,118,11},
-			{choices[2]=key(ArmQuit,"QUIT",0,0,&panelFont),340,40,118,11},
-			{key(ConfirmMisc,"^  CONFIRM  ^",0,0,&small),340,51,118,12}
-		},Recessed);
+		return nativeMEDPage(panel,MiscPage,[&](const TrackerUI::Item &item)->Object * {
+			const auto action=Action(item.id);
+			if (action==None) return field(item.text,0,false,true,item.style==TrackerUI::Compact ? &panelFont : &components);
+			if (action==ResetColors) return key(action,"R\nE\nS",0,0,&small);
+			if (action==UndoColors) return key(action,"UN\nDO",0,0,&small);
+			if (action>=Color0 && action<Color0+8) return swatch(action-Color0);
+			switch (action) {
+			case RedLevel: return ui.rgb[0]=slider(action,item.range->min,item.range->max,item.range->initial,item.text);
+			case GreenLevel: return ui.rgb[1]=slider(action,item.range->min,item.range->max,item.range->initial,item.text);
+			case BlueLevel: return ui.rgb[2]=slider(action,item.range->min,item.range->max,item.range->initial,item.text);
+			case Component0: return ui.colorValues[0]=framed(field("0",0,false,false,font),Raised);
+			case Component1: return ui.colorValues[1]=framed(field("0",0,false,false,font),Raised);
+			case Component2: return ui.colorValues[2]=framed(field("0",0,false,false,font),Raised);
+			case PTKeys: return option(action,item.text,&captionFont);
+			case AddPaths: return option(action,item.text);
+			case RemovePaths: return option(action,item.text);
+			case NoteB: return option(action,item.text);
+			case WorkbenchOpen: return key(action,item.text,0,0,&panelKeyFont);
+			case WorkbenchClose: return key(action,item.text,0,0,&panelKeyFont);
+			case Optimize: return key(action,item.text,0,0,&captionFont);
+			case MouseCursor: return option(action,item.text);
+			case SaveClassicPrefs: return key(action,item.text,0,0,&panelKeyFont);
+			case EightColumns: return option(action,item.text);
+			case DepthTwo: return option(action,item.text);
+			case ArmAll: return choices[0]=key(action,item.text,0,0,&panelFont);
+			case ArmSong: return choices[1]=key(action,item.text,0,0,&panelFont);
+			case ArmQuit: return choices[2]=key(action,item.text,0,0,&panelFont);
+			default: return key(action,item.text,0,0,&small);
+			}
+		});
 	}
 
 	void disarm()

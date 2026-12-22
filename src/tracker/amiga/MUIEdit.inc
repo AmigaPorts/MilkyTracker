@@ -44,26 +44,26 @@ class EditPanel
 		}
 	}
 
-	ClassicSlot track(int i)
+	Object *track(int i)
 	{
 		static const char *names[]={"0","1","2","3","4","5","6","7",
 		                            "8","9","A","B","C","D","E","F"};
 		tracks[i]=key(Action(Mute0+i),names[i]);
-		return {tracks[i],WORD(58+22*i),18,22,11};
+		return tracks[i];
 	}
 
-	ClassicSlot octave(int i)
+	Object *octave(int i)
 	{
 		static const char *names[]={"1","2","3","4","5","6","7","8","9"};
 		octaves[i]=key(Action(EditOctave1+i),names[i],0,0,&small);
-		return {octaves[i],WORD(68+17*i),40,17,12};
+		return octaves[i];
 	}
 
-	ClassicSlot direction(int i)
+	Object *direction(int i)
 	{
 		static const char *names[]={"A","B","C","D","E","F","G"};
 		advance[i]=key(Action(AuditionRow+i),names[i],0,0,&symbols);
-		return {advance[i],WORD(45+23*i),52,23,11};
+		return advance[i];
 	}
 
 	static Object *caption(const char *text)
@@ -87,34 +87,32 @@ public:
 		editingKey=key(ToggleEntry,"EDIT ON",0,0,&small);
 		Object *entry=MUI_NewObject(MUIC_Group,NoFrame,InnerSpacing(2,1),
 			MUIA_Background,MUII_FILL,Child,(ULONG)editingKey,TAG_DONE);
-		return panel.make(10,18,448,45,{
-			{caption("TRK ON:"),11,18,47,11},
-			track(0),track(1),track(2),track(3),track(4),track(5),track(6),track(7),
-			track(8),track(9),track(10),track(11),track(12),track(13),track(14),track(15),
-			{key(TracksOn,"SET",0,0,&captionFont),410,18,24,11},{key(TracksOff,"CLR",0,0,&captionFont),434,18,24,11},
-			{caption("KEYPAD:"),16,29,52,11},
-			{pad[0]=key(PadTracks,"TRK ON/OFF",0,0,&panelKeyFont),68,29,73,11},
-			{pad[1]=key(PadInstrument,"SEL.INSTR",0,0,&panelKeyFont),141,29,65,11},
-			{pad[2]=key(PadMap2,"MAP2",0,0,&panelKeyFont),206,29,36,11},
-			{caption("OCTAVE:"),17,40,51,12},
-			octave(0),octave(1),octave(2),octave(3),octave(4),octave(5),octave(6),octave(7),octave(8),
-			{caption("ADV."),17,52,28,11},
-			direction(0),direction(1),direction(2),direction(3),direction(4),direction(5),direction(6),
-			{caption("PICK:"),211,52,31,11},
-			{key(ClearProgram,"C\nL\nR",0,0,&small),242,29,34,23},
-			{program,276,29,13,12},{field("=",0,false,false,&captionFont),289,29,13,12},
-			{framed(contents=field("",0,false,false,font),Raised),302,29,76,12},
-			{arrow(PrevProgram,MUII_ArrowLeft,20),276,41,20,11},
-			{arrow(NextProgram,MUII_ArrowRight,20),296,41,20,11},
-			{leftAlt=key(LeftProgram,"L.ALT",0,0,&modifier),316,41,31,11},
-			{rightAlt=key(RightProgram,"R.ALT",0,0,&modifier),347,41,31,11},
-			{key(PickNote,"NOTE",0,0,&small),242,52,46,11},
-			{key(PickRange,"RANGE",0,0,&small),288,52,54,11},
-			{key(PickBuffer,"BUF",0,0,&small),342,52,36,11},
-			{spaceDelete=key(SpaceDelete,"SPACE=DEL",0,0,&panelKeyFont),378,29,80,10},
-			{entry,378,39,80,12},{spaceKey=key(AutoSpace,"SPC",0,0,&small),378,51,44,12},
-			{count,422,51,36,12}
-		},Recessed);
+		return nativeMEDPage(panel,EditPage,[&](const TrackerUI::Item &item)->Object * {
+			const auto action=Action(item.id);
+			if (action==None) return item.style==TrackerUI::Compact ? field(item.text,0,false,false,&captionFont) : caption(item.text);
+			if (action==ClearProgram) return key(action,"C\nL\nR",0,0,&small);
+			if (action>=Mute0 && action<Mute0+16) return track(action-Mute0);
+			if (action>=EditOctave1 && action<EditOctave1+9) return octave(action-EditOctave1);
+			if (action>=AuditionRow && action<AuditionRow+7) return direction(action-AuditionRow);
+			switch (action) {
+			case TracksOn: return key(action,item.text,0,0,&captionFont);
+			case TracksOff: return key(action,item.text,0,0,&captionFont);
+			case PadTracks: return pad[0]=key(action,item.text,0,0,&panelKeyFont);
+			case PadInstrument: return pad[1]=key(action,item.text,0,0,&panelKeyFont);
+			case PadMap2: return pad[2]=key(action,item.text,0,0,&panelKeyFont);
+			case NumberProgram: return program;
+			case ProgramContents: return framed(contents=field("",0,false,false,font),Raised);
+			case PrevProgram: return arrow(PrevProgram,MUII_ArrowLeft,20);
+			case NextProgram: return arrow(NextProgram,MUII_ArrowRight,20);
+			case LeftProgram: return leftAlt=key(action,item.text,0,0,&modifier);
+			case RightProgram: return rightAlt=key(action,item.text,0,0,&modifier);
+			case SpaceDelete: return spaceDelete=key(action,item.text,0,0,&panelKeyFont);
+			case ToggleEntry: return entry;
+			case AutoSpace: return spaceKey=key(action,item.text,0,0,&small);
+			case SetSpacing: return count;
+			default: return key(action,item.text,0,0,&small);
+			}
+		});
 	}
 
 	bool editing(ULONG active) const { return ui.page==EditPage-PlayPage && active==(ULONG)spacing; }

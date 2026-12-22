@@ -6,6 +6,7 @@
 struct PPColor;
 class PPScreen;
 class PPContainer;
+class PPControl;
 class EventListenerInterface;
 
 // Builds a tree of PPUI controls. PPScreen owns completed panels. The
@@ -14,6 +15,7 @@ class PPUIControlPanel : public TrackerUI, public TrackerUIUpdates
 {
 	EventListenerInterface *listener;
 	PPContainer *root;
+	PPContainer *host=nullptr;
 	const int idBase;
 	const PPColor *panelColor;
 protected:
@@ -21,6 +23,8 @@ protected:
 	PPContainer *panel;
 public:
 	PPUIControlPanel(PPScreen *screen,EventListenerInterface *listener,int idBase=0,const PPColor *panelColor=nullptr);
+	void mount(PPContainer *parent) { host=parent; }
+	PPControl *find(int id) const;
 	void create(const Item &item) override;
 	void endPanel() override;
 	void setLabel(int id,const char *label) override;

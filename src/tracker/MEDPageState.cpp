@@ -1,0 +1,405 @@
+#include "MEDPageState.h"
+#include "ModuleEditor.h"
+#include "PatternEditor.h"
+#include "SampleEditor.h"
+#include "PlayerController.h"
+#include "MEDTranspose.h"
+#include <algorithm>
+#include <cstring>
+
+using namespace TrackerActions;
+
+InstrumentView MEDPageState::instrumentDetails(ModuleEditor *editor)
+{
+	InstrumentView result={};
+	const int i=editor->getCurrentInstrumentIndex();
+	auto &s=*editor->getSampleEditor();
+	if (i<0 || i>=editor->getNumInstruments() || !s.isEditableSample()) return result;
+	const TXMSample &base=*s.getSample();
+	const XModule &m=*editor->getModule();
+	const MEDProgram *program=m.medBank ? m.medBank->find(i+1,base) : NULL;
+	if (program) {
+		result.kind=program->hybrid ? InstrumentView::Hybrid : InstrumentView::Synth;
+		result.hold=program->hold;
+		result.decay=program->decay;
+	} else if (i<63) {
+		const auto &gate=m.header.med.sampleGate[i];
+		if (base.venvnum && base.venvnum<=m.numVEnvs && gate.matches(m.venvs[base.venvnum-1])) {
+			result.hold=gate.hold;
+			result.decay=gate.decay;
+		}
+	}
+	result.length=base.samplen;
+	result.start=s.getRepeatStart();
+	result.repeat=s.getLoopType() ? s.getRepeatLength() : 0;
+	result.pitch=s.getRelNoteNum();
+	result.fine=s.getFinetune()/16;
+	result.level=s.getFT2Volume();
+	return result;
+}
+
+namespace {
+struct Command
+{
+	MEDPageState &state;
+	ModuleEditor *editor;
+	PlayerController *player;
+	int input;
+	bool entry;
+	const char *text;
+	bool approved;
+	MEDPageState::Result result;
+
+	bool confirm(const char *question) {
+		if (!approved) result.question=question;
+		return approved;
+	}
+	void message(const char *notice) { result.notice=notice; }
+
+	void editInstrument(Action action)
+	{
+		const int index=editor->getCurrentInstrumentIndex();
+		if (index<0 || index>=editor->getNumInstruments()) return;
+		if (action==InstrumentName) {
+			char original[ModuleEditor::MAX_INSTEXT+1]={};
+			editor->getInstrumentName(index,original,ModuleEditor::MAX_INSTEXT);
+			if (text && strcmp(text,original))
+				editor->setInstrumentName(index,text,ModuleEditor::MAX_INSTEXT);
+			return;
+		}
+		auto &s=*editor->getSampleEditor();
+		if (!s.isEditableSample()) return;
+		const auto current=MEDPageState::instrumentDetails(editor);
+		int n=input;
+		switch (action) {
+		case PitchDown: case PitchUp: case SamplePitch:
+			if (action!=SamplePitch) n=current.pitch+(action==PitchUp ? n : -n);
+			if (n==current.pitch || n< -48 || n>71) return;
+			s.increaseRelNoteNum(n-current.pitch);
+			break;
+		case FineDown: case FineUp: case SampleFine:
+			if (action!=SampleFine) n=current.fine+(action==FineUp ? 1 : -1);
+			if (n< -8 || n>7 || n*16==s.getFinetune()) return;
+			s.setFinetune(n*16);
+			break;
+		case LevelDown: case LevelUp: case SampleLevel:
+			if (action!=SampleLevel) n=current.level+(action==LevelUp ? 1 : -1);
+			if (n<0 || n>64 || n==current.level) return;
+			s.setFT2Volume(n);
+			break;
+		case LoopStart:
+			if (current.kind==InstrumentView::Synth || n<0 || unsigned(n)>=current.length ||
+			    unsigned(n)==current.start) return;
+			s.setRepeatStart(n);
+			break;
+		case LoopLength:
+			if (current.kind==InstrumentView::Synth || n<0 || unsigned(n)>current.length-current.start ||
+			    unsigned(n)==current.repeat) return;
+			if (!n) s.setLoopType(0);
+			s.setRepeatLength(n);
+			if (n && !s.getLoopType()) s.setLoopType(1);
+			break;
+		case SampleHold: case SampleDecay: {
+			if (n<0 || n>127) return;
+			const int hold=action==SampleHold ? n : current.hold;
+			const int decay=action==SampleDecay ? n : current.decay;
+			if (hold==current.hold && decay==current.decay) return;
+			if (!editor->setMEDHoldDecay(index,*s.getSample(),{mp_ubyte(hold),mp_ubyte(decay)}))
+				message("Use a MED instrument (1-63) without a custom volume envelope.");
+			return;
+		}
+		default: return;
+		}
+		editor->setChanged();
+	}
+
+	void blockCommand(Action action)
+	{
+		using BlockEditor::Clipboard;
+		using BlockEditor::Structure;
+		auto &edit=*editor->getPatternEditor();
+		auto &m=*editor->getModule();
+		const unsigned index=editor->getCurrentPatternIndex();
+		if (index>=m.header.patnum) return;
+		auto &p=m.phead[index];
+		const unsigned width=p.medTracks ? std::min<unsigned>(p.medTracks,m.header.channum) : m.header.channum;
+		const unsigned channel=edit.getCursor().channel, row=edit.getCursor().row;
+		if (action==FreeBuffer) { state.blockBuffer.clear(); return; }
+		if (action==SetFactor) {
+			if (input>=2 && input<=99) state.factor=input;
+			return;
+		}
+		if (action>=Mark1 && action<=MarkRow) {
+			static const unsigned steps[]={1,2,3,4,8,16,0};
+			if (action==MarkRow) BlockEditor::highlight(m,index,row,p.rows);
+			else BlockEditor::highlight(m,index,0,steps[action-Mark1]);
+			editor->setChanged();
+			return;
+		}
+		if (player->isPlaying()) return;
+		if (action>=AppendBlock && action<=JoinBlock) {
+			static const Structure operations[]={Structure::Append,Structure::Append,
+				Structure::Insert,Structure::Insert,Structure::RemoveLast,Structure::Delete,
+				Structure::Split,Structure::Join};
+			if (action==RemoveLast && index+1>=m.header.patnum) return;
+			if ((action==RemoveLast || action==DeleteBlock) &&
+			    (m.header.patnum<=1 || !confirm(action==RemoveLast?"Remove the last block?":"Delete this block?"))) return;
+			if (action==SplitBlock && !row) return;
+			const bool defaults=action==AppendDefault || action==InsertDefault;
+			if (!editor->editBlocks(operations[action-AppendBlock],defaults?(m.header.med.channels>4?8:4):0)) {
+				message("Cannot change blocks. Check the block and row limits.");
+				return;
+			}
+			state.firstTrack=0;
+		} else if (action==InsertTrack || action==DeleteTrack) {
+			if (!edit.editPattern([&](TXMPattern &pat) {
+				return BlockEditor::shiftTrack(pat,channel,width,action==InsertTrack);
+			})) return;
+		} else if ((action>=CutTrack && action<=PasteBlock) || action==SwapTrack || action==SwapBlock) {
+			bool track=action==SwapTrack || (action>=CutTrack && action<=PasteTrack);
+			unsigned first=track?channel:0, count=track?1:width;
+			if (action==CopyTrack || action==CopyBlock) {
+				state.blockBuffer.transfer(p,first,count,Clipboard::Copy);
+				return;
+			}
+			auto mode=action==CutTrack || action==CutBlock ? Clipboard::Cut :
+			          action==SwapTrack || action==SwapBlock ? Clipboard::Swap : Clipboard::Paste;
+			if (!edit.editPattern([&](TXMPattern &pat) { return state.blockBuffer.transfer(pat,first,count,mode); })) return;
+		} else {
+			BlockEditor::RowEdit op=BlockEditor::Resize;
+			int n=state.factor;
+			switch (action) {
+			case Expand: op=BlockEditor::ExpandRows; break;
+			case Shrink: op=BlockEditor::ShrinkRows; break;
+			case GrowLine: op=BlockEditor::InsertRow; break;
+			case RemoveLine: op=BlockEditor::RemoveRow; break;
+			case SetBlockRows: n=input; break;
+			case FewerLines: n=p.rows-1; break;
+			case MoreLines: n=p.rows+1; break;
+			case TenFewerLines: n=p.rows-10; break;
+			case TenMoreLines: n=p.rows+10; break;
+			default: return;
+			}
+			if (!edit.editPattern([&](TXMPattern &pat) {
+				return BlockEditor::changeRows(pat,op,row,n);
+			})) return;
+			m.clearHighlights(index);
+		}
+		editor->setChanged();
+		state.estimate=-1;
+	}
+
+	void rangeCommand(Action action)
+	{
+		auto &edit=*editor->getPatternEditor();
+		auto &module=*editor->getModule();
+		auto &cursor=edit.getCursor();
+		const int bank=state.firstTrack&~15;
+		if (action<=RangeTrack15) {
+			int track=bank+action-RangeTrack0;
+			if (unsigned(track)<state.selectedTracks.size()) state.selectedTracks.flip(track);
+			return;
+		}
+		switch (action) {
+		case RangeSet: case RangeClearTracks:
+			for (int i=0;i<16;++i) state.selectedTracks[bank+i]=action==RangeSet;
+			return;
+		case EchoDistance: state.echoDistance=input; return;
+		case EchoMinimum: state.echoMinimum=input; return;
+		case ChordMode: state.chord=!state.chord; return;
+		case ChordReset: state.chordReset=!state.chordReset; return;
+		case RangeCancel: edit.resetSelection(); return;
+		default: break;
+		}
+		auto *p=edit.getPattern();
+		if (!p || !p->patternData || !p->rows) return;
+		const int tracks=std::min<int>(editor->getNumChannels(),p->channum);
+		if (tracks<1 || cursor.channel<0 || cursor.channel>=tracks) return;
+		auto &selection=edit.getSelection();
+		if (action==RangeSelectTrack || action==RangeSelectBlock) {
+			selection.start={action==RangeSelectBlock ? 0 : cursor.channel,0,0};
+			selection.end={action==RangeSelectBlock ? tracks-1 : cursor.channel,p->rows-1,7};
+			return;
+		}
+		const MEDRange::Selection s={std::min(selection.start.channel,selection.end.channel),
+			std::min(selection.start.row,selection.end.row),std::max(selection.start.channel,selection.end.channel),
+			std::max(selection.start.row,selection.end.row)};
+		const bool paste=action==RangePaste || action==RangePasteSelected;
+		const bool slide=action>=RangeSlide1 && action<=RangeSlideVolume;
+		if (!paste && !slide && !s.valid(tracks,p->rows)) return;
+		if (player->isPlaying() && action!=RangeCopy) return;
+		if (action==RangeCopy || action==RangeCut) {
+			if (!state.blockBuffer.capture(*p,s.left,s.top,s.right-s.left+1,s.bottom-s.top+1)) return;
+			if (action==RangeCopy) { edit.resetSelection(); return; }
+		}
+		if ((slide || action==RangeEcho) && !entry) return;
+		if (paste && state.blockBuffer.empty()) return;
+		bool changed=edit.editPattern([&](TXMPattern &pat) {
+			if (paste) return state.blockBuffer.place(pat,cursor.channel,cursor.row,tracks,false,
+				action==RangePasteSelected ? &state.selectedTracks : nullptr);
+			if (action==RangeClear || action==RangeCut) return MEDRange::clear(pat,s);
+			if (action>=RangeSpread2 && action<=RangeSpread4)
+				return MEDRange::spread(pat,s,tracks,2+action-RangeSpread2);
+			if (slide) return MEDRange::slide(module,pat,cursor.channel,cursor.row,
+				editor->getCurrentInstrumentIndex()+1,MEDRange::Slide(action-RangeSlide1));
+			if (action==RangeEcho) return MEDRange::echo(module,pat,s,state.echoDistance,state.echoMinimum);
+			return false;
+		});
+		if (changed) {
+			if (action==RangeClear || action==RangeCut) edit.resetSelection();
+			editor->setChanged();
+		}
+	}
+
+	void transposeCommand(Action action)
+	{
+		auto &doc=*editor;
+		auto &edit=*doc.getPatternEditor();
+		auto &module=*doc.getModule();
+		const int current=doc.getCurrentInstrumentIndex()+1;
+		if (action<=AffectRange) { state.trans.scope=action-AffectSong; return; }
+		if (action<=AffectCurrent) { state.trans.current=action==AffectCurrent; return; }
+		if (action==CancelNotePick) { state.trans.picking=0; return; }
+		if (action==SourceNote || action==TargetNote) {
+			int index=action==SourceNote ? 1 : 2;
+			state.trans.picking=state.trans.picking==index ? 0 : index;
+			return;
+		}
+		if (action==SourceInstrument || action==TargetInstrument) {
+			state.trans.instrument[action==TargetInstrument]=current;
+			return;
+		}
+		if (action>=PlayTransposeDown && action<=PlayTransposeUp) {
+			auto &amount=module.header.med.playTranspose;
+			int n=action==SetPlayTranspose ? input : amount+(action==PlayTransposeUp?1:-1);
+			n=std::max(-12,std::min(12,n));
+			if (amount!=n) { amount=n; doc.setChanged(); }
+			return;
+		}
+		if (action==SetAnnotation) {
+			if (!text || !strcmp(module.message ? module.message : "",text)) return;
+			if (module.message && strlen(module.message)>70 &&
+			    !confirm("Replace the entire song message?")) return;
+			const unsigned size=strlen(text)+1;
+			if (module.messageBytesAlloc<size) module.allocateSongMessage(size);
+			if (!module.message) { message("Cannot allocate the song message."); return; }
+			memcpy(module.message,text,size);
+			doc.setChanged();
+			return;
+		}
+
+		MEDTranspose op;
+		if (state.trans.current) op.instrument=current;
+		if (action>=TransposeUp && action<=OctaveDown) {
+			static const int shifts[]={1,-1,12,-12};
+			op.amount=shifts[action-TransposeUp];
+		} else if (action==ReplaceNote || action==SwapNotes) {
+			op.operation=action==SwapNotes ? MEDTranspose::ExchangePitch : MEDTranspose::ReplacePitch;
+			op.from=state.trans.note[0];
+			op.to=state.trans.note[1];
+			if (!op.from || !op.to) { message("Click each note field and play a note."); return; }
+		} else {
+			op.operation=action==DeleteInstrumentNotes ? MEDTranspose::DeleteID :
+				action==SwapInstruments ? MEDTranspose::ExchangeID : MEDTranspose::ReplaceID;
+			op.from=state.trans.instrument[0];
+			op.to=state.trans.instrument[1];
+			if (!op.from || (!op.to && op.operation!=MEDTranspose::DeleteID)) {
+				message("Select an instrument and click its number field."); return;
+			}
+		}
+
+		Action scope=Action(AffectSong+state.trans.scope);
+		if (scope==AffectSong) {
+			if (!confirm("Change the entire song?\nThis clears pattern undo.")) return;
+			if (doc.transformSong(op)) edit.reset();
+			return;
+		}
+		if (scope==AffectTrack) op.firstTrack=op.lastTrack=edit.getCursor().channel;
+		if (scope==AffectTracks) op.selected=&state.selectedTracks;
+		if (scope==AffectRange) {
+			auto &s=edit.getSelection();
+			if (!s.isValid()) { message("Shift-click in the pattern to select a range."); return; }
+			op.firstTrack=std::min(s.start.channel,s.end.channel);
+			op.lastTrack=std::max(s.start.channel,s.end.channel);
+			op.firstRow=std::min(s.start.row,s.end.row);
+			op.lastRow=std::max(s.start.row,s.end.row);
+		}
+		if (edit.editPattern([&](TXMPattern &p) { return op.apply(p); })) doc.setChanged();
+	}
+
+	void changeVolume(Action action)
+	{
+		if (action<=VolumeTrack15) {
+			state.volumeTrack=action-VolumeTrack0;
+			return;
+		}
+		auto &h=editor->getModule()->header;
+		const bool master=action>=MasterDown10;
+		const unsigned track=(state.firstTrack&~15)+state.volumeTrack;
+		if (!master && track>=64) return;
+		const int current=master ? XModule::vol255to64(h.mainvol) : h.trackVolume(track);
+		const int offset=action-(master ? SetMasterVolume : SetTrackVolume);
+		const int delta[]={-10,-1,0,1,10};
+		const int requested=offset ? current+delta[2+offset] : input;
+		const int level=std::max(1,std::min(64,requested));
+		if (level==current) return;
+		if (master) {
+			h.mainvol=XModule::vol64to255(level);
+			player->queueVolumeUpdate();
+		} else {
+			h.trackGain[track]=level+1;
+			player->queueVolumeUpdate(track);
+		}
+		editor->setChanged();
+	}
+
+	void widthCommand(Action action) {
+		auto &doc=*editor;
+		auto &edit=*doc.getPatternEditor();
+			if (player->isPlaying()) return;
+			unsigned width=4*(1+action-Width4);
+			TXMPattern *p=edit.getPattern();
+			if (!p || !p->patternData || width>p->channum) return;
+			const unsigned bytes=2+2*p->effnum;
+			const unsigned tail=(p->channum-width)*bytes;
+			bool used=false;
+			for (unsigned r=0;r<p->rows && !used;++r) {
+				const mp_ubyte *data=p->patternData+(r*p->channum+width)*bytes;
+				for (unsigned i=0;i<tail && !used;++i) used=data[i]!=0;
+			}
+			if (used && !confirm("Delete notes outside the new block width?")) return;
+			if (used) for (unsigned r=0;r<p->rows;++r)
+				memset(p->patternData+(r*p->channum+width)*bytes,0,tail);
+			doc.extendBlockWidth(width);
+			p->medTracks=width;
+			if (unsigned(edit.getCursor().channel)>=width) edit.getCursor().channel=width-1;
+			state.firstTrack=0;
+			doc.setChanged();
+			state.estimate=-1;
+			return;
+		}
+};
+}
+
+bool MEDPageState::handles(Action a,bool classic,bool shortcuts)
+{
+	return (a>=RangeTrack0 && a<=ChordReset) || a==ToggleChord ||
+		(a>=AffectSong && a<=CancelNotePick) || (a>=VolumeTrack0 && a<=MasterUp10) ||
+		(a>=InstrumentName && a<=LevelUp) || (a>=SwapTrack && a<=JoinBlock) ||
+		(a>=Width4 && a<=Width16) || ((classic || shortcuts) && a>=CutTrack && a<=PasteBlock) ||
+		(classic && (a==Expand || a==Shrink));
+}
+
+MEDPageState::Result MEDPageState::execute(ModuleEditor &doc,PlayerController &player,Action a,
+                                          int value,bool entry,const char *text,bool approved)
+{
+	Command cmd={*this,&doc,&player,value,entry,text,approved,{}};
+	if (a==ToggleChord) a=ChordMode;
+	if (a>=RangeTrack0 && a<=ChordReset) cmd.rangeCommand(a);
+	else if (a>=AffectSong && a<=CancelNotePick) cmd.transposeCommand(a);
+	else if (a>=VolumeTrack0 && a<=MasterUp10) cmd.changeVolume(a);
+	else if (a>=InstrumentName && a<=LevelUp) cmd.editInstrument(a);
+	else if (a>=Width4 && a<=Width16) cmd.widthCommand(a);
+	else if (handles(a)) cmd.blockCommand(a);
+	return cmd.result;
+}

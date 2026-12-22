@@ -172,15 +172,24 @@ public:
 		Object *name=nameBox.make(136,53,320,9,{
 			{file=stringField(AcceptFile,256),136,54,320,8}
 		},Raised);
-		return panel.make(10,18,448,45,{
-			{types,10,18,90,45},
-			{ui.info=key(FileInfo,"INFO"),100,18,34,11},{key(Parent,"UP"),100,29,34,11},
-			{commands[0].button,134,18,94,11},{commands[1].button,134,29,94,11},
-			{commands[2].button,228,18,94,11},{commands[3].button,228,29,94,11},
-			{key(Rescan,"SCAN"),322,18,35,22},{fileTools,357,18,101,22},
-			{field("DIR:",0,false,false,&captionFont),100,41,34,11},{path,134,41,324,11},
-			{field("FILE:",0,false,false,&captionFont),100,52,34,11},{name,134,52,324,11}
-		},Recessed);
+		return nativeMEDPage(panel,FilePage,[&](const TrackerUI::Item &item)->Object * {
+			const auto action=Action(item.id);
+			if (action==None) return field(item.text,0,false,false,&captionFont);
+			switch (action) {
+			case SaveFormatGroup: return types;
+			case FileInfo: return ui.info=key(action,item.text);
+			case Parent: return key(action,item.text);
+			case Open: return commands[0].button;
+			case Save: return commands[1].button;
+			case LoadInstrument: return commands[2].button;
+			case SaveInstrument: return commands[3].button;
+			case Rescan: return key(action,item.text);
+			case FileToolGroup: return fileTools;
+			case Directory: return path;
+			case AcceptFile: return name;
+			default: return key(action,item.text,0,0,&small);
+			}
+		});
 	}
 	Object *body()
 	{

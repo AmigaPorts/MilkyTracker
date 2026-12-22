@@ -23,11 +23,7 @@ namespace MUIInterface
 	using TrackerActions::Open; // also an AmigaDOS function
 	// Standard grid columns use 11 cells per channel after the row number.
 	enum { GridTracks=7, GridRows=35, GridLeft=3, GridStride=11 };
-	struct InstrumentView {
-		unsigned length, start, repeat;
-		int pitch, fine, level, hold, decay;
-		enum Kind { Sample, Synth, Hybrid } kind;
-	};
+	using TrackerActions::InstrumentView;
 	struct EditView {
 		bool instrumentPad, map2, spaceDelete, audition, alpha;
 		int vertical, track, field, spacing, program, column;
@@ -38,10 +34,7 @@ namespace MUIInterface
 		bool addPaths=false, removePaths=false, noteB=true, ptKeys=false;
 		bool eightColumns=false, mouseCursor=true, depthTwo=false;
 	};
-	struct TransposeView {
-		int scope, note[2], instrument[2], picking;
-		bool current;
-	};
+	using TrackerActions::TransposeView;
 #ifdef MILKY_MUI_OCTAMED
 	struct SynthView {
 		MEDProgram::Table tables[2];

@@ -45,33 +45,36 @@ public:
 			{entry(SampleFine,250,38,24,Recessed),248,36,28,11},
 			{key(FineDown,"-"),276,36,18,11},{key(FineUp,"+"),294,36,18,11}
 		},Raised);
-		return panel.make(10,18,448,45,{
-			{framed(number=field("",0,false),RaisedNumber),12,18,20,10},
-			{entry(InstrumentName,34,19,276),32,18,280,10},
-			{key(InstrumentMidi,"MIDI"),312,18,60,10},
-			{key(FirstInstrument,"|<"),12,28,31,11},
-			{step(PrevInstrument,MUII_ArrowLeft,31),43,28,31,11},
-			{step(NextInstrument,MUII_ArrowRight,31),74,28,31,11},
-			{key(LastInstrument,">|"),105,28,31,11},
-			{key(LastUsedInstrument,">>"),136,28,22,11},
-			{key(ClearInstrument,"CLEAR",0,0,&small),12,39,44,11},
-			{key(LoadInstrument,"LOAD INSTR"),56,39,102,11},
-			{transpose,158,28,84,22},{tune,242,28,76,22},
-			{caption("HLD:"),318,28,26,11},{entry(SampleHold,346,30,24,Recessed),344,28,28,11},
-			{caption("DEC:"),318,39,26,11},{entry(SampleDecay,346,41,24,Recessed),344,39,28,11},
-			{caption("LEN:"),372,18,32,10},{framed(size=field("",0,false),Raised),404,18,52,10},
-			{caption("REP:"),372,28,32,11},{entry(LoopStart,406,30,48),404,28,52,11},
-			{caption("RPL:"),372,39,32,11},{entry(LoopLength,406,41,48),404,39,52,11},
-			{caption("TYPE:"),11,50,36,13},
-			{types[0]=key(Samples,"SAMPLE",0,0,&captionFont),47,50,50,13},
-			{types[1]=key(MEDSynth,"SYNTH",0,0,&small),97,50,50,13},
-			{types[2]=key(MEDHybrid,"HYBRID",0,0,&captionFont),147,50,50,13},
-			{caption("VOL:"),197,50,37,13},
-			{framed(level=field("",0,false),Raised),234,50,50,13},
-			{sliderLevel=slider(SampleLevel,0,64,0,"Sample volume"),284,50,138,13},
-			{step(LevelDown,MUII_ArrowLeft,18),422,50,18,13},
-			{step(LevelUp,MUII_ArrowRight,18),440,50,18,13}
-		},Recessed);
+		return nativeMEDPage(panel,InstrumentPage,[&](const TrackerUI::Item &item)->Object * {
+			const auto action=Action(item.id);
+			if (action==None) return caption(item.text);
+			switch (action) {
+			case InstrumentNumber: return framed(number=field("",0,false),RaisedNumber);
+			case InstrumentName: return entry(InstrumentName,34,19,276);
+			case InstrumentMidi: return key(action,item.text);
+			case FirstInstrument: return key(action,item.text);
+			case PrevInstrument: return step(PrevInstrument,MUII_ArrowLeft,31);
+			case NextInstrument: return step(NextInstrument,MUII_ArrowRight,31);
+			case LastInstrument: return key(action,item.text);
+			case LastUsedInstrument: return key(action,item.text);
+			case LoadInstrument: return key(action,item.text);
+			case PitchGroup: return transpose;
+			case FineGroup: return tune;
+			case SampleHold: return entry(SampleHold,346,30,24,Recessed);
+			case SampleDecay: return entry(SampleDecay,346,41,24,Recessed);
+			case InstrumentLength: return framed(size=field("",0,false),Raised);
+			case LoopStart: return entry(LoopStart,406,30,48);
+			case LoopLength: return entry(LoopLength,406,41,48);
+			case Samples: return types[0]=key(action,item.text,0,0,&captionFont);
+			case MEDSynth: return types[1]=key(action,item.text,0,0,&small);
+			case MEDHybrid: return types[2]=key(action,item.text,0,0,&captionFont);
+			case LevelValue: return framed(level=field("",0,false),Raised);
+			case SampleLevel: return sliderLevel=slider(action,item.range->min,item.range->max,item.range->initial,item.text);
+			case LevelDown: return step(LevelDown,MUII_ArrowLeft,18);
+			case LevelUp: return step(LevelUp,MUII_ArrowRight,18);
+			default: return key(action,item.text,0,0,&small);
+			}
+		});
 	}
 
 	bool editing(ULONG active) const

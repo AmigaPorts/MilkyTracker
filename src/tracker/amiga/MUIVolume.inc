@@ -57,50 +57,56 @@ class VolumePanel
 		return field(text,0,false,true,&panelFont);
 	}
 
-	ClassicSlot track(int i)
+	Object *track(int i)
 	{
 		tracks[i]=key(Action(VolumeTrack0+i),"64",0,0,font);
 		if (tracks[i]) SetAttrs(tracks[i],MUIA_UserData,Recessed,TAG_DONE);
-		return {tracks[i],WORD(20+20*(i%8)),WORD(28+11*(i/8)),20,11};
+		return tracks[i];
 	}
 
-	ClassicSlot entry(int i,WORD x)
+	Object *entry(int i,WORD x)
 	{
 		Object *obj=MUI_NewObject(MUIC_String,NoFrame,InnerSpacing(0,0),MUIA_Font,(ULONG)font,
 			MUIA_String_MaxLen,3,MUIA_String_Accept,(ULONG)"0123456789",
 			MUIA_CycleChain,TRUE,TAG_DONE);
 		entries[i]=bindControl(obj,i?SetMasterVolume:SetTrackVolume,MUIA_String_Acknowledge,MUIV_EveryTime);
 		WORD left=x+2;
-		return {boxes[i].make(left,52,24,9,{{obj,left,53,24,8}},Recessed),x,51,28,11};
+		return boxes[i].make(left,52,24,9,{{obj,left,53,24,8}},Recessed);
 	}
 
-	ClassicSlot step(Action action,int i,WORD x)
+	Object *step(Action action,int i)
 	{
 		static const char *names[]={"A","B","C","D"};
-		return {key(action,names[i],0,0,&arrows,true),x,51,20,11};
+		return key(action,names[i],0,0,&arrows,true);
 	}
 
 public:
 	Object *make()
 	{
 		prepareArrows();
-		return panel.make(10,18,448,45,{
-			{caption("THE"),14,21,29,5},{caption("RELATIVE"),43,21,63,5},
-			{caption("VOLUMES"),106,21,61,5},{caption("OF"),167,21,21,5},
-			{caption("TRACKS"),188,21,53,5},{range=caption("0 - 15:"),241,21,37,5},
-			track(0),track(1),track(2),track(3),track(4),track(5),track(6),track(7),
-			track(8),track(9),track(10),track(11),track(12),track(13),track(14),track(15),
-			{caption("MAS"),183,30,25,5},{caption("TER"),208,30,25,5},{caption("VOLUME"),183,36,50,5},
-			{field("E",0,false,true,&arrows),184,42,12,8},
-			{selected=framed(field("00",0,false,false,font),Recessed),20,51,20,11},
-			{caption(":"),43,51,8,11},
-			entry(0,52),step(TrackDown10,0,80),step(TrackDown1,1,100),
-			step(TrackUp1,2,120),step(TrackUp10,3,140),
-			entry(1,169),step(MasterDown10,0,197),step(MasterDown1,1,217),
-			step(MasterUp1,2,237),step(MasterUp10,3,257),
-			{MUI_NewObject(MUIC_Rectangle,NoFrame,MUIA_Background,MUII_FILL,TAG_DONE),279,18,2,45},
-			{brand(),282,18,176,45}
-		},Recessed);
+		return nativeMEDPage(panel,VolumePage,[&](const TrackerUI::Item &item)->Object * {
+			const auto action=Action(item.id);
+			if (action==None) return caption(item.text);
+			if (action>=VolumeTrack0 && action<VolumeTrack0+16) return track(action-VolumeTrack0);
+			switch (action) {
+			case TrackBank: return range=caption("0 - 15:");
+			case MasterArrow: return field("E",0,false,true,&arrows);
+			case SelectedTrack: return selected=framed(field("00",0,false,false,font),Recessed);
+			case SetTrackVolume: return entry(0,item.x);
+			case TrackDown10: return step(action,0);
+			case TrackDown1: return step(action,1);
+			case TrackUp1: return step(action,2);
+			case TrackUp10: return step(action,3);
+			case SetMasterVolume: return entry(1,item.x);
+			case MasterDown10: return step(action,0);
+			case MasterDown1: return step(action,1);
+			case MasterUp1: return step(action,2);
+			case MasterUp10: return step(action,3);
+			case VolumeDivider: return MUI_NewObject(MUIC_Rectangle,NoFrame,MUIA_Background,MUII_FILL,TAG_DONE);
+			case VolumeLogo: return brand();
+			default: return key(action,item.text,0,0,&small);
+			}
+		});
 	}
 
 	bool editing(ULONG active) const

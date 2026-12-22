@@ -1,6 +1,7 @@
 #include "PPUIControlPanel.h"
 #include "Screen.h"
 #include "Container.h"
+#include "ListBox.h"
 #include "Button.h"
 #include "StaticText.h"
 #include "Slider.h"
@@ -28,6 +29,16 @@ void PPUIControlPanel::create(const Item &item)
 		else root=group;
 		panel=group;
 		return;
+	}
+	case Entry: {
+		auto *field=new PPListBox(id,screen,listener,p,size,false,true,false);
+		field->setFont(PPFont::getFont(PPFont::FONT_TINY));
+		field->showSelection(false);
+		field->setSingleButtonClickEdit(true);
+		field->setMaxEditSize(item.width/4);
+		field->addItem(item.text);
+		control=field;
+		break;
 	}
 	case Label: {
 		auto *label=new PPStaticText(id,screen,nullptr,p,item.text);
@@ -79,9 +90,15 @@ void PPUIControlPanel::create(const Item &item)
 void PPUIControlPanel::endPanel()
 {
 	if (panel==root) {
-		screen->addControl(root);
+		if (host) host->addControl(root);
+		else screen->addControl(root);
 		panel=nullptr;
 	} else panel=static_cast<PPContainer *>(panel->getOwnerControl());
+}
+
+PPControl *PPUIControlPanel::find(int id) const
+{
+	return root->getControlByID(idBase+id);
 }
 
 void PPUIControlPanel::setLabel(int id,const char *label)

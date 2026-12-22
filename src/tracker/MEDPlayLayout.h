@@ -19,6 +19,7 @@ struct MEDPlayOptions {
 	TrackerActions::Action resolve(TrackerActions::Action action,int &input,const MEDPlayView &view);
 };
 
+void buildMEDPageLayout(TrackerUI &ui,TrackerActions::Action page);
 void buildMEDEditorLayout(TrackerUI &ui,int width,const char *title);
 void buildMEDPlayLayout(TrackerUI &ui);
 void updateMEDPlayLayout(TrackerUIUpdates &ui,const MEDPlayOptions &options,

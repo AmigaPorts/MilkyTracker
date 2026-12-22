@@ -5,6 +5,15 @@
 // toolkit event codes. Consecutive groups are used for indexed controls.
 namespace TrackerActions
 {
+	struct InstrumentView {
+		unsigned length, start, repeat;
+		int pitch, fine, level, hold, decay;
+		enum Kind { Sample, Synth, Hybrid } kind;
+	};
+	struct TransposeView {
+		int scope, note[2], instrument[2], picking;
+		bool current;
+	};
 	enum Action {
 		None, Play, Stop, PlayBlock, ContinueSong, ContinueBlock,
 		FirstOrder, PrevOrder, NextOrder, LastOrder, InsertAdvance, PrevInstrument, NextInstrument, Slower, Faster,
@@ -83,7 +92,11 @@ namespace TrackerActions
 		ListSaveInstrument, ListSaveAll, ListDeleteFile, SavePathsHere, SavePathsSystem,
 		EraseCell, AutoSpace, CycleOctave, ToggleChord, MidiSettings, InstrumentMidi, Quit, Run,
 		PlayPanel, SequencePanel, TempoPanel, TempoValue, LengthValue, EditorPanel, EditorTitle, InstrumentValue,
-		OrderValue, BlockValue, EditorHelp, SongTitleValue, ActionCount
+		OrderValue, BlockValue, EditorHelp, SongTitleValue,
+		TrackBank, MasterArrow, SelectedTrack, VolumeDivider, VolumeLogo,
+		RangeEndpoint0, RangeEndpoint1, RangeEndpoint2, RangeEndpoint3, ProgramContents,
+		TransposeValue, InstrumentNumber, PitchGroup, FineGroup, InstrumentLength, LevelValue,
+		Component0, Component1, Component2, SaveFormatGroup, FileToolGroup, ActionCount
 	};
 }
 
