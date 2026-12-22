@@ -1,5 +1,5 @@
 /*
- * OctaMED / MED SoundStudio MMD0-MMD3 import.
+ * OctaMED / MED SoundStudio MMD0-MMD3 and MMDC import.
  * File layout: T. Kinnunen, FileFormat.doc (1992) and MMD documentation 6.
  * Tempo, octave mapping and effects adapted from OpenMPT soundlib/Load_med.cpp
  * (84ca94216d4b). See docs/OpenMPT-LICENSE.txt for copyright and BSD terms.
@@ -21,12 +21,40 @@ int signedByte(int b) { return b < 128 ? b : b - 256; }
 int clamp(int n, int lo, int hi) { return n < lo ? lo : n > hi ? hi : n; }
 int pan(int n) { return clamp(128 + signedByte(n) * 8, 0, 255); }
 
+// MED Packer encodes MMD0 block bytes in runs that can span both cell
+// and row boundaries. Keep only the current cell on 68k.
+struct MMDCReader
+{
+	const Byte *next, *end;
+	unsigned remaining;
+	bool literal;
+
+	bool read(Byte (&cell)[3])
+	{
+		for (Byte &b : cell)
+		{
+			if (!remaining)
+			{
+				if (next >= end) return false;
+				int control = signedByte(*next++);
+				literal = control >= 0;
+				remaining = literal ? control+1 : -control;
+				if (literal && remaining > unsigned(end-next)) return false;
+			}
+			b = literal ? *next++ : 0;
+			--remaining;
+		}
+		return true;
+	}
+};
+
 struct MED
 {
 	const Byte *data;
 	Offset size;
 	XModule &mod;
 	TXMHeader &h;
+	const bool packed;
 	const int version;
 	const Byte *song, *expansion;
 	bool eight, mixed, bpm, hexVolume, midi=false;
@@ -34,7 +62,8 @@ struct MED
 	Offset waveBytes = 0;
 
 	MED(const Byte *bytes, Offset length, XModule &module)
-		: data(bytes), size(length), mod(module), h(module.header), version(bytes[3]-'0'),
+		: data(bytes), size(length), mod(module), h(module.header),
+		  packed(bytes[3]=='C'), version(packed ? 0 : bytes[3]-'0'),
 		  song(at(dword(bytes+8), 788)), expansion(at(dword(bytes+32), 52)) {}
 
 	// MMD uses file-relative pointers. Zero denotes an absent structure.
@@ -181,7 +210,24 @@ struct MED
 		MEDPatternEffect::decode(note,out,cmd,arg,h,midi,sevenBit,legacyTempo);
 	}
 
-	mp_sint32 pattern(unsigned index, Offset offset)
+	// Compressed blocks have no stored byte count. Stop at the next
+	// structure in file order, even when the block table is out of order.
+	Offset packedEnd(Offset offset, const Byte *blocks, const Byte *samples) const
+	{
+		Offset end = size;
+		auto limit = [&](Offset p) { if (p>offset && p<end) end=p; };
+		for (unsigned field : {8u,16u,24u,32u}) limit(dword(data+field));
+		if (expansion)
+		{
+			for (unsigned field : {0u,4u,12u,20u,32u,40u,44u}) limit(dword(expansion+field));
+			if (at(dword(data+32),56)) limit(dword(expansion+52));
+		}
+		for (unsigned i=0; i<h.patnum; ++i) limit(dword(blocks+4*i));
+		for (unsigned i=0; i<h.insnum; ++i) limit(dword(samples+4*i));
+		return end;
+	}
+
+	mp_sint32 pattern(unsigned index, Offset offset, Offset end)
 	{
 		const unsigned head = version ? 8 : 2;
 		const Byte *block = at(offset,head);
@@ -190,8 +236,10 @@ struct MED
 		unsigned rows = 1 + (version ? word(block+2) : block[1]);
 		if (!tracks || tracks > 64 || rows > 3200) return MP_LOADER_FAILED;
 		const unsigned cells = rows*tracks;
-		const Byte *src = at(offset+head,cells*(version ? 4 : 3));
-		if (!src) return MP_LOADER_FAILED;
+		const unsigned cellBytes = version ? 4 : 3;
+		const Byte *body = at(offset+head,packed ? 0 : cells*cellBytes);
+		if (!body) return MP_LOADER_FAILED;
+		MMDCReader reader = {body,data+end,0,false};
 		const Byte *pages[MP_NUMEFFECTS-1] = {};
 		unsigned extra = 0;
 		bool sevenBit = false;
@@ -234,8 +282,11 @@ struct MED
 		pat.patternData = new(std::nothrow) Byte[cells*stride]();
 		if (!pat.patternData) return MP_OUT_OF_MEMORY;
 		const int transpose = h.med.noteOffset;
-		for (unsigned i=0; i<cells; ++i, src += version ? 4 : 3)
+		for (unsigned i=0; i<cells; ++i)
 		{
+			Byte cell[3];
+			if (packed && !reader.read(cell)) return MP_LOADER_FAILED;
+			const Byte *src = packed ? cell : body+i*cellBytes;
 			Byte *slot = pat.patternData+i*stride;
 			int n = src[0] & (version ? 127 : 63);
 			if (n)
@@ -258,7 +309,7 @@ struct MED
 			for (unsigned j=0; j<extra; ++j)
 				effect(slot,slot+4+j*2,pages[j][2*i],pages[j][2*i+1],sevenBit);
 		}
-		return MP_OK;
+		return reader.remaining ? MP_LOADER_FAILED : MP_OK;
 	}
 
 	// All waveform offsets are relative to the synth header. Wave zero in a
@@ -455,6 +506,10 @@ struct MED
 		if (type == 0x18) type = 0x10;
 		if ((type & ~0x77u) || !bytes) return bytes ? MP_LOADER_FAILED : MP_OK;
 		const bool wide = type&16, stereo = type&32, delta = type&64;
+		// MED Packer's TTUNE declares the entire final record length.
+		// Accept that convention only for a plain sample ending at EOF.
+		if (packed && !synth && !type && index+1==h.insnum && bytes==size-offset && bytes>6)
+			bytes-=6;
 		const Byte *pcm = at(offset+(waveform ? 2 : 6),bytes);
 		if (!pcm || (wide && (bytes&1))) return MP_LOADER_FAILED;
 		if (stereo && bytes > (size-Offset(pcm-data))/2) return MP_LOADER_FAILED;
@@ -615,7 +670,8 @@ struct MED
 		}
 		for (unsigned i=0; i<h.patnum; ++i)
 		{
-			mp_sint32 result = pattern(i,dword(blocks+4*i));
+			const Offset offset = dword(blocks+4*i);
+			mp_sint32 result = pattern(i,offset,packed ? packedEnd(offset,blocks,samples) : size);
 			if (result != MP_OK) return result;
 		}
 		const bool freePan = version==3 || (version==2 && mixed && (dword(song+528)&2));
@@ -643,7 +699,7 @@ struct MED
 
 const char *LoaderMED::identifyModule(const mp_ubyte *bytes)
 {
-	return !memcmp(bytes,"MMD",3) && bytes[3]>='0' && bytes[3]<='3' ? "MED" : NULL;
+	return !memcmp(bytes,"MMD",3) && (bytes[3]=='C' || (bytes[3]>='0' && bytes[3]<='3')) ? "MED" : NULL;
 }
 
 mp_sint32 LoaderMED::load(XMFileBase &file, XModule *module)

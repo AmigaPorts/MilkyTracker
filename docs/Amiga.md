@@ -841,12 +841,17 @@ build_amiga_ppc ppc-morphos build-mos -DAMIGA_SDL_INCLUDE=/sdl/include/SDL2 \
 
 ## OctaMED and MED SoundStudio
 
-The importer recognizes the MMD0, MMD1, MMD2 and MMD3 signatures. It reads
+The importer recognizes MMD0, MMD1, MMD2, MMD3 and MMDC. It reads
 big-endian fields explicitly, checks file-relative offsets and works with
 variable-size blocks, sections, play sequences, command pages, tempo modes,
 track volumes and stereo positions. Signed 8- and 16-bit PCM, delta data,
 loops, IFFOCT mappings and planar stereo are handled. Stereo samples are
 mixed down to mono for the editor.
+
+MED Packer files (`.mmdc`) use compressed MMD0 patterns. The loader
+decodes one cell at a time without allocating an unpacked pattern copy.
+Keep the original file if you need the packed version. Saving as MED
+writes a regular MMD1 or MMD3 module.
 
 Use the disk menu's `.med` option to export PCM, synth and hybrid instruments.
 The exporter writes MMD1 for classic songs with up to 16 columns
@@ -971,7 +976,7 @@ The following limitations still apply.
 * Hold extensions, unusual table commands,
   timing and pitch can still differ from the original player. The XM
   conversion can drop extra command pages and trailing unused blocks.
-* The loader does not implement MMDC packing, linked subsongs,
+* The loader does not implement linked subsongs,
   SoundStudio echo or all extended effects. MED export
   cannot reconstruct stereo sample pairs.
 
@@ -983,6 +988,12 @@ Commands supplied with OctaMED Professional 4, the later
 and the OpenMPT [MED loader](https://github.com/OpenMPT/openmpt/blob/84ca94216d4bca48b8a59fc856c8e63681cb17ea/soundlib/Load_med.cpp)
 and [synth player](https://github.com/OpenMPT/openmpt/blob/84ca94216d4bca48b8a59fc856c8e63681cb17ea/soundlib/InstrumentSynth.cpp).
 See [OpenMPT-LICENSE.txt](OpenMPT-LICENSE.txt) for attribution and redistribution terms.
+
+For MED Packer, the additional references are the
+[libxmp MMDC reader](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/loaders/mmd1_load.c#L427-L452)
+and its [TTUNE regression test](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/test-dev/test_loader_mmdc.c).
+The compressed song, an unpacked MMD0 equivalent and the MMD1 saved
+in the Amiga editor rendered identical PCM at 22,050 Hz in MilkyPlay.
 
 On a host with MilkyTracker's normal build dependencies, run the regression
 suite from a separate build directory.

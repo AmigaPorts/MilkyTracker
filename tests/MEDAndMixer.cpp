@@ -254,6 +254,89 @@ void convertForEditor(XModule &m, const char *path)
 	std::remove(path);
 }
 
+void testMMDC()
+{
+	// Three-byte events can straddle packets and a run can cross rows.
+	Fixture packed(0), plain(0);
+	packed[3]='C';
+	packed[961]=plain[961]=1;
+	const mp_ubyte stream[]={0,1,1,0x19,7,0xee,0,2,0,0x10,0xff};
+	memcpy(packed.data()+962,stream,sizeof(stream));
+	plain[983]=2;
+	plain[984]=0x10;
+	XModule m, reference;
+	CHECK(plain.load(reference)==MP_OK && packed.load(m)==MP_OK);
+	CHECK(!memcmp(m.header.sig,"MMDC",4));
+	CHECK(m.phead[0].rows==2 && m.phead[0].channum==4);
+	CHECK(!memcmp(m.phead[0].patternData,reference.phead[0].patternData,32));
+	CHECK(m.smp[0].samplen==16 && m.smp[0].getSampleValue(0)==42);
+	convertForEditor(m,"milkyplay-mmdc.xm");
+	const char *out="milkyplay-mmdc.med";
+	reserveOutput(out);
+	CHECK(m.saveMEDModule(out)==MP_OK && m.loadModule(out)==MP_OK);
+	CHECK(!memcmp(m.header.sig,"MMD1",4));
+	CHECK(!memcmp(m.phead[0].patternData,reference.phead[0].patternData,32));
+	std::remove(out);
+
+	// Blocks can be stored in reverse order. A literal may not borrow
+	// even one byte from the next block's header.
+	Fixture pair(0);
+	pair[3]='C';
+	pair.word(64+504,2);
+	pair.dword(16,880);
+	pair.dword(880,974);
+	pair.dword(884,960);
+	pair[974]=4;
+	pair[976]=0xf4;
+	pair[962]=0xf4;
+	CHECK(pair.load(m)==MP_OK && m.header.patnum==2);
+	pair[962]=11;
+	CHECK(pair.load(m)!=MP_OK);
+	pair[962]=0xf3;
+	CHECK(pair.load(m)!=MP_OK);
+	pair[962]=0xf4;
+	pair.dword(32,896);
+	pair.dword(896+44,976);
+	pair.dword(896+48,1);
+	CHECK(pair.load(m)!=MP_OK); // packet would start inside the title
+
+	// Maximum literal and zero runs, followed by eight more bytes.
+	Fixture large(0);
+	large[3]='C';
+	large[961]=21;
+	large[962]=127;
+	large[963]=1;
+	large[964]=0x10;
+	large[1091]=0x80;
+	large[1092]=0xf8;
+	CHECK(large.load(m)==MP_OK && m.phead[0].rows==22);
+	CHECK(m.phead[0].patternData[0]==37 && m.phead[0].patternData[1]==1);
+	large[1092]=8; // literal extends beyond the decoded pattern
+	CHECK(large.load(m)!=MP_OK);
+	large[1092]=0xf9; // final byte missing at end of file
+	large[64+787]=0;
+	large.dword(24,0);
+	large.resize(1093);
+	large.dword(4,large.size());
+	CHECK(large.load(m)!=MP_OK);
+	large[1092]=0xf8;
+	CHECK(large.load(m)==MP_OK);
+
+	// MED Packer can count the header in the last sample's length.
+	packed.resize(1222);
+	packed.dword(4,packed.size());
+	packed.dword(1200,22);
+	CHECK(packed.load(m)==MP_OK && m.smp[0].samplen==16);
+	packed.dword(1200,23);
+	CHECK(packed.load(m)!=MP_OK);
+	packed.dword(1200,22);
+	packed.word(1204,0x10);
+	CHECK(packed.load(m)!=MP_OK);
+	packed.word(1204,0);
+	packed[3]='0';
+	CHECK(packed.load(m)!=MP_OK);
+}
+
 void testMEDVolumes()
 {
 	for (unsigned version=0;version<=3;++version) {
@@ -2322,6 +2405,7 @@ int main(int argc, char **argv)
 	testSamplePool();
 	testSynchronousMixer();
 	testMEDTiming();
+	testMMDC();
 	testMEDVolumes();
 	testMEDTranspose();
 	testMEDRange();

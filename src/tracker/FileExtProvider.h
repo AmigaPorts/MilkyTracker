@@ -93,6 +93,7 @@ public:
 		ModuleExtensionMMD1,
 		ModuleExtensionMMD2,
 		ModuleExtensionMMD3,
+		ModuleExtensionMMDC,
 		ModuleExtensionOSS,
 		ModuleExtensionMTM,
 		ModuleExtensionMXM,

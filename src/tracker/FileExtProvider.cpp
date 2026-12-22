@@ -53,6 +53,7 @@ const char* FileExtProvider::moduleExtensions[] =
 	"mmd1","OctaMED Pro",
 	"mmd2","OctaMED",
 	"mmd3","MED SoundStudio",
+	"mmdc","MED compressed",
 	"oss","MED SoundStudio",
 	"mtm","Multitracker",
 	"mxm","Cubic Tiny XM",
