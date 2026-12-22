@@ -1,0 +1,148 @@
+# Amiga integration status
+
+**22 December 2026** · [Feature branch](https://github.com/AmigaPorts/MilkyTracker/tree/feature/amiga-integration) · [PR #57](https://github.com/AmigaPorts/MilkyTracker/pull/57) · [Tested revision 7315306](https://github.com/AmigaPorts/MilkyTracker/commit/73153069a3d9881717e63524fa0927078b4fdc11)
+
+**AmigaOS 3.x is ready for wider testing. The branch still needs work before merge.**
+The 68k builds run in FS-UAE. All three interfaces open MED files directly,
+edit live synth instruments and save linked songs. The main gaps are shared
+UI coverage, MED fidelity, hardware validation and a failing Jenkins build.
+
+[Platforms](#platforms) · [Interfaces](#interfaces) · [Audio](#audio) · [MED and synths](#med-and-synths) · [MIDI and Link](#midi-and-link) · [Verification](#verification) · [Remaining work](#remaining-work)
+
+## Platforms
+
+| Target | Build and runtime status | Display and audio |
+| --- | --- | --- |
+| AmigaOS 3.x, 68020 soft-float | Built and run in FS-UAE on OCS and ECS | Direct planar, Paula |
+| AmigaOS 3.x, 68040 hard-float | Built and run in FS-UAE on AGA and Picasso96 | Direct planar, RTG, SDL 1.2 and SDL2. Paula, AHI and hybrid tested |
+| AmigaOS 4.x PPC | Cross-built and packaged. Runtime untested | SDL2 with AHI through SDL |
+| MorphOS PPC | Cross-built and packaged. Runtime untested | SDL2 with AHI through SDL |
+| WarpOS PPC | Experimental build configuration only | Needs a C++11 toolchain and a target SDL2 build with AHI |
+
+Both MUI layouts are independent build options. Both were enabled in the
+four Amiga packages. The [SDL3 path on OS4 and MorphOS](Amiga.md#powerpc-targets)
+uses SDL2 compatibility libraries and remains unbuilt and untested.
+
+On 68k, native, SDL 1.2 and SDL2 displays are separate builds. The original
+GadTools startup selector remains available with `SETUP`. Planar screens
+default to fullscreen and the 320×240 small layout. Select `INTERLACED` for
+640×480 or explicitly request `WINDOWED` for a Workbench window. PPUI defaults
+to flat controls. Both MUI layouts support fullscreen and windowed use.
+[Display and audio options](Amiga.md#display-and-audio-selection)
+
+## Interfaces
+
+The [shared layout](../src/tracker/TrackerLayout.cpp) supplies the main
+editor's geometry and control IDs through [TrackerUI](../src/tracker/TrackerUI.h).
+[PPUI](../src/tracker/PPUIBackend.cpp) and [standard MUI](../src/tracker/amiga/MUIStandard.inc)
+create their own widgets. Selecting MUI bypasses PPUI widgets, SDL video
+and RTG display initialization. The classic interface uses its own native layout.
+
+**The shared interface is incomplete.** Many dialogs still construct PPUI
+controls directly. Some tools are available only in the classic layout.
+Adding a full GadTools backend would still require moving those controls
+and actions behind the shared interface.
+
+| Area | Working today | Remaining gaps |
+| --- | --- | --- |
+| Standard MUI | Small and full layouts, native buttons, lists and strings, clickable numbered scopes, pattern entry, undo and ASL file requests | One document at a time, one-octave piano, incomplete tabs, recording and editing tools |
+| Config, Help, Instr and Sample | Separate native actions. Synth opens explicitly from the editors | Configuration, sample and instrument editors cover a subset of desktop controls |
+| Classic MUI | 640×256 layout, MilkyTracker title and version, low-colour in-app welcome page, native controls, in-app FILES browser and saved MED palettes | Typography, remaining control details and complete parity across screens |
+| Classic transport and display | PLAY and transport highlights, order controls, BPM/SPD sliders, channel mutes, track borders, activity bars and waveforms | The vertical meters approximate the original copper gradient using eight dithered pens |
+| Classic editing | INSTR, BLOCK, EDIT, MISC, VOL, TRANS, RANGE, SLIST, SYNTH and staff entry | Staff ties across bars and printing are missing. Normal layouts still need equivalents for tools such as the staff and SLIST |
+| Keyboard | Optional [MEDKEYS](Amiga.md#optional-octamed-shortcuts) in both MUI layouts, plus programmable input maps | Full OctaMED shortcut coverage and the same shortcut mode in PPUI |
+
+Custom drawing remains for the pattern, scopes, meters, notation and waveform
+areas. Native graphics operations scroll the pattern text while the cursor
+and dividers stay fixed. Windowed tests with the 16-track *Butterfly Flew
+Away* found no blank pattern fields over 320 sampled frames after the redraw fix.
+Stock-machine latency still needs measurement.
+
+## Audio
+
+- **Paula** uses hardware DMA. The [sample pool](../src/milkyplay/SamplePool.cpp)
+  prepares rate and bit-depth variants without the old per-channel scale pointers.
+  Extreme pitch slides can still reach the hardware period limit.
+- **AHI** mixes the full song to unit 0. If AHI or a separate hybrid card
+  cannot open at startup, the 68k build falls back to Paula.
+- **Paula mixing** pairs tracks on physical outputs in the classic five-
+  through eight-voice modes. Wider songs can share outputs in banks of four
+  at additional CPU cost.
+- **Hybrid** sends tracks 1–4 directly to Paula and mixes the rest on a
+  separate AHI card. The Apollo Arne path uses up to 16 hardware voices
+  first. The default 40 ms DMA delay and 50% hardware level were calibrated
+  with emulated Toccata. Physical card balance, long-term sync, NTSC and
+  Apollo hardware remain unverified.
+
+## MED and synths
+
+**Choose MED explicitly when saving and keep the original file.** The
+editor still defaults to XM. [MED import and export](Amiga.md#octamed-and-med-soundstudio)
+now work directly in PPUI and both MUI layouts without a temporary XM file.
+
+| Area | Implemented | Limits |
+| --- | --- | --- |
+| Files | Import MMD0–MMD3 and compressed MMDC. Export classic and SoundStudio MED. Choose a linked song and save Current or All | No MMDC compression on save. All requires compatible linked records and a shared instrument bank |
+| Patterns | Variable widths, high notes, line marks, unused blocks and up to four command columns including gaps | 32 editor tracks, 64 player tracks, 256 orders and patterns each. No page selector. Further command columns are ignored |
+| Song data | Timing, playback transpose, track levels, panning, annotations, MIDI data and colours | The active song's sequence is flattened and its block titles are lost. Pasting into a narrower block copies only columns that fit |
+| Playback | PCM, synth and hybrid instruments, live wave switching, hold and decay, BPM/SPD and many MED effects | Some table commands, pitch and timing differ. SoundStudio echo and some extended effects are missing. Stereo samples are mixed to mono |
+| Synth editor | [Shared tools](Amiga.md#synth-playback-and-editing) for MilkySynth sample generation and live MED table, wave and bank editing | XM renders a live synth to a PCM sample. Its program and MIDI routing cannot be recovered from the XM |
+
+MED export supports up to 63 instruments. It rejects some edits, including
+multiple mapped samples in one instrument and effects it cannot encode.
+XM export rejects MED blocks over 256 rows when included in the output.
+
+## MIDI and Link
+
+These features are optional on **AmigaOS 3.x** and accessible from PPUI
+and both MUI layouts. PPC support remains outstanding.
+
+- [CAMD](Amiga.md#camd-midi-on-amigaos-3x) handles notes and clock in both
+  directions, transport, output division from 1 to 24, controllers, pitch
+  bend, presets, SysEx capture, message banks and keyboard/MIDI maps.
+  Instruments can use MIDI alone or alongside a sample or live synth.
+  MUI auditions one incoming note at a time. Continue resumes at row precision.
+- [Ableton Link](Amiga.md#ableton-link-on-amigaos-3x) can join or create
+  IPv4 sessions, follow beat phase, change tempo and send or receive transport.
+  Link and MIDI clock input are mutually exclusive. MIDI clock output can
+  follow Link, including at half rate.
+- Tests used a guest CAMD peer and the official Link SDK with a local
+  multicast forwarder for FS-UAE. Physical MIDI, DAWs on a real LAN and
+  clock jitter under load still need testing.
+
+## Verification
+
+The branch includes the committed histories of both sibling checkouts,
+AmigaPorts master, TiTAN, the MED and MUI experiments, upstream master,
+and the Capehill OS4 and BeWorld MorphOS ports. Other WIP heads were
+reviewed selectively. Local experimental edits were left in their original
+checkouts, including the prototype that created MUI objects inside PPUI.
+
+| Check | Result at the tested revision |
+| --- | --- |
+| Host and sanitizer suites | All three passed in each configuration. [MED and mixer](../tests/MEDAndMixer.cpp), [layout](../tests/TrackerLayout.cpp) and [Link clock](../tests/LinkClock.cpp) |
+| Local builds | Eight 68k configurations compiled. Clean 68020, 68040, OS4, MorphOS and Linux packages passed archive checks |
+| MED round trips | Fairlight, Fugue, Hybrid, TTUNE and a generated four-column song produced byte-identical MilkyPlay WAVs at 22,050 Hz before and after an editor load and save |
+| FS-UAE | All three interfaces preserved four command columns and an unused 37-row block with a line mark. A two-song collection saved unchanged byte-for-byte |
+| Classic layout | [PLAY checks](../tests/ClassicPanel.py) passed for 14,929 frame and margin pixels and two sliders on native bitplanes. Other panels have separate checks |
+| Remote CI | [Jenkins #48](https://jenkins.amigadev.com/job/MilkyTracker/job/PR-57/48/display/redirect) failed. The public console returned HTTP 403. The failing stage is unknown |
+
+The [compatibility investigation](Amiga.md#sources-and-verification) used the
+format documentation, OpenMPT, disassembled OctaMED Professional 4 shareware
+routines and files exchanged with the original program. Matching MilkyPlay
+renders establish round-trip consistency. Original hardware playback can differ.
+
+The [Jenkins pipeline](../Jenkinsfile) uses `amigadev/crosstools` and
+[parallel targets](../JenkinsEnv.json). Slack calls were removed. The shared
+[CPM initialization](../cmake/CPM-init.cmake) matches AROSBootstrap and
+sata.device. Project dependencies stay in [CMakeLists.txt](../CMakeLists.txt).
+OS3, OS4 and MorphOS use CMakeAmigaCommon. CAMD bindings use SFD.
+
+## Remaining work
+
+1. Identify the first failing Jenkins stage from the authenticated log and restore a green pipeline.
+2. Move remaining dialogs and actions behind the shared UI interface and close feature gaps between layouts.
+3. Preserve more SoundStudio data and complete command-page editing, effects and synth playback.
+4. Finish classic control and font details against the original routines and native screen data.
+5. Measure 68k latency, hybrid balance and clock stability on physical hardware.
+6. Run OS4 and MorphOS on target systems, validate SDL3 and obtain a WarpOS toolchain.

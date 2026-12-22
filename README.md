@@ -3,6 +3,9 @@ MilkyTracker - Cross-Platform XM Tracker
 
 ## Amiga builds and MED support
 
+Read the [Amiga integration status](docs/Amiga-status.md) for the platform
+matrix, verified features, known gaps and remaining work before merge.
+
 See [Amiga build and test notes](docs/Amiga.md) for cross-compilation, display
 and audio options, OctaMED compatibility and current limitations.
 
