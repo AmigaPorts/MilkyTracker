@@ -15,6 +15,12 @@
 #include <cerrno>
 #include <fcntl.h>
 #include <poll.h>
+#include <sys/select.h>
+#ifdef __APPLE__
+#include <CoreAudio/HostTime.h>
+#else
+#include <chrono>
+#endif
 #include <unistd.h>
 
 namespace {
@@ -63,19 +69,52 @@ void wake()
 	while (write(signals[1],&byte,1)<0 && errno==EINTR) {}
 }
 
+uint32_t outputMicros()
+{
+#ifdef __APPLE__
+	// Same domain as AudioDeviceIOProc's output presentation time.
+	return uint32_t(AudioConvertHostTimeToNanos(AudioGetCurrentHostTime())/1000);
+#else
+	using namespace std::chrono;
+	return uint32_t(duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count());
+#endif
+}
+
+int waitForOutput(int fd,unsigned waitUs)
+{
+	// poll rounds to milliseconds. Use a high-resolution timeout when
+	// the wake pipe fits in an fd_set, including on macOS.
+	if (waitUs && fd<FD_SETSIZE) {
+		fd_set set;
+		FD_ZERO(&set);
+		FD_SET(fd,&set);
+		timespec delay={};
+		delay.tv_sec=waitUs/1000000;
+		delay.tv_nsec=(waitUs%1000000)*1000;
+		return pselect(fd+1,&set,nullptr,nullptr,&delay,nullptr);
+	}
+	pollfd input={fd,POLLIN,0};
+	return ::poll(&input,1,waitUs ? int((waitUs+999)/1000) : -1);
+}
+
 void outputLoop(MidiStream *stream)
 {
-	pollfd fd={signals[0],POLLIN,0};
+	unsigned waitUs=0;
 	while (!closing.load()) {
-		if (::poll(&fd,1,-1)<0) {
-			if (errno==EINTR) continue;
+		const int result=waitForOutput(signals[0],waitUs);
+		if (result<0 && errno!=EINTR) {
 			ioError.store(true);
 			return;
 		}
-		unsigned char tokens[128];
-		if (read(fd.fd,tokens,sizeof(tokens))<0) continue;
+		if (result>0) {
+			unsigned char tokens[128];
+			if (read(signals[0],tokens,sizeof(tokens))<0 && errno!=EINTR) {
+				ioError.store(true);
+				return;
+			}
+		}
 		std::lock_guard<std::mutex> guard(deviceLock);
-		TrackerMIDI::drain(*stream,nullptr,false);
+		waitUs=TrackerMIDI::drain(*stream,nullptr,false);
 	}
 }
 
@@ -108,7 +147,7 @@ bool deliver(const unsigned char *data,unsigned length)
 
 MidiStream *DesktopMIDI::createStream()
 {
-	return new MidiStream(false,false,0,wake);
+	return new MidiStream(false,false,0,wake,outputMicros);
 }
 
 void DesktopMIDI::detach(PlayerController &player)

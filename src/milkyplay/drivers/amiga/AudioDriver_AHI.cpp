@@ -167,6 +167,16 @@ bool AHIOutput::open(bool hybrid)
 		return false;
 	}
 	*request[1] = *request[0];
+	if (!hybrid) {
+		// The first CMD_WRITE can spend several PAL frames starting the
+		// AHI unit. Complete it before the song and MIDI clocks start.
+		std::memset(samples[next],0,Frames*2*sizeof(mp_sword));
+		prepareWrite(Frames);
+		if (DoIO((IORequest *)request[next])) {
+			close();
+			return false;
+		}
+	}
 	return true;
 }
 
@@ -207,6 +217,20 @@ void AHIOutput::close()
 	}
 	if (port) DeleteMsgPort(port);
 	port = NULL;
+}
+
+void AHIOutput::prepareWrite(unsigned frames)
+{
+	AHIRequest *req=request[next];
+	req->ahir_Std.io_Command = CMD_WRITE;
+	req->ahir_Std.io_Data = samples[next];
+	req->ahir_Std.io_Length = frames * 2 * sizeof(mp_sword);
+	req->ahir_Std.io_Offset = 0;
+	req->ahir_Frequency = Rate;
+	req->ahir_Type = AHIST_S16S;
+	req->ahir_Volume = 0x10000;
+	req->ahir_Position = 0x8000;
+	req->ahir_Link = pending[next^1] ? request[next^1] : NULL;
 }
 
 void AHIOutput::pump(MasterMixer &mixer, MixerProxyMixDown *proxy, bool wait)
@@ -260,15 +284,7 @@ void AHIOutput::pump(MasterMixer &mixer, MixerProxyMixDown *proxy, bool wait)
 	for (unsigned i=0; i<count; ++i)
 		mixer.mixerHandler(samples[next]+i*Frames*2);
 
-	req->ahir_Std.io_Command = CMD_WRITE;
-	req->ahir_Std.io_Data = samples[next];
-	req->ahir_Std.io_Length = count * Frames * 2 * sizeof(mp_sword);
-	req->ahir_Std.io_Offset = 0;
-	req->ahir_Frequency = Rate;
-	req->ahir_Type = AHIST_S16S;
-	req->ahir_Volume = 0x10000;
-	req->ahir_Position = 0x8000;
-	req->ahir_Link = pending[next^1] ? request[next^1] : NULL;
+	prepareWrite(count*Frames);
 	SendIO(io);
 	pending[next] = true;
 	next ^= 1;

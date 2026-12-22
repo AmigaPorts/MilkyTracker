@@ -346,23 +346,30 @@ remains outstanding.
 
 ### Clock timing on 68k
 
-A guest CAMD receiver timed 384 clock pulses per run on an emulated
-68040 with FPU, JIT off, Paula audio and the classic editor playing.
-The table shows the 95th percentile of the 383 intervals. The first
-two rows compare the baseline with the new output task. The Link run
-compares that task alone with the addition of audio-side tick deadlines.
+A CAMD receiver in FS-UAE timed 384 pulses per run with the OctaMED
+layout, an emulated 68040 with FPU and JIT off. Butterfly Flew Away
+uses 140 tracker BPM and five ticks per row. With four rows per beat,
+20 tracker ticks produce 24 MIDI clocks. The interval is 14.88 ms,
+or 29.76 ms at half rate. The earlier 17.86 ms target assumed 24 tracker ticks per beat.
 
-| Song and clock source | Before | After | Target interval |
-| --- | ---: | ---: | ---: |
-| Fairlight, internal | 54.41 ms | 20.41 ms | 20.00 ms |
-| Butterfly, internal | 51.58 ms | 20.99 ms | 17.86 ms |
-| Butterfly, local Link session at 125 BPM | 60.29 ms | 20.93 ms | 20.00 ms |
+| Internal clock on Butterfly | Mean interval | 95th percentile | Longest | Intervals below 2 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Paula, before (6fe6028d) | 14.86 ms | 20.48 ms | 21.50 ms | 98 |
+| Paula, scheduled | 14.88 ms | 15.69 ms | 18.94 ms | 0 |
+| Paula, scheduled at half rate | 29.76 ms | 30.08 ms | 33.73 ms | 0 |
+| AHI stereo, before (6fe6028d) | 15.12 ms | 53.63 ms | 137.02 ms | 82 |
+| AHI stereo, scheduled | 14.88 ms | 14.98 ms | 29.57 ms | 1 |
 
-Some pulses still bunch together. The longest Link interval was 40.83 ms.
-In a separate standard MUI test, 72 incoming pulses produced 36 at half
-rate and the receiver observed Start, Stop, Continue and Stop in order.
-These measurements cover local guest delivery, excluding physical MIDI
-interfaces and network latency.
+The output task now spaces internally generated clocks across audio
+buffers and between tracker ticks. One AHI interval still dropped below
+2 ms. A Linux software-port test delivered 64 scheduled clocks within
+0.12 ms of their deadlines and cancelled two future clocks on Stop.
+
+External sync still needs separate checks. In an earlier local Link
+test at 125 BPM the 95th percentile was 20.93 ms and the longest
+interval was 40.83 ms. In standard MUI, 72 incoming MIDI pulses
+produced 36 at half rate with Start, Stop, Continue and Stop in order.
+These measurements exclude physical MIDI interfaces and network latency.
 
 ## Verification
 
@@ -396,7 +403,7 @@ OS3, OS4 and MorphOS use CMakeAmigaCommon. CAMD bindings use SFD.
 ## Remaining work
 
 1. Verify native macOS startup and the new desktop MIDI ports. Investigate intermittent Jenkins failures if they recur.
-2. Finish MIDI input and output, MIDI sync in both directions and Ableton Link across platforms. Keep CAMD specific to Amiga and expose the same controls on Linux and macOS. Address remaining clock jitter and check longer takes with external hardware. Check clock division with physical gear and Link with a DAW on a LAN.
+2. Finish MIDI input and output, MIDI sync in both directions and Ableton Link across platforms. Keep CAMD specific to Amiga and expose the same controls on Linux and macOS. Check residual AHI and Link clock jitter and longer takes with external hardware. Check clock division with physical gear and Link with a DAW on a LAN.
 3. Put layout and actions in tracker code. Route every control through the shared UI interface to the selected backend. Close the gaps between layouts.
 4. Complete the PPUI OctaMED layout on Linux and macOS. Finish spacing and verify the full keyboard and mouse workflow against MUI.
 5. Preserve more SoundStudio data and complete command-page editing, effects and synth playback.

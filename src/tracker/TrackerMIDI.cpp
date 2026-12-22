@@ -50,12 +50,14 @@ void TrackerMIDI::closeOutput()
 	sysex=nullptr;
 }
 
-void TrackerMIDI::drain(MidiStream &stream,PlayerController *player,bool allowDump)
+unsigned TrackerMIDI::drain(MidiStream &stream,PlayerController *player,bool allowDump)
 {
-	if (!sendMessage) return;
-	unsigned msg;
-	while (stream.pop(msg,allowDump)) {
+	if (!sendMessage) return 0;
+	unsigned msg,waitUs;
+	bool handledDump=false;
+	while (stream.pop(msg,allowDump,&waitUs)) {
 		if ((msg>>24)==MidiStream::DumpRequest) {
+			handledDump=true;
 			// Closing or replacing a document drains pending output without
 			// dereferencing an old bank or sending a different song's data.
 			if (!player || !player->getModuleEditor()) continue;
@@ -71,6 +73,10 @@ void TrackerMIDI::drain(MidiStream &stream,PlayerController *player,bool allowDu
 		if (stream.divisor) transmit(0xfcu<<24);
 		silence();
 	}
+	// A dump stops the worker at the head of the queue. Once the UI
+	// has consumed it, arm the timer for the next clock, if any.
+	if (handledDump && waitUs) stream.notifyOutput();
+	return waitUs;
 }
 
 bool TrackerMIDI::input(PlayerController &player,unsigned status,unsigned key,unsigned velocity,

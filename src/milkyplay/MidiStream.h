@@ -23,6 +23,15 @@ class MidiStream
 	short bend[16]={}; // signed offset from centre
 	unsigned pedals=0;
 	unsigned messages[Capacity];
+	// Only locally generated clocks carry deadlines. Keep timestamps in
+	// the same ring so notes and MIDI dumps cannot overtake a clock.
+	uint32_t deadlines[Capacity];
+	uint32_t (*const outputMicros)();
+	uint32_t bufferOrigin=0,nextBuffer=0;
+	unsigned outputRate=0,frameRemainder=0;
+	bool projecting=false;
+	std::atomic<unsigned> cancelBefore{0};
+	enum { TimedClock=3 };
 	std::atomic<unsigned> writePos{0},readPos{0},pulses{0},lost{0};
 	void (*const wakeOutput)();
 	unsigned phase=0;
@@ -66,6 +75,7 @@ class MidiStream
 		pulses.store(0);
 		window={};
 		projected=0;
+		projecting=false;
 		renderRate=0;
 		offset=interval=elapsedFrames=beatTicks=0;
 	}
@@ -79,7 +89,7 @@ class MidiStream
 		return count-played;
 	}
 
-	void enqueue(unsigned status,unsigned a=0,unsigned b=0)
+	void enqueue(unsigned status,unsigned a=0,unsigned b=0,uint32_t deadline=0)
 	{
 		unsigned w=writePos.load(std::memory_order_relaxed);
 		if (w-readPos.load(std::memory_order_acquire)>=Capacity) {
@@ -87,6 +97,7 @@ class MidiStream
 			return;
 		}
 		messages[w%Capacity]=(status<<24)|(a<<16)|(b<<8);
+		if (status==TimedClock) deadlines[w%Capacity]=deadline;
 		writePos.store(w+1,std::memory_order_release);
 		// Publish before testing for an empty-to-nonempty transition.
 		// The consumer may have drained the previous batch meanwhile.
@@ -139,23 +150,41 @@ public:
 	bool external() const { return clockIn || linkIn; }
 	std::atomic<unsigned> output;
 	unsigned divisor; // zero disables clock output
-	MidiStream(bool external,bool out,unsigned divide,void (*wake)()=nullptr) :
-		wakeOutput(wake),clockIn(external),output(out),divisor(out?divide:0) {}
+	MidiStream(bool external,bool out,unsigned divide,void (*wake)()=nullptr,uint32_t (*now)()=nullptr) :
+		outputMicros(now),wakeOutput(wake),clockIn(external),output(out),divisor(out?divide:0) {}
 
+	void notifyOutput() const { if (wakeOutput) wakeOutput(); }
 	bool pendingOutput() const
 	{
 		return readPos.load(std::memory_order_relaxed)!=writePos.load(std::memory_order_acquire);
 	}
-	bool pop(unsigned &msg,bool allowDump=true)
+	bool pop(unsigned &msg,bool allowDump=true,unsigned *waitUs=nullptr)
 	{
+		if (waitUs) *waitUs=0;
 		unsigned r=readPos.load(std::memory_order_relaxed);
-		if (r==writePos.load(std::memory_order_acquire)) return false;
-		msg=messages[r%Capacity];
-		// Only the application can dereference a song's message bank.
-		// Leave the request at the head so later events cannot pass it.
-		if (!allowDump && (msg>>24)==DumpRequest) return false;
-		readPos.store(r+1,std::memory_order_release);
-		return true;
+		while (r!=writePos.load(std::memory_order_acquire)) {
+			msg=messages[r%Capacity];
+			// Only the application can dereference a song's message bank.
+			if (!allowDump && (msg>>24)==DumpRequest) return false;
+			if ((msg>>24)==TimedClock) {
+				const int32_t left=int32_t(deadlines[r%Capacity]-outputMicros());
+				if (left>0) {
+					// An unread entry can be at most one ring behind
+					// Stop, even when the sequence numbers wrap.
+					const unsigned distance=cancelBefore.load()-r;
+					if (distance && distance<=Capacity) {
+						readPos.store(++r,std::memory_order_release);
+						continue;
+					}
+					if (waitUs) *waitUs=unsigned(left);
+					return false;
+				}
+				msg=0xf8000000u;
+			}
+			readPos.store(r+1,std::memory_order_release);
+			return true;
+		}
+		return false;
 	}
 	bool overflowed() { return lost.exchange(0)!=0; }
 
@@ -288,23 +317,66 @@ private:
 		return play;
 	}
 public:
-	void trackerTick(unsigned ticks)
+	bool timedOutput() const { return outputMicros && divisor && running && !external(); }
+	void beginOutputBuffer(uint64_t presentation,unsigned frames,unsigned rate,unsigned buffered)
+	{
+		bufferOrigin=presentation ? uint32_t(presentation) : outputMicros();
+		// Direct DMA interrupts already mark the hardware block boundary.
+		if (!rate) { outputRate=0; projecting=false; return; }
+		// Without a driver timestamp, keep contiguous sample buffers on
+		// one timeline. AHI can render four PAL frames back to back when
+		// priming its two linked writes. Re-anchor after an underrun.
+		if (!presentation) {
+			const int32_t ahead=int32_t(nextBuffer-bufferOrigin);
+			const int32_t block=int32_t(uint64_t(frames)*1000000/rate);
+			if (projecting && outputRate==rate && ahead>=-block && ahead<=4*block)
+				bufferOrigin=nextBuffer;
+			else frameRemainder=0;
+			const uint64_t span=uint64_t(frames)*1000000+frameRemainder;
+			nextBuffer=bufferOrigin+uint32_t(span/rate);
+			frameRemainder=unsigned(span%rate);
+		}
+		projecting=!presentation;
+		outputRate=rate;
+		if (buffered) bufferOrigin+=uint32_t(uint64_t(buffered)*1000000/rate);
+	}
+
+	unsigned packetDuration(unsigned samples,unsigned timerRate) const
+	{
+		// At 44.1 kHz a software packet is 176 samples, slightly under
+		// 4 ms. Hardware interrupts use the original timer instead.
+		return outputRate ? (samples*1000000u+outputRate/2)/outputRate : 1000000u/timerRate;
+	}
+
+	// outPhase is the distance to the next pulse in 24ths of a tracker
+	// tick. Emit a boundary pulse before the notes, fractional pulses
+	// afterwards. This also handles more than one pulse inside a tick.
+	void beginTrackerTick(unsigned ticks,unsigned at)
+	{
+		if (!running || !divisor || !ticks || outPhase) return;
+		tick(true,bufferOrigin+at);
+		outPhase=ticks;
+	}
+	void endTrackerTick(unsigned ticks,unsigned at,unsigned duration)
 	{
 		if (!running || !divisor || !ticks) return;
 		while (outPhase<24) {
-			tick();
+			tick(true,bufferOrigin+at+(duration*outPhase+12)/24);
 			outPhase+=ticks;
 		}
 		outPhase-=24;
 	}
-	void tick()
+	void tick(bool local=false,uint32_t deadline=0)
 	{
 		if (!running || !divisor) return;
 		if (pendingTransport) {
 			enqueue(pendingTransport);
 			pendingTransport=0;
 		}
-		if (!phase) enqueue(0xf8);
+		if (!phase) {
+			if (local && outputMicros) enqueue(TimedClock,0,0,deadline);
+			else enqueue(0xf8);
+		}
 		if (++phase>=divisor) phase=0;
 	}
 	// Local Stop cuts audio immediately. Under the player lock, finish
@@ -350,7 +422,14 @@ public:
 	}
 	void stop()
 	{
-		if (running && divisor && !pendingTransport) enqueue(0xfc);
+		if (running && divisor && !pendingTransport) {
+			const bool timed=timedOutput();
+			if (timed) cancelBefore.store(writePos.load());
+			enqueue(0xfc);
+			// The output task may be waiting for a future clock at the
+			// front of a nonempty queue. Stop must interrupt that wait.
+			if (timed) notifyOutput();
+		}
 		pendingTransport=0;
 		running=false;
 		resetClock();

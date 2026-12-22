@@ -25,6 +25,7 @@ private:
 	unsigned phase = 0;
 	static ULONG playBlock(register struct Hook *hook __asm("a0"),register struct AHIAudioCtrl *control __asm("a2"));
 	bool openCard();
+	void prepareWrite(unsigned frames);
 	// Shared-device stereo writes can span two PAL frames. Direct
 	// card playback uses only one block of each buffer.
 	enum { Batch = 2 };

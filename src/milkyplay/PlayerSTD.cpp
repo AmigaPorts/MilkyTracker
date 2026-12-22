@@ -453,6 +453,11 @@ unsigned PlayerSTD::seekMidiRow(unsigned ticks,unsigned quarter)
 
 void PlayerSTD::mix(MixerProxy *proxy)
 {
+	if (midi && midi->timedOutput()) {
+		const bool hardware=proxy->getProcessingType()==MixerProxy::HardwareOut;
+		midi->beginOutputBuffer(proxy->outputTimeUs,getMixBufferSize(),hardware ? 0 : getMixFrequency(),
+		                        getBufferedFrames());
+	}
 	if (midi && midi->linkIn && midi->activeClock() && proxy->getProcessingType()==MixerProxy::MixDown)
 		midi->beginLinkBuffer(proxy->outputTimeUs,getBufferedFrames(),getMixFrequency());
 	PlayerBase::mix(proxy);
@@ -480,7 +485,7 @@ mp_uint32 PlayerSTD::mixTick(mp_uint32 index, mp_uint32 frames)
 
 	const unsigned ciaHz=709379;
 	const bool tick=medClock<=0;
-	processTimer(index,tick ? TickSource::Due : TickSource::Waiting);
+	processTimer(index,tick ? TickSource::Due : TickSource::Waiting,getBeatPacketSize()-frames);
 	// Read the tempo after this tick's Fxx command.
 	if (tick)
 	{
@@ -493,7 +498,7 @@ mp_uint32 PlayerSTD::mixTick(mp_uint32 index, mp_uint32 frames)
 	return frames;
 }
 
-void PlayerSTD::processTimer(mp_sint32 currentBeatPacket, TickSource source)
+void PlayerSTD::processTimer(mp_sint32 currentBeatPacket, TickSource source, unsigned sliceOffset)
 {
 	// Hardware callbacks have no slice buffer. Advance every tracker
 	// tick that falls in the packet before updating the output registers.
@@ -525,8 +530,26 @@ void PlayerSTD::processTimer(mp_sint32 currentBeatPacket, TickSource source)
 	const bool due=external ? source==TickSource::ExternalDue : internal;
 	if (due)
 	{
-		if (midi && !idle && !external && midi->divisor)
-			midi->trackerTick(module->header.syncTicks(tickSpeed,midi->rowsPerBeat));
+		const unsigned ticks=midi && !idle && !external && midi->divisor ?
+			module->header.syncTicks(tickSpeed,midi->rowsPerBeat) : 0;
+		unsigned at=0,duration=0;
+		if (ticks) {
+			if (midi->timedOutput()) {
+				// Paula can dispatch five 250 Hz packets in one interrupt.
+				// BPMCounter is the overshoot past the actual tick boundary.
+				if (timer) {
+					const unsigned packetUs=midi->packetDuration(getBeatPacketSize(),MP_TIMERFREQ);
+					at=currentBeatPacket*packetUs+uint64_t(adder-BPMCounter)*packetUs/adder;
+					duration=(uint64_t(packetUs)<<32)/adder;
+				} else {
+					// Exact CIA slices or a single hardware DMA reload.
+					at=uint64_t(currentBeatPacket*getBeatPacketSize()+sliceOffset)*1000000/getMixFrequency();
+					duration=syncCycles() ? (uint64_t(syncCycles())*1000000+354689)/709379 :
+					         (bpm ? 2500000/bpm : 0);
+				}
+			}
+			midi->beginTrackerTick(ticks,at);
+		}
 #ifdef MILKYTRACKER
 		setActiveChannels(initialNumChannels);
 #else
@@ -538,6 +561,7 @@ void PlayerSTD::processTimer(mp_sint32 currentBeatPacket, TickSource source)
 
 		tickhandler();
 
+		if (ticks) midi->endTrackerTick(ticks,at,duration);
 		if (statusEventListener)
 			statusEventListener->playerTickEnded(*this, *module);
 	}

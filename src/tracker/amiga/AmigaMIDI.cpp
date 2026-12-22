@@ -11,6 +11,7 @@
 #include <vector>
 #include <clib/alib_protos.h>
 #include <proto/exec.h>
+#include <proto/timer.h>
 #include <midi/camd.h>
 #include <midi/mididefs.h>
 #include <proto/camd.h>
@@ -57,22 +58,51 @@ void wakeOutput()
 	Signal(outputTask,outputMask);
 }
 
+uint32_t outputMicros()
+{
+	timeval now;
+	GetSysTime(&now);
+	return uint32_t(now.tv_secs)*1000000u+now.tv_micro;
+}
+
 void runOutput()
 {
 	const LONG bit=AllocSignal(-1);
-	if (bit>=0) {
+	MsgPort *port=bit>=0 ? CreateMsgPort() : nullptr;
+	auto *request=port ? CreateIORequest(port,sizeof(timerequest)) : nullptr;
+	if (request && !OpenDevice(TIMERNAME,UNIT_MICROHZ,request,0)) {
+		auto *timer=reinterpret_cast<timerequest *>(request);
+		const ULONG timerMask=1UL<<port->mp_SigBit;
 		outputMask=1UL<<bit;
 		Signal(owner,1UL<<replyBit);
+		unsigned waitUs=0;
 		for (;;) {
-			Wait(outputMask);
+			// Only the CAMD task waits. A transport change or another
+			// stream can interrupt the timer without holding outputLock.
+			if (waitUs) {
+				timer->tr_node.io_Command=TR_ADDREQUEST;
+				timer->tr_time.tv_secs=waitUs/1000000;
+				timer->tr_time.tv_micro=waitUs%1000000;
+				SendIO(request);
+				Wait(outputMask|timerMask);
+				if (!CheckIO(request)) AbortIO(request);
+				WaitIO(request);
+			} else Wait(outputMask);
 			if (closing.load()) break;
+			waitUs=0;
 			ObtainSemaphore(&outputLock);
-			for (auto *stream:streams)
-				if (stream->pendingOutput()) TrackerMIDI::drain(*stream,nullptr,false);
+			for (auto *stream:streams) {
+				if (!stream->pendingOutput()) continue;
+				const unsigned next=TrackerMIDI::drain(*stream,nullptr,false);
+				if (next && (!waitUs || next<waitUs)) waitUs=next;
+			}
 			ReleaseSemaphore(&outputLock);
 		}
-		FreeSignal(bit);
+		CloseDevice(request);
 	}
+	if (request) DeleteIORequest(request);
+	if (port) DeleteMsgPort(port);
+	if (bit>=0) FreeSignal(bit);
 	// The parent can unload our code as soon as it receives this signal.
 	// Keep it asleep until Exec has removed this task.
 	Forbid();
@@ -162,7 +192,7 @@ AmigaMIDI::~AmigaMIDI()
 MidiStream *AmigaMIDI::createStream()
 {
 	if (!node) return nullptr;
-	auto *stream=new MidiStream(external,sender!=nullptr,clockDivisor,wakeOutput);
+	auto *stream=new MidiStream(external,sender!=nullptr,clockDivisor,wakeOutput,outputMicros);
 	if (sender) {
 		ObtainSemaphore(&outputLock);
 		streams.push_back(stream);

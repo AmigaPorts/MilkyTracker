@@ -1898,6 +1898,102 @@ void testMidiContinue()
 	player.stopPlaying();
 }
 
+void testOutputClock()
+{
+	static uint32_t now;
+	auto micros=[]() { return now; };
+	unsigned msg,delay;
+	now=0xfffff000u;
+	MidiStream stream(false,true,1,nullptr,micros);
+	stream.start();
+	CHECK(stream.pop(msg) && msg==0xfa000000);
+	stream.beginOutputBuffer(0,480,24000,0);
+	stream.beginTrackerTick(12,5000);
+	MidiRoute routes[63]={};
+	routes[0].channel=3;
+	stream.note(0,routes,1,49,255,false);
+	stream.endTrackerTick(12,5000,20000);
+	CHECK(!stream.pop(msg,false,&delay) && delay==5000);
+	now+=delay; // cross the 32-bit microsecond wrap
+	CHECK(stream.pop(msg) && msg==0xf8000000);
+	CHECK(stream.pop(msg) && (msg>>16)==0x923c);
+	CHECK(!stream.pop(msg,true,&delay) && delay==10000);
+	// A second AHI block rendered immediately follows the first in
+	// sample time. Stop discards only clocks that have not fallen due.
+	stream.beginOutputBuffer(0,480,24000,0);
+	stream.beginTrackerTick(12,5000);
+	stream.endTrackerTick(12,5000,20000);
+	now+=10000;
+	CHECK(stream.pop(msg) && msg==0xf8000000);
+	CHECK(!stream.pop(msg,false,&delay) && delay==10000);
+	stream.stop();
+	CHECK(stream.pop(msg) && msg==0xfc000000);
+	while (stream.pop(msg)) CHECK(msg!=0xf8000000);
+	// The driver timestamp wins, including unconsumed frames from the
+	// previous packet. No local scheduling on external MIDI clock input.
+	stream.start();
+	CHECK(stream.pop(msg) && msg==0xfa000000);
+	stream.beginOutputBuffer(now+21000,512,48000,96);
+	stream.beginTrackerTick(24,0);
+	stream.endTrackerTick(24,0,20000);
+	CHECK(!stream.pop(msg,false,&delay) && delay==23000);
+	now+=delay;
+	CHECK(stream.pop(msg) && msg==0xf8000000);
+	stream.stop();
+	while (stream.pop(msg)) {}
+	stream.configure(true,1);
+	stream.start();
+	CHECK(!stream.timedOutput() && stream.pop(msg) && msg==0xfa000000);
+	stream.pulse();
+	unsigned frames=192;
+	CHECK(stream.externalTick(24,48000,frames));
+	CHECK(stream.pop(msg) && msg==0xf8000000);
+
+	// Five timer packets per DMA interrupt. At 140 BPM, five ticks per
+	// row, four rows per beat, each F8 is 312500/21 microseconds apart.
+	Fixture b(1);
+	b[970]=b[971]=0;
+	XModule m;
+	CHECK(b.load(m)==MP_OK);
+	m.header.med={};
+	m.header.medRowsPerBeat=0;
+	m.header.tempo=5;
+	m.header.speed=140;
+	for (unsigned divide:{1u,2u}) {
+		MidiStream out(false,true,divide,nullptr,micros);
+		Paula dma;
+		MixerProxyHardwareOut proxy(4,&dma);
+		PlayerSTD player(22050);
+		player.setMidiStream(&out);
+		player.setBufferSize(512);
+		CHECK(player.startPlaying(&m)==MP_OK);
+		player.setRepeat(true);
+		out.start();
+		CHECK(out.pop(msg) && msg==0xfa000000);
+		unsigned clocks=0,first=0;
+		for (unsigned block=0;block<300;++block) {
+			now=block*20000;
+			CHECK(proxy.lock(512,8));
+			player.mix(&proxy);
+			proxy.unlock(nullptr);
+			while (out.pendingOutput()) {
+				if (!out.pop(msg,false,&delay)) {
+					CHECK(delay>0);
+					now+=delay;
+					CHECK(out.pop(msg));
+				}
+				CHECK(msg==0xf8000000);
+				if (!clocks) first=now;
+				const int target=(clocks*divide*312500u+10)/21;
+				CHECK(std::abs(int(now-first)-target)<=2);
+				++clocks;
+			}
+		}
+		CHECK(clocks*divide>=400 && clocks*divide<=405);
+		player.stopPlaying();
+	}
+}
+
 void testBeatClock()
 {
 	TXMHeader h={};
@@ -1950,7 +2046,8 @@ void testBeatClock()
 		stream.start();
 		CHECK(stream.pop(msg) && msg==0xfa000000);
 		for (unsigned i=0;i<ticks*beats;++i) {
-			stream.trackerTick(ticks);
+			stream.beginTrackerTick(ticks,0);
+			stream.endTrackerTick(ticks,0,20000);
 			while (stream.pop(msg)) { CHECK(msg==0xf8000000); ++clocks; }
 		}
 		CHECK(clocks==beats*24);
@@ -3663,6 +3760,7 @@ int main(int argc, char **argv)
 	testMidiBytes();
 	testMidi();
 	testMidiContinue();
+	testOutputClock();
 	testBeatClock();
 	testExternalRowLoop();
 	testMEDMidiEffects();

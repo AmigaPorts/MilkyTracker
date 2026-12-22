@@ -930,10 +930,18 @@ ports opened at launch. Changing the clock source stops playback.
   `CLOCKDIV=2` sends every second pulse. Values 1 through 24 enable output
   at the chosen divisor. In the dialog, 0 disables clock output.
 
+For internal playback the tracker schedules each output clock at its
+position in the musical beat. A beat can contain more or fewer than
+24 tracker ticks. The output task spaces clocks within a tick and within
+each audio buffer, including the linked writes used by AHI. Stop cancels
+future clocks. Incoming MIDI and Link use their own timing.
+
 With MIDI output enabled, a priority 5 Exec task sends queued notes,
-controllers, transport and clocks independently of screen updates. The
-audio interrupt only queues and signals. Input and song-owned MIDI dumps
-stay on the application task. Later events wait for a pending dump to keep
+controllers, transport and clocks independently of screen updates. It
+uses timer.device for clock deadlines. The audio interrupt only queues
+and signals. AHI stereo starts the unit with one silent PAL frame when
+opening it so the first device write finishes before playback begins.
+Input and song-owned MIDI dumps stay on the application task. Later events wait for a pending dump to keep
 wire order intact. MIDI Clock input accepts Song Position Pointer followed
 by Continue. Four pointer units equal one quarter note. The beat grouping
 sets the row spacing. With two rows per beat, pointer 1 lands halfway

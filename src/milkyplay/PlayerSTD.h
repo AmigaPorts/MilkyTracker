@@ -484,7 +484,7 @@ private:
 	void			tickhandler();
 	void silentMidiTick();
 	enum class TickSource { Timer, Due, Waiting, ExternalDue, ExternalWaiting };
-	void processTimer(mp_sint32 currentBeatPacket, TickSource source);
+	void processTimer(mp_sint32 currentBeatPacket, TickSource source, unsigned sliceOffset=0);
 	mp_uint32 mixTick(mp_uint32 index, mp_uint32 frames) override;
 	void setMEDClock(unsigned raw);
 	mp_uint32 medClockBPM = 0;
