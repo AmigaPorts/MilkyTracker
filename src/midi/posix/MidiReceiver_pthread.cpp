@@ -29,66 +29,56 @@
  */
 
 #include "MidiReceiver_pthread.h"
-#include "Tracker.h"
-#include "PPMutex.h"
 #include "RtMidi.h"
-#include "PPSystem.h"
 #include <iostream>
+#include <utility>
 #include "MidiTools.h"
+
+// RtMidi 6.1 declares its types in rt::midi. Keep the library's own
+// declarations local here so older global definitions work as well.
+struct MidiReceiver::Input
+{
+	RtMidiIn port;
+};
 
 MidiReceiver::MidiReceiver(MidiEventHandler& midiEventHandler) :
 	midiEventHandler(midiEventHandler),
-	midiin(NULL),
 	recordVelocity(false),
 	velocityAmplify(100)
 {
-	unsigned int ports = countPorts();
 }
 
-MidiReceiver::~MidiReceiver()
-{
-	if (midiin) delete midiin;
-}
+MidiReceiver::~MidiReceiver() = default;
 
 bool MidiReceiver::startRecording(unsigned int deviceID)
 {
-	if (midiin)
+	stopRecording();
+	try
 	{
-		delete midiin;
-		midiin = NULL;
+		std::unique_ptr<Input> input(new Input);
+		const unsigned int ports = input->port.getPortCount();
+		std::cout << "MIDI: scanning input ports:\n";
+		for (unsigned int i = 0; i < ports; ++i)
+			std::cout << "MIDI:  " << i << ". " << input->port.getPortName(i) << '\n';
+		if (deviceID >= ports)
+			return false;
+
+		input->port.openPort(deviceID);
+		input->port.setCallback(&receiverCallback, this);
+		input->port.ignoreTypes(true, true, true);
+		midiin = std::move(input);
+		return true;
 	}
-	
-	try 
-	{
-		midiin = new RtMidiIn();
-		midiin->openPort(deviceID);
-	}
-	catch (RtMidiError &error) 
+	catch (const RtMidiError &error)
 	{
 		error.printMessage();
-		goto cleanup;
+		return false;
 	}
-	
-	// Set our callback function.  This should be done immediately after
-	// opening the port to avoid having incoming messages written to the
-	// queue instead of sent to the callback function.
-	midiin->setCallback(&receiverCallback, this);
-	
-	// ignore sysex, timing, or active sensing messages.
-	midiin->ignoreTypes(true, true, true);
-	
-	return true;
-	
-cleanup:
-	delete midiin;
-	midiin = NULL;	
-	return false;
 }
 
 void MidiReceiver::stopRecording()
 {
-	delete midiin;
-	midiin = NULL;
+	midiin.reset();
 }
 
 void MidiReceiver::processMessage(double deltatime, std::vector<unsigned char>* message, int offset)
@@ -132,18 +122,4 @@ void MidiReceiver::receiverCallback(double deltatime, std::vector<unsigned char>
 	{
 		midiReceiver->processMessage(deltatime, message, 0);
 	}
-}
-
-unsigned int MidiReceiver::countPorts()
-{
-	midiin = new RtMidiIn();
-	unsigned int nPorts = midiin->getPortCount();
-	std::cout << "MIDI: scanning input ports:\n";
-	for ( unsigned i=0; i<nPorts; i++ ) {
-		std::string portName = midiin->getPortName(i);
-		std::cout << "MIDI:  " << i << ". " << portName << '\n';
-	}
-	delete midiin;
-	midiin = NULL;
-  return nPorts;
 }

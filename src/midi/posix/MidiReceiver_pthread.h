@@ -31,9 +31,8 @@
 #ifndef __MIDIRECEIVER_H__
 #define __MIDIRECEIVER_H__
 
+#include <memory>
 #include <vector>
-
-class RtMidiIn;
 
 class MidiReceiver
 {
@@ -47,11 +46,12 @@ public:
 
 private:
 	MidiEventHandler& midiEventHandler;
-	RtMidiIn* midiin;
 	bool recordVelocity;
 	int velocityAmplify;
 	
-	std::vector<unsigned char> message;
+	// Destroy the port before any state used by its callback.
+	struct Input;
+	std::unique_ptr<Input> midiin;
 	
 	static void receiverCallback(double deltatime, std::vector<unsigned char>* message, void* userData);
 	
@@ -66,7 +66,6 @@ public:
 
 	bool startRecording(unsigned int deviceID);
 	void stopRecording();	
-	unsigned int countPorts();
 };
 
 #endif

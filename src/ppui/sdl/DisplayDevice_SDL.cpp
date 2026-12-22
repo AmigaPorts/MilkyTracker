@@ -80,10 +80,11 @@ SDL_Window* PPDisplayDevice::CreateWindow(pp_int32& w, pp_int32& h, pp_int32& bp
 	}
 
  #if !defined(MILKY_AMIGA_PPC) // No need to create GL context.
-	SDL_GLContext ctx = SDL_GL_CreateContext(theWindow);
-	SDL_GL_MakeCurrent(theWindow, ctx);
-	
-	glGetStringAPI = (PFNGLGETSTRINGPROC)SDL_GL_GetProcAddress("glGetString");
+	// This context is only for the diagnostic strings. SDL makes a new
+	// context current on creation. A software window has no GL context.
+	SDL_GLContext ctx = opengl_disable ? NULL : SDL_GL_CreateContext(theWindow);
+	if (ctx)
+		glGetStringAPI = (PFNGLGETSTRINGPROC)SDL_GL_GetProcAddress("glGetString");
 
 	fprintf(stdout, "Available Renderers: %s\n", rendername);
 	if (glGetStringAPI)
