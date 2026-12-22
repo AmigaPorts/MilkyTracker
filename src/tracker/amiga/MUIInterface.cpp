@@ -510,11 +510,12 @@ static bool handleKey(const IntuiMessage *event)
 	static MEDKeys::PTKeyboard pt;
 	if (event && event->Class==IDCMP_MOUSEBUTTONS && event->Code==SELECTDOWN) {
 		pt.reset();
-#ifdef MILKY_MUI_OCTAMED
-		if (classic && ui.shows(SamplePage)) samplePanel.press();
-#endif
 		shiftClick=(event->Qualifier & (IEQUALIFIER_LSHIFT|IEQUALIFIER_RSHIFT))!=0;
 	}
+#ifdef MILKY_MUI_OCTAMED
+	if (event && event->Class==IDCMP_MOUSEBUTTONS && classic && activeView &&
+	    ui.shows(SamplePage) && !sections.active() && samplePanel.button(*event,activeView->pcm)) return true;
+#endif
 	if (!event || event->Class!=IDCMP_RAWKEY || !acceptsNotes()) return false;
 	#ifdef MILKY_MUI_OCTAMED
 	if (classic && ui.shows(LiveSynthPage) && activeView->live.count &&
@@ -638,6 +639,9 @@ Action poll()
 	if (id==Quit || id==MUIV_Application_ReturnID_Quit || (SetSignal(0,SIGBREAKF_CTRL_C)&SIGBREAKF_CTRL_C))
 		return Quit;
 	if (sections.active()) sections.updateMidi();
+#ifdef MILKY_MUI_OCTAMED
+	if (classic && !id) samplePanel.motion();
+#endif
 	if (!id) return None;
 	if (sections.active()) {
 		Action action=sections.handle(id);
@@ -760,7 +764,7 @@ static void renderArea(Object *obj,const View &v,bool all)
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) {
 		if (obj==ui.scope) paintScope(rp,v,all);
-		else if (obj==samplePanel.graph) samplePanel.paint(rp,v.pcm);
+		else if (obj==samplePanel.graph) samplePanel.paint(rp,v.pcm,all);
 		else if (obj==livePanel.graph[0] || obj==livePanel.graph[1])
 			livePanel.paint(rp,v.live,obj==livePanel.graph[1]);
 		else if (obj==notationPanel.staff) notationPanel.paint(rp,v,ui.last,all);
@@ -894,6 +898,7 @@ void selectPage(Action page)
 MEDPaths::Directory *listDirectory() { return sampleList.current(); }
 void refreshSampleList() { sampleList.refresh(); }
 void sampleListDiskCommand(Action action) { sampleList.diskCommand(action); }
+const MEDSampleStroke &sampleStroke() { return samplePanel.stroke; }
 bool sampleActive() { return classic && ui.shows(SamplePage); }
 bool liveSynthActive() { return classic && ui.shows(LiveSynthPage); }
 bool notationActive() { return classic && ui.shows(NotationPage); }

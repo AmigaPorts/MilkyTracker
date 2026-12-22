@@ -2,6 +2,7 @@
 #define TRACKER_MED_SAMPLE_TOOLS_H
 
 #include "XModule.h"
+#include "TrackerActions.h"
 
 // All ranges use the sample editor's exclusive upper bound. The v4
 // routines work on signed bytes. Keep the extra precision for 16-bit PCM.
@@ -32,6 +33,13 @@ struct Rate {
 		if (size<4) start=size=0;
 	}
 };
+
+inline Rate conversion(TrackerActions::Action a,int pitch,int destination)
+{
+	if (a==TrackerActions::PCMOctaveUp) return {2,1};
+	if (a==TrackerActions::PCMOctaveDown) return {1,2};
+	return {unsigned(pitch),unsigned(destination)};
+}
 
 // Hunk 30+$249c starts at sample zero. On each whole source step,
 // average all newly crossed samples and restart the interpolation

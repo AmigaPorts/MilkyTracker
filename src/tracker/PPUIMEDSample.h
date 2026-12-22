@@ -6,6 +6,7 @@
 #include "PPUIMEDBody.h"
 #include "GraphicsAbstract.h"
 #include "ListBox.h"
+#include <cstring>
 
 class PPUIMEDSample : public PPUIMEDBody
 {
@@ -43,22 +44,23 @@ private:
 	class Graph : public PPControl {
 		const MEDSampleView &view;
 		Palette colors;
-		int anchor=-1;
+		MEDSampleStroke &stroke;
 	public:
-		Graph(int id,PPScreen *screen,EventListenerInterface *owner,PPPoint pos,const MEDSampleView &s,Palette p)
-			:PPControl(id,screen,owner,pos,PPSize(640,64)),view(s),colors(p) {}
+		Graph(int id,PPScreen *screen,EventListenerInterface *owner,PPPoint pos,const MEDSampleView &s,Palette p,MEDSampleStroke &drag)
+			:PPControl(id,screen,owner,pos,PPSize(640,64)),view(s),colors(p),stroke(drag) {}
 		pp_int32 dispatchEvent(PPEvent *event) override
 		{
-			if (event->getID()!=eLMouseDown && event->getID()!=eLMouseUp) return 0;
+			const auto id=event->getID();
+			if (id!=eLMouseDown && id!=eLMouseDrag && id!=eLMouseUp) return 0;
 			const auto &p=*static_cast<const PPPoint *>(event->getDataPtr());
-			int x=p.x-location.x,y=p.y-location.y;
-			int point=x<0 || x>=640 || y<0 || y>=64 ? -1 : int(MEDSampleView::point(x,y));
-			if (event->getID()==eLMouseDown) { anchor=point; return 0; }
-			int first=anchor;
-			anchor=-1;
-			if (point<0 || first<0) return 0;
-			int stroke=MEDSampleView::stroke(first,point);
-			PPEvent click(eCommand,&stroke,sizeof(stroke));
+			const int x=p.x-location.x,y=p.y-location.y;
+			if (id!=eLMouseUp) {
+				if (id==eLMouseDown ? stroke.begin(view,x,y) : stroke.move(x,y))
+					parentScreen->paintControl(this);
+				return 0;
+			}
+			if (!stroke.finish(x,y)) return 0;
+			PPEvent click(eCommand);
 			return eventListener->handleEvent(this,&click);
 		}
 		void paint(PPGraphicsAbstract *g) override
@@ -68,12 +70,13 @@ private:
 			g->setRect(plot.x,plot.y,plot.x+640,plot.y+64);
 			g->setColor(colors.paper);
 			g->fill();
-			view.plot(plot);
+			(stroke.active ? stroke.preview : view).plot(plot);
 		}
 	};
 	Palette palette;
 	MEDSampleView view={};
 public:
+	MEDSampleStroke stroke;
 	PPUIMEDSample(PPScreen *s,EventListenerInterface *listener,int id,PPControl *grid,Palette colors)
 		:PPUIMEDBody(s,listener,id,grid,&colors.theme,TrackerActions::SamplePage),palette(colors)
 	{
@@ -86,7 +89,7 @@ public:
 		moved.x+=dx;
 		moved.y+=dy;
 		if (item.kind==Waveform) {
-			panel->addControl(new Graph(base+item.id,screen,owner,PPPoint(moved.x,moved.y),view,palette));
+			panel->addControl(new Graph(base+item.id,screen,owner,PPPoint(moved.x,moved.y),view,palette,stroke));
 			return;
 		}
 		PPUIControlPanel::create(moved);
@@ -107,9 +110,10 @@ public:
 			if (!field->isEditing()) field->updateItem(0,label);
 		}
 	}
-	void update(ModuleEditor &doc,MEDSampleEditor &editor)
+	void update(const MEDSampleView &state)
 	{
-		editor.refresh(doc,view);
+		if (stroke.active && std::memcmp(&state,&view,sizeof(view))) stroke.active=false;
+		view=state;
 		view.update(*this);
 		repaint();
 	}

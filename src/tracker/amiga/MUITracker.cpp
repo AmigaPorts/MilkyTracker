@@ -634,7 +634,8 @@ class Session : private MEDPageState
 		}
 #ifdef MILKY_MUI_OCTAMED
 		if (action>=PCMGraph && action<PCMLength) {
-			if (const char *error=pcm.command(doc,*player,action,inputValue())) message(error);
+			if (const char *error=pcm.command(doc,*player,action,inputValue(),
+			                                  action==PCMGraph ? &sampleStroke() : nullptr)) message(error);
 			return;
 		}
 		if (action==EnterNote && sampleActive() && pcm.pickingNote()) {

@@ -953,7 +953,9 @@ public:
 		if (shows(SamplePage) && samples && !tracker.screen->getModalControl() &&
 		    (force || view.ins!=next.ins || refreshSample)) {
 			refreshSample=samples->editing();
-			samples->update(doc,pcm);
+			MEDSampleView waveform={};
+			pcm.refresh(doc,waveform);
+			samples->update(waveform);
 		}
 		if (shows(LiveSynthPage) && synth && !tracker.screen->getModalControl() &&
 		    (force || view.ins!=next.ins || synthOwner!=&doc || refreshSynth)) {
@@ -1075,9 +1077,10 @@ public:
 					const char *str=static_cast<PPListBox *>(control)->getItem(0).getStrBuffer();
 					refreshSample=true;
 					if (!MEDSampleEditor::number(str,input)) return 0;
-				} else if (a==PCMGraph) input=*static_cast<const int *>(event->getDataPtr());
+				}
 				if (pcm.changesAudio(a)) tracker.ensureSongStopped(true,false);
-				if (const char *error=pcm.command(*tracker.moduleEditor,*tracker.playerController,a,input))
+				if (const char *error=pcm.command(*tracker.moduleEditor,*tracker.playerController,a,input,
+				                                    a==PCMGraph ? &samples->stroke : nullptr))
 					tracker.showMessageBox(MESSAGEBOX_UNIVERSAL,error,Tracker::MessageBox_OK);
 				update(true);
 				tracker.updateWindowTitle();

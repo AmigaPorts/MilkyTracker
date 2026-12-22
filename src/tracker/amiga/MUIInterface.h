@@ -88,6 +88,7 @@ namespace MUIInterface
 	void sampleListDiskCommand(Action action);
 	const char *sampleListEntry();
 	bool liveSynthActive();
+	const MEDSampleStroke &sampleStroke();
 	bool sampleActive();
 	bool notationActive();
 	bool patternVisible();

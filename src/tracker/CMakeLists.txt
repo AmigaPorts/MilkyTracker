@@ -146,6 +146,7 @@ add_executable(tracker
     MEDPageState.cpp
     MEDLiveSynth.cpp
     MEDSampleEditor.cpp
+    MEDSampleView.cpp
     MEDSynthView.cpp
     TrackerMED.cpp
     MidiPage.cpp

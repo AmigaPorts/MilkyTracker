@@ -90,7 +90,10 @@ Drag across the trace or enter the first and last sample numbers, starting
 at zero. Both endpoints are included. **RANGE ALL** selects the visible
 part. **SHOW RANGE** zooms to the selection and moves the cursor to its
 start. **SHOW ALL** restores the whole waveform. **FREEHAND** limits the
-view to 640 samples and draws a straight segment on release.
+view to 640 samples. Drag to draw the waveform. You can reverse direction
+to redraw part of a stroke. MilkyTracker fills gaps between pointer
+positions and applies the edit when you release the button. **UNDO**
+reverts the whole stroke.
 
 * **CLEAR** silences the range. **DEL** removes it and keeps the clipboard.
   **CUT** copies and removes the range. **PASTE** inserts at its start.

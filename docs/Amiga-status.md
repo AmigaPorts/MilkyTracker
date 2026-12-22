@@ -125,10 +125,17 @@ both octave buttons and undo. On the 68040 guest, selecting C-1 as
 the destination from C-2 produced the same waveform and length as
 lowering by one octave.
 
+PPUI and native MUI share [FREEHAND drawing](../src/tracker/MEDSampleEditor.h).
+The preview follows v4 hunk 32 at 0x24c2 for sample positions and levels.
+MilkyTracker interpolates between pointer events and commits once on
+release. A reversing stroke in 68040 FS-UAE updated the preview during
+the drag. Undo restored the signal in all 640 columns and redo restored
+the stroke. The Linux tracker test checked the underlying PCM and hybrid
+instrument through undo and redo.
+
 The page uses several v4 recorder and buffer slots for undo, redo,
 loading, saving and access to the existing sample tools. Recording,
-noise, direct sample-to-synth transfer and continuous freehand drawing
-still need work.
+noise and direct sample-to-synth transfer still need work.
 
 Both backends use the [same octave rules](../src/tracker/MEDShortcuts.h) for samples
 and MIDI instruments. The tests compared native bitplanes with the

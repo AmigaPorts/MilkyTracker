@@ -4,9 +4,7 @@
 #include "SampleEditor.h"
 #include "PlayerController.h"
 #include "PlayerSTD.h"
-#include "PatternTools.h"
 #include <memory>
-#include <cstdio>
 
 using namespace TrackerActions;
 
@@ -20,83 +18,11 @@ MEDProgram *liveProgram(ModuleEditor &doc,TXMSample *base)
 	return bank && base && i>=0 && bank->find(i+1,*base) ? bank->programs[i].get() : nullptr;
 }
 
-MEDSampleTools::Rate conversion(Action a,int pitch,int destination)
-{
-	if (a==PCMOctaveUp) return {2,1};
-	if (a==PCMOctaveDown) return {1,2};
-	return {unsigned(pitch),unsigned(destination)};
-}
-
 void selectRange(SampleEditor &editor,int first,int last)
 {
 	editor.setSelectionStart(first);
 	editor.setSelectionEnd(last+1);
 }
-}
-
-void MEDSampleView::update(TrackerUIUpdates &ui) const
-{
-	auto field=[&](Action id,int value) {
-		char text[16];
-		std::snprintf(text,sizeof(text),"%d",value);
-		ui.setLabel(id,text);
-	};
-	if (synth) ui.setLabel(PCMLength,"SYNTH");
-	else field(PCMLength,length);
-	field(PCMStart,start);
-	field(PCMEnd,end);
-	field(PCMGain,gain);
-	field(PCMGainEnd,gainEnd);
-	field(PCMDelay,delay);
-	field(PCMDecay,decay);
-	field(PCMEchoCount,echoCount);
-	auto period=[&](Action entry,Action key,int value) {
-		field(entry,value);
-		char label[4]="---";
-		for (int note=13;note<=48;++note) {
-			if (PlayerSTD::getMEDPeriod(note+24,0)==value*4) {
-				PatternTools::getNoteName(label,note);
-				break;
-			}
-		}
-		ui.setButtonText(key,label);
-		ui.select(key,picking==key);
-	};
-	period(PCMPitch,PCMPickPitch,pitch);
-	period(PCMDestination,PCMPickDestination,destination);
-	field(PCMDepth,depth);
-	field(PCMPhase,phase);
-	ui.select(PCMDots,dots);
-	ui.select(PCMFreehand,freehand);
-	ui.select(PCMLoop,loop);
-	ui.select(PCMLoopStart,!editEnd);
-	ui.select(PCMLoopEnd,editEnd);
-	for (int a=PCMStart;a<PCMLength;++a) {
-		bool enabled=length>0;
-		switch (a) {
-		case PCMLoad: case PCMMore: enabled=true; break;
-		case PCMUndo: enabled=undo; break;
-		case PCMRedo: enabled=redo; break;
-		case PCMDiscard: enabled=clipboard; break;
-		case PCMChangeRate: case PCMOctaveUp: case PCMOctaveDown: {
-			const auto n=conversion(Action(a),pitch,destination).length(length);
-			enabled=n && n!=unsigned(length);
-			break;
-		}
-		case PCMPaste: case PCMMix: enabled=length && clipboard; break;
-		case PCMEcho: enabled=end-start>delay; break;
-		case PCMLoop: enabled=length>=4; break;
-		case PCMDelete: case PCMCut: enabled=length-(end-start+1)>=2; break;
-		case PCMFilter: case PCMBoost: enabled=end-start>=2*phase; break;
-		case PCMZoomIn: enabled=span>1; break;
-		case PCMZoomOut: enabled=span<length; break;
-		case PCMFromLoop: enabled=loopEnd>loopStart; break;
-		case PCMPrevZero: case PCMNextZero: case PCMLoopInc: case PCMLoopDec:
-			enabled=loop && loopEnd-loopStart>=4;
-			break;
-		}
-		ui.setEnabled(a,enabled);
-	}
 }
 
 void MEDSampleEditor::refresh(ModuleEditor &doc,MEDSampleView &v)
@@ -181,7 +107,8 @@ bool MEDSampleEditor::changesAudio(Action a) const
 	       (a>=PCMChangeRate && a<=PCMLoopRange && a!=PCMCopy && a!=PCMLoopStart && a!=PCMLoopEnd);
 }
 
-const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,Action a,int value)
+const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,Action a,int value,
+                                     const MEDSampleStroke *stroke)
 {
 	auto &e=*doc.getSampleEditor();
 	if (a==PCMDiscard) { SampleEditor::ClipBoard::getInstance()->clear(); return nullptr; }
@@ -206,7 +133,7 @@ const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,
 		return nullptr;
 	}
 	if (a==PCMChangeRate || a==PCMOctaveUp || a==PCMOctaveDown) {
-		const auto rate=conversion(a,pitch,destination);
+		const auto rate=MEDSampleTools::conversion(a,pitch,destination);
 		const unsigned count=rate.length(length);
 		if (!count || count==unsigned(length)) return nullptr;
 		std::unique_ptr<SampleEditor::WorkSample> output(e.createWorkSample(count,base->type&16 ? 16 : 8,0));
@@ -231,17 +158,15 @@ const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,
 		selectRange(e,first>last ? last : first,last);
 		break;
 	case PCMGraph: {
-		unsigned p=unsigned(value)&65535,q=unsigned(value)>>16;
-		if ((p&1023)>=640 || (q&1023)>=640) break;
-		if ((p&1023)>(q&1023)) { unsigned tmp=p; p=q; q=tmp; }
-		first=MEDSampleView::position(offset,span,p&1023);
-		last=MEDSampleView::position(offset,span,q&1023);
-		selectRange(e,first,last);
+		if (!stroke || stroke->active) break;
+		const auto &v=stroke->preview;
+		if (v.length!=length || v.span!=span || v.offset!=offset || v.freehand!=freehand ||
+		    stroke->first<offset || stroke->last>=offset+span) break;
+		selectRange(e,stroke->first,stroke->last);
 		if (freehand) e.transformSelection([&](TXMSample &s,int start,int limit) {
 			const int scale=s.type&16 ? 1024 : 4;
-			const int from=(int(p>>10)-32)*scale,to=(int(q>>10)-32)*scale;
 			for (int i=start;i<limit;++i)
-				s.setSampleValue(i,first==last ? to : from+(to-from)*(i-start)/(last-first));
+				s.setSampleValue(i,(int(v.y[v.column(i)])-32)*scale);
 		});
 		break;
 	}

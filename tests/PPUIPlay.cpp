@@ -60,7 +60,6 @@ struct Commands : EventListenerInterface {
 		}
 		if (event->getID()!=eCommand && event->getID()!=eValueChanged) return 0;
 		if (event->getID()==eValueChanged) value=static_cast<PPSlider *>(control)->getCurrentValue();
-		if (control->getID()==base+PCMGraph) value=*static_cast<const int *>(event->getDataPtr());
 		action=options.resolve(Action(control->getID()-base),value,view);
 		return 0;
 	}
@@ -692,6 +691,19 @@ int main()
 	PPUIMEDSample samples(&screen,&commands,commands.base,&grid,{theme,paper,ink,theme,ink});
 	screen.paint();
 	CHECK(samples.find(PCMGraph)->getLocation().y==120);
+	MEDSampleView wave={};
+	wave.span=wave.length=640;
+	wave.pitch=428;
+	wave.destination=856;
+	wave.clipboard=wave.undo=wave.redo=true;
+	wave.start=0;
+	wave.end=511;
+	wave.loop=true;
+	wave.phase=1;
+	wave.loopEnd=640;
+	samples.update(wave);
+	CHECK(!strcmp(key(commands.base+PCMPickPitch)->getText(),"c-2"));
+	CHECK(!strcmp(key(commands.base+PCMPickDestination)->getText(),"c-1"));
 	const struct { int x,y; Action action; } sampleHits[]={
 		{164,146,PCMPlayDisplay},{234,146,PCMPlayRange},{178,158,PCMShowRange},{266,158,PCMShowAll},
 		{22,181,PCMClear},{80,181,PCMDelete},{144,181,PCMRangeAll},
@@ -712,7 +724,43 @@ int main()
 	screen.raiseEvent(&begin);
 	screen.raiseEvent(&end);
 	CHECK(commands.action==PCMGraph);
-	CHECK(commands.value==MEDSampleView::stroke(MEDSampleView::point(639,63),MEDSampleView::point(31,0)));
+	CHECK(!samples.stroke.active && samples.stroke.first==31 && samples.stroke.last==639);
+	wave.freehand=true;
+	samples.update(wave);
+	auto pointer=[&](EEventDescriptor id,int x,int y) {
+		PPPoint point(x,y+120);
+		PPEvent event(id,&point,sizeof(point));
+		screen.raiseEvent(&event);
+	};
+	pointer(eLMouseDown,20,20);
+	pointer(eLMouseDrag,100,60);
+	samples.update(wave);
+	CHECK(samples.stroke.active && samples.stroke.preview.y[60]==40);
+	pointer(eLMouseDrag,80,10);
+	pointer(eLMouseUp,50,-2);
+	CHECK(!samples.stroke.active && samples.stroke.first==20 && samples.stroke.last==100);
+	CHECK(samples.stroke.preview.y[20]==20 && samples.stroke.preview.y[50]==0);
+	CHECK(samples.stroke.preview.y[80]==10 && samples.stroke.preview.y[90]==35 && samples.stroke.preview.y[100]==60);
+	wave.span=100;
+	wave.offset=100;
+	samples.update(wave);
+	pointer(eLMouseDown,1,1);
+	pointer(eLMouseUp,3,7);
+	CHECK(samples.stroke.first==100 && samples.stroke.last==100);
+	CHECK(samples.stroke.preview.y[0]==7 && samples.stroke.preview.y[6]==7 && !samples.stroke.preview.y[7]);
+	pointer(eLMouseDown,639,63);
+	pointer(eLMouseDrag,700,70);
+	CHECK(samples.stroke.last==199 && samples.stroke.preview.y[639]==63);
+	wave.offset=0;
+	samples.update(wave);
+	CHECK(!samples.stroke.active);
+	commands.action=None;
+	pointer(eLMouseUp,639,63);
+	CHECK(commands.action==None);
+	wave.span=0;
+	CHECK(!samples.stroke.begin(wave,0,0));
+	wave.length=wave.span=641;
+	CHECK(!samples.stroke.begin(wave,0,0));
 	samples.show(&grid,false);
 	CHECK(!samples.find(PCMGraph)->isVisible());
 
