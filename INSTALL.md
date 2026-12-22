@@ -145,7 +145,8 @@ The synth editor has separate **MIDI routing**, **MIDI sync** and
 
 ### MIDI ports
 
-Enable **MIDI ports** in **MIDI sync** and apply. Connect a sequencer or
+Open **MIDI** and choose **Sync via → MIDI clock**. Enable **Virtual MIDI I/O**
+and click **Apply**. Connect a sequencer or
 a MIDI routing tool to **MilkyTracker** on the Linux ALSA sequencer, or
 **MilkyTracker In** and **MilkyTracker Out** on macOS. This creates
 software ports. No hardware destination is selected automatically.
@@ -160,18 +161,27 @@ to avoid duplicate notes.
   Set **Out div** to 1 for normal speed, 2 for half speed or 0 to turn
   clock output off. Values up to 24 are accepted.
 - MIDI clock input and Link cannot drive the same player simultaneously.
-  Clock output can follow either source.
+  Switching to Link in the sync dialog turns off MIDI clock input and output.
+  Open virtual ports stay available for instrument notes.
 
 Linux builds need ALSA development headers for these ports. Configure
 with `-DDESKTOP_MIDI=OFF` to omit the extra ports.
 
 ### Ableton Link
 
-Open **MIDI** in either layout. Select **Off**, **In** to follow a session
-or **Out** to publish the foreground song's tempo. **Link start/stop**
+Open **MIDI** in either layout and choose **Sync via → Ableton Link**.
+Set **Link direction** to **In** to follow a session, **Out** to publish
+the foreground song's tempo or **Off** to disconnect. **Link start/stop**
 controls transport in that direction. **Link tempo** scales the incoming
 or outgoing BPM by 1/2, 1 or 2. Choose **Apply**. The song's stored
 tempo stays intact. See [beat grouping and examples](docs/Amiga.md#beat-grouping).
+For Live and MilkyTracker on the same Mac, enable Link and Start Stop Sync
+in Live. In MilkyTracker, choose **In**, enable **Link start/stop** and
+click **Apply**. You can leave virtual MIDI I/O off. The tracker listens
+on loopback as well as the default IPv4 interface. **Apply to join Link**
+means the change is pending. **Link waiting** means the receiver is active
+and has yet to measure a peer.
+
 Use `-DDESKTOP_LINK=OFF` at configure time to omit Link support.
 
 ## Rebuilding internal documentation + default addons file 

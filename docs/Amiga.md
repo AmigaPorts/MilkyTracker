@@ -653,15 +653,15 @@ original message bytes even with dump output off. XM export omits them.
 
 #### Clock settings
 
-Open the dialog via **Sample → Synth** in PPUI, **Instr → Synth** in
-standard MUI or Shift-click **SYNTH** in classic MUI. **MIDI sync**
-changes the session's clock settings using the ports opened at launch.
-Applying these settings stops playback.
+Open **MIDI** in either layout. When both sync methods are available,
+choose **MIDI clock** under **Sync via**. The Amiga controls use the CAMD
+ports opened at launch. Changing the clock source stops playback.
 
-* `SYNCIN` waits for MIDI Start and follows incoming clocks, one tracker
-  tick per pulse. Stop saves the current row. Continue resumes at that row.
-* `SYNCOUT` sends transport and one timing clock per tracker tick. At six
-  ticks per row and four rows per quarter this gives 24 pulses per quarter.
+* `SYNCIN` waits for MIDI Start and follows incoming clocks. Stop saves
+  the current row. Continue resumes at that row.
+* `SYNCOUT` sends transport and 24 timing clocks per musical beat before
+  division. [Beat grouping](#beat-grouping) determines the tracker ticks
+  per beat.
   `CLOCKDIV=2` sends every second pulse. Values 1 through 24 enable output
   at the chosen divisor. In the dialog, 0 disables clock output.
 
@@ -674,7 +674,10 @@ wire order intact. Continue resumes at row precision.
 ### Ableton Link on AmigaOS 3.x
 
 Open **MIDI** in either layout on AmigaOS 3.x, Linux or macOS.
-Choose **Off**, **In** or **Out** for Ableton Link, then **Apply**.
+Choose **Sync via → Ableton Link**. Set **Link direction** to **Off**,
+**In** or **Out**, then **Apply**. Selecting Link here turns off MIDI clock
+input and output. MIDI instrument ports remain available. On AmigaOS 3.x
+you can also configure a Link-to-MIDI clock bridge at launch as shown below.
 
 | Mode | Tempo source | 1/2 at 120 BPM | 2x at 120 BPM |
 | --- | --- | --- | --- |

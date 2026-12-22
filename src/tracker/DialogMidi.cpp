@@ -15,6 +15,8 @@ class DialogMidi final : public PPDialogBase, private DialogResponder, private T
 {
 	MidiPage page;
 	PPStaticText *status;
+	PPStaticText *labels[MidiPage::MaxFields]={};
+	PPControl *controls[MidiPage::MaxFields]={};
 	PPButton *choice[MidiPage::MaxFields]={};
 	PPStaticText *number[MidiPage::MaxFields]={};
 	void create(const Item &item) override
@@ -24,10 +26,10 @@ class DialogMidi final : public PPDialogBase, private DialogResponder, private T
 		const int x=box->getLocation().x+item.x,y=box->getLocation().y+item.y;
 		auto *label=new PPStaticText(0,parentScreen,this,PPPoint(x,y+3),item.text,true);
 		if (std::strlen(item.text)>16) label->setFont(PPFont::getFont(PPFont::FONT_TINY));
-		box->addControl(label);
+		box->addControl(labels[item.id]=label);
 		if (item.kind==Choice) {
 			auto *key=new PPButton(MESSAGEBOX_CONTROL_USER1+item.id,parentScreen,this,PPPoint(x+134,y),PPSize(131,13));
-			box->addControl(choice[item.id]=key);
+			box->addControl(controls[item.id]=choice[item.id]=key);
 			return;
 		}
 		auto *slider=new PPSlider(MESSAGEBOX_CONTROL_USER1+item.id,parentScreen,this,PPPoint(x+134,y),131,true,false);
@@ -35,7 +37,7 @@ class DialogMidi final : public PPDialogBase, private DialogResponder, private T
 		slider->setMaxValue(range.max);
 		slider->setBarSize(65536/(range.max+1));
 		slider->setCurrentValue(range.initial);
-		box->addControl(slider);
+		box->addControl(controls[item.id]=slider);
 		number[item.id]=new PPStaticText(0,parentScreen,this,PPPoint(x+271,y+3),"",true);
 		box->addControl(number[item.id]);
 	}
@@ -44,6 +46,11 @@ class DialogMidi final : public PPDialogBase, private DialogResponder, private T
 	{
 		char text[80];
 		for (int i=0;i<page.count();++i) {
+			const bool visible=page.visible(i);
+			labels[i]->show(visible);
+			controls[i]->show(visible);
+			if (number[i]) number[i]->show(visible);
+			if (!visible) continue;
 			const auto &f=page.field(i);
 			if (choice[i]) {
 				choice[i]->setText(page.choices(i)[f.value]);
@@ -86,11 +93,11 @@ public:
 	DialogMidi(PPScreen *screen,ModuleEditor &doc,bool instrument)
 		:page(doc,instrument?MidiPage::Instrument:MidiPage::Sync)
 	{
-		initDialog(screen,this,PP_DEFAULT_ID,page.title(),320,72+17*page.count(),26,"Apply","Cancel");
+		initDialog(screen,this,PP_DEFAULT_ID,page.title(),320,72+17*page.heightInRows(),26,"Apply","Cancel");
 		page.build(*this);
 		auto *box=getMessageBoxContainer();
 		auto p=box->getLocation();
-		status=new PPStaticText(0,screen,this,PPPoint(p.x+8,p.y+27+17*page.count()),"",true);
+		status=new PPStaticText(0,screen,this,PPPoint(p.x+8,p.y+27+17*page.heightInRows()),"",true);
 		status->setFont(PPFont::getFont(PPFont::FONT_TINY));
 		box->addControl(status);
 		refresh();

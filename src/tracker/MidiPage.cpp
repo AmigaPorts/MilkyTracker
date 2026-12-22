@@ -14,6 +14,7 @@
 #include "DesktopMIDI.h"
 #endif
 #include <cstdio>
+#include <algorithm>
 
 void MidiPage::add(Parameter p,const char *label,int max,int value)
 {
@@ -36,6 +37,9 @@ MidiPage::MidiPage(ModuleEditor &editor,Kind page)
 		add(InChannel,"In 0 all / 17 off",17,doc.midiInput.channel[instrument]);
 		return;
 	}
+#if defined(MILKY_MIDI) && defined(MILKY_LINK)
+	if (kind==Sync) add(Source,"Sync via",1,TrackerLink::enabled());
+#endif
 #if defined(MILKY_MIDI) || defined(MILKY_LINK)
 	if (auto *player=doc.getPlayerController()) {
 		auto *stream=player->midiStream();
@@ -46,17 +50,20 @@ MidiPage::MidiPage(ModuleEditor &editor,Kind page)
 	if (kind!=LinkOnly) {
 		auto *player=doc.getPlayerController();
 		auto *stream=player ? player->midiStream() : nullptr;
+#ifdef MILKY_DESKTOP_MIDI
+		add(Ports,"Virtual MIDI I/O",1,stream && stream->output);
+#endif
 		add(Follow,"MIDI clock in",1,stream && stream->clockIn);
 		add(Divide,"Out div (0 off)",24,stream ? int(stream->divisor) : 0);
-#ifdef MILKY_DESKTOP_MIDI
-		add(Ports,"MIDI ports",1,stream && stream->output);
-#endif
 		if (!doc.getModule()->medDumps.empty()) add(Dumps,"Send MED dumps",1,doc.getModule()->sendMEDDumps);
 	}
 #endif
 #ifdef MILKY_LINK
 	if (kind!=ClockOnly) {
-		add(Link,"Ableton Link",2,int(TrackerLink::mode()));
+		// When switching from MIDI to Link, default to following. Do not
+		// publish a new session until the user explicitly selects Out.
+		add(Link,hasSelector() ? "Link direction" : "Ableton Link",2,
+		    hasSelector() && !TrackerLink::enabled() ? int(TrackerLink::Mode::In) : int(TrackerLink::mode()));
 		add(Scale,"Link tempo",2,int(TrackerLink::rate()));
 		const auto t=TrackerLink::transport();
 		add(Transport,"Link start/stop",1,!TrackerLink::enabled() || t.receive || t.send);
@@ -74,11 +81,34 @@ const char *MidiPage::title() const
 #endif
 }
 
+bool MidiPage::visible(int row) const
+{
+	if (!hasSelector()) return true;
+	switch (fields[row].parameter) {
+	case Source: case BeatRows: return true;
+	case Link: return linkSelected();
+	case Scale: case Transport: return linkSelected() && get(Link)!=0;
+	default: return !linkSelected();
+	}
+}
+
+int MidiPage::heightInRows() const
+{
+	// Both alternatives follow the selector and rows/beat. Allocate
+	// enough space for the larger group without resizing a modal window.
+	if (!hasSelector()) return rows;
+	const int linkControls=3;
+	return std::max(rows-linkControls,2+linkControls);
+}
+
 void MidiPage::build(TrackerUI &ui) const
 {
+	int line=0;
 	for (int i=0;i<rows;++i) {
 		const auto &f=fields[i];
-		ui.create({choices(i)?TrackerUI::Choice:TrackerUI::Slider,i,8,24+i*17,304,15,f.label,0,&f.range});
+		if (hasSelector() && f.parameter==Link) line=2;
+		ui.create({choices(i)?TrackerUI::Choice:TrackerUI::Slider,i,8,24+line*17,304,15,f.label,0,&f.range});
+		++line;
 	}
 }
 
@@ -101,9 +131,13 @@ bool MidiPage::changed(Parameter p) const
 
 const char *const *MidiPage::choices(int row) const
 {
+	static const char *const sources[]={"MIDI clock","Ableton Link",nullptr};
+	static const char *const switches[]={"Off","On",nullptr};
 	static const char *const modes[]={"Off","In","Out",nullptr};
 	static const char *const rates[]={"1/2","1x","2x",nullptr};
 	switch (field(row).parameter) {
+	case Source: return sources;
+	case Ports: case Follow: case Transport: case Dumps: return switches;
 	case Link: return modes;
 	case Scale: return rates;
 	default: return nullptr;
@@ -120,7 +154,7 @@ bool MidiPage::statusChanged() const
 {
 	if (kind==Instrument) return false;
 #ifdef MILKY_LINK
-	if (get(Link) && displayedLink!=TrackerLink::period()) return true;
+	if (linkSelected() && get(Link) && displayedLink!=TrackerLink::period()) return true;
 #endif
 	return displayedSong!=songPeriod();
 }
@@ -137,14 +171,15 @@ void MidiPage::describe(char *text,unsigned size)
 	displayedSong=songPeriod();
 	const unsigned bpm=TempoReadout::hundredths(displayedSong);
 #ifdef MILKY_LINK
-	if (get(Link)) {
+	if (linkSelected() && get(Link)) {
 		displayedLink=TrackerLink::period();
 		const bool out=get(Link)==int(TrackerLink::Mode::Out);
 		const auto rate=TrackerLink::Rate(get(Scale));
 		const auto period=out ? LinkClock::scaledPeriod(displayedSong,rate) : displayedLink;
 		const auto linked=TempoReadout::hundredths(period);
 		const auto play=out ? bpm : TempoReadout::hundredths(LinkClock::scaledPeriod(period,rate));
-		if (get(Follow)) std::snprintf(text,size,"Choose one clock source.");
+		if (!out && TrackerLink::mode()!=TrackerLink::Mode::In)
+			std::snprintf(text,size,"Song %u.%02u BPM  Apply to join Link",bpm/100,bpm%100);
 		else if (out && !LinkClock::validPeriod(period))
 			std::snprintf(text,size,"Link tempo outside 20 to 999 BPM");
 		else if (!period)
@@ -154,8 +189,14 @@ void MidiPage::describe(char *text,unsigned size)
 		return;
 	}
 #endif
+#ifdef MILKY_DESKTOP_MIDI
+	if (kind!=LinkOnly && (!hasSelector() || !linkSelected()) && !get(Ports)) {
+		std::snprintf(text,size,"Song %u.%02u BPM  Virtual MIDI I/O creates app ports.",bpm/100,bpm%100);
+		return;
+	}
+#endif
 	if (!rows) std::snprintf(text,size,"Sync unavailable in this build.");
-	else if (get(Dumps)) std::snprintf(text,size,"Dumps can change device settings.");
+	else if ((!hasSelector() || !linkSelected()) && get(Dumps)) std::snprintf(text,size,"Dumps can change device settings.");
 	else std::snprintf(text,size,"Song %u.%02u BPM  %u rows/beat",bpm/100,bpm%100,
 		get(BeatRows) ? unsigned(get(BeatRows)) : doc.getModule()->header.syncRows());
 }
@@ -178,31 +219,40 @@ const char *MidiPage::apply()
 	}
 	auto *player=doc.getPlayerController();
 	if (!player) return "No player attached.";
-	if (get(Follow) && get(Link)) return "Choose MIDI clock or Link input.";
+	// Only the selected clock can drive playback. Keep virtual ports open
+	// for instrument notes when switching from MIDI clock to Link.
 #ifdef MILKY_MIDI
 	auto *stream=player->midiStream();
 	if (kind!=LinkOnly && !stream) return "No MIDI stream available.";
+	const bool midi=kind!=LinkOnly && (!hasSelector() || !linkSelected());
+	const bool follow=midi && get(Follow);
+	const unsigned divide=midi ? get(Divide) : 0;
 #ifdef MILKY_DESKTOP_MIDI
-	if (!get(Ports) && (get(Dumps) || get(Follow) || get(Divide))) return "Enable MIDI ports first.";
+	if (midi && !get(Ports) && (get(Dumps) || follow || divide))
+		return "Enable virtual MIDI I/O first.";
 #else
-	if (get(Dumps) && !stream->output) return "MED dumps require MIDIOUT.";
+	if (midi && get(Dumps) && !stream->output) return "MED dumps require MIDIOUT.";
 #endif
 #ifdef MILKY_LINK
-	// Relinquish the old clock before asking the other adapter to take over.
-	if (kind==Sync && get(Follow) && stream->linkIn)
-		if (const char *error=TrackerLink::configure(*player,TrackerLink::Mode::Off,{},TrackerLink::Rate::Normal)) return error;
+	if (hasSelector() && midi && TrackerLink::enabled()) {
+		if (const char *error=TrackerLink::configure(*player,TrackerLink::Mode::Off,{},TrackerLink::Rate::Normal))
+			return error;
+	}
 #endif
-	if (changed(Ports) || changed(Follow) || changed(Divide)) {
+	if ((midi && (changed(Ports) || changed(Follow) || changed(Divide))) ||
+	    (changed(Source) && !midi && (stream->clockIn || stream->divisor))) {
 #ifdef MILKY_DESKTOP_MIDI
-		if (const char *error=DesktopMIDI::configure(*player,get(Ports),get(Follow),get(Divide))) return error;
+		if (const char *error=DesktopMIDI::configure(*player,midi ? get(Ports)!=0 : stream->output.load()!=0,
+		                                             follow,divide)) return error;
 #else
-		if (!AmigaMIDI::configure(*player,get(Follow),get(Divide))) return "Check MIDIIN and MIDIOUT.";
+		if (!AmigaMIDI::configure(*player,follow,divide)) return "Check MIDIIN and MIDIOUT.";
 #endif
 	}
-	if (kind!=LinkOnly) doc.getModule()->sendMEDDumps=get(Dumps);
+	if (midi) doc.getModule()->sendMEDDumps=get(Dumps);
 #endif
 #ifdef MILKY_LINK
-	if (kind!=ClockOnly && (changed(Link) || changed(Scale) || changed(Transport) || (get(Link) && changed(BeatRows)))) {
+	if (kind!=ClockOnly && linkSelected() &&
+	    (changed(Source) || changed(Link) || changed(Scale) || changed(Transport) || (get(Link) && changed(BeatRows)))) {
 		const auto mode=TrackerLink::Mode(get(Link));
 		const bool sync=get(Transport);
 		if (const char *error=TrackerLink::configure(*player,mode,

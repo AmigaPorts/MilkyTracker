@@ -6,7 +6,15 @@ class NativeSections : private TrackerUI
 	enum { Done=0x40000, Cancel, Synth, Load, Save, Routing };
 	Object *dialog=NULL,*name,*list,*loop,*fields[MidiPage::MaxFields];
 	std::unique_ptr<MidiPage> midiPage;
-	Object *midiStatus=nullptr;
+	Object *midiStatus=nullptr,*midiGroup=nullptr;
+	bool shown[MidiPage::MaxFields]={};
+	void showMidiRows()
+	{
+		for (int i=0;i<midiPage->count();++i) {
+			shown[i]=midiPage->visible(i);
+			SetAttrs((Object *)midiItems[i].ti_Data,MUIA_ShowMe,shown[i],TAG_DONE);
+		}
+	}
 	TagItem midiItems[MidiPage::MaxFields+3];
 	void create(const Item &item) override
 	{
@@ -23,12 +31,13 @@ class NativeSections : private TrackerUI
 	Object *midiControls()
 	{
 		midiPage->build(*this);
+		showMidiRows();
 		char status[80];
 		midiPage->describe(status,sizeof(status));
 		midiStatus=caption(status);
 		midiItems[midiPage->count()]={Child,(ULONG)midiStatus};
 		midiItems[midiPage->count()+1]={TAG_DONE,0};
-		return MUI_NewObjectA(MUIC_Group,midiItems);
+		return midiGroup=MUI_NewObjectA(MUIC_Group,midiItems);
 	}
 	ModuleEditor *doc;
 	Preferences *prefs;
@@ -254,6 +263,7 @@ public:
 		if (!midiPage || !dialog) return;
 		bool changed=midiPage->statusChanged();
 		for (int i=0;i<midiPage->count();++i) {
+			if (!shown[i]) continue;
 			const int n=midiPage->choices(i) ? int(value(fields[i],MUIA_Cycle_Active)) : number(i);
 			if (n!=midiPage->field(i).value) {
 				midiPage->change(i,n);
@@ -261,6 +271,14 @@ public:
 			}
 		}
 		if (changed) {
+			for (int i=0;i<midiPage->count();++i) {
+				if (shown[i]==midiPage->visible(i)) continue;
+				if (DoMethod(midiGroup,MUIM_Group_InitChange)) {
+					showMidiRows();
+					DoMethod(midiGroup,MUIM_Group_ExitChange);
+				}
+				break;
+			}
 			char status[80];
 			midiPage->describe(status,sizeof(status));
 			SetAttrs(midiStatus,MUIA_Text_Contents,(ULONG)status,TAG_DONE);
