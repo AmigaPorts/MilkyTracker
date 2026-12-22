@@ -29,12 +29,18 @@ public:
 		bool hex;
 	};
 	SynthEditorModel(ModuleEditor &module,PlayerMaster &master);
+	~SynthEditorModel();
 	static const char *label(int mode);
+	bool capturing() const { return messages && messages->capture(); }
+	void messageAction(int id);
+	void cancelCapture();
+	bool captureComplete();
 	int mode() const { return selected; }
 	int page() const { return messages ? int(messages->page()) : current; }
 	MEDMessageEditor *messageEditor() const { return messages.get(); }
 	const char *leaveError() const
 	{
+		if (capturing()) return "Stop capture first.";
 		return messages && messages->changed() ? "Apply or cancel your MIDI edits first." : nullptr;
 	}
 	int pages() const;
@@ -55,6 +61,9 @@ private:
 	Field toolField(int row) const;
 	const char *applyTool(TXMSample &base);
 	std::unique_ptr<MEDMessageEditor> messages;
+	const char *captureError=nullptr;
+	unsigned displayedBytes=0;
+	void endCapture(bool keep);
 	ModuleEditor &module;
 	PlayerMaster &master;
 	SampleEditor &editor;

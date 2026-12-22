@@ -493,6 +493,8 @@ in PPUI (**Ins. → Smp → Synth** at 320×240), **Instr → Synth** in standar
 MUI, or Shift-click **SYNTH** in classic MUI. Editing works without CAMD.
 
 * **New** appends a message. **Insert** adds one before the selected entry.
+  Both start with eight zero bytes. **Clear** zeroes the selected message
+  without changing its length or name.
   **Delete** removes the selected entry. Inserting or deleting shifts later
   entries without rewriting pattern commands. Check their numbers afterwards.
 * **Msg** counts from 1 to 256. The status line shows the corresponding
@@ -507,6 +509,27 @@ MUI, or Shift-click **SYNTH** in classic MUI. Editing works without CAMD.
 * **Apply** updates the open song. **Cancel** discards all edits to the bank.
   The editor never transmits data. An invalid stream can be saved for later
   editing and will be skipped during playback.
+
+#### Record MIDI messages
+
+On AmigaOS 3.x, start with an input such as `MIDIIN=Keys.in` or use `CAMD`.
+Select a message, set **Len** to the largest take you expect, then press
+**Capture**. The counter shows how many bytes have arrived. Send the data
+from your device. **Stop** ends a take manually.
+
+* **Auto F7 on** ends the take at the first SysEx terminator and shortens
+  the message to the recorded byte count, including when you stop manually.
+* **Auto F7 off** lets you record multiple packets. Stopping early replaces
+  only the prefix. **Clear** first if you want zeroes in the unused tail.
+* Both settings stop when the message is full. CAMD delivers complete
+  events with explicit status bytes. Allow room for those bytes even if
+  the device uses running status. MIDI clock and other real-time events
+  stay out of the recording and continue to follow the sync settings.
+
+An empty take, an input error or a packet that cannot fit leaves the draft
+unchanged. Increase **Len** and retry if needed. **Apply** commits the
+draft to the song. **Cancel** also stops an active recording. Capturing
+does not enable playback of embedded MIDI messages.
 
 #### Standalone OctaMED messages
 

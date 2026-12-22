@@ -41,8 +41,8 @@ class NativeSynth
 	}
 	Object *messagePage()
 	{
-		TagItem rows[Messages::Lines+6]={{MUIA_Group_Spacing,1}};
-		for (int row=0;row<Messages::Lines+4;++row) {
+		TagItem rows[Messages::LayoutRows+2]={{MUIA_Group_Spacing,1}};
+		for (int row=0;row<Messages::LayoutRows;++row) {
 			TagItem tags[Messages::Items+3]={{MUIA_Group_Horiz,TRUE},{MUIA_Group_Spacing,2}};
 			int n=2;
 			for (const auto &spec:Messages::layout()) {
@@ -106,14 +106,19 @@ class NativeSynth
 		char text[80];
 		model->describe(text,sizeof(text));
 		SetAttrs(status,MUIA_Text_Contents,(ULONG)text,TAG_DONE);
-		SetAttrs(prev,MUIA_Disabled,model->page()==0,TAG_DONE);
-		SetAttrs(next,MUIA_Disabled,model->page()+1==model->pages(),TAG_DONE);
+		const bool recording=model->capturing();
+		SetAttrs(mode,MUIA_Disabled,recording,TAG_DONE);
+		SetAttrs(apply,MUIA_Disabled,recording,TAG_DONE);
+		SetAttrs(prev,MUIA_Disabled,recording || model->page()==0,TAG_DONE);
+		SetAttrs(next,MUIA_Disabled,recording || model->page()+1==model->pages(),TAG_DONE);
 		auto *messages=model->messageEditor();
 		SetAttrs(body,MUIA_Group_ActivePage,messages?1:0,TAG_DONE);
 		if (messages) {
 			for (int i=0;i<Messages::Items;++i) {
 				if (i<Messages::NumberLabel)
 					SetAttrs(items[i],MUIA_Disabled,!messages->enabled(i),TAG_DONE);
+				if (const char *label=messages->buttonText(i))
+					SetAttrs(items[i],MUIA_Text_Contents,(ULONG)label,TAG_DONE);
 				if (i<Messages::Fields || i>=Messages::Address) {
 					messages->format(i,text,sizeof(text));
 					SetAttrs(items[i],MUIA_NoNotify,TRUE,i<Messages::Fields?MUIA_String_Contents:MUIA_Text_Contents,
@@ -137,7 +142,9 @@ public:
 	bool active() const { return dialog!=NULL; }
 	void updateStatus()
 	{
-		if (!model || !model->statusChanged()) return;
+		if (!model) return;
+		if (model->captureComplete()) { refresh(); return; }
+		if (!model->statusChanged()) return;
 		// Leave the active string gadget and its uncommitted text alone.
 		char text[80];
 		model->describe(text,sizeof(text));
@@ -289,7 +296,7 @@ public:
 				fileOp=item;
 				return MessageFile;
 			}
-			model->messageEditor()->action(item);
+			model->messageAction(item);
 		} else if (id>=Parameter && id<Parameter+SynthEditorModel::Rows) {
 			int row=id-Parameter;
 			model->change(row,value(sliders[row],MUIA_Numeric_Value));

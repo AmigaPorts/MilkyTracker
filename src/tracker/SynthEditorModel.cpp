@@ -107,6 +107,52 @@ SynthEditorModel::SynthEditorModel(ModuleEditor &doc,PlayerMaster &audio) :
 	}
 }
 
+SynthEditorModel::~SynthEditorModel()
+{
+	cancelCapture();
+}
+
+void SynthEditorModel::endCapture(bool keep)
+{
+	if (!capturing()) return;
+#ifdef MILKY_CAMD
+	AmigaMIDI::endCapture(*messages->capture());
+#endif
+	captureError=messages->endCapture(keep);
+}
+
+void SynthEditorModel::cancelCapture()
+{
+	endCapture(false);
+}
+
+bool SynthEditorModel::captureComplete()
+{
+	if (!capturing() || !messages->capture()->finished()) return false;
+	endCapture(true);
+	return true;
+}
+
+void SynthEditorModel::messageAction(int id)
+{
+	if (!messages || !messages->enabled(id)) return;
+	captureError=nullptr;
+	if (id!=MEDMessageEditor::Capture) {
+		messages->action(id);
+		return;
+	}
+	if (capturing()) {
+		endCapture(true);
+		return;
+	}
+#ifdef MILKY_CAMD
+	auto *buffer=messages->beginCapture();
+	if (!buffer) return;
+	captureError=AmigaMIDI::beginCapture(*buffer);
+	if (captureError) messages->endCapture(false);
+#endif
+}
+
 const char *SynthEditorModel::toolName() const
 {
 	static const char *bank[BankCount]={"Resize wave","Insert here","Add last","Delete here",
@@ -214,8 +260,16 @@ int SynthEditorModel::pages() const
 void SynthEditorModel::select(int mode)
 {
 	if (mode<0 || mode>=ModeCount || leaveError()) return;
+	captureError=nullptr;
 	messages.reset();
-	if (mode==MidiMessages) messages.reset(new MEDMessageEditor(module.getModule()->medDumps));
+	if (mode==MidiMessages) {
+#ifdef MILKY_CAMD
+		constexpr bool canCapture=true;
+#else
+		constexpr bool canCapture=false;
+#endif
+		messages.reset(new MEDMessageEditor(module.getModule()->medDumps,canCapture));
+	}
 	resetArmed=false;
 	selected=mode;
 	current=0;
@@ -345,6 +399,7 @@ unsigned SynthEditorModel::linkRate() const
 
 bool SynthEditorModel::statusChanged() const
 {
+	if (capturing()) return displayedBytes!=messages->capture()->count();
 #ifdef MILKY_LINK
 	return selected==LinkSync && linkIn && (displayedBpm!=AmigaLink::bpm() ||
 		displayedPeers!=AmigaLink::peers());
@@ -355,6 +410,16 @@ bool SynthEditorModel::statusChanged() const
 
 void SynthEditorModel::describe(char *text,unsigned size)
 {
+	if (capturing()) {
+		displayedBytes=messages->capture()->count();
+		snprintf(text,size,"Capturing MIDI: %u / %u bytes",displayedBytes,messages->capture()->limit());
+		return;
+	}
+	if (captureError) {
+		snprintf(text,size,"%s",captureError);
+		captureError=nullptr;
+		return;
+	}
 	if (messages) return messages->describe(text,size);
 #ifdef MILKY_CAMD
 	if (selected==MidiSync) {
@@ -512,6 +577,7 @@ const char *SynthEditorModel::applyTool(TXMSample &base)
 const char *SynthEditorModel::apply()
 {
 	if (messages) {
+		if (capturing()) return "Stop capture first.";
 		module.applyMidiMessages(*messages);
 		return nullptr;
 	}

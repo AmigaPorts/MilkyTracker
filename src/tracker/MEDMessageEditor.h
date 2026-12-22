@@ -2,6 +2,7 @@
 #define MILKYTRACKER_MED_MESSAGE_EDITOR_H
 
 #include "MEDMessageFile.h"
+#include "MEDMidiCapture.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -13,10 +14,10 @@ class MEDMessageEditor
 {
 public:
 	using Bank=std::vector<MEDMidiDump>;
-	enum { MaxMessages=256, MaxBytes=MEDMessageFile::MaxBytes, NameSize=20, Columns=16, Lines=5, PageSize=Columns*Lines };
+	enum { MaxMessages=256, MaxBytes=MEDMessageFile::MaxBytes, NameSize=20, Columns=16, Lines=5, LayoutRows=10, PageSize=Columns*Lines };
 	enum Item { Number, Name, Length, Offset, Hex, Fields=Hex+Lines,
 	            Previous=Fields, Following, Append, Insert, Remove, AddByte, RemoveByte,
-	            LoadNew, LoadHere, SaveFile,
+	            Capture, AutoStop, ClearBytes, LoadNew, LoadHere, SaveFile,
 	            NumberLabel, NameLabel, LengthLabel, OffsetLabel, Address, Items=Address+Lines };
 	struct Control { int id,x,y,width,limit; const char *label; };
 	using Layout=Control[Items];
@@ -36,27 +37,54 @@ public:
 			{Address+2,0,5,44,0,""}, {Hex+2,46,5,256,47,""},
 			{Address+3,0,6,44,0,""}, {Hex+3,46,6,256,47,""},
 			{Address+4,0,7,44,0,""}, {Hex+4,46,7,256,47,""},
-			{LoadNew,0,8,98,0,"Load new"}, {LoadHere,100,8,102,0,"Load here"}, {SaveFile,204,8,98,0,"Save MSG"},
+			{Capture,0,8,98,0,"Capture"}, {AutoStop,100,8,102,0,"Auto F7 on"}, {ClearBytes,204,8,98,0,"Clear"},
+			{LoadNew,0,9,98,0,"Load new"}, {LoadHere,100,9,102,0,"Load here"}, {SaveFile,204,9,98,0,"Save MSG"},
 		};
 		return controls;
 	}
-	explicit MEDMessageEditor(Bank &bank) : source(bank)
+	explicit MEDMessageEditor(Bank &bank,bool canRecord=true) : source(bank),canCapture(canRecord)
 	{
 		if (bank.size()<=MaxMessages)
 			for (unsigned i=0;i<bank.size();++i) slots.push_back({i,nullptr});
 	}
 	bool changed() const { return dirty; }
+	MEDMidiCapture *capture() const { return recording.get(); }
+	const char *buttonText(int id) const
+	{
+		if (id==Capture) return recording ? "Stop" : "Capture";
+		if (id==AutoStop) return autoStop ? "Auto F7 on" : "Auto F7 off";
+		return nullptr;
+	}
+	MEDMidiCapture *beginCapture()
+	{
+		if (recording || !enabled(Capture)) return nullptr;
+		recording.reset(new MEDMidiCapture(entry().data,autoStop));
+		return recording.get();
+	}
+	const char *endCapture(bool keep)
+	{
+		if (!recording) return nullptr;
+		auto input=std::move(recording);
+		if (!keep) return nullptr;
+		MEDMessageFile::Bytes bytes;
+		if (const char *error=input->finish(bytes)) return error;
+		replaceData(bytes);
+		return nullptr;
+	}
 	unsigned count() const { return slots.size(); }
 	unsigned page() const { return first/Columns; }
 	unsigned pages() const { return size()<=MaxBytes && size()>PageSize ? 1+(size()-PageSize+Columns-1)/Columns : 1; }
 	void turn(int delta)
 	{
+		if (recording) return;
 		int next=std::max(0,std::min(int(pages()-1),int(page())+delta));
 		first=next*Columns;
 		cursor=std::max(first,std::min(cursor,first+PageSize-1));
 	}
 	bool enabled(int id) const
 	{
+		if (recording) return id==Capture;
+		if (!canCapture && (id==Capture || id==AutoStop)) return false;
 		if (source.size()>MaxMessages) return false;
 		if (id==Append || id==Insert || id==LoadNew) return count()<MaxMessages;
 		if (!count()) return false;
@@ -65,7 +93,7 @@ public:
 		if (id==Following) return index+1<count();
 		if (id==Remove) return true;
 		if (size()>MaxBytes) return false;
-		if (id==SaveFile) return size()!=0;
+		if (id==Capture || id==ClearBytes || id==SaveFile) return size()!=0;
 		if (id==AddByte) return size()<MaxBytes;
 		if (id==RemoveByte) return cursor+1<size();
 		return true;
@@ -105,7 +133,7 @@ public:
 	// overwrite bytes. Length explicitly truncates or zero-extends the entry.
 	const char *read(const char *const fields[])
 	{
-		if (!count()) return nullptr;
+		if (!count() || recording) return nullptr;
 		unsigned number;
 		if (!decimal(fields[Number],count(),number) || !number) return "Choose an existing message number.";
 		if (size()<=MaxBytes) {
@@ -128,26 +156,25 @@ public:
 		MEDMessageFile::Bytes bytes;
 		if (!MEDMessageFile::load(file,bytes)) return "Invalid or incomplete MDU0 message.";
 		if (id==LoadNew) action(Append);
-		auto &slot=slots[index];
-		if (!slot.edited) {
-			slot.edited.reset(new MEDMidiDump);
-			slot.edited->extension=source[slot.original].extension;
-		}
-		slot.edited->data.swap(bytes);
-		select(index);
-		dirty=true;
+		replaceData(bytes);
 		return nullptr;
 	}
 	void action(int id)
 	{
 		if (!enabled(id)) return;
 		switch (id) {
+		case AutoStop: autoStop=!autoStop; return;
+		case ClearBytes: {
+			auto &bytes=edit().data;
+			std::fill(bytes.begin(),bytes.end(),0);
+			break;
+		}
 		case Previous: select(index-1); return;
 		case Following: select(index+1); return;
 		case Insert: case Append: {
 			unsigned pos=id==Insert ? index : count();
 			Slot slot={0,std::unique_ptr<MEDMidiDump>(new MEDMidiDump)};
-			slot.edited->data.resize(1);
+			slot.edited->data.resize(8);
 			slot.edited->extension.resize(NameSize);
 			slots.insert(slots.begin()+pos,std::move(slot));
 			select(pos);
@@ -185,6 +212,19 @@ private:
 	std::vector<Slot> slots;
 	unsigned index=0,cursor=0,first=0;
 	bool dirty=false;
+	bool canCapture,autoStop=true;
+	std::unique_ptr<MEDMidiCapture> recording;
+	void replaceData(MEDMessageFile::Bytes &bytes)
+	{
+		auto &slot=slots[index];
+		if (!slot.edited) {
+			slot.edited.reset(new MEDMidiDump);
+			slot.edited->extension=source[slot.original].extension;
+		}
+		slot.edited->data.swap(bytes);
+		select(index);
+		dirty=true;
+	}
 	void select(unsigned pos) { index=pos; cursor=first=0; }
 	void reveal(unsigned offset)
 	{

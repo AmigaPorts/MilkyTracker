@@ -1193,6 +1193,92 @@ void testMEDMessageFile()
 	std::remove(path);
 }
 
+void testMEDMidiCapture()
+{
+	using Editor=MEDMessageEditor;
+	using Byte=MEDMidiDump::Byte;
+	using Bytes=std::vector<Byte>;
+	const Bytes original={0xb2,10,33,7,64,0xf0,0x7d,1,2,3,0xf7};
+	const Bytes extension={'N','a','m','e',0,42};
+	Editor::Bank bank(1);
+	bank[0].data=original;
+	bank[0].extension=extension;
+	Editor disabled(bank,false);
+	CHECK(!disabled.beginCapture() && !disabled.enabled(Editor::AutoStop));
+	Editor draft(bank);
+	const Byte controller[]={0xb2,10,49},clock[]={0xf8},program[]={0xc1,5};
+	auto packet=[](Byte *to,unsigned room) {
+		const Byte data[]={0xf0,0x7d,65,66,67,0xf7};
+		unsigned count=std::min(room,6u);
+		std::copy_n(data,count,to);
+		return count;
+	};
+	auto *take=draft.beginCapture();
+	CHECK(take && take->limit()==original.size() && !draft.beginCapture());
+	CHECK(!draft.enabled(Editor::Remove) && !draft.enabled(Editor::SaveFile));
+	draft.action(Editor::ClearBytes);
+	take->message(clock,1);
+	CHECK(!take->count() && draft.endCapture(true) && !draft.changed());
+	take=draft.beginCapture();
+	take->message(controller,3);
+	CHECK(!draft.endCapture(false) && !draft.changed());
+	take=draft.beginCapture();
+	take->sysEx([](Byte *to,unsigned) { to[0]=0xf0; to[1]=0x7d; to[2]=1; return 3; });
+	CHECK(take->finished() && draft.endCapture(true) && !draft.changed());
+	take=draft.beginCapture();
+	take->message(controller,3);
+	take->inputError();
+	CHECK(draft.endCapture(true) && !draft.changed());
+	take=draft.beginCapture();
+	take->message(controller,3);
+	take->message(clock,1);
+	take->sysEx(packet);
+	take->message(program,2);
+	CHECK(take->finished() && take->count()==9 && !draft.endCapture(true));
+	CHECK(draft.changed() && bank[0].data==original);
+	draft.action(Editor::AutoStop);
+	take=draft.beginCapture();
+	take->sysEx(packet);
+	CHECK(!take->finished());
+	take->sysEx(packet);
+	CHECK(take->finished() && draft.endCapture(true));
+	char text[48];
+	draft.format(Editor::Hex,text,sizeof(text));
+	CHECK(!strcmp(text,"B20A 31F0 7D41 4243 F7"));
+	take=draft.beginCapture();
+	take->message(program,2);
+	CHECK(!draft.endCapture(true));
+	draft.format(Editor::Hex,text,sizeof(text));
+	CHECK(!strcmp(text,"C105 31F0 7D41 4243 F7"));
+	take=draft.beginCapture();
+	take->sysEx(packet);
+	take->message(controller,3);
+	CHECK(take->finished() && !draft.endCapture(true));
+	draft.action(Editor::AutoStop);
+	take=draft.beginCapture();
+	take->message(program,2);
+	CHECK(!take->finished() && !draft.endCapture(true));
+	Editor::Bank replacement(1);
+	draft.publish(replacement);
+	CHECK(bank[0].data==Bytes(program,program+2) && bank[0].extension==extension);
+	Editor again(bank);
+	take=again.beginCapture();
+	take->message(controller,3);
+	CHECK(take->finished() && again.endCapture(true) && !again.changed());
+	again.action(Editor::ClearBytes);
+	again.format(Editor::Hex,text,sizeof(text));
+	CHECK(!strcmp(text,"0000") && bank[0].data[0]==0xc1);
+
+	Bytes bytes(Editor::MaxBytes);
+	MEDMidiCapture maximum(bytes,true);
+	maximum.sysEx([](Byte *to,unsigned room) {
+		to[0]=0xf0; to[1]=0x7d; to[room-1]=0xf7;
+		return room;
+	});
+	CHECK(maximum.finished() && !maximum.finish(bytes));
+	CHECK(bytes.size()==65536 && bytes.front()==0xf0 && bytes.back()==0xf7);
+}
+
 void testMEDMessageEditor()
 {
 	using Editor=MEDMessageEditor;
@@ -1200,7 +1286,7 @@ void testMEDMessageEditor()
 	for (const auto &spec:Editor::layout()) {
 		CHECK(spec.id>=0 && spec.id<Editor::Items && !seen[spec.id]);
 		seen[spec.id]=true;
-		CHECK(spec.x>=0 && spec.x+spec.width<=304 && spec.y>=0 && spec.y<=8);
+		CHECK(spec.x>=0 && spec.x+spec.width<=304 && spec.y>=0 && spec.y<Editor::LayoutRows);
 	}
 	struct Form {
 		char text[Editor::Fields][48];
@@ -1225,7 +1311,7 @@ void testMEDMessageEditor()
 	form.fields[Editor::Hex+1]="XY";
 	CHECK(draft.read(form.fields));
 	form.load(draft);
-	CHECK(!strcmp(form.fields[Editor::Hex],"00") && !*form.fields[Editor::Name]);
+	CHECK(!strcmp(form.fields[Editor::Hex],"0000 0000 0000 0000") && !*form.fields[Editor::Name]);
 	form.fields[Editor::Name]="Controller and SysEx";
 	form.fields[Editor::Hex]="b2 0a 21 07 40 f07d01f7";
 	form.fields[Editor::Offset]="2";
@@ -2126,6 +2212,7 @@ int main(int argc, char **argv)
 	testMidi();
 	testMEDMidiEffects();
 	testMEDMessageFile();
+	testMEDMidiCapture();
 	testMEDMessageEditor();
 	testMEDMidiMessages();
 	testClassicMeters();

@@ -103,6 +103,12 @@ const char *DialogInstrumentSynth::messageFile(int action)
 	return error ? error : save ? "MIDI message saved." : nullptr;
 }
 
+void DialogInstrumentSynth::show(bool visible)
+{
+	if (!visible) model.cancelCapture();
+	PPDialogBase::show(visible);
+}
+
 void DialogInstrumentSynth::refresh()
 {
 	char text[80];
@@ -110,6 +116,10 @@ void DialogInstrumentSynth::refresh()
 	model.describe(text,sizeof(text));
 	status->setText(text);
 	status->setFont(PPFont::getFont(PPFont::FONT_TINY));
+	auto *box=getMessageBoxContainer();
+	for (int i=0;i<4;++i)
+		box->getControlByID(MESSAGEBOX_BUTTON_KEYS_BASE+i)->enable(!model.capturing());
+	box->getControlByID(PP_MESSAGEBOX_BUTTON_YES)->enable(!model.capturing());
 	auto *messages=model.messageEditor();
 	if (messages && !items[0]) createMessageControls();
 	if (messages) static_cast<PPButton *>(items[Messages::SaveFile])->setText(overwritePath.length()?"Overwrite":"Save MSG");
@@ -117,6 +127,7 @@ void DialogInstrumentSynth::refresh()
 		items[i]->show(messages!=nullptr);
 		if (!messages) continue;
 		if (i<Messages::NumberLabel) items[i]->enable(messages->enabled(i));
+		if (const char *label=messages->buttonText(i)) static_cast<PPButton *>(items[i])->setText(label);
 		if (i<Messages::Fields || i>=Messages::Address) {
 			messages->format(i,text,sizeof(text));
 			if (i<Messages::Fields) static_cast<PPListBox *>(items[i])->updateItem(0,text);
@@ -144,7 +155,10 @@ void DialogInstrumentSynth::refresh()
 
 pp_int32 DialogInstrumentSynth::handleEvent(PPObject *sender,PPEvent *event)
 {
-	if (event->getID()==eTimer && model.statusChanged()) {
+	if (event->getID()==eTimer && model.captureComplete()) {
+		refresh();
+		parentScreen->paintControl(getMessageBoxContainer());
+	} else if (event->getID()==eTimer && model.statusChanged()) {
 		char text[80];
 		model.describe(text,sizeof(text));
 		status->setText(text);
@@ -174,7 +188,7 @@ pp_int32 DialogInstrumentSynth::handleEvent(PPObject *sender,PPEvent *event)
 		if (row>=0 && row<SynthEditorModel::Rows) model.change(row,sliders[row]->getCurrentValue());
 	} else if (id>=MessageItem+Messages::Fields && id<MessageItem+Messages::NumberLabel && model.messageEditor()) {
 		if (id>=MessageItem+Messages::LoadNew) notice=messageFile(id-MessageItem);
-		else model.messageEditor()->action(id-MessageItem);
+		else model.messageAction(id-MessageItem);
 	} else if (id>=MESSAGEBOX_BUTTON_KEYS_BASE && id<MESSAGEBOX_BUTTON_KEYS_BASE+4) {
 		const int b=id-MESSAGEBOX_BUTTON_KEYS_BASE;
 		if (b<2) model.select((model.mode()+SynthEditorModel::ModeCount+(b?1:-1))%SynthEditorModel::ModeCount);

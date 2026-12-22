@@ -3,6 +3,7 @@
 #include "ModuleEditor.h"
 #include "XModule.h"
 #include "MidiStream.h"
+#include "MEDMidiCapture.h"
 #include <new>
 #include <cstring>
 #include <proto/exec.h>
@@ -15,6 +16,8 @@ struct Library *CamdBase=NULL;
 namespace {
 MidiNode *node=NULL;
 MidiLink *receiver=NULL,*sender=NULL;
+MEDMidiCapture *capture=nullptr;
+ULONG previousQueue=0,previousFilter=0;
 bool external=false;
 unsigned clockDivisor=0;
 unsigned char sounding[16][16]={};
@@ -99,8 +102,31 @@ const char *AmigaMIDI::open(const char *input,const char *output,bool syncIn,uns
 	return NULL;
 }
 
+// Only the application task services CAMD and changes the modal editor.
+// Keep the extra SysEx queue allocated only while recording.
+const char *AmigaMIDI::beginCapture(MEDMidiCapture &buffer)
+{
+	if (!receiver) return "Start MilkyTracker with MIDIIN or CAMD.";
+	if (capture) return "MIDI capture already active.";
+	previousQueue=node->mi_SysExQueueSize;
+	previousFilter=node->mi_ErrFilter;
+	TagItem tags[]={{MIDI_SysExSize,buffer.limit()+4},{MIDI_ErrFilter,CMEF_All},{TAG_DONE,0}};
+	if (!SetMidiAttrsA(node,tags)) return "Cannot allocate CAMD capture queue.";
+	capture=&buffer;
+	return nullptr;
+}
+
+void AmigaMIDI::endCapture(MEDMidiCapture &buffer)
+{
+	if (capture!=&buffer) return;
+	capture=nullptr;
+	TagItem tags[]={{MIDI_SysExSize,previousQueue},{MIDI_ErrFilter,previousFilter},{TAG_DONE,0}};
+	if (!SetMidiAttrsA(node,tags)) buffer.inputError();
+}
+
 AmigaMIDI::~AmigaMIDI()
 {
+	capture=nullptr;
 	if (sender) { silence(); RemoveMidiLink(sender); sender=NULL; }
 	if (receiver) { RemoveMidiLink(receiver); receiver=NULL; }
 	if (node) { DeleteMidi(node); node=NULL; }
@@ -142,6 +168,18 @@ bool AmigaMIDI::service(PlayerController &player,void *context,NoteHandler handl
 	MidiMsg msg;
 	for (unsigned i=0;i<256 && GetMidi(node,&msg);++i) {
 		const int op=msg.mm_Status&240;
+		if (capture && msg.mm_Status<0xf8) {
+			if (msg.mm_Status==0xf0) {
+				// CAMD 40.5 QuerySysEx excludes the final F7 from the
+				// reported count. Read up to the actual remaining capacity.
+				capture->sysEx([](UBYTE *to,unsigned size) { return GetSysEx(node,to,size); });
+			} else if (!capture->finished()) {
+				capture->message(msg.mm_Data,MidiMsgLen(msg.mm_Status));
+			}
+			// A note held before Capture must still be released. Never
+			// audition new notes or enter them into the pattern here.
+			if (op!=MS_NoteOff && !(op==MS_NoteOn && !msg.mm_Data2)) continue;
+		}
 		if (op==MS_NoteOn || op==MS_NoteOff) {
 			int pitch=msg.mm_Data1-11;
 			if (pitch<1 || pitch>96) continue;
@@ -156,9 +194,17 @@ bool AmigaMIDI::service(PlayerController &player,void *context,NoteHandler handl
 			}
 		}
 	}
-	if (GetMidiErr(node)) {
-		player.stop();
-		changed=true;
+	if (UBYTE errors=GetMidiErr(node)) {
+		if (capture) {
+			if (errors&CMEF_SysExTooBig) capture->overflow();
+			else capture->inputError();
+			// A full SysEx queue cannot lose a Note Off or transport event.
+			errors&=~(CMEF_SysExTooBig|CMEF_SysExFull);
+		}
+		if (errors) {
+			player.stop();
+			changed=true;
+		}
 	}
 	return changed;
 }
