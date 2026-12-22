@@ -10,6 +10,19 @@ TrackerUI::Item medToolbarPanel();
 TrackerUI::Item medPageKey(int index);
 TrackerUI::Item medMuteKey(int channel);
 
+// FILES keeps the pending operation separate from the two format choices.
+// Both Return in FILE and a confirmed list entry use this operation.
+struct MEDFileView {
+	using Action=TrackerActions::Action;
+	enum { DirectorySize=512, FileSize=256 };
+	Action command=TrackerActions::Open,format=TrackerActions::FormatMED,sample=TrackerActions::SampleWAV;
+	static bool operation(Action a);
+	bool choose(Action a);
+	bool saving() const;
+	const char *extension() const;
+	void update(TrackerUIUpdates &ui) const;
+};
+
 // MISC snapshots the eight RGB4 words on entry, independently of
 // the display's available pens or the desktop's 24-bit user theme.
 struct MEDMiscView {

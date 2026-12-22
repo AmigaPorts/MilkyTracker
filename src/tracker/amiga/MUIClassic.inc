@@ -657,7 +657,8 @@ static Action classicAction(Action action,Action fileAction=Open)
 	}
 	if (action>=ScrollNames && action<=SavePathsSystem)
 		return ui.visible==ClassicUI::Library ? sampleList.handle(action) : None;
-	if (action>=Directory && action<=FormatMOD) return browser.handle(action);
+	if (ui.page==FilePage-PlayPage && ((action>=Directory && action<=FormatMOD) || MEDFileView::operation(action)))
+		return browser.handle(action);
 	if (action==LoadInstrument && ui.page!=FilePage-PlayPage) return classicAction(FilePage,action);
 	if (action==Disk) action=FilePage;
 	if (action==Editor) action=EditPage;

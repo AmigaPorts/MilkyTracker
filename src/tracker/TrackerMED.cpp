@@ -229,11 +229,11 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 	bool refreshFields=false;
 	Page *page() const { return pages[active-PlayPage].get(); }
 
-	struct Browser : TrackerUI {
+	struct Browser : TrackerUI, MEDFileView {
 		PPScreen *screen;
 		MEDPanel *target;
 		PPListBoxFileBrowser *list=nullptr;
-		Action command=Open,format=FormatMED,sample=SampleWAV,previous=PlayPage;
+		Action previous=PlayPage;
 		std::string name;
 		Browser(PPScreen *s,MEDPanel *owner):screen(s),target(owner) {}
 		void create(const Item &item) override
@@ -264,10 +264,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 			const auto path=list->getCurrentPathAsASCIIString();
 			p.put(Directory,path);
 			p.put(AcceptFile,name.c_str());
-			for (int i=FormatMED;i<=FormatMOD;++i) p.select(i,format==i);
-			p.select(SampleWAV,sample==SampleWAV);
-			p.select(SampleIFF,sample==SampleIFF);
-			for (auto a:{Open,LoadInstrument,LoadSample,Save,SaveInstrument,SaveSample}) p.select(a,command==a);
+			MEDFileView::update(p);
 		}
 		void scan()
 		{
@@ -287,30 +284,38 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 		void accept(const PPSystemString *selected=nullptr)
 		{
 			auto &t=target->tracker;
-			if (command==Save || command==SaveInstrument || command==SaveSample) {
-				// Keep tracker overwrite checks and linked MED collection choices.
+			if (!selected && name.empty()) return;
+			auto full=list->getCurrentPathAsString();
+			full.append(selected ? *selected : PPSystemString(name.c_str()));
+			if (saving()) {
 				static const FileTypes::Types types[]={FileTypes::FileTypeSongMED,FileTypes::FileTypeSongXM,
 				                                      FileTypes::FileTypeSongTMM,FileTypes::FileTypeSongMOD};
 				const auto type=command==SaveInstrument ? FileTypes::FileTypeInstrumentXI : command==SaveSample ?
 					(sample==SampleIFF ? FileTypes::FileTypeSampleIFF : FileTypes::FileTypeSampleWAV) : types[format-FormatMED];
-				t.saveTypeWithDialog(type,target);
+				if (!full.compareToExtension(extension()+1) &&
+				    !(command==SaveSample && sample==SampleIFF && full.compareToExtension("8svx")))
+					full.append(extension());
+				t.saveBrowserFile(type,full,target);
 				return;
 			}
-			if (!selected && name.empty()) return;
-			auto full=list->getCurrentPathAsString();
-			full.append(selected ? *selected : PPSystemString(name.c_str()));
 			t.loadTypeFromFile(command==LoadSample ? FileTypes::FileTypeSongAllSamples :
 			                   command==LoadInstrument ? FileTypes::FileTypeSongAllInstruments :
 			                   FileTypes::FileTypeSongAllModules,full);
 		}
 		bool handle(Action action,const std::string &text)
 		{
+			if (choose(action)) {
+				if (operation(action)) {
+					if (!name.empty()) accept();
+					else {
+						auto *file=static_cast<PPListBox *>(target->page()->find(AcceptFile));
+						screen->setFocus(file,false);
+						file->placeCursorAtStart();
+					}
+				}
+				return true;
+			}
 			switch (action) {
-			case Open: case LoadInstrument: case LoadSample:
-			case Save: case SaveInstrument: case SaveSample:
-				command=action;
-				accept();
-				break;
 			case Directory:
 				if (list->gotoPath(PPSystemString(text.c_str()),false)) {
 					// The POSIX browser changes the working directory. Rebase
@@ -321,9 +326,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 				break;
 			case Parent: list->gotoParent(); name.clear(); break;
 			case Rescan: scan(); break;
-			case AcceptFile: name=text; accept(); break;
-			case FormatMED: case FormatXM: case FormatTMM: case FormatMOD: format=action; break;
-			case SampleWAV: case SampleIFF: sample=action; break;
+			case AcceptFile: name=text; break;
 			default: return false;
 			}
 			return true;
@@ -696,6 +699,10 @@ public:
 	void resetDocument()
 	{
 		dismissWelcome();
+		if (active==FilePage && tracker.medLayout) {
+			lower=PatternPage;
+			open(PlayPage);
+		}
 		state.afterLast=false;
 		tracker.mapEntry.cancel();
 		state.selectedTracks.set();
@@ -1049,6 +1056,12 @@ public:
 
 	pp_int32 handleEvent(PPObject *sender,PPEvent *event) override
 	{
+		// Toolbar buttons keep the keyboard focus in PPUI. Finish the edit
+		// before using its path, even if the user did not press Return.
+		if (active==FilePage && event->getID()==eCommand) {
+			for (auto id:{Directory,AcceptFile})
+				static_cast<PPListBox *>(page()->find(id))->commitChanges();
+		}
 		if (active==FilePage && (sender==static_cast<PPControl *>(browser.list) || event->getID()==eFileSystemChanged)) {
 			if (event->getID()==eFileSystemChanged) browser.scan();
 			else if (event->getID()==eSelection || event->getID()==eConfirmed)
@@ -1056,6 +1069,10 @@ public:
 			else return 0;
 			update(true);
 			tracker.screen->paintControl(browser.list);
+			return 0;
+		}
+		if (active==FilePage && event->getID()==eConfirmed && sender==page()->find(AcceptFile)) {
+			browser.accept();
 			return 0;
 		}
 		if (active!=FilePage && lower==SampleList && library &&

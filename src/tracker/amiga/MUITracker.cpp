@@ -300,15 +300,14 @@ class Session : private MEDPageState
 			const char *suffix=songFormat.extension;
 			if (instrument) suffix=".xi";
 			if (sample) suffix=saveSampleAsIFF() ? ".iff" : ".wav";
-			const bool sampleExtension=sample && ext &&
-				(!strcasecmp(ext,".iff") || !strcasecmp(ext,".8svx") || !strcasecmp(ext,".wav"));
+			const bool sampleExtension=sample && saveSampleAsIFF() && ext && !strcasecmp(ext,".8svx");
 			if (!sampleExtension && (!ext || strcasecmp(ext,suffix))) {
 				path.append(suffix);
 				name=path.getStrBuffer();
 			}
 		}
 		if (save && XMFile::exists(name)) {
-			if (action==Save && MEDSongList(name).multiple()) {
+			if (MEDSongList(name).multiple()) {
 				message("This file contains several songs. Choose a new filename.");
 				return;
 			}

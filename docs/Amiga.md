@@ -37,8 +37,14 @@ The desktop preview shares the nine upper panels with native MUI.
 PLAY, FILES, BLOCK, EDIT, INSTR, MISC, VOL, TRANS and RANGE switch in
 place. FILES puts a file browser over the pattern. Select a file and
 choose the load command, or double-click to use the highlighted command.
-Save commands use the tracker save dialog. Click **====** to return to
-the previous panel and pattern. **HELP** has a separate button.
+For a new file, pick a save format, click **SAVE SONG**, enter the name
+in **FILE** and press Return. You can also enter the name first and
+click the command. Moving focus away from the field just commits the text.
+The tracker adds the selected extension when needed and asks before
+replacing a file. Use a fresh name for a linked MED and choose **Current**
+or **All** if the instruments can still be shared. Loading a song returns
+to PLAY. Click **====** to leave FILES without loading.
+**HELP** has a separate button.
 
 On EDIT, choose the keypad mapping, mute tracks or pick a note, range or
 block buffer into a numbered key. With OctaMED shortcuts, Ctrl+Shift+digit

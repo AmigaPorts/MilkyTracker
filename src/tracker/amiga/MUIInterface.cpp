@@ -867,7 +867,7 @@ void readColors(unsigned short *rgb)
 bool saveSampleAsIFF()
 {
 #ifdef MILKY_MUI_OCTAMED
-	return classic && browser.sampleIFF;
+	return classic && browser.sampleIFF();
 #else
 	return false;
 #endif
@@ -876,7 +876,7 @@ bool saveSampleAsIFF()
 Action saveFormat()
 {
 #ifdef MILKY_MUI_OCTAMED
-	if (classic) return browser.format;
+	if (classic) return browser.format();
 #endif
 	return None;
 }

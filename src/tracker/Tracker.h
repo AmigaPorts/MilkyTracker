@@ -439,7 +439,9 @@ private:
 						saveCheck);
 
 	class MEDSongDialog;
-	class MEDSaveDialog;
+	class SaveDialog;
+	void saveBrowserFile(FileTypes type, const PPSystemString &file, EventListenerInterface *listener);
+	bool writeFile(FileTypes type, const PPSystemString &file, EventListenerInterface *listener, MEDSaveScope scope);
 	bool runSavePanel(FileTypes type, EventListenerInterface *listener, MEDSaveScope scope);
 	bool loadSelectedSong(int index, bool autoplay);
 	bool finishLoading();

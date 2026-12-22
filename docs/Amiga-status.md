@@ -79,6 +79,14 @@ palette, only the disabled backgrounds of Workbench OPEN, CLOSE and DEP2
 differed on desktop PPUI. The native slider now clips its thumb to the
 gadget bounds so moving it leaves the swatch borders intact.
 
+FILES now builds the upper panel from the same layout on PPUI and MUI.
+Across 11 states, the toolbar matched outside the filesystem path and
+the active field’s 8×8 cursor. PPUI saved MED, XM, XI, WAV and IFF from
+the page and reopened a MED on PLAY. Tests also covered overwrite
+cancellation, linked original protection and saving one or all songs.
+The lower file list still differs by platform. Desktop MIDI message and
+keymap files still use separate dialogs.
+
 Both backends use the [same octave rules](../src/tracker/MEDShortcuts.h) for samples
 and MIDI instruments. The tests compared native bitplanes with the
 PPUI framebuffer. They cover the toolbar

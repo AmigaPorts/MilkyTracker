@@ -3092,38 +3092,67 @@ bool Tracker::prepareSavingWithDialog(FileTypes eSaveType)
 	return true;
 }
 
-class Tracker::MEDSaveDialog : public PPDialogBase, private DialogResponder
+class Tracker::SaveDialog : public PPDialogBase, private DialogResponder
 {
 	Tracker &tracker;
 	EventListenerInterface *listener;
+	const PPSystemString path;
+	const FileTypes type;
 
 	pp_int32 save(MEDSaveScope scope)
 	{
 		show(false);
-		tracker.runSavePanel(FileTypes::FileTypeSongMED,listener,scope);
+		if (path.length()) tracker.writeFile(type,path,listener,scope);
+		else tracker.runSavePanel(type,listener,scope);
 		return 1;
 	}
 
 public:
-	MEDSaveDialog(Tracker &owner, EventListenerInterface *listener) : tracker(owner), listener(listener)
+	SaveDialog(Tracker &owner, EventListenerInterface *listener, const PPSystemString &path=PPSystemString(),
+	           FileTypes type=FileTypes::FileTypeSongMED, bool replace=false, bool lossy=false)
+		: tracker(owner), listener(listener), path(path), type(type)
 	{
-		const bool all=owner.moduleEditor->canSaveAllMEDSongs();
-		if (all)
-			initDialog(owner.screen,this,PP_DEFAULT_ID,"Save MED songs",290,74,26,"Current","All","Cancel");
-		else
-			initDialog(owner.screen,this,PP_DEFAULT_ID,"Save MED song",290,74,26,"Current","Cancel");
+		const char *message;
+		if (type==FileTypes::FileTypeSongMED && owner.moduleEditor->hasMEDCollection()) {
+			const bool all=owner.moduleEditor->canSaveAllMEDSongs();
+			const char *title=replace ? "Replace existing file?" : "Save MED songs";
+			if (all)
+				initDialog(owner.screen,this,PP_DEFAULT_ID,title,290,74,26,"Current","All","Cancel");
+			else
+				initDialog(owner.screen,this,PP_DEFAULT_ID,title,290,74,26,"Current","Cancel");
+			message=all ? "Songs share their instruments." : "Can't preserve all MED songs.";
+		} else {
+			initDialog(owner.screen,this,PP_DEFAULT_ID,replace ? "Replace existing file?" : "Export MOD?",
+			           290,74,26,"Save","Cancel");
+			message=lossy ? "MOD cannot preserve all data." : "This will overwrite the file.";
+		}
 		PPPoint pos=getMessageBoxContainer()->getLocation();
 		messageBoxContainerGeneric->addControl(new PPStaticText(MESSAGEBOX_STATICTEXT_USER1,owner.screen,
-			this,PPPoint(pos.x+25,pos.y+27),all ? "Songs share their instruments." : "Can't preserve all MED songs."));
+			this,PPPoint(pos.x+25,pos.y+27),message));
 	}
 	pp_int32 ActionOkay(PPObject*) override { return save(MEDSaveScope::CurrentSong); }
 	pp_int32 ActionNo(PPObject*) override { return save(MEDSaveScope::AllSongs); }
 	pp_int32 ActionCancel(PPObject*) override
 	{
-		tracker.handleSaveCancel();
+		if (!path.length()) tracker.handleSaveCancel();
 		return 0;
 	}
 };
+
+void Tracker::saveBrowserFile(FileTypes type, const PPSystemString &file, EventListenerInterface *listener)
+{
+	const bool replace=XMFile::exists(file);
+	if (replace && MEDSongList(file).multiple()) {
+		showMessageBox(MESSAGEBOX_UNIVERSAL,"Linked MED. Choose another filename.",MessageBox_OK);
+		return;
+	}
+	const bool lossy=type==FileTypes::FileTypeSongMOD && moduleEditor->getPTIncompatibilityCode();
+	if (replace || lossy || (type==FileTypes::FileTypeSongMED && moduleEditor->hasMEDCollection())) {
+		delete dialog;
+		dialog=new SaveDialog(*this,listener,file,type,replace,lossy);
+		dialog->show();
+	} else writeFile(type,file,listener,MEDSaveScope::CurrentSong);
+}
 
 // Save different things
 bool Tracker::saveTypeWithDialog(FileTypes eSaveType, EventListenerInterface* fileSystemChangedListener/* = NULL*/)
@@ -3142,108 +3171,107 @@ bool Tracker::saveTypeWithDialog(FileTypes eSaveType, EventListenerInterface* fi
 
 	if (eSaveType==FileTypes::FileTypeSongMED && moduleEditor->hasMEDCollection()) {
 		delete dialog;
-		dialog=new MEDSaveDialog(*this,fileSystemChangedListener);
+		dialog=new SaveDialog(*this,fileSystemChangedListener);
 		dialog->show();
 		return true;
 	}
 	return runSavePanel(eSaveType,fileSystemChangedListener,MEDSaveScope::CurrentSong);
 }
 
-bool Tracker::runSavePanel(FileTypes eSaveType, EventListenerInterface *fileSystemChangedListener, MEDSaveScope scope)
+bool Tracker::runSavePanel(FileTypes type, EventListenerInterface *listener, MEDSaveScope scope)
 {
-	bool res = true;
+	bool res=true;
+	if (savePanel->runModal()==PPModalDialog::ReturnCodeOK) {
+		const PPSystemString file=savePanel->getFileName();
+		if (file.length()) res=writeFile(type,file,listener,scope);
+	}
+	delete savePanel;
+	savePanel=NULL;
+	return res;
+}
 
-	if (savePanel->runModal() == PPModalDialog::ReturnCodeOK)
+bool Tracker::writeFile(FileTypes eSaveType, const PPSystemString &file,
+                        EventListenerInterface *fileSystemChangedListener, MEDSaveScope scope)
+{
+	bool res=true;
+	loadingParameters.lastError = "Error while saving";
+
+	signalWaitState(true);
+
+	switch (eSaveType)
 	{
-		PPSystemString file = savePanel->getFileName();
+		case FileTypes::FileTypeSongMOD:
+			commitListBoxChanges();
+			res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeMOD);
+			break;
 
-		if (file.length())
+		case FileTypes::FileTypeSongXM:
+			commitListBoxChanges();
+			res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeXM);
+			break;
+
+		case FileTypes::FileTypeSongMED:
+			commitListBoxChanges();
+			res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeMED,
+			                             !medLayout || medOptions.includeInfo,medLayout && medOptions.removePaths,scope);
+			if (!res) loadingParameters.lastError = scope==MEDSaveScope::AllSongs ?
+				"Cannot save all. Try Current." : "MED export failed. Check the path, effects and instrument mappings.";
+			break;
+
+		case FileTypes::FileTypeSongTMM:
+			commitListBoxChanges();
+			res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeTMM);
+			break;
+
+		case FileTypes::FileTypeTrackXT:
 		{
-			loadingParameters.lastError = "Error while saving";
-
-			signalWaitState(true);
-
-			switch (eSaveType)
-			{
-				case FileTypes::FileTypeSongMOD:
-					commitListBoxChanges();
-					res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeMOD);
-					break;
-
-				case FileTypes::FileTypeSongXM:
-					commitListBoxChanges();
-					res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeXM);
-					break;
-
-				case FileTypes::FileTypeSongMED:
-					commitListBoxChanges();
-					res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeMED,
-					                             !medLayout || medOptions.includeInfo,medLayout && medOptions.removePaths,scope);
-					if (!res) loadingParameters.lastError = scope==MEDSaveScope::AllSongs ?
-						"Cannot save all. Try Current." : "MED export failed. Check the path, effects and instrument mappings.";
-					break;
-
-				case FileTypes::FileTypeSongTMM:
-					commitListBoxChanges();
-					res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeTMM);
-					break;
-
-				case FileTypes::FileTypeTrackXT:
-				{
-					res = getPatternEditor()->saveExtendedTrack(file);
-					break;
-				}
-
-				case FileTypes::FileTypePatternXP:
-				{
-					res = getPatternEditor()->saveExtendedPattern(file);
-					break;
-				}
-
-				case FileTypes::FileTypeInstrumentXI:
-					commitListBoxChanges();
-					res = moduleEditor->saveInstrument(file, listBoxInstruments->getSelectedIndex());
-					break;
-
-				case FileTypes::FileTypeInstrumentTMI:
-					res = moduleEditor->saveTMI(file, listBoxInstruments->getSelectedIndex());
-					break;
-
-				case FileTypes::FileTypeSampleWAV:
-					commitListBoxChanges();
-					res = moduleEditor->saveSample(file, listBoxInstruments->getSelectedIndex(),
-												   listBoxSamples->getSelectedIndex(), ModuleEditor::SampleFormatTypeWAV);
-					break;
-
-				case FileTypes::FileTypeSampleIFF:
-					commitListBoxChanges();
-					res = moduleEditor->saveSample(file, listBoxInstruments->getSelectedIndex(),
-												   listBoxSamples->getSelectedIndex(), ModuleEditor::SampleFormatTypeIFF);
-					break;
-			}
-
-			if (!res && XMFile::exists(file) && MEDSongList(file).multiple())
-				loadingParameters.lastError="Linked MED. Choose another filename.";
-
-			if (res && fileSystemChangedListener)
-			{
-				PPEvent event(eFileSystemChanged);
-				fileSystemChangedListener->handleEvent(reinterpret_cast<PPObject*>(this), &event);
-			}
-
-			signalWaitState(false);
-			screen->paint();
-			updateWindowTitle(moduleEditor->getModuleFileName());
+			res = getPatternEditor()->saveExtendedTrack(file);
+			break;
 		}
 
+		case FileTypes::FileTypePatternXP:
+		{
+			res = getPatternEditor()->saveExtendedPattern(file);
+			break;
+		}
+
+		case FileTypes::FileTypeInstrumentXI:
+			commitListBoxChanges();
+			res = moduleEditor->saveInstrument(file, listBoxInstruments->getSelectedIndex());
+			break;
+
+		case FileTypes::FileTypeInstrumentTMI:
+			res = moduleEditor->saveTMI(file, listBoxInstruments->getSelectedIndex());
+			break;
+
+		case FileTypes::FileTypeSampleWAV:
+			commitListBoxChanges();
+			res = moduleEditor->saveSample(file, listBoxInstruments->getSelectedIndex(),
+										   listBoxSamples->getSelectedIndex(), ModuleEditor::SampleFormatTypeWAV);
+			break;
+
+		case FileTypes::FileTypeSampleIFF:
+			commitListBoxChanges();
+			res = moduleEditor->saveSample(file, listBoxInstruments->getSelectedIndex(),
+										   listBoxSamples->getSelectedIndex(), ModuleEditor::SampleFormatTypeIFF);
+			break;
 	}
+
+	if (!res && XMFile::exists(file) && MEDSongList(file).multiple())
+		loadingParameters.lastError="Linked MED. Choose another filename.";
+
+	if (res && fileSystemChangedListener)
+	{
+		PPEvent event(eFileSystemChanged);
+		fileSystemChangedListener->handleEvent(reinterpret_cast<PPObject*>(this), &event);
+	}
+
+	signalWaitState(false);
+	screen->paint();
+	updateWindowTitle(moduleEditor->getModuleFileName());
 
 	if (!res)
 		showMessageBox(MESSAGEBOX_UNIVERSAL, loadingParameters.lastError, MessageBox_OK);
-
-	delete savePanel;
-	savePanel = NULL;
-	fileSystemChangedListener = NULL;
 
 	return res;
 }

@@ -27,6 +27,44 @@ void buildMEDWelcomeLayout(TrackerUI &ui)
 
 using namespace TrackerActions;
 
+static const Action fileCommands[]={Open,Save,LoadInstrument,SaveInstrument,LoadSample,SaveSample};
+
+bool MEDFileView::operation(Action a)
+{
+	for (auto command:fileCommands) if (a==command) return true;
+	return false;
+}
+
+bool MEDFileView::choose(Action a)
+{
+	if (operation(a)) command=a;
+	else if (a>=FormatMED && a<=FormatMOD) format=a;
+	else if (a==SampleWAV || a==SampleIFF) sample=a;
+	else return false;
+	return true;
+}
+
+bool MEDFileView::saving() const
+{
+	return command==Save || command==SaveInstrument || command==SaveSample;
+}
+
+const char *MEDFileView::extension() const
+{
+	if (command==SaveInstrument) return ".xi";
+	if (command==SaveSample) return sample==SampleIFF ? ".iff" : ".wav";
+	static const char *const song[]={".med",".xm",".tmm",".mod"};
+	return song[format-FormatMED];
+}
+
+void MEDFileView::update(TrackerUIUpdates &ui) const
+{
+	for (auto a:fileCommands) ui.select(a,command==a);
+	for (int i=FormatMED;i<=FormatMOD;++i) ui.select(i,format==i);
+	ui.select(SampleWAV,sample==SampleWAV);
+	ui.select(SampleIFF,sample==SampleIFF);
+}
+
 void MEDMiscView::begin(const unsigned short *rgb,bool hasPalette)
 {
 	armed=None;
@@ -698,39 +736,39 @@ void buildMEDPageLayout(TrackerUI &ui,Action page)
 		break;
 	}
 	case SaveFormatGroup:
-		text(None,12,19,86,7,"SAVE FORMAT:");
-		key(FormatMED,12,26,86,9,"MED");
-		key(FormatXM,12,35,86,9,"XM");
-		key(FormatTMM,12,44,86,9,"TMM");
-		key(FormatMOD,12,53,86,9,"MOD");
+		text(None,12,19,86,7,"SAVE FORMAT:",U::Caption|U::ClassicCaption);
+		key(FormatMED,12,26,86,9,"MED",U::ClassicBevel);
+		key(FormatXM,12,35,86,9,"XM",U::ClassicBevel);
+		key(FormatTMM,12,44,86,9,"TMM",U::ClassicBevel);
+		key(FormatMOD,12,53,86,9,"MOD",U::ClassicBevel);
 		break;
 	case FileToolGroup:
-		text(None,359,20,31,9,"SMP");
-		key(MessageEditor,359,29,31,9,"MSG");
-		key(LoadSample,390,20,33,9,"LOAD");
-		key(SaveSample,423,20,33,9,"SAVE");
-		key(SampleWAV,390,29,33,9,"WAV");
-		key(SampleIFF,423,29,33,9,"IFF");
+		text(None,359,20,31,9,"SMP",U::Caption|U::ClassicCaption);
+		key(MessageEditor,359,29,31,9,"MSG",U::ClassicBevel|U::Caption);
+		key(LoadSample,390,20,33,9,"LOAD",U::ClassicBevel|U::Caption);
+		key(SaveSample,423,20,33,9,"SAVE",U::ClassicBevel|U::Caption);
+		key(SampleWAV,390,29,33,9,"WAV",U::ClassicBevel|U::Caption);
+		key(SampleIFF,423,29,33,9,"IFF",U::ClassicBevel|U::Caption);
 		break;
 	case VolumeLogo:
 		text(None,332,37,110,8,"MilkyTracker");
 		break;
 	case FilePage:
-		ui.create({U::Panel,SaveFormatGroup,10,18,90,45,"",0});
+		ui.create({U::Panel,SaveFormatGroup,10,18,90,45,"",U::ClassicBevel|U::RaisedFrame});
 		ui.endPanel();
-		key(FileInfo,100,18,34,11,"INFO");
-		key(Parent,100,29,34,11,"UP");
-		key(Open,134,18,94,11,"LOAD SONG");
-		key(Save,134,29,94,11,"SAVE SONG");
-		key(LoadInstrument,228,18,94,11,"LOAD INSTR");
-		key(SaveInstrument,228,29,94,11,"SAVE INSTR");
-		key(Rescan,322,18,35,22,"SCAN");
-		ui.create({U::Panel,FileToolGroup,357,18,101,22,"",0});
+		key(FileInfo,100,18,34,11,"INFO",U::ClassicBevel|U::Caption);
+		key(Parent,100,29,34,11,"UP",U::ClassicBevel);
+		key(Open,134,18,94,11,"LOAD SONG",U::ClassicBevel|U::Compact);
+		key(Save,134,29,94,11,"SAVE SONG",U::ClassicBevel|U::Compact);
+		key(LoadInstrument,228,18,94,11,"LOAD INSTR",U::ClassicBevel|U::Compact);
+		key(SaveInstrument,228,29,94,11,"SAVE INSTR",U::ClassicBevel|U::Compact);
+		key(Rescan,322,18,35,22,"SCAN",U::ClassicBevel|U::Caption);
+		ui.create({U::Panel,FileToolGroup,357,18,101,22,"",U::ClassicBevel|U::RaisedFrame});
 		ui.endPanel();
-		text(None,100,41,34,11,"DIR:");
-		entry(Directory,134,41,324,11);
-		text(None,100,52,34,11,"FILE:");
-		entry(AcceptFile,134,52,324,11);
+		text(None,100,41,34,11,"DIR:",U::Caption|U::ClassicCaption);
+		ui.create({U::Entry,Directory,134,41,324,11,"",U::ClassicBevel|U::RaisedFrame});
+		text(None,100,52,34,11,"FILE:",U::Caption|U::ClassicCaption);
+		ui.create({U::Entry,AcceptFile,134,52,324,11,"",U::ClassicBevel|U::RaisedFrame});
 		break;
 	default: break;
 	}

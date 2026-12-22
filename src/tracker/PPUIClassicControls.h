@@ -284,15 +284,21 @@ public:
 class Entry final : public PPListBox
 {
 	MEDNumberField field;
-	bool inset,numeric,signedNumber;
+	bool inset,numeric,signedNumber,fileName;
 public:
 	Entry(int id,PPScreen *screen,EventListenerInterface *events,const U::Item &item)
 		:PPListBox(id,screen,events,PPPoint(item.x,item.y),PPSize(item.width,item.height),true,true,false),
-		 field(item),inset(item.style&U::InsetFrame),numeric(item.id!=TrackerActions::SetAnnotation && item.id!=TrackerActions::InstrumentName),
-		 signedNumber(item.id==TrackerActions::SamplePitch || item.id==TrackerActions::SampleFine)
+		 field(item),inset(item.style&U::InsetFrame),numeric(false),
+		 signedNumber(item.id==TrackerActions::SamplePitch || item.id==TrackerActions::SampleFine),
+		 fileName(item.id==TrackerActions::AcceptFile)
 	{
-		setMaxEditSize(numeric ? field.digits : item.id==TrackerActions::InstrumentName ?
-		               int(MEDInstrumentView::NameLength) : int(MEDTransposeView::AnnotationLength));
+		switch (item.id) {
+		case TrackerActions::Directory: setMaxEditSize(MEDFileView::DirectorySize-1); break;
+		case TrackerActions::AcceptFile: setMaxEditSize(MEDFileView::FileSize-1); break;
+		case TrackerActions::InstrumentName: setMaxEditSize(MEDInstrumentView::NameLength); break;
+		case TrackerActions::SetAnnotation: setMaxEditSize(MEDTransposeView::AnnotationLength); break;
+		default: numeric=true; setMaxEditSize(field.digits); break;
+		}
 	}
 	pp_int32 dispatchEvent(PPEvent *event) override
 	{
@@ -306,6 +312,15 @@ public:
 		}
 		if (isEditing() && event->getID()==eKeyDown && event->getDataSize()>=sizeof(pp_uint16)) {
 			switch (*static_cast<const pp_uint16 *>(event->getDataPtr())) {
+			case VK_RETURN:
+				if (!fileName) return PPListBox::dispatchEvent(event);
+				// A focus change commits the text, but only Return requests I/O.
+				// Acknowledge even if the filename was already selected.
+				PPListBox::dispatchEvent(event);
+				{
+					PPEvent confirm(eConfirmed);
+					return eventListener->handleEvent(static_cast<PPControl *>(this),&confirm);
+				}
 			case VK_HOME: placeCursorAtStart(); break;
 			case VK_END: placeCursorAtEnd(); break;
 			default: return PPListBox::dispatchEvent(event);

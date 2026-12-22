@@ -47,11 +47,16 @@ struct Commands : EventListenerInterface {
 	MEDPlayOptions options={};
 	int base=0;
 	Action action=None;
-	int value=0;
+	int value=0,fileChanges=0,fileConfirms=0;
 	pp_int32 handleEvent(PPObject *sender,PPEvent *event) override
 	{
-		if (event->getID()!=eCommand && event->getID()!=eValueChanged) return 0;
 		auto *control=static_cast<PPControl *>(sender);
+		if (control->getID()==base+AcceptFile) {
+			if (event->getID()==eValueChanged) ++fileChanges;
+			if (event->getID()==eConfirmed) ++fileConfirms;
+			return 0;
+		}
+		if (event->getID()!=eCommand && event->getID()!=eValueChanged) return 0;
 		if (event->getID()==eValueChanged) value=static_cast<PPSlider *>(control)->getCurrentValue();
 		action=options.resolve(Action(control->getID()-base),value,view);
 		return 0;
@@ -289,6 +294,41 @@ int main()
 		commands.base=0x20000+(i-PlayPage)*0x1000;
 		PPUIMEDPage page(&screen,host,&commands,Action(i),commands.base);
 		screen.paint();
+		if (i==FilePage) {
+			MEDFileView files;
+			files.update(page);
+			CHECK(key(commands.base+Open)->isPressed() && !files.saving());
+			CHECK(!files.choose(FileInfo));
+			CHECK(files.choose(Save) && files.saving());
+			const char *const extensions[]={".med",".xm",".tmm",".mod"};
+			for (int k=0;k<4;++k) {
+				CHECK(files.choose(Action(FormatMED+k)));
+				CHECK(!std::strcmp(files.extension(),extensions[k]));
+				files.update(page);
+				for (int j=0;j<4;++j)
+					CHECK(key(commands.base+FormatMED+j)->isPressed()==(j==k));
+			}
+			CHECK(files.choose(SaveInstrument) && !std::strcmp(files.extension(),".xi"));
+			CHECK(files.choose(SaveSample) && !std::strcmp(files.extension(),".wav"));
+			CHECK(files.choose(SampleIFF) && !std::strcmp(files.extension(),".iff"));
+			files.update(page);
+			CHECK(key(commands.base+SaveSample)->isPressed() && !key(commands.base+Save)->isPressed());
+			CHECK(key(commands.base+SampleIFF)->isPressed() && !key(commands.base+SampleWAV)->isPressed());
+			auto *field=static_cast<PPListBox *>(page.find(AcceptFile));
+			click(150,56);
+			CHECK(field->isEditing());
+			pp_uint16 code='A';
+			PPEvent typed(eKeyChar,&code,sizeof(code));
+			field->dispatchEvent(&typed);
+			field->commitChanges();
+			CHECK(commands.fileChanges==1 && commands.fileConfirms==0);
+			// Return on an unchanged filename still runs the chosen command once.
+			field->placeCursorAtStart();
+			code=VK_RETURN;
+			PPEvent enter(eKeyDown,&code,sizeof(code));
+			field->dispatchEvent(&enter);
+			CHECK(!field->isEditing() && commands.fileChanges==1 && commands.fileConfirms==1);
+		}
 		if (i==BlockPage) {
 			// v4 hunk 9+$71c and +$748. Both fields have a recessed frame.
 			CHECK(display.pixel(334,29)==light && display.pixel(335,29)==shadow);

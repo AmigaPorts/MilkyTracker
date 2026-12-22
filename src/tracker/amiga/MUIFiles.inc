@@ -63,7 +63,7 @@ protected:
 
 // The FILES page shares the screen with transport and status controls. Directory
 // locks are temporary. Browsing never changes the tracker's current directory.
-class FileBrowser : private ClassicLists
+class FileBrowser : private ClassicLists, private TrackerUIUpdates
 {
 	struct Entry {
 		std::string name;
@@ -72,13 +72,38 @@ class FileBrowser : private ClassicLists
 	};
 	std::vector<Entry> entries;
 	std::vector<std::string> volumes;
-	Object *drawer, *file, *files, *roots, *disk, *formats[4], *wav, *iff;
+	Object *drawer, *file, *files, *roots, *disk;
 	Object *fileProp, *rootProp, *fileTools, *loadMessage, *saveMessage, *loadMap, *saveMap;
 	bool choosingMap=false;
-	struct Command { Action action; Object *button; };
-	Command commands[6];
-	Action pending=Open;
-	char directory[512], selected[768];
+	struct Control { Action action; Object *obj; };
+	Control buttons[12];
+	unsigned buttonCount;
+	MEDFileView state;
+	char directory[MEDFileView::DirectorySize],selected[MEDFileView::DirectorySize+MEDFileView::FileSize];
+
+	void select(int id,bool on) override
+	{
+		for (unsigned i=0;i<buttonCount;++i)
+			if (buttons[i].action==id) { highlight(buttons[i].obj,on); return; }
+	}
+	void setLabel(int,const char *) override {}
+	void setValue(int,int,int) override {}
+
+	Object *control(const TrackerUI::Item &item)
+	{
+		using U=TrackerUI;
+		const auto action=Action(item.id);
+		auto *face=item.style&U::Caption ? &captionFont : item.style&U::Compact ? &small : font;
+		if (item.kind==U::Label) return field(item.text,0,false,false,face);
+#ifndef SYNTH
+		if (action==MessageEditor) return field("",0,false);
+#endif
+		auto *obj=key(action,item.text,0,0,face);
+		if (action==FileInfo) ui.info=obj;
+		if (MEDFileView::operation(action) || (action>=SampleWAV && action<=FormatMOD))
+			buttons[buttonCount++]={action,obj};
+		return obj;
+	}
 
 	static Object *stringField(Action action,int size)
 	{
@@ -108,46 +133,22 @@ class FileBrowser : private ClassicLists
 		SetAttrs(roots,MUIA_List_Quiet,FALSE,TAG_DONE);
 	}
 public:
-	Action format;
-	bool sampleIFF;
-	Action currentCommand() const { return pending; }
+	Action format() const { return state.format; }
+	bool sampleIFF() const { return state.sample==SampleIFF; }
+	Action currentCommand() const { return state.command; }
 	void focusFile() { SetAttrs(window,MUIA_Window_ActiveObject,(ULONG)file,TAG_DONE); }
 	bool editing(ULONG active) const { return active==(ULONG)file || active==(ULONG)drawer; }
 	Object *toolbar()
 	{
 		directory[0]=0;
-		format=FormatMED;
-		sampleIFF=false;
+		state=MEDFileView();
+		buttonCount=0;
 		static ClassicPanel<13> panel;
 		static ClassicPanel<5> saveTypes;
 		static ClassicPanel<6> samples;
 		static ClassicPanel<4> messages,maps;
 		static ClassicPanel<1> pathBox, nameBox;
-		commands[0]={Open,key(Open,"LOAD SONG")};
-		commands[1]={Save,key(Save,"SAVE SONG")};
-		commands[2]={LoadInstrument,key(LoadInstrument,"LOAD INSTR")};
-		commands[3]={SaveInstrument,key(SaveInstrument,"SAVE INSTR")};
-		commands[4]={LoadSample,key(LoadSample,"LOAD")};
-		commands[5]={SaveSample,key(SaveSample,"SAVE")};
-		// Four nine-line format buttons inside a second bevel. The file
-		// operations use MilkyTracker's own exporters and sample editor.
-		Object *types=saveTypes.make(12,19,86,43,{
-			{field("SAVE FORMAT:",0,false,false,&captionFont),12,19,86,7},
-			{formats[0]=key(FormatMED,"MED"),12,26,86,9},
-			{formats[1]=key(FormatXM,"XM"),12,35,86,9},
-			{formats[2]=key(FormatTMM,"TMM"),12,44,86,9},
-			{formats[3]=key(FormatMOD,"MOD"),12,53,86,9}
-		},Raised);
-		Object *sampleBox=samples.make(359,19,97,20,{
-#ifdef SYNTH
-			{field("SMP",0,false,false,&captionFont),359,20,31,9},
-			{key(MessageEditor,"MSG",0,0,&captionFont),359,29,31,9},
-#else
-			{field("SMP",0,false),359,20,31,18},
-#endif
-			{commands[4].button,390,20,33,9},{commands[5].button,423,20,33,9},
-			{wav=key(SampleWAV,"WAV"),390,29,33,9},{iff=key(SampleIFF,"IFF"),423,29,33,9}
-		},Raised);
+		auto widget=[&](const TrackerUI::Item &item) { return control(item); };
 		// v4 FILES commands 13/14. Their inner hit areas are x392..420,
 		// y21..27 and y30..36. Back returns to the suspended draft.
 		Object *messageBox=messages.make(359,19,97,20,{
@@ -163,32 +164,21 @@ public:
 			{loadMap=key(LoadMessage,"LOAD",0,0,&captionFont),423,20,33,9},
 			{saveMap=key(SaveMessage,"SAVE",0,0,&captionFont),423,29,33,9}
 		},Raised);
-		fileTools=group(Pages,{sampleBox,messageBox,mapBox});
-		// The two native 320x8 string gadgets start one row below the
-		// inside of their frames.
-		Object *path=pathBox.make(136,42,320,9,{
-			{drawer=stringField(Directory,sizeof(directory)),136,43,320,8}
-		},Raised);
-		Object *name=nameBox.make(136,53,320,9,{
-			{file=stringField(AcceptFile,256),136,54,320,8}
-		},Raised);
 		return nativeMEDPage(panel,FilePage,[&](const TrackerUI::Item &item)->Object * {
 			const auto action=Action(item.id);
-			if (action==None) return field(item.text,0,false,false,&captionFont);
-			switch (action) {
-			case SaveFormatGroup: return types;
-			case FileInfo: return ui.info=key(action,item.text);
-			case Parent: return key(action,item.text);
-			case Open: return commands[0].button;
-			case Save: return commands[1].button;
-			case LoadInstrument: return commands[2].button;
-			case SaveInstrument: return commands[3].button;
-			case Rescan: return key(action,item.text);
-			case FileToolGroup: return fileTools;
-			case Directory: return path;
-			case AcceptFile: return name;
-			default: return key(action,item.text,0,0,&small);
+			if (action==SaveFormatGroup) return nativeMEDPage(saveTypes,action,widget,&item);
+			if (action==FileToolGroup) {
+				auto *box=nativeMEDPage(samples,action,widget,&item);
+				return fileTools=group(Pages,{box,messageBox,mapBox});
 			}
+			if (item.kind==TrackerUI::Entry) {
+				auto &box=action==Directory ? pathBox : nameBox;
+				auto &obj=action==Directory ? drawer : file;
+				obj=stringField(action,action==Directory ? MEDFileView::DirectorySize : MEDFileView::FileSize);
+				const WORD x=item.x+2,y=item.y+1,w=item.width-4;
+				return box.make(x,y,w,item.height-2,{{obj,x,WORD(y+1),w,8}},Raised);
+			}
+			return control(item);
 		});
 	}
 	Object *body()
@@ -211,19 +201,17 @@ public:
 	void chooseMap(bool enabled) { choosingMap=enabled; }
 	void selectCommand(Action action)
 	{
-		pending=action;
+		state.command=action;
 		const bool picking=action==LoadMessage || action==SaveMessage;
 		SetAttrs(fileTools,MUIA_Group_ActivePage,picking ? (choosingMap?2:1) : 0,TAG_DONE);
 		if (picking) {
 			SetAttrs(choosingMap?loadMap:loadMessage,MUIA_Disabled,action!=LoadMessage,TAG_DONE);
 			SetAttrs(choosingMap?saveMap:saveMessage,MUIA_Disabled,action!=SaveMessage,TAG_DONE);
 		}
-		for (const auto &command:commands) SetAttrs(command.button,MUIA_Disabled,picking,TAG_DONE);
-		for (auto *obj:formats) SetAttrs(obj,MUIA_Disabled,picking,TAG_DONE);
+		for (unsigned i=0;i<buttonCount;++i)
+			SetAttrs(buttons[i].obj,MUIA_Disabled,picking,TAG_DONE);
 		SetAttrs(ui.info,MUIA_Disabled,picking,TAG_DONE);
-		highlight(wav,!sampleIFF);
-		highlight(iff,sampleIFF);
-		for (const auto &command:commands) highlight(command.button,command.action==pending);
+		state.update(*this);
 	}
 	void begin(Action action)
 	{
@@ -297,7 +285,7 @@ public:
 		}
 		SetAttrs(files,MUIA_List_Quiet,FALSE,TAG_DONE);
 		readVolumes();
-		selectFormat(format);
+		state.update(*this);
 		return true;
 	}
 	MEDPaths::Directory *addToList(MEDPaths &paths)
@@ -309,11 +297,6 @@ public:
 		for (const auto &entry:entries) if (!entry.directory) scan.add(entry.name);
 		return dir;
 	}
-	void selectFormat(Action a)
-	{
-		format=a;
-		for (int i=0;i<4;++i) highlight(formats[i],FormatMED+i==format);
-	}
 	const char *path()
 	{
 		if (!*contents(file)) return "";
@@ -322,20 +305,21 @@ public:
 	}
 	Action handle(Action a)
 	{
-		if (a==AcceptFile) return pending;
+		if (state.choose(a)) {
+			state.update(*this);
+			if (!MEDFileView::operation(a)) return None;
+			if (!*contents(file)) { focusFile(); return None; }
+			return a;
+		}
+		if (a==AcceptFile) return *contents(file) ? state.command : None;
 		if (a==Directory) scan(contents(drawer));
 		else if (a==ScrollFiles) scrollTo(files,fileProp);
 		else if (a==ScrollRoots) scrollTo(roots,rootProp);
-		else if (a==SampleWAV || a==SampleIFF) {
-			sampleIFF=a==SampleIFF;
-			highlight(wav,!sampleIFF);
-			highlight(iff,sampleIFF);
-		}
 		else if (a==Rescan) scan();
 		else if (a==SelectVolume) {
 			unsigned index=value(roots,MUIA_List_Active);
 			if (index<volumes.size()) scan(volumes[index].c_str());
-		} else if (a>=FormatMED && a<=FormatMOD) selectFormat(a);
+		}
 		else {
 			unsigned index=a==Parent ? 0 : value(files,MUIA_List_Active);
 			if (!index) {
@@ -355,7 +339,7 @@ public:
 					if (AddPart(name,(STRPTR)e.name.c_str(),sizeof(name))) scan(name);
 				} else {
 					SetAttrs(file,MUIA_String_Contents,(ULONG)e.name.c_str(),TAG_DONE);
-					if (a==EnterEntry) return pending;
+					if (a==EnterEntry) return state.command;
 				}
 			}
 		}
