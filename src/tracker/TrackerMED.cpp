@@ -1,6 +1,5 @@
 #include "Tracker.h"
 #include "MEDPageState.h"
-#include "MEDPalette.h"
 #include "GlobalColorConfig.h"
 #include "Zapper.h"
 #include "Button.h"
@@ -332,20 +331,14 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 	} browser;
 
 	ModuleEditor *paletteOwner=nullptr;
-	unsigned short original[8]={};
-	PPColor swatches[8];
-	bool embedded=false;
-	int color=0;
-	Action armed=None;
+	MEDMiscView palette;
 
 	void beginPalette()
 	{
-		armed=None;
 		paletteOwner=tracker.moduleEditor;
 		const auto &med=paletteOwner->getModule()->header.med;
-		embedded=med.hasPalette;
-		if (embedded) std::memcpy(original,med.colors,sizeof(original));
-		else GlobalColorConfig::getInstance()->getMEDColors(original);
+		if (!med.hasPalette) GlobalColorConfig::getInstance()->getMEDColors(palette.colors);
+		palette.begin(med.hasPalette ? med.colors : palette.colors,med.hasPalette);
 	}
 	void preferences(bool save)
 	{
@@ -372,25 +365,20 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 	{
 		if (paletteOwner!=tracker.moduleEditor) beginPalette();
 		if (action==SaveClassicPrefs) preferences(true);
-		else if (action>=Color0 && action<=Color7) color=action-Color0;
-		else if (action>=RedLevel && action<=UndoColors) {
+		else if (action>=RedLevel && action<=Color7) {
+			if (!palette.change(action,value)) return true;
 			auto &med=paletteOwner->getModule()->header.med;
-			if (action==UndoColors || action==ResetColors)
-				std::memcpy(med.colors,action==UndoColors ? original : MEDPalette::defaults,sizeof(original));
-			else {
-				if (!med.hasPalette) GlobalColorConfig::getInstance()->getMEDColors(med.colors);
-				MEDPalette::setComponent(med.colors[color],action-RedLevel,value);
-			}
-			med.hasPalette=action!=UndoColors || embedded;
+			std::memcpy(med.colors,palette.colors,sizeof(palette.colors));
+			med.hasPalette=action!=UndoColors || palette.embedded;
 			paletteOwner->setChanged();
 			tracker.updateSongPalette();
 			tracker.updateWindowTitle();
 			tracker.screen->paint();
 		} else if (action>=ArmAll && action<=ConfirmMisc) {
-			const auto command=miscCommand(armed,action);
+			const auto command=miscCommand(palette.armed,action);
 			if (command==Quit) tracker.handleQuit();
-			if (tracker.playerController->isPlaying()) return true;
 			if (command==ClearAllConfirmed || command==ClearSequence) {
+				tracker.ensureSongStopped(true,false);
 				Zapper zap(tracker);
 				if (command==ClearAllConfirmed) zap.zapAll();
 				else zap.zapSong();
@@ -419,35 +407,13 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 			browser.refresh(p);
 			p.select(FileInfo,tracker.medOptions.includeInfo);
 			break;
-		case MiscPage: {
-			p.select(AddPaths,tracker.medOptions.addPaths);
-			p.select(RemovePaths,tracker.medOptions.removePaths);
-			p.select(NoteB,tracker.medOptions.noteB);
-			p.select(PTKeys,tracker.medOptions.ptKeys);
-			p.select(EightColumns,tracker.medOptions.eightColumns);
-			p.select(MouseCursor,tracker.medOptions.mouseCursor);
+		case MiscPage:
 			if (paletteOwner!=&doc) beginPalette();
-			unsigned short colors[8];
-			GlobalColorConfig::getInstance()->getMEDColors(colors);
-			for (int i=0;i<8;++i) {
-				const auto c=colors[i];
-				swatches[i]=PPColor(17*(c>>8),17*((c>>4)&15),17*(c&15));
-				auto *button=static_cast<PPButton *>(p.find(Color0+i));
-				button->setColor(swatches[i]);
-				static const PPColor black(0,0,0),white(255,255,255);
-				button->setTextColor(swatches[i].g>=136 ? black : white);
-				p.select(Color0+i,color==i);
-			}
-			for (int i=0;i<3;++i) {
-				const int level=(colors[color]>>(8-4*i))&15;
-				p.setValue(RedLevel+i,level,15);
-				std::snprintf(buf,sizeof(buf),"%X",level);
-				p.setLabel(Component0+i,buf);
-			}
-			for (int i=ArmAll;i<=ArmQuit;++i) p.select(i,armed==i);
-			p.find(ConfirmMisc)->enable(armed!=None && (armed==ArmQuit || !view.playing));
+			if (!h.med.hasPalette) GlobalColorConfig::getInstance()->getMEDColors(palette.colors);
+			palette.updateColors(p);
+			palette.updateChoices(p);
+			MEDMiscView::updateOptions(p,tracker.medOptions);
 			break;
-		}
 		case BlockPage:
 			for (int i=0;i<4;++i) {
 				p.select(Width4+i,width==4*(i+1));
@@ -740,7 +706,7 @@ public:
 		synthOwner=nullptr;
 		paletteOwner=nullptr;
 		pending=None;
-		armed=None;
+		palette.armed=None;
 		refreshFields=true;
 	}
 	bool editing() const
@@ -850,7 +816,7 @@ public:
 		if (page()) page()->container->show(false);
 		state.trans.picking=0;
 		if (next==MiscPage && active!=next) beginPalette();
-		armed=None;
+		palette.armed=None;
 		active=next;
 		showBody(true);
 		if (next==FilePage) browser.scan();
@@ -942,7 +908,7 @@ public:
 	void show(bool on)
 	{
 		if (!on) {
-			armed=None;
+			palette.armed=None;
 			pt.reset();
 			state.afterLast=false;
 			if (tracker.moduleEditor) syncGridWidth(tracker.moduleEditor->getNumChannels());
@@ -1065,7 +1031,7 @@ public:
 		view=next;
 		updateMeters(force || overlayChanged);
 		std::strcpy(title,song);
-		ui.setLabel(SongTitleValue,title);
+		ui.setLabel(SongTitleValue,active==MiscPage && palette.armed!=None ? palette.warning() : title);
 		for (int i=PlayPage;i<=RangePage;++i) ui.select(i,!welcome && active==i);
 		ui.select(SampleList,active!=FilePage && lower==SampleList);
 		ui.select(LiveSynthPage,active!=FilePage && lower==LiveSynthPage);

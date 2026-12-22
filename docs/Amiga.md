@@ -53,9 +53,11 @@ and other expansion data. It starts enabled. On MISC, **PATHS ADD** uses
 the sample or instrument path as its name if it fits. **REM** strips
 paths when exporting MED. **H>B** switches the grid between H and B.
 
-On MISC, **UNDO**
-restores the palette from when you entered the panel. Clearing and quitting
-require a separate **CONFIRM** click. Leaving the panel cancels the choice.
+On MISC, **UNDO** restores the palette from when you entered the panel.
+Clearing and quitting require a separate **CONFIRM** click. Leaving the
+panel cancels the choice. Confirming **CLEAR SONG ONLY** stops playback
+and clears the sequence and patterns while keeping the instruments.
+Workbench **OPEN**, **CLOSE** and **DEP2** are disabled on desktop PPUI.
 
 **NOTES** opens the same staff editor as the music-symbol button in MUI.
 The score stays open when changing upper tools. FILES borrows both areas.

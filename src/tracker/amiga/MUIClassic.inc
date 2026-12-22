@@ -45,9 +45,8 @@ struct ClassicUI : MEDPlayOptions {
 	Object *memory, *title, *scope;
 	Object *switches[16], *pageKeys[RangePage-PlayPage+1];
 	Object *info, *warning, *headingText, *colorValues[3], *widths[4], *swatches[8], *rgb[3];
-	UWORD colors[8], original[8];
+	MEDMiscView palette;
 	char backgrounds[8][16];
-	int selected;
 	Binding bindings[640];
 	unsigned count;
 	View last;
@@ -604,7 +603,7 @@ static bool openClassic(bool welcome,const bool *effects)
 static void updateColors(bool apply)
 {
 	if (apply) {
-		mapColors(ui.colors,8);
+		mapColors(ui.palette.colors,8);
 		if (windowed) prepareBarPens();
 	}
 	for (int c=0;c<8;++c) {
@@ -612,13 +611,8 @@ static void updateColors(bool apply)
 			snprintf(ui.backgrounds[c],sizeof(ui.backgrounds[c]),"2:p%lu",pen(c));
 			SetAttrs(ui.swatches[c],MUIA_Background,(ULONG)ui.backgrounds[c],TAG_DONE);
 		}
-		if (c==ui.selected) for (int j=0;j<3;++j) {
-			int n=(ui.colors[c]>>(8-4*j))&15;
-			char digit[]={"0123456789ABCDEF"[n],0};
-			textField(ui.colorValues[j],digit);
-			DoMethod(ui.rgb[j],MUIM_NoNotifySet,MUIA_Numeric_Value,n);
-		}
 	}
+	miscPanel.updateColors();
 	if (windowed && apply) livePanel.remap();
 }
 
@@ -632,21 +626,12 @@ static Action classicAction(Action action,Action fileAction=Open)
 	if (action==SetBlockRows || action==SetFactor) return blockPanel.handle(action);
 	if (action>=InstrumentName && action<=LevelUp) return instrumentPanel.handle(action);
 	if (action==MiscPage && ui.page!=MiscPage-PlayPage)
-		memcpy(ui.original,ui.colors,sizeof(ui.colors));
-	if (action>=Color0 && action<=Color7) {
-		ui.selected=action-Color0;
-		updateColors(false);
-		return None;
-	}
-	if (action>=RedLevel && action<=UndoColors) {
-		if (action==ResetColors || action==UndoColors)
-			memcpy(ui.colors,action==ResetColors ? defaults : ui.original,sizeof(ui.colors));
-		else {
-			const int i=action-RedLevel;
-			MEDPalette::setComponent(ui.colors[ui.selected],i,value(ui.rgb[i],MUIA_Numeric_Value));
-		}
-		updateColors(true);
-		return PaletteChanged;
+		ui.palette.begin(ui.palette.colors,true);
+	if (action>=RedLevel && action<=Color7) {
+		const int level=action<=BlueLevel ? value(ui.rgb[action-RedLevel],MUIA_Numeric_Value) : 0;
+		const bool changed=ui.palette.change(action,level);
+		updateColors(changed);
+		return changed ? PaletteChanged : None;
 	}
 	// FILES temporarily owns both areas. The remaining top tools and
 	// lower panels are independent, with ==== selecting the pattern.

@@ -4,6 +4,7 @@
 #include "MEDPlayLayout.h"
 #include "PPUIControlPanel.h"
 #include "Container.h"
+#include "Button.h"
 #include "ListBox.h"
 #include <cstdio>
 #include <cstring>
@@ -14,6 +15,7 @@
 struct PPUIMEDPage : PPUIControlPanel {
 	PPControl *container;
 	std::vector<PPListBox *> fields;
+	std::vector<PPColor> swatches;
 	PPUIMEDPage(PPScreen *screen,PPContainer *host,EventListenerInterface *owner,TrackerActions::Action page,
 	             int idBase,const PPColor *color=nullptr)
 		:PPUIControlPanel(screen,owner,idBase,color)
@@ -48,6 +50,13 @@ struct PPUIMEDPage : PPUIControlPanel {
 	{
 		for (auto *field:fields) if (field->isEditing()) return true;
 		return false;
+	}
+	void setSwatch(int id,unsigned short rgb) override
+	{
+		if (swatches.empty()) swatches.resize(8);
+		auto &color=swatches[id-TrackerActions::Color0];
+		color=PPColor(17*((rgb>>8)&15),17*((rgb>>4)&15),17*(rgb&15));
+		static_cast<PPButton *>(find(id))->setColor(color);
 	}
 	void put(int id,const char *s)
 	{

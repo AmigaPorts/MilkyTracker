@@ -10,6 +10,23 @@ TrackerUI::Item medToolbarPanel();
 TrackerUI::Item medPageKey(int index);
 TrackerUI::Item medMuteKey(int channel);
 
+// MISC snapshots the eight RGB4 words on entry, independently of
+// the display's available pens or the desktop's 24-bit user theme.
+struct MEDMiscView {
+	unsigned short colors[8]={},original[8]={};
+	int selected=0;
+	bool embedded=false;
+	TrackerActions::Action armed=TrackerActions::None;
+
+	void begin(const unsigned short *rgb,bool hasPalette);
+	bool change(TrackerActions::Action action,int value);
+	void updateColors(TrackerUIUpdates &ui) const;
+	void updateChoices(TrackerUIUpdates &ui) const;
+	static void updateOptions(TrackerUIUpdates &ui,const TrackerActions::ClassicOptions &options,
+	                          const TrackerActions::ClassicOptions *old=nullptr);
+	const char *warning() const { return armed==TrackerActions::None ? "" : "Changes will be lost!"; }
+};
+
 struct MEDInstrumentView {
 	enum { NameLength=22, NumericLength=10 };
 	int number;

@@ -73,6 +73,12 @@ of each of the 21 test songs rendered identically before and after the
 envelope fix at 44.1 and 48 kHz. This checks for a regression in the
 editor. The comparison with the original player is tracked separately.
 
+MISC shares the RGB4 sliders, swatches, palette reset and undo, option
+states and confirmation choices. Across 28 comparisons with the same
+palette, only the disabled backgrounds of Workbench OPEN, CLOSE and DEP2
+differed on desktop PPUI. The native slider now clips its thumb to the
+gadget bounds so moving it leaves the swatch borders intact.
+
 Both backends use the [same octave rules](../src/tracker/MEDShortcuts.h) for samples
 and MIDI instruments. The tests compared native bitplanes with the
 PPUI framebuffer. They cover the toolbar

@@ -16,6 +16,7 @@
 #include "VirtualKeys.h"
 #include "PPUIConfig.h"
 #include <algorithm>
+#include <cstring>
 
 // Keep PPUI hit testing, capture, repeat and event dispatch. Its standard
 // bevel extends outside the hit rectangle, while the MED controls share
@@ -186,10 +187,28 @@ inline void caption(PPGraphicsAbstract &g,const PPString &text,PPPoint p,PPSize 
 	auto spacing=[&](char c) {
 		if (figures) return ClassicGlyphs::figureWidth(c-'0');
 		if (style&U::SpacedCaption) return ClassicGlyphs::spacedAdvance(c);
-		return ClassicGlyphs::panelAdvance(c,button || (style&U::Compact));
+		return ClassicGlyphs::panelAdvance(c,style&U::Compact);
 	};
 	const int advance=(style&U::Tiny) ? 5 : style&U::Caption ? 6 : 8;
 	const char *label=text;
+	if (button && std::strchr(label,'\n')) {
+		int lines=1;
+		for (const char *c=label;*c;++c) lines+=*c=='\n';
+		int top=p.y+(size.height-5*lines)/2;
+		while (*label) {
+			const auto count=std::strcspn(label,"\n");
+			int left=p.x+(size.width-int(count)*advance)/2;
+			for (unsigned i=0;i<count;++i,left+=advance)
+				for (int j=0;j<5;++j) {
+					const int bits=ClassicGlyphs::captionRow(capital(label[i]),j);
+					for (int k=0;k<7;++k) if (bits&(64>>k)) g.setPixel(left+k,top+j);
+				}
+			top+=5;
+			label+=count;
+			if (*label) ++label;
+		}
+		return;
+	}
 	int width=0;
 	for (int k=0;label[k];++k)
 		width+=proportional ? spacing(capital(label[k])) : advance;
@@ -386,7 +405,7 @@ public:
 			ClassicGlyphs::centerWide(ch,rows);
 			for (int j=0;j<8;++j) for (int i=0;i<16;++i)
 				if (rows[j]&(0x8000>>i)) g->setPixel(x+(w-16)/2+i,y+(h-8)/2+j);
-		} else if (style&(U::Compact|U::Caption|U::TransposeFont)) {
+		} else if (style&(U::Compact|U::Caption|U::TransposeFont|U::Proportional)) {
 			caption(*g,getText(),location,size,style);
 		} else if (getText().length()) {
 			int width=getFont()->getStrWidth(getText());

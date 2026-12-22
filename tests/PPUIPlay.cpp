@@ -257,6 +257,9 @@ int main()
 		{FilePage,FormatXM,43,38},{FilePage,LoadSample,398,23},{FilePage,FileInfo,116,23},
 		{MiscPage,PTKeys,199,23},{MiscPage,SaveClassicPrefs,211,55},
 		{MiscPage,AddPaths,285,22},{MiscPage,RemovePaths,317,22},{MiscPage,NoteB,208,33},
+		{MiscPage,Color0,18,56},{MiscPage,Color7,159,56},{MiscPage,UndoColors,182,52},
+		{MiscPage,ArmAll,390,22},{MiscPage,ArmSong,382,34},{MiscPage,ArmQuit,379,45},
+		{MiscPage,ConfirmMisc,380,56},
 		{EditPage,AuditionRow,54,58},{EditPage,AdvanceUp,78,57},{EditPage,AdvanceDown,101,57},
 		{EditPage,AdvanceTrackRight,122,57},{EditPage,AdvanceTrackLeft,146,57},
 		{EditPage,AdvanceFieldRight,173,57},{EditPage,AdvanceFieldLeft,197,57},
@@ -316,6 +319,32 @@ int main()
 			CHECK(!std::strcmp(field->getItem(0),"125"));
 			send(VK_ESCAPE);
 			CHECK(!field->isEditing() && !std::strcmp(field->getItem(0),"256"));
+		}
+		if (i==MiscPage) {
+			MEDMiscView misc;
+			misc.begin(MEDPalette::defaults,false);
+			CHECK(!misc.change(Color1,0) && !misc.embedded);
+			CHECK(misc.change(RedLevel,11) && misc.colors[1]==0xbcc);
+			misc.updateColors(page);
+			screen.paint();
+			CHECK(display.pixel(38,56)==PPColor(187,204,204));
+			CHECK(!std::strcmp(label(commands.base+Component0)->getText(),"B"));
+			CHECK(static_cast<PPSlider *>(page.find(GreenLevel))->getCurrentValue()==12);
+			CHECK(misc.change(UndoColors,0) && misc.colors[1]==0xccc);
+			misc.change(BlueLevel,1);
+			misc.begin(misc.colors,true);
+			CHECK(misc.change(ResetColors,0) && misc.colors[1]==0xccc);
+			CHECK(misc.change(UndoColors,0) && misc.colors[1]==0xcc1 && misc.embedded);
+			ClassicOptions options;
+			options.removePaths=true;
+			MEDMiscView::updateOptions(page,options);
+			CHECK(key(commands.base+RemovePaths)->isPressed() && !key(commands.base+AddPaths)->isPressed());
+			miscCommand(misc.armed,ArmSong);
+			misc.updateChoices(page);
+			CHECK(*misc.warning() && key(commands.base+ArmSong)->isPressed());
+			misc.begin(misc.colors,true);
+			misc.updateChoices(page);
+			CHECK(!*misc.warning() && !key(commands.base+ArmSong)->isPressed());
 		}
 		if (i==InstrumentPage) {
 			MEDInstrumentView ins={32,"sample one",{}};

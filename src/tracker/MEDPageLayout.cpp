@@ -1,6 +1,7 @@
 #include "MEDPlayLayout.h"
 #include "TrackerUI.h"
 #include "MEDWelcome.h"
+#include "MEDPalette.h"
 #include <cstdio>
 #include <cstring>
 
@@ -25,6 +26,58 @@ void buildMEDWelcomeLayout(TrackerUI &ui)
 }
 
 using namespace TrackerActions;
+
+void MEDMiscView::begin(const unsigned short *rgb,bool hasPalette)
+{
+	armed=None;
+	embedded=hasPalette;
+	if (rgb!=colors) std::memcpy(colors,rgb,sizeof(colors));
+	std::memcpy(original,colors,sizeof(original));
+}
+
+bool MEDMiscView::change(Action action,int value)
+{
+	if (action>=Color0 && action<=Color7) {
+		selected=action-Color0;
+		return false;
+	}
+	if (action==UndoColors || action==ResetColors)
+		std::memcpy(colors,action==UndoColors ? original : MEDPalette::defaults,sizeof(colors));
+	else if (action>=RedLevel && action<=BlueLevel)
+		MEDPalette::setComponent(colors[selected],action-RedLevel,value);
+	else return false;
+	return true;
+}
+
+void MEDMiscView::updateColors(TrackerUIUpdates &ui) const
+{
+	for (int i=0;i<8;++i) ui.setSwatch(Color0+i,colors[i]);
+	for (int i=0;i<3;++i) {
+		int level=(colors[selected]>>(8-4*i))&15;
+		const char digit[]={"0123456789ABCDEF"[level],0};
+		ui.setLabel(Component0+i,digit);
+		ui.setValue(RedLevel+i,level,15);
+	}
+}
+
+void MEDMiscView::updateChoices(TrackerUIUpdates &ui) const
+{
+	for (int id=ArmAll;id<=ArmQuit;++id) ui.select(id,armed==id);
+}
+
+void MEDMiscView::updateOptions(TrackerUIUpdates &ui,const ClassicOptions &v,const ClassicOptions *old)
+{
+	auto option=[&](Action id,bool ClassicOptions::*flag) {
+		if (!old || v.*flag!=old->*flag) ui.select(id,v.*flag);
+	};
+	option(AddPaths,&ClassicOptions::addPaths);
+	option(RemovePaths,&ClassicOptions::removePaths);
+	option(NoteB,&ClassicOptions::noteB);
+	option(PTKeys,&ClassicOptions::ptKeys);
+	option(EightColumns,&ClassicOptions::eightColumns);
+	option(MouseCursor,&ClassicOptions::mouseCursor);
+	option(DepthTwo,&ClassicOptions::depthTwo);
+}
 
 // v4 hunk 9+$40c marks repeating controls. Shift changes the
 // transpose increment in 16+$2128, independently of finetune.
@@ -589,37 +642,47 @@ void buildMEDPageLayout(TrackerUI &ui,Action page)
 		key(LevelUp,440,50,18,13,"",keyFace|U::Right);
 		break;
 	}
-	case MiscPage:
-		text(None,13,20,11,10,"R");
-		text(None,13,30,11,10,"G");
-		text(None,13,40,11,10,"B");
-		ui.create({U::Slider,RedLevel,24,20,134,10,"Red",U::ClassicBevel,&rgb});
-		ui.create({U::Slider,GreenLevel,24,30,134,10,"Green",U::ClassicBevel,&rgb});
-		ui.create({U::Slider,BlueLevel,24,40,134,10,"Blue",U::ClassicBevel,&rgb});
-		text(Component0,158,20,12,10,"0");
-		text(Component1,158,30,12,10,"0");
-		text(Component2,158,40,12,10,"0");
-		for (int i=0;i<8;++i) key(Color0+i,10+20*i,50,20,12,hex[i]);
-		key(ResetColors,170,20,22,21,"RES");
-		key(UndoColors,170,41,22,21,"UNDO");
-		key(PTKeys,192,18,37,11,"PTKEY");
-		text(None,231,18,43,11,"PATHS:",U::Compact);
-		key(AddPaths,274,18,32,11,"ADD");
-		key(RemovePaths,306,18,32,11,"REM");
-		key(NoteB,192,29,37,11,"H>B");
-		text(None,231,29,21,11,"WB:",U::Compact);
-		key(WorkbenchOpen,252,29,43,11,"OPEN");
-		key(WorkbenchClose,295,29,43,11,"CLOSE");
-		key(Optimize,192,40,57,11,"OPTIMIZE");
-		key(MouseCursor,249,40,54,11,"MOUSE2");
-		key(SaveClassicPrefs,192,51,76,11,"SAVE PREFS");
-		key(EightColumns,268,51,35,11,"NO16");
-		key(DepthTwo,303,51,35,11,"DEP2");
-		key(ArmAll,340,18,118,11,"CLEAR ALL");
-		key(ArmSong,340,29,118,11,"CLEAR SONG ONLY");
-		key(ArmQuit,340,40,118,11,"QUIT");
-		key(ConfirmMisc,340,51,118,12,"^  CONFIRM  ^");
+	case MiscPage: {
+		// v4 hunk 9+$928, including the three proportional gadgets at +$9f0.
+		static const unsigned char glyphs[][12]={
+			{0xfe,0,0xc3,0,0xc3,0,0xfe,0,0xc6,0,0xc3,0},
+			{0x7e,0,0xc3,0,0xc0,0,0xcf,0,0xc3,0,0x7e,0},
+			{0xff,0,0xc1,128,0xff,0,0xc1,128,0xc1,128,0xff,0}
+		};
+		static const U::Bitmap components[]={{11,6,glyphs[0]},{11,6,glyphs[1]},{11,6,glyphs[2]}};
+		static const char *const letters[]={"R","G","B"},*const names[]={"Red","Green","Blue"};
+		for (int i=0;i<3;++i) {
+			int y=20+10*i;
+			ui.create({U::Label,None,13,y,11,10,letters[i],U::ClassicCaption,nullptr,&components[i]});
+			ui.create({U::Slider,RedLevel+i,24,y,134,10,names[i],U::ClassicBevel,&rgb});
+			text(Component0+i,158,y,12,10,"0",U::CenterText|U::RaisedFrame);
+		}
+		const unsigned small=U::ClassicBevel|U::Compact;
+		const unsigned option=small|U::Proportional;
+		const unsigned caption=U::ClassicBevel|U::Caption;
+		const unsigned choice=U::ClassicBevel|U::Proportional;
+		for (int i=0;i<8;++i) key(Color0+i,10+20*i,50,20,12,"",U::ClassicBevel|U::Highlight);
+		key(ResetColors,170,20,22,21,"R\nE\nS",small);
+		key(UndoColors,170,41,22,21,"UN\nDO",small);
+		key(PTKeys,192,18,37,11,"PTKEY",caption);
+		text(None,231,18,43,11,"PATHS:",U::ClassicCaption|U::Proportional);
+		key(AddPaths,274,18,32,11,"ADD",option);
+		key(RemovePaths,306,18,32,11,"REM",option);
+		key(NoteB,192,29,37,11,"H>B",option);
+		text(None,231,29,21,11,"WB:",U::ClassicCaption|U::Proportional);
+		key(WorkbenchOpen,252,29,43,11,"OPEN",option);
+		key(WorkbenchClose,295,29,43,11,"CLOSE",option);
+		key(Optimize,192,40,57,11,"OPTIMIZE",caption);
+		key(MouseCursor,249,40,54,11,"MOUSE2",option);
+		key(SaveClassicPrefs,192,51,76,11,"SAVE PREFS",option);
+		key(EightColumns,268,51,35,11,"NO16",option);
+		key(DepthTwo,303,51,35,11,"DEP2",option);
+		key(ArmAll,340,18,118,11,"CLEAR ALL",choice);
+		key(ArmSong,340,29,118,11,"CLEAR SONG ONLY",choice);
+		key(ArmQuit,340,40,118,11,"QUIT",choice);
+		key(ConfirmMisc,340,51,118,12,"^  CONFIRM  ^",small);
 		break;
+	}
 	case PitchGroup: case FineGroup: {
 		const unsigned keyFace=U::ClassicBevel,caption=U::ClassicCaption|U::Caption;
 		const bool pitch=page==PitchGroup;

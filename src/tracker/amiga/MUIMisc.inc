@@ -1,21 +1,22 @@
 // MISC page. Coordinates include the bevel around each native gadget.
 // The three destructive choices share one latch, scoped to this page.
-class MiscPanel
+class MiscPanel : private TrackerUIUpdates
 {
 	ClassicPanel<40> panel;
 	Object *choices[3], *options[DepthTwo-AddPaths+1];
-	Action armed=None;
+
 
 	// Six scanlines with a wider B. Supply a native font so MUI still
 	// handles foreground, clipping, exposure and colour remapping.
 	TextFont components;
-	void prepareComponents()
+	void prepareComponent(const TrackerUI::Item &item)
 	{
-		static UWORD shapes[6][4]={
-			{0xfe00,0x7e00,0xff00,0}, {0xc300,0xc300,0xc180,0},
-			{0xc300,0xc000,0xff00,0}, {0xfe00,0xcf00,0xc180,0},
-			{0xc600,0xc300,0xc180,0}, {0xc300,0x7e00,0xff00,0}
-		};
+		static UWORD shapes[6][4];
+		const int index=*item.text=='R' ? 0 : *item.text=='G' ? 1 : 2;
+		for (int y=0;y<6;++y) {
+			const auto *row=item.bitmap->bits+y*2;
+			shapes[y][index]=(row[0]<<8)|row[1];
+		}
 		static ULONG loc['R'-'B'+2];
 		loc['R'-'B']=9;
 		loc['G'-'B']=(16UL<<16)|9;
@@ -41,73 +42,59 @@ class MiscPanel
 		return ui.swatches[i];
 	}
 
-	Object *option(Action action,const char *label,TextFont *face=&panelKeyFont)
-	{
-		return options[action-AddPaths]=key(action,label,0,0,face);
-	}
-
 public:
 	Object *make()
 	{
-		armed=None;
-		prepareComponents();
+		ui.palette.armed=None;
 		return nativeMEDPage(panel,MiscPage,[&](const TrackerUI::Item &item)->Object * {
+			using U=TrackerUI;
 			const auto action=Action(item.id);
-			if (action==None) return field(item.text,0,false,true,item.style==TrackerUI::Compact ? &panelFont : &components);
-			if (action==ResetColors) return key(action,"R\nE\nS",0,0,&small);
-			if (action==UndoColors) return key(action,"UN\nDO",0,0,&small);
-			if (action>=Color0 && action<Color0+8) return swatch(action-Color0);
-			switch (action) {
-			case RedLevel: return ui.rgb[0]=slider(action,item.range->min,item.range->max,item.range->initial,item.text);
-			case GreenLevel: return ui.rgb[1]=slider(action,item.range->min,item.range->max,item.range->initial,item.text);
-			case BlueLevel: return ui.rgb[2]=slider(action,item.range->min,item.range->max,item.range->initial,item.text);
-			case Component0: return ui.colorValues[0]=framed(field("0",0,false,false,font),Raised);
-			case Component1: return ui.colorValues[1]=framed(field("0",0,false,false,font),Raised);
-			case Component2: return ui.colorValues[2]=framed(field("0",0,false,false,font),Raised);
-			case PTKeys: return option(action,item.text,&captionFont);
-			case AddPaths: return option(action,item.text);
-			case RemovePaths: return option(action,item.text);
-			case NoteB: return option(action,item.text);
-			case WorkbenchOpen: return key(action,item.text,0,0,&panelKeyFont);
-			case WorkbenchClose: return key(action,item.text,0,0,&panelKeyFont);
-			case Optimize: return key(action,item.text,0,0,&captionFont);
-			case MouseCursor: return option(action,item.text);
-			case SaveClassicPrefs: return key(action,item.text,0,0,&panelKeyFont);
-			case EightColumns: return option(action,item.text);
-			case DepthTwo: return option(action,item.text);
-			case ArmAll: return choices[0]=key(action,item.text,0,0,&panelFont);
-			case ArmSong: return choices[1]=key(action,item.text,0,0,&panelFont);
-			case ArmQuit: return choices[2]=key(action,item.text,0,0,&panelFont);
-			default: return key(action,item.text,0,0,&small);
-			}
+			if (item.bitmap) prepareComponent(item);
+			if (action==None) return field(item.text,0,false,true,item.bitmap ? &components : &panelFont);
+			if (action>=Color0 && action<=Color7) return swatch(action-Color0);
+			if (action>=RedLevel && action<=BlueLevel)
+				return ui.rgb[action-RedLevel]=slider(action,item.range->min,item.range->max,item.range->initial,item.text);
+			if (action>=Component0 && action<=Component2)
+				return ui.colorValues[action-Component0]=framed(field("0",0,false,false,font),Raised);
+			auto *face=item.style&U::Proportional ? (item.style&U::Compact ? &panelKeyFont : &panelFont) :
+			           item.style&U::Caption ? &captionFont : &small;
+			auto *obj=key(action,item.text,0,0,face);
+			if (action>=AddPaths && action<=DepthTwo) options[action-AddPaths]=obj;
+			if (action>=ArmAll && action<=ArmQuit) choices[action-ArmAll]=obj;
+			return obj;
 		});
 	}
 
 	void disarm()
 	{
-		if (armed==None) return;
-		highlight(choices[armed-ArmAll],false);
+		if (ui.palette.armed==None) return;
+		ui.palette.armed=None;
+		ui.palette.updateChoices(*this);
 		textField(ui.warning,"");
-		armed=None;
 	}
 
 	Action handle(Action action)
 	{
 		if (ui.page!=MiscPage-PlayPage) return None;
-		if (armed!=None) highlight(choices[armed-ArmAll],false);
-		const Action result=miscCommand(armed,action);
-		if (armed!=None) highlight(choices[armed-ArmAll],true);
-		textField(ui.warning,armed!=None ? "Changes will be lost!" : "");
+		const Action result=miscCommand(ui.palette.armed,action);
+		ui.palette.updateChoices(*this);
+		textField(ui.warning,ui.palette.warning());
 		return result;
 	}
 
+	void updateColors() { ui.palette.updateColors(*this); }
 	void update(const ClassicOptions &v,const ClassicOptions &old,bool all)
 	{
-		const bool values[]={v.addPaths,v.removePaths,v.noteB,v.ptKeys,v.eightColumns,v.mouseCursor,v.depthTwo};
-		const bool last[]={old.addPaths,old.removePaths,old.noteB,old.ptKeys,old.eightColumns,old.mouseCursor,old.depthTwo};
-		for (int i=0;i<=DepthTwo-AddPaths;++i)
-			if (all || values[i]!=last[i]) highlight(options[i],values[i]);
+		MEDMiscView::updateOptions(*this,v,all ? nullptr : &old);
 	}
+
+private:
+	void select(int id,bool on) override
+	{
+		highlight(id>=ArmAll && id<=ArmQuit ? choices[id-ArmAll] : options[id-AddPaths],on);
+	}
+	void setLabel(int id,const char *label) override { textField(ui.colorValues[id-Component0],label); }
+	void setValue(int id,int level,int) override { quiet(ui.rgb[id-RedLevel],MUIA_Numeric_Value,level); }
 };
 
 static MiscPanel miscPanel;

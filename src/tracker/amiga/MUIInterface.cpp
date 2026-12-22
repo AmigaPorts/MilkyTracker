@@ -78,7 +78,17 @@ static ULONG dispatchArea(register struct IClass *cl __asm("a0"),
 		// MUI 3.8 passes the message and key but lacks the later ehn field.
 		if (obj==keyboard.ehn_Object && handleKey(ev->imsg)) return MUI_EventHandlerRC_Eat;
 	}
+#ifdef MILKY_MUI_OCTAMED
+	// MUI 3.8 can paint the bottom of its minimum-height knob into
+	// the next control when redrawing a short proportional gadget.
+	const bool clip=msg->MethodID==MUIM_Draw && frameSliderClass &&
+	                cl==frameSliderClass->mcc_Class && _height(obj)<12;
+	APTR region=clip ? MUI_AddClipping(muiRenderInfo(obj),_left(obj),_top(obj),_width(obj),_height(obj)) : NULL;
+#endif
 	ULONG result=DoSuperMethodA(cl,obj,msg);
+#ifdef MILKY_MUI_OCTAMED
+	if (clip) MUI_RemoveClipping(muiRenderInfo(obj),region);
+#endif
 	if (msg->MethodID==MUIM_Draw) {
 		ULONG flags=((struct MUIP_Draw *)msg)->flags;
 		if (flags & (MADF_DRAWOBJECT|MADF_DRAWUPDATE)) {
@@ -832,8 +842,7 @@ void loadColors(const unsigned short *rgb)
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) {
 		miscPanel.disarm();
-		memcpy(ui.colors,rgb ? rgb : defaults,sizeof(ui.colors));
-		memcpy(ui.original,ui.colors,sizeof(ui.colors));
+		ui.palette.begin(rgb ? rgb : defaults,rgb!=nullptr);
 		updateColors(true);
 		return;
 	}
@@ -851,7 +860,7 @@ void loadColors(const unsigned short *rgb)
 void readColors(unsigned short *rgb)
 {
 #ifdef MILKY_MUI_OCTAMED
-	if (classic) memcpy(rgb,ui.colors,sizeof(ui.colors));
+	if (classic) memcpy(rgb,ui.palette.colors,sizeof(ui.palette.colors));
 #endif
 }
 

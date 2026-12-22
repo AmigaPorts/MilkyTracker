@@ -59,6 +59,7 @@ public:
 	virtual void setButtonText(int id,const char *text) { setLabel(id,text); }
 	virtual void select(int id,bool on)=0;
 	virtual void setEnabled(int,bool) {}
+	virtual void setSwatch(int,unsigned short) {}
 	virtual void setValue(int id,int value,int maximum)=0;
 };
 
