@@ -5,6 +5,8 @@
 #include "ModuleEditor.h"
 #include "PatternEditor.h"
 #include "SampleEditor.h"
+#include "SampleLoaderGeneric.h"
+#include "XMFile.h"
 #include "PlayerController.h"
 #include "MEDTranspose.h"
 #include <algorithm>
@@ -559,5 +561,87 @@ const char *MEDPageState::scoreCommand(ModuleEditor &editor,Action action,int va
 	}
 	m.header.med.notation=n;
 	if (n.save || action==ScoreSave) editor.setChanged();
+	return nullptr;
+}
+
+MEDPageState::Result MEDPageState::librarySave(ModuleEditor &doc,MEDPaths::Directory *dir,Action action,bool approved)
+{
+	if (!dir) return {nullptr,"Use DIR ADD to add the current FILES drawer."};
+	const bool all=action==ListSaveAll;
+	const int index=doc.getCurrentInstrumentIndex();
+	const int count=doc.getNumInstruments();
+	if (!all && (index<0 || index>=count)) return {};
+	if (all && !approved) return {"Save all non-empty instruments as XI files?\nExisting files will be skipped.",nullptr};
+	bool skipped=false, saved=false;
+	for (int i=all?0:index;i<(all?count:index+1);++i) {
+		char name[ModuleEditor::MAX_INSTEXT+1]={};
+		doc.getInstrumentName(i,name,ModuleEditor::MAX_INSTEXT);
+		std::string base=name;
+		base.erase(0,base.find_last_of(":/")+1);
+		if (action==ListAddName) {
+			if (!MEDPaths::validName(base)) return {nullptr,"Set an instrument name first."};
+			InstrumentView details=instrumentDetails(&doc);
+			if (details.repeat && details.repeat<=131071 && details.start<=131071) {
+				char loop[40];
+				snprintf(loop,sizeof(loop),"::%u/%u",details.start,details.repeat);
+				base+=loop;
+			}
+			if (!dir->add(base)) return {nullptr,"Name already in list or invalid."};
+			return {};
+		}
+		int slot=0;
+		while (slot<doc.getNumSamples(i) && !doc.getSampleInfo(i,slot)->samplen) ++slot;
+		if (slot==doc.getNumSamples(i)) continue;
+		if (!MEDPaths::validName(base)) base="Instrument";
+		if (base.size()>3 && !strcasecmp(base.c_str()+base.size()-3,".xi")) base.resize(base.size()-3);
+		char prefix[12]={};
+		if (all || base=="Instrument") snprintf(prefix,sizeof(prefix),"%03d-",i+1);
+		const std::string entry=prefix+base.substr(0,23)+".xi";
+		const std::string path=dir->file(entry);
+		if (path.empty()) { skipped=true; continue; }
+		if (XMFile::exists(PPSystemString(path.c_str()))) {
+			if (all) { skipped=true; continue; }
+			if (!approved) return {"Replace the existing XI instrument?",nullptr};
+		}
+		if (!doc.saveInstrument(PPSystemString(path.c_str()),i)) { skipped=true; break; }
+		dir->add(entry);
+		saved=true;
+	}
+	if (skipped) return {nullptr,"Some files already existed or could not be saved."};
+	if (!saved) return {nullptr,"No sample data to export."};
+	return {};
+}
+
+const char *MEDPageState::libraryLoad(ModuleEditor &doc,Action action,const char *name,
+                                      const char *entry,bool addPaths)
+{
+	const int i=doc.getCurrentInstrumentIndex(),s=doc.getCurrentSampleIndex();
+	if (i<0 || i>=doc.getNumInstruments()) return "Select an instrument first.";
+	PPSystemString path(name);
+	if (action==LoadInstrument) {
+		if (!doc.loadInstrument(path,i)) return "Could not load the XI instrument.";
+		doc.setCurrentSampleIndex(0);
+	} else {
+		if (s<0 || s>=doc.getNumSamples(i)) return "Select a sample first.";
+		// Indexed directories also contain songs and unrelated files.
+		if (!SampleLoaderGeneric(path,*doc.getModule(),false).identifySample())
+			return "Unrecognised sample. Use FILES to import raw data.";
+		int channels=doc.getNumSampleChannels(path);
+		if (channels<1 || !doc.loadSample(path,i,s,channels>1 ? -1 : 0)) return "Could not load this sample.";
+	}
+	if (addPaths && strlen(name)<=ModuleEditor::MAX_INSTEXT)
+		doc.setInstrumentName(i,name,MP_MAXTEXT);
+	else if (action==LoadSample)
+		doc.setInstrumentName(i,MEDPaths::leaf(entry).substr(0,ModuleEditor::MAX_INSTEXT).c_str(),ModuleEditor::MAX_INSTEXT);
+	doc.reloadSample(i,doc.getCurrentSampleIndex());
+	if (action==LoadSample) {
+		auto &loaded=*doc.getSampleEditor();
+		unsigned start,length;
+		if (loaded.isEditableSample() && MEDPaths::loop(entry,loaded.getSample()->samplen,start,length)) {
+			loaded.setRepeatStart(start);
+			loaded.setRepeatLength(length);
+			loaded.setLoopType(1);
+		}
+	}
 	return nullptr;
 }

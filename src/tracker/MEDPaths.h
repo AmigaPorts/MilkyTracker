@@ -3,6 +3,7 @@
 #ifndef MILKYTRACKER_MEDPATHS_H
 #define MILKYTRACKER_MEDPATHS_H
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -61,8 +62,13 @@ public:
 	}
 	static bool validDirectory(const std::string &path)
 	{
-		if (path.empty() || !printable(path) || path.size()>511 || path[0]=='/' ||
+		if (path.empty() || !printable(path) || path.size()>511 ||
 		    path.find("//")!=std::string::npos || path.find('\\')!=std::string::npos) return false;
+		// AmigaDOS uses a leading slash to move to a parent directory.
+		// POSIX uses it to anchor an absolute path.
+#ifdef AMIGA_ARCH
+		if (path[0]=='/') return false;
+#endif
 		size_t colon=path.find(':');
 		if (colon!=std::string::npos && (colon!=path.rfind(':') || colon>path.find('/') ||
 		    (colon+1<path.size() && path[colon+1]=='/'))) return false;
@@ -77,6 +83,28 @@ public:
 			if (!validDirectory(path) || !validName(entry)) return "";
 			return path+(path.back()==':' || path.back()=='/' ? "" : "/")+leaf(entry);
 		}
+		// Directory scans already contain unique filenames. Compare them
+		// with the previous index once, keeping :: loop and MIDI suffixes.
+		class Scan {
+			Directory &dir;
+			std::vector<std::string> existing;
+			static std::string fold(std::string name)
+			{
+				for (auto &ch:name) if (ch>='A' && ch<='Z') ch+='a'-'A';
+				return name;
+			}
+		public:
+			explicit Scan(Directory &dir):dir(dir)
+			{
+				for (const auto &name:dir.names) existing.push_back(fold(leaf(name)));
+				std::sort(existing.begin(),existing.end());
+			}
+			void add(const std::string &name)
+			{
+				if (validName(name) && leaf(name)==name &&
+				    !std::binary_search(existing.begin(),existing.end(),fold(name))) dir.names.push_back(name);
+			}
+		};
 		bool add(const std::string &entry)
 		{
 			if (!validName(entry)) return false;

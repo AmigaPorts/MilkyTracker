@@ -349,8 +349,9 @@ static Object *nativeMEDPage(ClassicPanel<N> &panel,Action page,Factory factory,
 		}
 		void endPanel() override {}
 	} ui(factory);
-	if (page==BrowserPanel) {
-		buildMEDBrowserLayout(ui,2,78,636,118,true);
+	if (page==BrowserPanel || page==SampleList) {
+		if (page==SampleList) buildMEDLibraryLayout(ui,true,true);
+		else buildMEDBrowserLayout(ui,2,78,636,118,true);
 		return panel.makeGroup(2,78,636,118,ui.children,Raised);
 	}
 	buildMEDPageLayout(ui,page);
@@ -726,7 +727,6 @@ static Action classicAction(Action action,Action fileAction=Open)
 			action==LiveSynthPage ? ClassicUI::LiveSynth : ClassicUI::Grid;
 		if (ui.visible==next) return None;
 		ui.visible=next;
-		SetAttrs(ui.body,MUIA_Group_ActivePage,ui.visible,TAG_DONE);
 		if (ui.visible==ClassicUI::Library) sampleList.begin();
 		return None;
 	}
@@ -744,11 +744,9 @@ static Action classicAction(Action action,Action fileAction=Open)
 				ui.previousBody=ui.visible;
 			}
 			ui.visible=ClassicUI::Files;
-			SetAttrs(ui.body,MUIA_Group_ActivePage,1,TAG_DONE);
 			browser.begin(fileAction);
 		} else if (action==About || ui.page==FilePage-PlayPage) {
 			ui.visible=action==About ? ClassicUI::Grid : ui.previousBody;
-			SetAttrs(ui.body,MUIA_Group_ActivePage,ui.visible,TAG_DONE);
 			if (ui.visible==ClassicUI::Library) sampleList.begin();
 		}
 	}
@@ -1105,6 +1103,10 @@ static void paintClassic(const View &v,bool all)
 {
 	struct Window *w=nativeWindow();
 	if (!w) return;
+	// Switching MUI pages draws the new area immediately. Wait until the
+	// controller has populated its bar or waveform before exposing it.
+	if (all && value(ui.body,MUIA_Group_ActivePage)!=ULONG(ui.visible))
+		SetAttrs(ui.body,MUIA_Group_ActivePage,ui.visible,TAG_DONE);
 	syncControls(v,all);
 	ULONG flags=all ? MADF_DRAWOBJECT : MADF_DRAWUPDATE;
 	if (ui.visible==ClassicUI::LiveSynth) livePanel.update(v,ui.last,all);

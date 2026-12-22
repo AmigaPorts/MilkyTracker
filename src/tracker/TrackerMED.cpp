@@ -20,6 +20,10 @@
 #include "MEDMappedCell.h"
 #include "PPUIMEDPage.h"
 #include "PPUIMEDScore.h"
+#include "PPUIMEDLibrary.h"
+#include "MessageBoxContainer.h"
+#include "StaticText.h"
+#include "XMFile.h"
 #include "Screen.h"
 #include "Container.h"
 #include "Slider.h"
@@ -60,7 +64,8 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 	using Page=PPUIMEDPage;
 	std::unique_ptr<Page> pages[RangePage-PlayPage+1];
 	Action active=PlayPage,lower=PatternPage;
-	static constexpr int scoreBase=0x30000;
+	static constexpr int scoreBase=0x30000,libraryBase=0x40000;
+	std::unique_ptr<PPUIMEDLibrary> library;
 	std::unique_ptr<PPUIMEDScore> score;
 	ModuleEditor *scoreOwner=nullptr;
 	MEDPageState state;
@@ -154,7 +159,12 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 				accept();
 				break;
 			case Directory:
-				if (list->gotoPath(PPSystemString(text.c_str()))) name.clear();
+				if (list->gotoPath(PPSystemString(text.c_str()),false)) {
+					// The POSIX browser changes the working directory. Rebase
+					// relative input before enumerating files inside it.
+					list->gotoPath(list->getCurrentPathAsString());
+					name.clear();
+				}
 				break;
 			case Parent: list->gotoParent(); name.clear(); break;
 			case Rescan: scan(); break;
@@ -396,10 +406,84 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 		update(true);
 		tracker.screen->update();
 	}
+	struct LibraryConfirm : PPDialogBase {
+		LibraryConfirm(PPScreen *screen,DialogResponder *owner,const char *question,const std::string &path)
+		{
+			const int lines=(path.size()+63)/64;
+			initDialog(screen,owner,PP_DEFAULT_ID,question,552,54+lines*10,26,"Yes","No");
+			const auto origin=messageBoxContainerGeneric->getLocation();
+			for (int i=0;i<lines;++i) {
+				const auto text=path.substr(i*64,64);
+				messageBoxContainerGeneric->addControl(new PPStaticText(MESSAGEBOX_STATICTEXT_USER1+i,screen,this,
+					PPPoint(origin.x+20,origin.y+26+i*10),text.c_str()));
+			}
+		}
+	};
+	const char *libraryNotice=nullptr;
+	void libraryCommand(Action action,bool approved=false)
+	{
+		auto &doc=*tracker.moduleEditor;
+		MEDPageState::Result result={};
+		std::string target;
+		switch (action) {
+		case None: break;
+		case LoadInstrument: case LoadSample:
+			tracker.playerController->suspendPlayer();
+			result.notice=state.libraryLoad(doc,action,library->path(),library->entry(),false);
+			tracker.playerController->resumePlayer(true);
+			if (!result.notice) {
+				tracker.updateInstrumentsListBox(false);
+				tracker.updateSamplesListBox(false);
+				tracker.updateSampleEditorAndInstrumentSection(false);
+				tracker.updateWindowTitle();
+			}
+			break;
+		case ListAddDir:
+			if (!browser.list) {
+				browser.show(tracker.getPatternEditorControl(),true);
+				browser.list->show(false);
+			}
+			if (!library->index(*browser.list)) result.notice="Choose a directory in FILES first.";
+			break;
+		case ListDeleteFile:
+			target=library->path();
+			if (!library->isFile()) result.notice="Select an existing file.";
+			else if (!approved) result.question="Delete this file from disk?";
+			else if (!library->deleteSelected(pendingText)) result.notice="Could not delete the file.";
+			break;
+		case SavePathsHere: case SavePathsSystem:
+			target=library->destination(action);
+			if (!approved && XMFile::exists(PPSystemString(target.c_str()))) result.question="Replace the existing MED_paths list?";
+			else if (!library->writeIndex(target.c_str())) result.notice="Could not save MED_paths. Check permissions and MED_paths.new.";
+			break;
+		case ListAddName: case ListSaveInstrument: case ListSaveAll:
+			result=state.librarySave(doc,library->current(),action,approved);
+			library->refresh();
+			break;
+		default: return;
+		}
+		if (result.question) {
+			pending=action;
+			pendingDoc=&doc;
+			pendingValue=doc.getCurrentInstrumentIndex();
+			pendingText=target;
+			delete tracker.dialog;
+			tracker.dialog=new LibraryConfirm(tracker.screen,this,result.question,target);
+			tracker.dialog->show();
+		}
+		libraryNotice=result.notice;
+		update(true);
+		library->repaint();
+	}
 	pp_int32 ActionOkay(PPObject *) override
 	{
-		if (pending!=None && pendingDoc==tracker.moduleEditor && pendingBlock==pendingDoc->getCurrentPatternIndex())
-			run(pending,pendingValue,pendingText.c_str(),true);
+		if (pending!=None && pendingDoc==tracker.moduleEditor) {
+			if (pending>=ListAddName && pending<=SavePathsSystem) {
+				if (library && lower==SampleList && pendingValue==pendingDoc->getCurrentInstrumentIndex())
+					libraryCommand(pending,true);
+			} else if (pendingBlock==pendingDoc->getCurrentPatternIndex())
+				run(pending,pendingValue,pendingText.c_str(),true);
+		}
 		pending=None;
 		return 0;
 	}
@@ -468,6 +552,7 @@ public:
 	{
 		auto *grid=tracker.getPatternEditorControl();
 		if (score) score->show(grid,on && active!=FilePage && lower==NotationPage);
+		if (library) library->show(grid,on && active!=FilePage && lower==SampleList);
 		if (active==FilePage) browser.show(grid,on);
 		else if (lower!=PatternPage) grid->show(!on);
 		else if (on) grid->show(true);
@@ -504,6 +589,11 @@ public:
 			score.reset(new PPUIMEDScore(tracker.screen,this,scoreBase,tracker.getPatternEditorControl(),
 				{TrackerConfig::colorThemeMain,TrackerConfig::colorPatternEditorNote,
 				 TrackerConfig::colorPatternEditorBackground,TrackerConfig::colorPatternEditorCursorLine}));
+		if (next==SampleList) {
+			if (!library) library.reset(new PPUIMEDLibrary(tracker.screen,this,libraryBase,
+				tracker.getPatternEditorControl(),&TrackerConfig::colorThemeMain));
+			if (!library->begin()) libraryNotice="Could not read the MED_paths index.";
+		}
 		lower=next;
 		if (active==FilePage) open(browser.previous);
 		else {
@@ -548,7 +638,6 @@ public:
 #ifndef SYNTH
 		ui.find(LiveSynthPage)->enable(false);
 #endif
-		ui.find(SampleList)->enable(false);
 		for (int id=History;id<=Trace;++id)
 			t.screen->getControlByID(base+id)->enable(false);
 	}
@@ -562,6 +651,13 @@ public:
 	void update(bool force=false)
 	{
 		if (!root->isVisible()) return;
+		if (libraryNotice && !tracker.screen->getModalControl()) {
+			delete tracker.dialog;
+			tracker.dialog=new PPDialogBase(tracker.screen,this,PP_DEFAULT_ID,libraryNotice,PPDialogBase::MessageBox_OK);
+			libraryNotice=nullptr;
+			pending=None;
+			tracker.dialog->show();
+		}
 		auto &doc=*tracker.moduleEditor;
 		auto &player=*tracker.playerController;
 		const auto &module=*doc.getModule();
@@ -646,6 +742,7 @@ public:
 		ui.setButtonText(CycleOctave,text);
 		ui.select(ToggleChord,chord);
 		for (int i=PlayPage;i<=RangePage;++i) ui.select(i,active==i);
+		ui.select(SampleList,active!=FilePage && lower==SampleList);
 		ui.select(NotationPage,active!=FilePage && lower==NotationPage);
 		ui.select(PatternPage,active!=FilePage && lower==PatternPage);
 		ui.select(ToggleEntry,entry);
@@ -670,6 +767,14 @@ public:
 			update(true);
 			tracker.screen->paintControl(browser.list);
 			return 0;
+		}
+		if (active!=FilePage && lower==SampleList && library &&
+		    (event->getID()==eCommand || event->getID()==eSelection)) {
+			const int local=static_cast<PPControl *>(sender)->getID()-libraryBase;
+			if (local>=SelectName && local<=SavePathsSystem) {
+				libraryCommand(library->handle(Action(local)));
+				return 0;
+			}
 		}
 		if (event->getID()!=eCommand && event->getID()!=eValueChanged) return 0;
 		auto *control=static_cast<PPControl *>(sender);
@@ -882,7 +987,7 @@ bool Tracker::medAction(Action action,int value)
 		applyMEDPlayAction(doc,playerController,medPanel->current(),action,value,true);
 		updateSpeed();
 		break;
-	case NotationPage: case PatternPage:
+	case SampleList: case NotationPage: case PatternPage:
 		if (medPanel && medLayout) medPanel->switchBody(action);
 		else eventKeyDownBinding_InvokeMainScreen();
 		break;

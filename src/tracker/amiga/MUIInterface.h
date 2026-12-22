@@ -5,7 +5,7 @@
 #include "ClassicGrid.h"
 #include "ClassicMeters.h"
 #ifdef MILKY_MUI_OCTAMED
-#include "MEDPaths.h"
+#include "MEDLibrary.h"
 #include "MEDStaff.h"
 #include "MEDTableEditor.h"
 #include "MEDWaveEditor.h"

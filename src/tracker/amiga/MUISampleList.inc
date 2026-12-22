@@ -1,11 +1,6 @@
 // SLIST replaces the pattern area independently of the upper tool page.
-class SampleListPanel : private ClassicLists
+class SampleListPanel : private ClassicLists, public MEDLibrary
 {
-	MEDPaths paths;
-	size_t active, selected;
-	std::string filename;
-	bool loaded;
-	Action armed;
 	Object *names,*dirs,*nameProp,*dirProp,*status,*delName,*delDir,*delFile;
 
 	// Topaz is used for both lists. The commands have two spacings and
@@ -50,9 +45,8 @@ class SampleListPanel : private ClassicLists
 		destination.tf_CharSpace=destinationWidths;
 	}
 
-	void arm(Action action)
+	void showMode()
 	{
-		armed=action;
 		highlight(delName,armed==ForgetName);
 		highlight(delDir,armed==ForgetDir);
 		highlight(delFile,armed==ArmDelete);
@@ -132,73 +126,52 @@ public:
 		static ClassicPanel<3> leftScroll,rightScroll;
 		listFont=*font;
 		listFont.tf_YSize=7;
-		Object *left=list(names,SelectName,Recessed),*right=list(dirs,SelectDir,Recessed);
 		prepareLabels();
-		auto button=[this](Action action,const char *label) {
+		return nativeMEDPage(panel,SampleList,[this](const TrackerUI::Item &item) -> Object * {
+			const auto action=Action(item.id);
+			const char *label=item.text;
+			switch (action) {
+			case LibraryStatus: return framed(status=field("",0,false,true,font),Recessed);
+			case SelectName: return list(names,SelectName,Recessed);
+			case ScrollNames: return scroll(names,nameProp,ScrollNames,leftScroll);
+			case SelectDir: return list(dirs,SelectDir,Recessed);
+			case ScrollDirs: return scroll(dirs,dirProp,ScrollDirs,rightScroll);
+			case None: return field(label,0,false,true,strcmp(label,"SAVE LIST") ? &panelFont : &caption);
+			case ListSaveInstrument: return key(action,label,0,0,&compact);
+			case ListSaveAll: return key(action,label,0,0,&spaced);
+			case ArmDelete: return delFile=key(action,label,0,0,&panelFont);
+			case SavePathsHere: return key(action,label,0,0,&destination);
+			default: break;
+			}
 			Object *obj=key(action,label,0,0,action==SavePathsSystem ? &destination : &panelFont);
 			if (obj) SetAttrs(obj,MUIA_InnerLeft,4,TAG_DONE);
+			if (action==ForgetName) delName=obj;
+			if (action==ForgetDir) delDir=obj;
 			return obj;
-		};
-		return panel.make(2,78,636,118,{
-			{framed(status=field("",0,false,true,font),Recessed),10,78,620,11},
-			{left,10,90,260,106},{scroll(names,nameProp,ScrollNames,leftScroll),270,90,20,106},
-			{right,350,90,260,106},{scroll(dirs,dirProp,ScrollDirs,rightScroll),610,90,20,106},
-			{field("NAME",0,false,true,&panelFont),304,90,36,5},
-			{button(ListAddName,"ADD"),290,96,30,11},{delName=button(ForgetName,"DEL"),320,96,30,11},
-			{field("DIR",0,false,true,&panelFont),311,109,32,5},
-			{button(ListAddDir,"ADD"),290,115,30,11},{delDir=button(ForgetDir,"DEL"),320,115,30,11},
-			{field("FILE",0,false,true,&panelFont),309,128,35,5},
-			{key(ListSaveInstrument,"SAVE INST",0,0,&compact),290,134,60,11},
-			{key(ListSaveAll,"SAVE ALL",0,0,&spaced),290,145,60,11},
-			{delFile=key(ArmDelete,"DELETE",0,0,&panelFont),290,156,60,11},
-			{field("SAVE LIST",0,false,true,&caption),293,169,57,5},
-			{key(SavePathsHere,">CD",0,0,&destination),290,175,30,11},{button(SavePathsSystem,">S:"),320,175,30,11}
-		},Raised);
+		});
 	}
-	MEDPaths::Directory *current() { return active<paths.dirs.size()?&paths.dirs[active]:NULL; }
-	const char *entry()
-	{
-		auto *dir=current();
-		return dir && selected<dir->names.size() ? dir->names[selected].c_str() : NULL;
-	}
-	const char *path() const { return filename.c_str(); }
 	void begin()
 	{
-		if (!loaded) {
-			FILE *file=fopen("MED_paths","rb");
-			if (!file) file=fopen("S:MED_paths","rb");
-			if (file) {
-				if (!paths.read(file)) message("Could not read the MED_paths index.");
-				fclose(file);
-			}
-			loaded=true;
-		}
-		arm(None);
+		if (!beginIndex("S:MED_paths")) message("Could not read the MED_paths index.");
+		showMode();
 		refresh(true);
 	}
 	void refresh(bool rebuildDirs=false)
 	{
-		if (rebuildDirs) reset(dirs);
+		if (rebuildDirs) {
+			reset(dirs);
+			for (const auto &d:paths.dirs) fill(dirs,d.path.c_str());
+			if (!current()) fill(dirs,"No list.");
+			else quiet(dirs,MUIA_List_Active,active);
+			SetAttrs(dirs,MUIA_List_Quiet,FALSE,TAG_DONE);
+		}
 		reset(names);
+		char line[100];
+		describe(line);
+		textField(status,line);
 		auto *dir=current();
-		unsigned total=0;
-		for (const auto &d:paths.dirs) {
-			if (rebuildDirs) fill(dirs,d.path.c_str());
-			total+=d.names.size();
-		}
-		if (!dir) {
-			if (rebuildDirs) fill(dirs,"No list.");
-			textField(status,"No directories in memory!");
-		} else {
-			if (rebuildDirs) quiet(dirs,MUIA_List_Active,active);
-			char line[100];
-			snprintf(line,sizeof(line),"Dir %03u/%03u: %-49.49s (%05u/%05u)",unsigned(active+1),
-			         unsigned(paths.dirs.size()),dir->path.c_str(),unsigned(dir->names.size()),total);
-			textField(status,line);
-			for (const auto &name:dir->names) fill(names,name.c_str());
-		}
+		if (dir) for (const auto &name:dir->names) fill(names,name.c_str());
 		if (!dir || dir->names.empty()) fill(names,"No entries.");
-		if (rebuildDirs) SetAttrs(dirs,MUIA_List_Quiet,FALSE,TAG_DONE);
 		SetAttrs(names,MUIA_List_Quiet,FALSE,TAG_DONE);
 	}
 	bool shortcut(unsigned code)
@@ -225,42 +198,18 @@ public:
 			else scrollTo(dirs,dirProp);
 			return None;
 		}
+		const Action mode=armed;
+		const size_t before=active;
+		auto result=choose(a,a==SelectName ? value(names,MUIA_List_Active) :
+		                     a==SelectDir ? value(dirs,MUIA_List_Active) : 0);
+		showMode();
 		if (a==ForgetName || a==ForgetDir || a==ArmDelete) {
-			arm(armed==a ? None : a);
 			if (current()) quiet(dirs,MUIA_List_Active,armed==ForgetDir ? MUIV_List_Active_Off : active);
 			quiet(names,MUIA_List_Active,MUIV_List_Active_Off);
-			return None;
-		}
-		auto *dir=current();
-		if (a==SelectDir) {
-			size_t i=value(dirs,MUIA_List_Active);
-			if (i>=paths.dirs.size() || (i==active && armed!=ForgetDir)) return None;
-			if (armed==ForgetDir) {
-				paths.dirs.erase(paths.dirs.begin()+i);
-				if (active && (i<active || active==paths.dirs.size())) --active;
-			} else active=i;
-			refresh(armed==ForgetDir);
-			arm(None);
-		} else if (a==SelectName) {
-			selected=value(names,MUIA_List_Active);
-			if (!dir || selected>=dir->names.size()) return None;
-			Action mode=armed;
-			arm(None);
-			if (mode==ForgetName) {
-				dir->names.erase(dir->names.begin()+selected);
-				refresh();
-			} else {
-				filename=dir->file(dir->names[selected]);
-				if (filename.empty()) return None;
-				if (mode==ArmDelete) return ListDeleteFile;
-				const char *ext=strrchr(filename.c_str(),'.');
-				return ext && !strcasecmp(ext,".xi") ? LoadInstrument : LoadSample;
-			}
-		} else {
-			arm(None);
-			return a;
-		}
-		return None;
+		} else if (a==SelectDir && (active!=before || (mode==ForgetDir && !armed)))
+			refresh(mode==ForgetDir);
+		else if (a==SelectName && mode==ForgetName && !armed) refresh();
+		return result;
 	}
 	void diskCommand(Action action)
 	{

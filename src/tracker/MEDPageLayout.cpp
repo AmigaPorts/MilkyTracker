@@ -20,6 +20,36 @@ void buildMEDBrowserLayout(TrackerUI &ui,int x,int y,int width,int height,bool v
 	ui.create({U::Slider,ScrollRoots,split+164,y+10,20,height-12,"",U::Vertical});
 }
 
+void buildMEDLibraryLayout(TrackerUI &ui,bool scrollGadgets,bool amiga)
+{
+	using U=TrackerUI;
+	auto key=[&](Action id,int x,int y,int width,const char *label) {
+		ui.create({U::Button,id,x,y,width,11,label,U::Compact});
+	};
+	auto text=[&](int x,int y,int width,const char *label) {
+		ui.create({U::Label,None,x,y,width,5,label,U::Compact});
+	};
+	ui.create({U::Label,LibraryStatus,10,78,620,11,"",U::InsetFrame});
+	const int width=scrollGadgets ? 260 : 280;
+	ui.create({U::List,SelectName,10,90,width,106,"",U::InsetFrame});
+	if (scrollGadgets) ui.create({U::Slider,ScrollNames,270,90,20,106,"",U::Vertical});
+	ui.create({U::List,SelectDir,350,90,width,106,"",U::InsetFrame});
+	if (scrollGadgets) ui.create({U::Slider,ScrollDirs,610,90,20,106,"",U::Vertical});
+	text(304,90,36,"NAME");
+	key(ListAddName,290,96,30,"ADD");
+	key(ForgetName,320,96,30,"DEL");
+	text(311,109,32,"DIR");
+	key(ListAddDir,290,115,30,"ADD");
+	key(ForgetDir,320,115,30,"DEL");
+	text(309,128,35,"FILE");
+	key(ListSaveInstrument,290,134,60,"SAVE INST");
+	key(ListSaveAll,290,145,60,"SAVE ALL");
+	key(ArmDelete,290,156,60,"DELETE");
+	text(293,169,57,"SAVE LIST");
+	key(SavePathsHere,290,175,30,">CD");
+	key(SavePathsSystem,320,175,30,amiga ? ">S:" : ">CFG");
+}
+
 // Coordinates refer to the unscaled 640-wide editor. The backends supply
 // the fonts, entry gadgets and frame relief for the same control list.
 void buildMEDPageLayout(TrackerUI &ui,Action page)

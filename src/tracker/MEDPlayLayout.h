@@ -21,6 +21,7 @@ struct MEDPlayOptions {
 	TrackerActions::Action resolve(TrackerActions::Action action,int &input,const MEDPlayView &view);
 };
 
+void buildMEDLibraryLayout(TrackerUI &ui,bool scrollGadgets,bool amiga);
 void buildMEDBrowserLayout(TrackerUI &ui,int x,int y,int width,int height,bool volumes);
 void buildMEDPageLayout(TrackerUI &ui,TrackerActions::Action page);
 void buildMEDEditorLayout(TrackerUI &ui,int width,const char *title);

@@ -305,16 +305,8 @@ public:
 		if (!scan()) return NULL;
 		auto *dir=paths.addDirectory(directory);
 		if (!dir) return NULL;
-		// The scan already contains unique filesystem names. Avoid a
-		// quadratic duplicate search when indexing a large drawer.
-		std::vector<std::string> existing;
-		for (const auto &name:dir->names) existing.push_back(MEDPaths::leaf(name));
-		auto less=[](const std::string &a,const std::string &b) { return strcasecmp(a.c_str(),b.c_str())<0; };
-		std::sort(existing.begin(),existing.end(),less);
-		for (const auto &entry:entries)
-			if (!entry.directory && MEDPaths::validName(entry.name) &&
-			    !std::binary_search(existing.begin(),existing.end(),entry.name,less))
-				dir->names.push_back(entry.name);
+		MEDPaths::Directory::Scan scan(*dir);
+		for (const auto &entry:entries) if (!entry.directory) scan.add(entry.name);
 		return dir;
 	}
 	void selectFormat(Action a)

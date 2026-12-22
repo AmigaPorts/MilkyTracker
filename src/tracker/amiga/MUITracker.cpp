@@ -336,6 +336,14 @@ class Session : private MEDPageState
 				}
 			}
 		} else if (instrument || sample) {
+#ifdef MILKY_MUI_OCTAMED
+			if (!save && sampleListEntry()) {
+				const char *error=libraryLoad(*editor,action,name,sampleListEntry(),options.addPaths);
+				if (error) message(error);
+				else refreshLists(*editor);
+				return;
+			}
+#endif
 			if (instrument)
 				ok=save ? editor->saveInstrument(name,i) : editor->loadInstrument(name,i);
 			else if (save) {
@@ -343,14 +351,6 @@ class Session : private MEDPageState
 				bool iff=ext && (!strcasecmp(ext,".iff") || !strcasecmp(ext,".8svx"));
 				ok=editor->saveSample(name,i,s,iff ? ModuleEditor::SampleFormatTypeIFF : ModuleEditor::SampleFormatTypeWAV);
 			} else {
-#ifdef MILKY_MUI_OCTAMED
-				// SLIST directories may contain songs and unrelated files.
-				// Do not let the generic raw fallback treat those as PCM.
-				if (sampleListEntry() && !SampleLoaderGeneric(name,*editor->getModule(),false).identifySample()) {
-					message("Unrecognised sample. Use FILES to import raw data.");
-					return;
-				}
-#endif
 				int channels=editor->getNumSampleChannels(name);
 				ok=channels>0 && editor->loadSample(name,i,s,channels>1 ? -1 : 0);
 			}
@@ -359,20 +359,6 @@ class Session : private MEDPageState
 				if (options.addPaths && strlen(name)<=ModuleEditor::MAX_INSTEXT)
 					editor->setInstrumentName(i,name,MP_MAXTEXT);
 				editor->reloadSample(i,editor->getCurrentSampleIndex());
-#ifdef MILKY_MUI_OCTAMED
-				if (sample && sampleListEntry()) {
-					const char *entry=sampleListEntry();
-					if (!options.addPaths || strlen(name)>ModuleEditor::MAX_INSTEXT)
-						editor->setInstrumentName(i,MEDPaths::leaf(entry).substr(0,ModuleEditor::MAX_INSTEXT).c_str(),ModuleEditor::MAX_INSTEXT);
-					auto &loaded=*editor->getSampleEditor();
-					unsigned start,length;
-					if (loaded.isEditableSample() && MEDPaths::loop(entry,loaded.getSample()->samplen,start,length)) {
-						loaded.setRepeatStart(start);
-						loaded.setRepeatLength(length);
-						loaded.setLoopType(1);
-					}
-				}
-#endif
 				refreshLists(*editor);
 			}
 		} else {
@@ -631,52 +617,11 @@ class Session : private MEDPageState
 			sampleListDiskCommand(action);
 			return;
 		}
-		auto *dir=listDirectory();
-		if (!dir) { message("Use DIR ADD to add the current FILES drawer."); return; }
-		const bool all=action==ListSaveAll;
-		const int index=editor->getCurrentInstrumentIndex();
-		const int count=editor->getNumInstruments();
-		if (!all && (index<0 || index>=count)) return;
-		if (all && !confirm("Save all non-empty instruments as XI files?\nExisting files will be skipped.")) return;
-		bool skipped=false, saved=false;
-		for (int i=all?0:index;i<(all?count:index+1);++i) {
-			char name[ModuleEditor::MAX_INSTEXT+1]={};
-			editor->getInstrumentName(i,name,ModuleEditor::MAX_INSTEXT);
-			std::string base=name;
-			base.erase(0,base.find_last_of(":/")+1);
-			if (action==ListAddName) {
-				if (!MEDPaths::validName(base)) { message("Set an instrument name first."); return; }
-				InstrumentView details=instrumentDetails(editor.get());
-				if (details.repeat && details.repeat<=131071 && details.start<=131071) {
-					char loop[40];
-					snprintf(loop,sizeof(loop),"::%u/%u",details.start,details.repeat);
-					base+=loop;
-				}
-				if (!dir->add(base)) message("Name already in list or invalid.");
-				refreshSampleList();
-				return;
-			}
-			int slot=0;
-			while (slot<editor->getNumSamples(i) && !editor->getSampleInfo(i,slot)->samplen) ++slot;
-			if (slot==editor->getNumSamples(i)) continue;
-			if (!MEDPaths::validName(base)) base="Instrument";
-			if (base.size()>3 && !strcasecmp(base.c_str()+base.size()-3,".xi")) base.resize(base.size()-3);
-			char prefix[12]={};
-			if (all || base=="Instrument") snprintf(prefix,sizeof(prefix),"%03d-",i+1);
-			const std::string entry=prefix+base.substr(0,23)+".xi";
-			const std::string path=dir->file(entry);
-			if (path.empty()) { skipped=true; continue; }
-			if (XMFile::exists(path.c_str())) {
-				if (all) { skipped=true; continue; }
-				if (!confirm("Replace the existing XI instrument?")) return;
-			}
-			if (!editor->saveInstrument(path.c_str(),i)) { skipped=true; break; }
-			dir->add(entry);
-			saved=true;
-		}
-		if (saved) refreshSampleList();
-		if (skipped) message("Some files already existed or could not be saved.");
-		else if (!saved) message("No sample data to export.");
+		auto result=librarySave(*editor,listDirectory(),action,false);
+		if (result.question && confirm(result.question))
+			result=librarySave(*editor,listDirectory(),action,true);
+		if (result.notice) message(result.notice);
+		refreshSampleList();
 	}
 #endif
 

@@ -6,7 +6,7 @@
 #include "../src/tracker/PatternEditorTools.h"
 #include "../src/tracker/MEDTranspose.h"
 #include "../src/tracker/MEDRange.h"
-#include "../src/tracker/MEDPaths.h"
+#include "../src/tracker/MEDLibrary.h"
 #include "../src/tracker/MEDScore.h"
 #include "../src/tracker/MEDTableEditor.h"
 #include "../src/tracker/MEDMessageEditor.h"
@@ -2928,6 +2928,34 @@ static void checkMEDPaths()
 	CHECK(paths.addDirectory("DH0:Samples")->file("Kit.xi")=="DH0:Samples/Kit.xi");
 	CHECK(paths.dirs.back().file("..").empty());
 	CHECK(read("") && paths.dirs.empty());
+
+	using namespace TrackerActions;
+	struct Library : MEDLibrary {
+		using MEDLibrary::paths;
+		using MEDLibrary::choose;
+	} library;
+	auto *dir=library.paths.addDirectory("/tmp/samples");
+	CHECK(dir && dir->add("kick.wav::2/80"));
+	MEDPaths::Directory::Scan scan(*dir);
+	scan.add("KICK.wav");
+	scan.add("Hat.XI");
+	scan.add("../parent");
+	CHECK(dir->names.size()==2);
+	CHECK(library.choose(SelectName,0)==LoadSample);
+	CHECK(!strcmp(library.path(),"/tmp/samples/kick.wav"));
+	CHECK(!strcmp(library.entry(),"kick.wav::2/80"));
+	CHECK(library.choose(SelectName,1)==LoadInstrument);
+	CHECK(library.choose(ArmDelete,0)==None);
+	CHECK(library.choose(SelectName,0)==ListDeleteFile && dir->names.size()==2);
+	CHECK(library.choose(SelectName,0)==LoadSample);
+	CHECK(library.choose(ForgetName,0)==None && library.choose(SelectName,0)==None);
+	CHECK(dir->names.size()==1 && dir->names.front()=="Hat.XI");
+	CHECK(library.paths.addDirectory("RAM:"));
+	CHECK(library.choose(SelectDir,1)==None && library.current()->path=="RAM:");
+	CHECK(library.choose(ForgetDir,0)==None && library.choose(SelectDir,0)==None);
+	CHECK(library.paths.dirs.size()==1 && library.current()->path=="RAM:");
+	CHECK(library.choose(ForgetDir,0)==None && library.choose(SelectDir,0)==None);
+	CHECK(!library.current() && library.choose(SelectName,0)==None);
 }
 
 int main(int argc, char **argv)

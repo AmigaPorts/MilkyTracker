@@ -4,6 +4,7 @@
 #include "TrackerActions.h"
 #include "MEDKeyEditor.h"
 #include "MEDScore.h"
+#include "MEDPaths.h"
 #include "MEDRange.h"
 
 class ModuleEditor;
@@ -29,6 +30,9 @@ struct MEDPageState
 	TrackerActions::TransposeView trans={};
 	MEDPageState() { selectedTracks.set(); }
 	struct Result { const char *question,*notice; };
+	static Result librarySave(ModuleEditor &doc,MEDPaths::Directory *dir,TrackerActions::Action action,bool approved);
+	static const char *libraryLoad(ModuleEditor &doc,TrackerActions::Action action,const char *name,
+	                               const char *entry,bool addPaths);
 	static TrackerActions::InstrumentView instrumentDetails(ModuleEditor *editor);
 	static bool handles(TrackerActions::Action action,bool classic=true,bool shortcuts=false);
 	Result execute(ModuleEditor &doc,PlayerController &player,TrackerActions::Action action,

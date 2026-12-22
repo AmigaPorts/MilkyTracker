@@ -2,7 +2,7 @@
 #define TRACKER_PPUI_MED_SCORE_H
 
 #include "MEDStaff.h"
-#include "PPUIControlPanel.h"
+#include "PPUIMEDBody.h"
 #include "MEDPlayLayout.h"
 #include "Button.h"
 #include "Container.h"
@@ -11,7 +11,7 @@
 #include "ListBox.h"
 #include "Screen.h"
 
-class PPUIMEDScore : public PPUIControlPanel
+class PPUIMEDScore : public PPUIMEDBody
 {
 public:
 	struct Palette {
@@ -91,21 +91,12 @@ private:
 		}
 	};
 	StaffView *staff=nullptr;
-	PPContainer *body=nullptr;
 	PPListBox *transpose=nullptr;
-	EventListenerInterface *owner;
 	Palette palette;
-	int base,dx,dy;
 public:
 	PPUIMEDScore(PPScreen *s,EventListenerInterface *listener,int id,PPControl *grid,Palette colors)
-		:PPUIControlPanel(s,listener,id,&colors.theme),owner(listener),palette(colors),base(id)
+		:PPUIMEDBody(s,listener,id,grid,&colors.theme,TrackerActions::NotationPage),palette(colors)
 	{
-		const auto pos=grid->getLocation();
-		const auto size=grid->getSize();
-		dx=pos.x+(size.width-640)/2;
-		dy=pos.y-77;
-		PPUIControlPanel::create({Panel,TrackerActions::NotationPage,dx,pos.y,640,size.height,"",0});
-		body=panel;
 		buildMEDPageLayout(*this,TrackerActions::NotationPage);
 		endPanel();
 	}
@@ -144,20 +135,6 @@ public:
 		if (!editing()) transpose->updateItem(0,label);
 	}
 	bool editing() const { return transpose && transpose->isEditing(); }
-	void show(PPControl *grid,bool on)
-	{
-		if (on) {
-			const auto origin=grid->getLocation();
-			const auto size=grid->getSize();
-			const auto current=body->getLocation();
-			const int x=origin.x+(size.width-640)/2;
-			if (x!=current.x || origin.y!=current.y)
-				body->move(PPPoint(x-current.x,origin.y-current.y));
-			if (size.height!=body->getSize().height)
-				body->setSize(PPSize(640,size.height));
-		}
-		body->show(on);
-	}
 	const MEDScore::Bar &bar() const { return staff->bar; }
 	void update(const MEDScore::Settings &settings,const TXMPattern &pattern,int tracks,int offset,
 	            int instrument,int row,bool force)
@@ -169,7 +146,7 @@ public:
 		staff->settings=settings;
 		staff->row=row;
 		MEDScore::update(*this,settings,next,instrument,row,force,true);
-		if (!screen->getModalControl()) screen->paintControl(body);
+		repaint();
 	}
 };
 #endif

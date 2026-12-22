@@ -46,9 +46,13 @@ require a separate **CONFIRM** click. Leaving the panel cancels the choice.
 The score stays open when changing upper tools. FILES borrows both areas.
 Select another upper tool to restore the score or **====** for the pattern.
 
+**SLIST** opens the sample library under the current tools. Choose a directory
+in FILES, then select SLIST and click ADD under DIR. **>CD** saves the
+index in the current directory. **>CFG** saves it beside the tracker settings.
+
 The desktop editor retains its PPUI pattern, scopes and tabs. SYNTH opens
 the shared synth editor. The in-place waveform editor,
-SLIST, E1–E3 displays, classic grid and welcome screen still need desktop
+E1–E3 displays, classic grid and welcome screen still need desktop
 support. Some EDIT advance and MISC options are disabled.
 
 Two independent choices work in either desktop layout.
@@ -192,7 +196,8 @@ first or last page.
 * SAVE INST exports an XI instrument to the active drawer. SAVE ALL exports
   non-empty instruments with their slot numbers and skips existing files.
 * SLIST reads `MED_paths` from the current directory, falling back to
-  `S:MED_paths`. Save edits with >CD or >S: respectively. A sample entry
+  `S:MED_paths` on Amiga or the tracker configuration directory on desktop.
+  Save edits with >CD or with >S: on Amiga and >CFG on desktop. A sample entry
   can include `::start/length` in bytes for a forward loop. MIDI suffixes
   are preserved in the index. Loading a sample from the index does not
   assign its MIDI route.
