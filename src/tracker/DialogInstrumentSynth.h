@@ -6,6 +6,11 @@
 class DialogInstrumentSynth : public PPDialogBase
 {
 	SynthEditorModel model;
+	using Messages=MEDMessageEditor;
+	enum { MessageItem=MESSAGEBOX_CONTROL_USER1+70 };
+	class PPControl *items[Messages::Items]={};
+	void createMessageControls();
+	const char *readMessages(bool leaving);
 	class PPStaticText *status,*mode;
 	class PPSlider *sliders[SynthEditorModel::Rows];
 	class PPStaticText *labels[SynthEditorModel::Rows],*values[SynthEditorModel::Rows];

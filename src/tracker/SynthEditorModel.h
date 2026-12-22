@@ -3,6 +3,7 @@
 
 #include "MEDSynth.h"
 #include "MidiRoute.h"
+#include "MEDMessageEditor.h"
 class ModuleEditor;
 class SampleEditor;
 class PlayerMaster;
@@ -21,7 +22,7 @@ public:
 #ifdef MILKY_LINK
 		LinkSync,
 #endif
-		ModeCount };
+		MidiMessages, ModeCount };
 	struct Field {
 		char name[48];
 		int min,max,value;
@@ -30,7 +31,12 @@ public:
 	SynthEditorModel(ModuleEditor &module,PlayerMaster &master);
 	static const char *label(int mode);
 	int mode() const { return selected; }
-	int page() const { return current; }
+	int page() const { return messages ? int(messages->page()) : current; }
+	MEDMessageEditor *messageEditor() const { return messages.get(); }
+	const char *leaveError() const
+	{
+		return messages && messages->changed() ? "Apply or cancel your MIDI edits first." : nullptr;
+	}
 	int pages() const;
 	bool waveTools() const { return selected>=BankTools && selected<=ShapeTools; }
 	bool live() const { return selected>=MEDVolume; }
@@ -48,6 +54,7 @@ private:
 	void selectWave(int index);
 	Field toolField(int row) const;
 	const char *applyTool(TXMSample &base);
+	std::unique_ptr<MEDMessageEditor> messages;
 	ModuleEditor &module;
 	PlayerMaster &master;
 	SampleEditor &editor;

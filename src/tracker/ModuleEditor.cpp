@@ -23,6 +23,7 @@
 #include <new>
 #include <math.h>
 #include "ModuleEditor.h"
+#include "MEDMessageEditor.h"
 #include "MEDWaveEditor.h"
 #include "MEDWaveBank.h"
 #include "MEDTranspose.h"
@@ -262,6 +263,17 @@ bool ModuleEditor::editMEDWaveBank(int index,TXMSample &base,MEDWaveEdit op,unsi
 		changed=true;
 	}
 	return applied;
+}
+
+void ModuleEditor::applyMidiMessages(MEDMessageEditor &draft)
+{
+	if (!draft.changed()) return;
+	MEDMessageEditor::Bank replacement(draft.count());
+	enterCriticalSection();
+	module->sendMEDDumps=false;
+	draft.publish(replacement);
+	leaveCriticalSection();
+	changed=true;
 }
 
 bool ModuleEditor::setMidiRoute(int index,MidiRoute route)

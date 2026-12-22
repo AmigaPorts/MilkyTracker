@@ -40,6 +40,7 @@ const char *SynthEditorModel::label(int mode)
 #ifdef MILKY_LINK
 	                             ,"Ableton Link"
 #endif
+	                             ,"MIDI messages"
 	};
 	return mode>=0 && mode<ModeCount ? labels[mode] : "";
 }
@@ -199,6 +200,7 @@ SynthEditorModel::Field SynthEditorModel::toolField(int row) const
 
 int SynthEditorModel::pages() const
 {
+	if (messages) return messages->pages();
 	if (selected>=MidiRouting) return 1;
 	if (selected==InstrumentType) return 2;
 	if (selected==BankTools) return BankCount;
@@ -211,7 +213,9 @@ int SynthEditorModel::pages() const
 
 void SynthEditorModel::select(int mode)
 {
-	if (mode<0 || mode>=ModeCount) return;
+	if (mode<0 || mode>=ModeCount || leaveError()) return;
+	messages.reset();
+	if (mode==MidiMessages) messages.reset(new MEDMessageEditor(module.getModule()->medDumps));
 	resetArmed=false;
 	selected=mode;
 	current=0;
@@ -233,13 +237,14 @@ void SynthEditorModel::selectMED(MEDProgram::Type type)
 void SynthEditorModel::turn(int delta)
 {
 	resetArmed=false;
+	if (messages) return messages->turn(delta);
 	current=std::max(0,std::min(pages()-1,current+delta));
 }
 
 SynthEditorModel::Field SynthEditorModel::field(int row) const
 {
 	Field f={};
-	if (row<0 || row>=Rows) return f;
+	if (messages || row<0 || row>=Rows) return f;
 	if (selected>=TableTools) return toolField(row);
 	if (!live()) {
 		int i=current*Rows+row+1;
@@ -350,6 +355,7 @@ bool SynthEditorModel::statusChanged() const
 
 void SynthEditorModel::describe(char *text,unsigned size)
 {
+	if (messages) return messages->describe(text,size);
 #ifdef MILKY_CAMD
 	if (selected==MidiSync) {
 		if (!module.getModule()->medDumps.empty()) {
@@ -505,6 +511,10 @@ const char *SynthEditorModel::applyTool(TXMSample &base)
 
 const char *SynthEditorModel::apply()
 {
+	if (messages) {
+		module.applyMidiMessages(*messages);
+		return nullptr;
+	}
 #ifdef MILKY_CAMD
 	if (selected==MidiSync) {
 		auto *controller=module.getPlayerController();

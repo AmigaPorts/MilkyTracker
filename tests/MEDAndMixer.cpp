@@ -7,6 +7,7 @@
 #include "../src/tracker/MEDPaths.h"
 #include "../src/tracker/MEDScore.h"
 #include "../src/tracker/MEDTableEditor.h"
+#include "../src/tracker/MEDMessageEditor.h"
 #include "../src/tracker/MEDWaveEditor.h"
 #include "../src/tracker/MEDWaveBank.h"
 #include "../src/tracker/MEDKeyEditor.h"
@@ -1131,6 +1132,96 @@ void testMEDMidiEffects()
 	CHECK(!stream.pop(msg));
 }
 
+void testMEDMessageEditor()
+{
+	using Editor=MEDMessageEditor;
+	bool seen[Editor::Items]={};
+	for (const auto &spec:Editor::layout()) {
+		CHECK(spec.id>=0 && spec.id<Editor::Items && !seen[spec.id]);
+		seen[spec.id]=true;
+		CHECK(spec.x>=0 && spec.x+spec.width<=304 && spec.y>=0 && spec.y<=7);
+	}
+	struct Form {
+		char text[Editor::Fields][48];
+		const char *fields[Editor::Fields];
+		void load(const Editor &editor)
+		{
+			for (int i=0;i<Editor::Fields;++i) {
+				editor.format(i,text[i],sizeof(text[i]));
+				fields[i]=text[i];
+			}
+		}
+	} form;
+	Editor::Bank bank;
+	Editor draft(bank);
+	CHECK(!draft.changed() && !draft.enabled(Editor::Remove));
+	draft.action(Editor::Append);
+	form.load(draft);
+	form.fields[Editor::Name]="Controller and SysEx";
+	form.fields[Editor::Hex]="b2 0a 21 07 40 f07d01f7";
+	form.fields[Editor::Hex+1]="a";
+	CHECK(draft.read(form.fields));
+	form.fields[Editor::Hex+1]="XY";
+	CHECK(draft.read(form.fields));
+	form.load(draft);
+	CHECK(!strcmp(form.fields[Editor::Hex],"00") && !*form.fields[Editor::Name]);
+	form.fields[Editor::Name]="Controller and SysEx";
+	form.fields[Editor::Hex]="b2 0a 21 07 40 f07d01f7";
+	form.fields[Editor::Offset]="2";
+	CHECK(!draft.read(form.fields));
+	draft.action(Editor::AddByte);
+	form.load(draft);
+	CHECK(!strcmp(form.fields[Editor::Hex],"B20A 0021 0740 F07D 01F7"));
+	draft.action(Editor::RemoveByte);
+	draft.action(Editor::Insert);
+	draft.action(Editor::Following);
+	form.load(draft);
+	CHECK(!strcmp(form.fields[Editor::Number],"2") && !strcmp(form.fields[Editor::Length],"9"));
+	draft.action(Editor::Previous);
+	draft.action(Editor::Remove);
+	CHECK(bank.empty() && draft.count()==1);
+	Editor::Bank replacement(draft.count());
+	draft.publish(replacement);
+	CHECK(bank.size()==1 && bank[0].valid() && bank[0].extension.size()==20);
+	CHECK(!memcmp(bank[0].extension.data(),"Controller and SysEx",20));
+	{
+		Editor cancel(bank);
+		cancel.action(Editor::Remove);
+		CHECK(cancel.count()==0);
+	}
+	CHECK(bank.size()==1 && bank[0].valid());
+	Editor large(bank);
+	form.load(large);
+	form.fields[Editor::Length]="65537";
+	CHECK(large.read(form.fields));
+	form.fields[Editor::Length]="65536";
+	CHECK(!large.read(form.fields) && !large.enabled(Editor::AddByte));
+	large.turn(1);
+	form.load(large);
+	CHECK(!strcmp(form.fields[Editor::Offset],"16"));
+	form.fields[Editor::Offset]="65535";
+	CHECK(!large.read(form.fields) && !large.enabled(Editor::RemoveByte));
+	form.load(large);
+	CHECK(!strcmp(form.fields[Editor::Offset],"65535") && large.page()+1==large.pages());
+	CHECK(!strcmp(form.fields[Editor::Hex+4],"0000 0000 0000 0000 0000 0000 0000 0000"));
+	form.fields[Editor::Hex+4]="0000 0000 0000 0000 0000 0000 0000 00F7";
+	CHECK(!large.read(form.fields));
+	form.load(large);
+	form.fields[Editor::Length]="9";
+	CHECK(!large.read(form.fields) && large.page()==0);
+	form.load(large);
+	CHECK(!strcmp(form.fields[Editor::Hex],"B20A 2107 40F0 7D01 F7"));
+	for (unsigned i=1;i<=256;++i) large.action(Editor::Append);
+	CHECK(large.count()==256 && !large.enabled(Editor::Insert));
+	char description[80];
+	large.describe(description,sizeof(description));
+	CHECK(strstr(description,"10FF / YFF"));
+	Editor::Bank extended(257);
+	Editor preserve(extended);
+	preserve.action(Editor::Remove);
+	CHECK(!preserve.changed() && !preserve.enabled(Editor::Append));
+}
+
 void testMEDMidiMessages()
 {
 	// MMD1 expansion with an empty slot and a named message using running
@@ -1232,6 +1323,30 @@ void testMEDMidiMessages()
 		expect(0xc2070000);
 		player.stopPlaying();
 	}
+
+	// Edit an imported stream while retaining unknown extension bytes.
+	MEDMessageEditor editor(m.medDumps);
+	editor.action(MEDMessageEditor::Following);
+	char text[MEDMessageEditor::Fields][48];
+	const char *fields[MEDMessageEditor::Fields];
+	for (int i=0;i<MEDMessageEditor::Fields;++i) {
+		editor.format(i,text[i],sizeof(text[i]));
+		fields[i]=text[i];
+	}
+	CHECK(!editor.read(fields) && !editor.changed());
+	fields[MEDMessageEditor::Name]="New name";
+	fields[MEDMessageEditor::Hex]="B2 0A 31";
+	CHECK(!editor.read(fields) && m.medDumps[1].data==payload);
+	MEDMessageEditor::Bank replacement(editor.count());
+	editor.publish(replacement);
+	reserveOutput(out);
+	CHECK(m.saveMEDModule(out,false)==MP_OK && m.loadModule(out)==MP_OK);
+	std::remove(out);
+	CHECK(!m.sendMEDDumps && m.medDumps.size()==2);
+	auto updated=payload;
+	updated[2]=0x31;
+	CHECK(m.medDumps[1].data==updated && m.medDumps[1].extension.size()==22);
+	CHECK(!memcmp(m.medDumps[1].extension.data(),"New name",9) && m.medDumps[1].extension[21]==0x42);
 
 	b.dword(1360,0xffffffff);
 	CHECK(b.load(m)!=MP_OK);
@@ -1949,6 +2064,7 @@ int main(int argc, char **argv)
 	testClassicTempo();
 	testMidi();
 	testMEDMidiEffects();
+	testMEDMessageEditor();
 	testMEDMidiMessages();
 	testClassicMeters();
 	for (unsigned flags=0;flags<8;++flags) testMEDPlayFlags(flags&1,flags&2,flags&4);

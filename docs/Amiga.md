@@ -488,8 +488,28 @@ held pedals and centers bends on affected channels.
 
 #### Embedded MIDI messages
 
+Select **MIDI messages** in the Synth dialog. Open it from **Sample → Synth**
+in PPUI (**Ins. → Smp → Synth** at 320×240), **Instr → Synth** in standard
+MUI, or Shift-click **SYNTH** in classic MUI. Editing works without CAMD.
+
+* **New** appends a message. **Insert** adds one before the selected entry.
+  **Delete** removes the selected entry. Inserting or deleting shifts later
+  entries without rewriting pattern commands. Check their numbers afterwards.
+* **Msg** counts from 1 to 256. The status line shows the corresponding
+  hexadecimal pattern commands. For example, message 2 uses `1001` or `Y01`.
+* **Name** holds up to 20 bytes. **Len** sets the decimal length from 1 to
+  65536 bytes. Increasing it adds zeroes. Decreasing it removes trailing bytes.
+* Enter up to 16 hexadecimal byte pairs per row, with optional spaces.
+  Typing overwrites bytes from the start of that row and can extend the
+  message. **Prev** and **Next** scroll one row. **Offset** selects a
+  zero-based decimal byte position for **Insert 00** and **Delete byte**.
+  Use **Len** to remove the final byte.
+* **Apply** updates the open song. **Cancel** discards all edits to the bank.
+  The editor never transmits data. An invalid stream can be saved for later
+  editing and will be skipped during playback.
+
 **MIDI dumps can change settings on connected devices.** Output starts
-disabled whenever you load a song. For a trusted song with a message
+disabled whenever you load a song or change its bank. For a trusted song with a message
 bank, open **MIDI sync**, set **Send MED dumps** to 1 and choose **Apply**.
 This requires a CAMD output. The setting applies only to the open song.
 

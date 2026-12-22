@@ -4,6 +4,7 @@
 #include "StaticText.h"
 #include "MessageBoxContainer.h"
 #include "Slider.h"
+#include "ListBox.h"
 #include <cstdio>
 
 DialogInstrumentSynth::DialogInstrumentSynth(PPScreen *screen,DialogResponder *responder,ModuleEditor &module,PlayerMaster &master)
@@ -34,6 +35,46 @@ DialogInstrumentSynth::DialogInstrumentSynth(PPScreen *screen,DialogResponder *r
 	refresh();
 }
 
+void DialogInstrumentSynth::createMessageControls()
+{
+	auto *box=getMessageBoxContainer();
+	for (const auto &spec:Messages::layout()) {
+		int i=spec.id;
+		int id=MessageItem+i;
+		PPPoint pos(box->getLocation().x+8+spec.x,box->getLocation().y+53+spec.y*17);
+		PPSize size(spec.width,13);
+		if (i<Messages::Fields) {
+			auto *field=new PPListBox(id,parentScreen,this,pos,size,true,true,false);
+			field->showSelection(false);
+			field->setSingleButtonClickEdit(true);
+			field->setBorderColor(box->getColor());
+			field->setMaxEditSize(spec.limit);
+			if (i>=Messages::Hex) field->setFont(PPFont::getFont(PPFont::FONT_TINY));
+			field->addItem("");
+			items[i]=field;
+		} else if (i<Messages::NumberLabel) {
+			auto *button=new PPButton(id,parentScreen,this,pos,size);
+			button->setText(spec.label);
+			items[i]=button;
+		} else {
+			pos.y+=2;
+			items[i]=new PPStaticText(id,parentScreen,this,pos,spec.label,true);
+		}
+		box->addControl(items[i]);
+	}
+}
+
+const char *DialogInstrumentSynth::readMessages(bool leaving)
+{
+	const char *fields[Messages::Fields];
+	for (int i=0;i<Messages::Fields;++i) {
+		auto *field=static_cast<PPListBox *>(items[i]);
+		fields[i]=field->getItem(0).getStrBuffer();
+	}
+	const char *error=model.messageEditor()->read(fields);
+	return !error && leaving ? model.leaveError() : error;
+}
+
 void DialogInstrumentSynth::refresh()
 {
 	char text[80];
@@ -41,7 +82,21 @@ void DialogInstrumentSynth::refresh()
 	model.describe(text,sizeof(text));
 	status->setText(text);
 	status->setFont(PPFont::getFont(PPFont::FONT_TINY));
+	auto *messages=model.messageEditor();
+	if (messages && !items[0]) createMessageControls();
+	if (items[0]) for (int i=0;i<Messages::Items;++i) {
+		items[i]->show(messages!=nullptr);
+		if (!messages) continue;
+		if (i<Messages::NumberLabel) items[i]->enable(messages->enabled(i));
+		if (i<Messages::Fields || i>=Messages::Address) {
+			messages->format(i,text,sizeof(text));
+			if (i<Messages::Fields) static_cast<PPListBox *>(items[i])->updateItem(0,text);
+			else static_cast<PPStaticText *>(items[i])->setText(text);
+		}
+	}
 	for (int i=0;i<SynthEditorModel::Rows;++i) {
+		labels[i]->show(!messages);
+		values[i]->show(!messages);
 		auto f=model.field(i);
 		labels[i]->setText(f.name);
 		labels[i]->setFont(PPFont::getFont(strlen(f.name)>15 ? PPFont::FONT_TINY : PPFont::FONT_SYSTEM));
@@ -69,9 +124,22 @@ pp_int32 DialogInstrumentSynth::handleEvent(PPObject *sender,PPEvent *event)
 	if (event->getID()!=eCommand && event->getID()!=eValueChanged)
 		return PPDialogBase::handleEvent(sender,event);
 	const int id=static_cast<PPControl *>(sender)->getID();
-	if (event->getID()==eValueChanged && id>=MESSAGEBOX_CONTROL_USER1 && id<MESSAGEBOX_CONTROL_USER1+SynthEditorModel::Rows) {
+	if (model.messageEditor()) {
+		const bool header=id>=MESSAGEBOX_BUTTON_KEYS_BASE && id<MESSAGEBOX_BUTTON_KEYS_BASE+4;
+		const bool action=id>=MessageItem+Messages::Fields && id<MessageItem+Messages::NumberLabel;
+		if (!header && !action && event->getID()!=eValueChanged && id!=PP_MESSAGEBOX_BUTTON_YES)
+			return PPDialogBase::handleEvent(sender,event);
+		if (const char *error=readMessages(header && id<MESSAGEBOX_BUTTON_KEYS_BASE+2)) {
+			status->setText(error);
+			parentScreen->paintControl(getMessageBoxContainer());
+			return 0;
+		}
+	}
+	if (event->getID()==eValueChanged) {
 		const int row=id-MESSAGEBOX_CONTROL_USER1;
-		model.change(row,sliders[row]->getCurrentValue());
+		if (row>=0 && row<SynthEditorModel::Rows) model.change(row,sliders[row]->getCurrentValue());
+	} else if (id>=MessageItem+Messages::Fields && id<MessageItem+Messages::NumberLabel && model.messageEditor()) {
+		model.messageEditor()->action(id-MessageItem);
 	} else if (id>=MESSAGEBOX_BUTTON_KEYS_BASE && id<MESSAGEBOX_BUTTON_KEYS_BASE+4) {
 		const int b=id-MESSAGEBOX_BUTTON_KEYS_BASE;
 		if (b<2) model.select((model.mode()+SynthEditorModel::ModeCount+(b?1:-1))%SynthEditorModel::ModeCount);

@@ -3,7 +3,10 @@
 namespace {
 class NativeSynth
 {
-	enum { Choose=0x20000, Back, Forward, Apply, Cancel, Parameter, Entry=Parameter+SynthEditorModel::Rows };
+	using Messages=MEDMessageEditor;
+	enum { Choose=0x20000, Back, Forward, Apply, Cancel, Parameter, Entry=Parameter+SynthEditorModel::Rows,
+	       MessageItem=Entry+SynthEditorModel::Rows };
+	Object *body,*items[Messages::Items];
 	std::unique_ptr<SynthEditorModel> model;
 	Object *dialog=NULL,*mode,*status,*prev,*next,*apply,*cancel;
 	Object *name[SynthEditorModel::Rows],*sliders[SynthEditorModel::Rows],*number[SynthEditorModel::Rows];
@@ -18,8 +21,45 @@ class NativeSynth
 		DoMethod(obj,MUIM_Notify,attr,attr==MUIA_Pressed ? FALSE : MUIV_EveryTime,
 		         application,2,MUIM_Application_ReturnID,id);
 	}
-	bool readFields()
+	Object *messagePage()
 	{
+		TagItem rows[Messages::Lines+5]={{MUIA_Group_Spacing,1}};
+		for (int row=0;row<Messages::Lines+3;++row) {
+			TagItem tags[Messages::Items+3]={{MUIA_Group_Horiz,TRUE},{MUIA_Group_Spacing,2}};
+			int n=2;
+			for (const auto &spec:Messages::layout()) {
+				if (spec.y!=row) continue;
+				int id=spec.id;
+				Object *&obj=items[id];
+				if (id<Messages::Fields) {
+					const char *accept=id>=Messages::Hex ? "0123456789ABCDEFabcdef " : "0123456789";
+					obj=MUI_NewObject(MUIC_String,StringFrame,InnerSpacing(0,0),MUIA_Font,(ULONG)font,
+						MUIA_String_MaxLen,spec.limit+1,MUIA_CycleChain,TRUE,
+						id==Messages::Name?TAG_IGNORE:MUIA_String_Accept,(ULONG)accept,
+						MUIA_HorizWeight,spec.width,TAG_DONE);
+				} else if (id<Messages::NumberLabel) obj=button(spec.label);
+				else {
+					obj=caption(spec.width*3/2);
+					if (obj) SetAttrs(obj,MUIA_Text_Contents,(ULONG)spec.label,TAG_DONE);
+				}
+				tags[n++]={MUIA_Group_Child,(ULONG)obj};
+			}
+			rows[row+1]={MUIA_Group_Child,(ULONG)MUI_NewObjectA(MUIC_Group,tags)};
+		}
+		return MUI_NewObjectA(MUIC_Group,rows);
+	}
+	bool readFields(bool leaving)
+	{
+		if (auto *messages=model->messageEditor()) {
+			const char *fields[Messages::Fields];
+			for (int i=0;i<Messages::Fields;++i)
+				fields[i]=(const char *)value(items[i],MUIA_String_Contents);
+			const char *error=messages->read(fields);
+			if (!error && leaving && (error=model->leaveError())) refresh();
+			if (!error) return true;
+			SetAttrs(status,MUIA_Text_Contents,(ULONG)error,TAG_DONE);
+			return false;
+		}
 		// Changing the wave can change the bounds and defaults of the
 		// remaining fields. Do not feed stale values back into the model.
 		for (int i=0;i<SynthEditorModel::Rows;++i) {
@@ -50,6 +90,20 @@ class NativeSynth
 		SetAttrs(status,MUIA_Text_Contents,(ULONG)text,TAG_DONE);
 		SetAttrs(prev,MUIA_Disabled,model->page()==0,TAG_DONE);
 		SetAttrs(next,MUIA_Disabled,model->page()+1==model->pages(),TAG_DONE);
+		auto *messages=model->messageEditor();
+		SetAttrs(body,MUIA_Group_ActivePage,messages?1:0,TAG_DONE);
+		if (messages) {
+			for (int i=0;i<Messages::Items;++i) {
+				if (i<Messages::NumberLabel)
+					SetAttrs(items[i],MUIA_Disabled,!messages->enabled(i),TAG_DONE);
+				if (i<Messages::Fields || i>=Messages::Address) {
+					messages->format(i,text,sizeof(text));
+					SetAttrs(items[i],MUIA_NoNotify,TRUE,i<Messages::Fields?MUIA_String_Contents:MUIA_Text_Contents,
+					         (ULONG)text,TAG_DONE);
+				}
+			}
+			return;
+		}
 		for (int i=0;i<SynthEditorModel::Rows;++i) {
 			auto f=model->field(i);
 			SetAttrs(name[i],MUIA_Text_Contents,(ULONG)f.name,TAG_DONE);
@@ -89,8 +143,7 @@ public:
 		Object *footer=MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
 			Child,(ULONG)apply,Child,(ULONG)cancel,TAG_DONE);
 		status=caption(0);
-		TagItem tags[SynthEditorModel::Rows+5]={{MUIA_Group_Spacing,1},
-			{MUIA_Group_Child,(ULONG)header},{MUIA_Group_Child,(ULONG)status}};
+		TagItem tags[SynthEditorModel::Rows+2]={{MUIA_Group_Spacing,1}};
 		for (int i=0;i<SynthEditorModel::Rows;++i) {
 			name[i]=caption(168);
 			number[i]=MUI_NewObject(MUIC_String,StringFrame,InnerSpacing(0,0),MUIA_Font,(ULONG)font,
@@ -98,11 +151,13 @@ public:
 			sliders[i]=MUI_NewObject(MUIC_Slider,SliderFrame,InnerSpacing(0,0),
 				MUIA_Slider_Horiz,TRUE,MUIA_Font,(ULONG)font,MUIA_Numeric_Format,(ULONG)" ",
 				MUIA_Numeric_Min,0,MUIA_Numeric_Max,255,MUIA_FixWidth,224,TAG_DONE);
-			tags[i+3]={MUIA_Group_Child,(ULONG)MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
+			tags[i+1]={MUIA_Group_Child,(ULONG)MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
 				Child,(ULONG)name[i],Child,(ULONG)sliders[i],Child,(ULONG)number[i],TAG_DONE)};
 		}
-		tags[SynthEditorModel::Rows+3]={MUIA_Group_Child,(ULONG)footer};
-		Object *root=MUI_NewObjectA(MUIC_Group,tags);
+		body=MUI_NewObject(MUIC_Group,MUIA_Group_PageMode,TRUE,MUIA_Group_Spacing,0,
+			Child,(ULONG)MUI_NewObjectA(MUIC_Group,tags),Child,(ULONG)messagePage(),TAG_DONE);
+		Object *root=MUI_NewObject(MUIC_Group,MUIA_Group_Spacing,1,Child,(ULONG)header,
+			Child,(ULONG)status,Child,(ULONG)body,Child,(ULONG)footer,TAG_DONE);
 		const bool scroll=classicScreen->Width<600;
 		if (root && scroll) root=scrollable(root);
 		if (!root) { model.reset(); return; }
@@ -119,6 +174,8 @@ public:
 		notifyDialog(next,MUIA_Pressed,Forward);
 		notifyDialog(apply,MUIA_Pressed,Apply);
 		notifyDialog(cancel,MUIA_Pressed,Cancel);
+		for (int i=0;i<Messages::NumberLabel;++i)
+			notifyDialog(items[i],i<Messages::Fields?MUIA_String_Acknowledge:MUIA_Pressed,MessageItem+i);
 		for (int i=0;i<SynthEditorModel::Rows;++i) {
 			notifyDialog(sliders[i],MUIA_Numeric_Value,Parameter+i);
 			notifyDialog(number[i],MUIA_String_Acknowledge,Entry+i);
@@ -142,7 +199,7 @@ public:
 	Action handle(ULONG id)
 	{
 		if (id==Cancel) { close(); return None; }
-		if (!readFields()) {
+		if (!readFields(id==Choose)) {
 			if (id==Choose) DoMethod(mode,MUIM_NoNotifySet,MUIA_Cycle_Active,model->mode());
 			return None;
 		}
@@ -154,6 +211,8 @@ public:
 		}
 		if (id==Choose) model->select(value(mode,MUIA_Cycle_Active));
 		else if (id==Back || id==Forward) model->turn(id==Back?-1:1);
+		else if (id>=MessageItem && id<MessageItem+Messages::NumberLabel && model->messageEditor())
+			model->messageEditor()->action(id-MessageItem);
 		else if (id>=Parameter && id<Parameter+SynthEditorModel::Rows) {
 			int row=id-Parameter;
 			model->change(row,value(sliders[row],MUIA_Numeric_Value));
