@@ -5,7 +5,7 @@
 
 // MMD stores a raw byte stream, not a single three-byte MIDI message.
 // Keep the original data and extension (including the 20-byte name) even
-// when a device-specific stream cannot be played through CAMD.
+// when a device-specific stream cannot be played through a MIDI port.
 struct MEDMidiDump
 {
 	typedef unsigned char Byte;

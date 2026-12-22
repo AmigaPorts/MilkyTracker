@@ -21,6 +21,7 @@
 #include "ChannelMixer.h"
 #include "PlayerSTD.h"
 #include "MidiStream.h"
+#include "MidiBytes.h"
 #include "NoteEvents.h"
 #include "../src/tracker/amiga/ClassicMeters.h"
 #include "PaulaSplit.h"
@@ -1231,6 +1232,37 @@ void testPaulaSplit()
 		ticks+=block.packets;
 	}
 	CHECK(ticks==unsigned(572ULL*124*250*1000/3546895));
+}
+
+void testMidiBytes()
+{
+	MidiBytes parser;
+	using Bytes=std::vector<unsigned char>;
+	std::vector<Bytes> messages;
+	auto dispatch=[&](const unsigned char *bytes,unsigned count) {
+		if (!count) messages.emplace_back();
+		else messages.emplace_back(bytes,bytes+count);
+	};
+	auto feed=[&](Bytes bytes) {
+		for (auto b:bytes) parser.feed(b,dispatch);
+	};
+	// Running status across packet boundaries and interleaved clock.
+	feed({0xfa,0x92,60,0xf8});
+	feed({127,61,0,0xc0,7,9,0xf0,0x7d,4,0xf8});
+	feed({5,0xf7,1,2,0xf2,1,2,3,4,0xfc});
+	const std::vector<Bytes> expected={{0xfa},{0xf8},{0x92,60,127},{0x92,61,0},
+		{0xc0,7},{0xc0,9},{0xf8},{0xf0,0x7d,4,5,0xf7},{0xf2,1,2},{0xfc}};
+	CHECK(messages==expected);
+	for (const auto &m:messages)
+		if (m[0]!=0xf0) CHECK(MidiBytes::length(m[0])==m.size());
+	messages.clear();
+	feed({0xf0});
+	feed(Bytes(65534,42));
+	feed({0xf7,0xf0});
+	feed(Bytes(65535,42));
+	feed({0xf7,0xfb});
+	CHECK(messages.size()==3 && messages[0].size()==65536 && messages[1].empty() &&
+	      messages[2]==Bytes{0xfb});
 }
 
 void testMidi()
@@ -2692,6 +2724,7 @@ int main(int argc, char **argv)
 	testMEDRange();
 	testMEDHoldDecay();
 	testClassicTempo();
+	testMidiBytes();
 	testMidi();
 	testMEDMidiEffects();
 	testMEDInputMap();

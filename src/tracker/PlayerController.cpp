@@ -36,6 +36,8 @@
 #include "PlayerMaster.h"
 #ifdef MILKY_CAMD
 #include "amiga/AmigaMIDI.h"
+#elif defined(MILKY_DESKTOP_MIDI)
+#include "DesktopMIDI.h"
 #endif
 #include "MilkyPlay.h"
 #include "ResamplerMacros.h"
@@ -330,9 +332,12 @@ PlayerController::PlayerController(MasterMixer* mixer, bool fakeScopes) :
 	player = new PlayerSTD(mixer->getSampleRate(), playerStatusTracker);
 #ifdef MILKY_CAMD
 	midi=AmigaMIDI::createStream();
-#elif defined(MILKY_LINK) && !defined(AMIGA_ARCH)
+#elif defined(MILKY_DESKTOP_MIDI)
+	midi=DesktopMIDI::createStream();
+#endif
+#if defined(MILKY_LINK) && !defined(AMIGA_ARCH)
 	// Install the stream before the device can start mixing.
-	midi=new MidiStream(false,false,0);
+	if (!midi) midi=new MidiStream(false,false,0);
 	midi->useLinkQueue(TrackerLink::audioTime);
 #endif
 	player->setMidiStream(midi);
@@ -389,6 +394,9 @@ PlayerController::~PlayerController()
 #ifdef MILKY_CAMD
 	AmigaMIDI::closeStream(midi);
 #else
+#ifdef MILKY_DESKTOP_MIDI
+	DesktopMIDI::detach(*this);
+#endif
 	delete midi;
 #endif
 	delete playerStatusTracker;

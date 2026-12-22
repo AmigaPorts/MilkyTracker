@@ -4,7 +4,7 @@
 #include "MEDMidiDump.h"
 #include <algorithm>
 
-// CAMD delivers complete events. Collect into a private, fixed-size copy so
+// Collect decoded messages into a fixed-size private copy so
 // neither an incomplete packet nor an input error can damage the editor draft.
 class MEDMidiCapture
 {

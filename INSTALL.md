@@ -17,7 +17,7 @@ $ ./milkytracker
 | FULLSCREEN=1  | force fullscreen (ctrl+enter)                |
 | SCREEN=640x480| force window resolution                      |
 | SCALE_NEAREST | sharper pixels (default linear filtering is more blurry) for resizing window|
-| MIDI_IN=2     | select MIDI port 2 (default=0) for midi input (requires portmidi compiled)|
+| MIDI_IN=2     | select input port 2 on Linux (default 0, requires RtMidi)|
 | HOME          | directory for home-button in filebrowser     |
 | NO_OPENGL     | disable hardware acceleration (embedded devices e.g. |
 | XDG_CONFIG_HOME | for linux: specifies where to store config |
@@ -42,7 +42,7 @@ for SDL builds on Windows/macOS.
 To build the **SDL port** of MilkyTracker (used for Linux) you will need the
 following development libraries installed on your system:
 
-- RtMidi/ALSA (optional, for Linux MIDI support)
+- ALSA for Linux MIDI ports, plus RtMidi for the optional direct note input
 - JACK (optional)
 - SDL2
 
@@ -139,6 +139,33 @@ The correct way to build a release .DMG for macOS is to run the `build.sh`
 script.
 
 ## Desktop synchronization
+
+The synth editor has separate **MIDI routing**, **MIDI sync** and
+**Ableton Link** pages. Standard builds include the synth editor.
+
+### MIDI ports
+
+Enable **MIDI ports** in **MIDI sync** and apply. Connect a sequencer or
+a MIDI routing tool to **MilkyTracker** on the Linux ALSA sequencer, or
+**MilkyTracker In** and **MilkyTracker Out** on macOS. This creates
+software ports. No hardware destination is selected automatically.
+The ports belong to the active document and close when you switch tabs.
+The existing direct note receiver is independent. Route a keyboard once
+to avoid duplicate notes.
+
+- Set an instrument channel in **MIDI routing** to send notes. Use
+  **MIDI messages** for message banks and SysEx capture. **Send MED dumps**
+  is a separate opt-in because a dump can change hardware settings.
+- Enable **Follow clock** for MIDI clock, Start, Continue and Stop.
+  Set **Out div** to 1 for normal speed, 2 for half speed or 0 to turn
+  clock output off. Values up to 24 are accepted.
+- MIDI clock input and Link cannot drive the same player simultaneously.
+  Clock output can follow either source.
+
+Linux builds need ALSA development headers for these ports. Configure
+with `-DDESKTOP_MIDI=OFF` to omit the extra ports.
+
+### Ableton Link
 
 Linux and macOS builds include the **Ableton Link** page in the synth
 editor. Link stays offline until you enable it and apply the change.

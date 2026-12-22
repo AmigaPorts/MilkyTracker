@@ -22,6 +22,9 @@
 
 #include "Tracker.h"
 #include "TrackerUI.h"
+#ifdef MILKY_DESKTOP_MIDI
+#include "DesktopMIDI.h"
+#endif
 #if defined(MILKY_LINK) && !defined(AMIGA_ARCH)
 #include "TrackerLink.h"
 #endif
@@ -566,6 +569,11 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 	{
 #if defined(MILKY_LINK) && !defined(AMIGA_ARCH)
 		if (playerController) TrackerLink::service(*playerController);
+#endif
+#ifdef MILKY_DESKTOP_MIDI
+		if (playerController) DesktopMIDI::service(*playerController,this,[](void *context,int note,int volume) {
+			static_cast<Tracker *>(context)->sendMidiKey(note,volume);
+		});
 #endif
 		doFollowSong();
 	}

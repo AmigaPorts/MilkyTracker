@@ -5,7 +5,7 @@
 **AmigaOS 3.x is ready for wider testing. The branch still needs work before merge.**
 The 68k builds run in FS-UAE. All three interfaces open MED files directly,
 edit live synth instruments and save linked songs. The main gaps are shared
-UI coverage, MED fidelity, hardware validation and a failing Jenkins build.
+UI coverage, MED fidelity and hardware validation.
 
 [Platforms](#platforms) · [Interfaces](#interfaces) · [Audio](#audio) · [MED and synths](#med-and-synths) · [MIDI and Link](#midi-and-link) · [Verification](#verification) · [Remaining work](#remaining-work)
 
@@ -102,7 +102,10 @@ XM export rejects MED blocks over 256 rows when included in the output.
 These features are optional on **AmigaOS 3.x** and accessible from PPUI
 and both MUI layouts. Linux and macOS now build the same
 [Link session controller](../src/tracker/TrackerLink.cpp) for PPUI.
-PPC support and full desktop integration remain outstanding.
+[Desktop MIDI ports](../INSTALL.md#midi-ports) use ALSA on Linux and
+CoreMIDI on macOS. CAMD and desktop ports share the note and transport
+handler, output queue handling and MED message dispatch. PPC support
+remains outstanding.
 
 - [CAMD](Amiga.md#camd-midi-on-amigaos-3x) handles notes and clock in both
   directions, transport, output division from 1 to 24, controllers, pitch
@@ -115,6 +118,10 @@ PPC support and full desktop integration remain outstanding.
   follow Link, including at half rate. The Linux receiver followed a local
   SDK peer at 125 BPM for 144 pulses and produced 72 MIDI clock events
   between Start and Stop. This test ended at the software MIDI queue.
+- Linux passed a software-port test with the real tracker controller,
+  notes, divided clock, transport and split SysEx capture. The ALSA codec
+  passed a separate round trip. Live ALSA routing and the macOS application
+  and CoreMIDI ports still need testing on their target systems.
 - Tests used a guest CAMD peer and the official Link SDK with a local
   multicast forwarder for FS-UAE. Physical MIDI and DAWs on a real LAN
   still need testing.
@@ -154,7 +161,7 @@ checkouts, including the prototype that created MUI objects inside PPUI.
 | MED round trips | Fairlight, Fugue, Hybrid, TTUNE and a generated four-column song produced byte-identical MilkyPlay WAVs at 22,050 Hz before and after an editor load and save |
 | FS-UAE | All three interfaces preserved four command columns and an unused 37-row block with a line mark. A two-song collection saved unchanged byte-for-byte |
 | Classic layout | [PLAY checks](../tests/ClassicPanel.py) passed for 14,929 frame and margin pixels and two sliders on native bitplanes. Other panels have separate checks |
-| Remote CI | [Jenkins #49](https://jenkins.amigadev.com/job/MilkyTracker/job/PR-57/49/display/redirect) failed. The public console returned HTTP 403. The failing stage is unknown |
+| Remote CI | [Jenkins #52](https://jenkins.amigadev.com/job/MilkyTracker/job/PR-57/52/display/redirect) passed on `81f77ec`. The cause of the earlier intermittent failures remains unknown |
 
 The [compatibility investigation](Amiga.md#sources-and-verification) used the
 format documentation, OpenMPT, disassembled OctaMED Professional 4 shareware
@@ -169,7 +176,7 @@ OS3, OS4 and MorphOS use CMakeAmigaCommon. CAMD bindings use SFD.
 
 ## Remaining work
 
-1. Identify the first failing Jenkins stage from the authenticated log and restore a green pipeline.
+1. Verify native macOS startup and the new desktop MIDI ports. Investigate intermittent Jenkins failures if they recur.
 2. Finish MIDI input and output, MIDI sync in both directions and Ableton Link across platforms. Keep CAMD specific to Amiga and expose the same controls on Linux and macOS. Address remaining clock jitter, polyphonic MUI audition and Continue within a row. Check clock division with physical gear and Link with a DAW on a LAN.
 3. Put layout and actions in tracker code. Route every control through the shared UI interface to the selected backend. Close the gaps between layouts.
 4. Offer the OctaMED-style layout through PPUI on Linux and macOS using the same definitions as native MUI.

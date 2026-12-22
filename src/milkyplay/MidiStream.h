@@ -94,13 +94,13 @@ public:
 	enum { InstrumentLevel=256 };
 	// Internal queue markers use status bytes below the MIDI range.
 	enum { DumpRequest=1, EndDumps=2 };
-	bool clockIn;
+	std::atomic<unsigned> clockIn;
 	std::atomic<unsigned> linkIn{0};
 	bool external() const { return clockIn || linkIn; }
-	const bool output;
+	std::atomic<unsigned> output;
 	unsigned divisor; // zero disables clock output
 	MidiStream(bool external,bool out,unsigned divide,void (*wake)()=nullptr) :
-		wakeOutput(out ? wake : nullptr),clockIn(external),output(out),divisor(out?divide:0) {}
+		wakeOutput(wake),clockIn(external),output(out),divisor(out?divide:0) {}
 
 	bool pendingOutput() const
 	{

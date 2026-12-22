@@ -6,9 +6,15 @@
 #ifdef MILKY_LINK
 #include "TrackerLink.h"
 #endif
+#ifdef MILKY_MIDI
+#include "MidiStream.h"
 #ifdef MILKY_CAMD
 #include "amiga/AmigaMIDI.h"
-#include "MidiStream.h"
+using MidiBackend=AmigaMIDI;
+#else
+#include "DesktopMIDI.h"
+namespace MidiBackend=DesktopMIDI;
+#endif
 #endif
 #include "PPSystem.h"
 #include "ModuleEditor.h"
@@ -34,7 +40,7 @@ const char *SynthEditorModel::label(int mode)
 	static const char *labels[]={"MilkySynth FM","MilkySynth Cycle","MilkySynth Sonant","MilkySynth UNZ",
 	                             "MED volume table","MED waveform table","MED table tools",
 	                             "MED wave bank","MED wave tools","MED wave shapes","MED instrument type","MIDI routing"
-#ifdef MILKY_CAMD
+#ifdef MILKY_MIDI
 	                             ,"MIDI sync"
 #endif
 #ifdef MILKY_LINK
@@ -49,9 +55,12 @@ SynthEditorModel::SynthEditorModel(ModuleEditor &doc,PlayerMaster &audio) :
 	module(doc),master(audio),editor(*doc.getSampleEditor()),selected(FM),current(0),
 	instrument(doc.getCurrentInstrumentIndex()),values(),tables(),hold(0),decay(0),waves(1),existing(false)
 {
-#ifdef MILKY_CAMD
+#ifdef MILKY_MIDI
 	auto *controller=doc.getPlayerController();
 	if (controller && controller->midiStream()) {
+#ifdef MILKY_DESKTOP_MIDI
+		ports=controller->midiStream()->output;
+#endif
 		syncIn=controller->midiStream()->clockIn;
 		clockDiv=controller->midiStream()->divisor;
 		sendDumps=doc.getModule()->sendMEDDumps;
@@ -115,8 +124,8 @@ SynthEditorModel::~SynthEditorModel()
 void SynthEditorModel::endCapture(bool keep)
 {
 	if (!capturing()) return;
-#ifdef MILKY_CAMD
-	AmigaMIDI::endCapture(*messages->capture());
+#ifdef MILKY_MIDI
+	MidiBackend::endCapture(*messages->capture());
 #endif
 	captureError=messages->endCapture(keep);
 }
@@ -145,10 +154,10 @@ void SynthEditorModel::messageAction(int id)
 		endCapture(true);
 		return;
 	}
-#ifdef MILKY_CAMD
+#ifdef MILKY_MIDI
 	auto *buffer=messages->beginCapture();
 	if (!buffer) return;
-	captureError=AmigaMIDI::beginCapture(*buffer);
+	captureError=MidiBackend::beginCapture(*buffer);
 	if (captureError) messages->endCapture(false);
 #endif
 }
@@ -210,11 +219,17 @@ SynthEditorModel::Field SynthEditorModel::toolField(int row) const
 		f.hex=map->masks || i>=2;
 		return f;
 	}
-#ifdef MILKY_CAMD
+#ifdef MILKY_MIDI
 	if (selected==MidiSync) {
 		if (!row) return {"Follow clock",0,1,syncIn,false};
 		if (row==1) return {"Out div (0 off)",0,24,clockDiv,false};
-		if (row==2 && !module.getModule()->medDumps.empty()) return {"Send MED dumps",0,1,sendDumps,false};
+#ifdef MILKY_DESKTOP_MIDI
+		if (row==2) return {"MIDI ports",0,1,ports,false};
+		if (row==3 && !module.getModule()->medDumps.empty())
+#else
+		if (row==2 && !module.getModule()->medDumps.empty())
+#endif
+			return {"Send MED dumps",0,1,sendDumps,false};
 		return {};
 	}
 #endif
@@ -282,7 +297,7 @@ void SynthEditorModel::select(int mode)
 	if (mode==InputMap) map.reset(new MEDMapEditor(module.inputMap));
 	messages.reset();
 	if (mode==MidiMessages) {
-#ifdef MILKY_CAMD
+#ifdef MILKY_MIDI
 		constexpr bool canCapture=true;
 #else
 		constexpr bool canCapture=false;
@@ -362,11 +377,16 @@ void SynthEditorModel::change(int row,int value)
 		current=map->key;
 		return;
 	}
-#ifdef MILKY_CAMD
+#ifdef MILKY_MIDI
 	if (selected==MidiSync) {
 		if (!row) syncIn=value;
 		else if (row==1) clockDiv=value;
+#ifdef MILKY_DESKTOP_MIDI
+		else if (row==2) ports=value;
+		else if (row==3) sendDumps=value;
+#else
 		else if (row==2) sendDumps=value;
+#endif
 		return;
 	}
 #endif
@@ -457,7 +477,7 @@ void SynthEditorModel::describe(char *text,unsigned size)
 		}
 		return;
 	}
-#ifdef MILKY_CAMD
+#ifdef MILKY_MIDI
 	if (selected==MidiSync) {
 		if (!module.getModule()->medDumps.empty()) {
 			snprintf(text,size,"%u MED dumps / %s",unsigned(module.getModule()->medDumps.size()),
@@ -621,13 +641,18 @@ const char *SynthEditorModel::apply()
 		module.applyMidiMessages(*messages);
 		return nullptr;
 	}
-#ifdef MILKY_CAMD
+#ifdef MILKY_MIDI
 	if (selected==MidiSync) {
 		auto *controller=module.getPlayerController();
-		if (!controller || !controller->midiStream()) return "Start MilkyTracker with CAMD.";
+		if (!controller || !controller->midiStream()) return "No MIDI stream available.";
 		if (syncIn && controller->midiStream()->linkIn) return "Turn off Link first.";
+#ifdef MILKY_DESKTOP_MIDI
+		if (sendDumps && !ports) return "Enable MIDI ports for MED dumps.";
+		if (const char *error=DesktopMIDI::configure(*controller,ports,syncIn,clockDiv)) return error;
+#else
 		if (sendDumps && !controller->midiStream()->output) return "MED dumps require MIDIOUT.";
-		if (!AmigaMIDI::configure(*controller,syncIn,clockDiv)) return "Check MIDIIN and MIDIOUT.";
+		if (!MidiBackend::configure(*controller,syncIn,clockDiv)) return "Check MIDIIN and MIDIOUT.";
+#endif
 		module.getModule()->sendMEDDumps=sendDumps;
 		return NULL;
 	}

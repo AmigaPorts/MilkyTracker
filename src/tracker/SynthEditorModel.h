@@ -17,7 +17,7 @@ class SynthEditorModel
 public:
 	enum { Rows=10, BytesPerPage=6 };
 	enum Mode { FM, Cycle, Sonant, Unz, MEDVolume, MEDWaveform, TableTools, BankTools, RangeTools, ShapeTools, InstrumentType, MidiRouting,
-#ifdef MILKY_CAMD
+#ifdef MILKY_MIDI
 		MidiSync,
 #endif
 #ifdef MILKY_LINK
@@ -76,9 +76,12 @@ private:
 	MEDProgram::Table tables[2];
 	unsigned hold,decay,waves;
 	MidiRoute midi={};
-#ifdef MILKY_CAMD
+#ifdef MILKY_MIDI
 	int syncIn=0,clockDiv=0;
 	bool sendDumps=false;
+#ifdef MILKY_DESKTOP_MIDI
+	bool ports=false;
+#endif
 #endif
 #ifdef MILKY_LINK
 	bool linkIn=false,linkReceive=false,linkSend=false,linkCreate=false;

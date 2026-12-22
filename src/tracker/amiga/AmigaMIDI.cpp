@@ -1,4 +1,5 @@
 #include "AmigaMIDI.h"
+#include "TrackerMIDI.h"
 #include "PlayerController.h"
 #include "ModuleEditor.h"
 #include "XModule.h"
@@ -23,9 +24,6 @@ MEDMidiCapture *capture=nullptr;
 ULONG previousQueue=0,previousFilter=0;
 bool external=false;
 unsigned clockDivisor=0;
-unsigned char sounding[16][16]={};
-bool sustained[16]={},bent[16]={};
-
 MidiLink *linkTo(const char *cluster,LONG direction)
 {
 	TagItem tags[]={{MLINK_Location,(ULONG)cluster},{TAG_DONE,0}};
@@ -34,56 +32,13 @@ MidiLink *linkTo(const char *cluster,LONG direction)
 
 void transmit(unsigned msg)
 {
-	unsigned status=msg>>24,key=(msg>>16)&127;
-	auto &bits=sounding[status&15][key/8];
-	if ((status&240)==MS_NoteOn && (msg&0xff00)) bits|=1<<(key%8);
-	else if ((status&240)==MS_NoteOff || (status&240)==MS_NoteOn) bits&=~(1<<(key%8));
-	if ((status&240)==MS_Ctrl && key==64) sustained[status&15]=(msg&0x4000)!=0;
-	if ((status&240)==MS_PitchBend) bent[status&15]=(msg&0xffff00)!=0x4000;
 	PutMidi(sender,msg);
-}
-
-void silence(bool resetControllers=true)
-{
-	// Never send a blanket All Notes Off to unrelated CAMD clients.
-	for (unsigned ch=0;ch<16;++ch) {
-		for (unsigned k=0;k<128;++k)
-			if (sounding[ch][k/8]&(1<<(k%8)))
-				transmit(((MS_NoteOff+ch)<<24)|(k<<16));
-		// If the queue filled, a reset may never have reached CAMD.
-		// Reset only controllers we actually left active on the wire.
-		if (resetControllers && sustained[ch]) transmit(((MS_Ctrl+ch)<<24)|(64u<<16));
-		if (resetControllers && bent[ch]) transmit(((MS_PitchBend+ch)<<24)|(64u<<8));
-	}
 }
 
 void sysex(const unsigned char *data,unsigned)
 {
 	// CAMD's read-only input buffer predates const-correct prototypes.
 	PutSysEx(sender,const_cast<UBYTE *>(data));
-}
-
-void drain(MidiStream &stream,PlayerController *player,bool allowDump)
-{
-	if (!sender) return;
-	unsigned msg;
-	while (stream.pop(msg,allowDump)) {
-		if ((msg>>24)==MidiStream::DumpRequest) {
-			// Closing or replacing a document drains pending output without
-			// dereferencing an old bank or sending a different song's data.
-			if (!player || !player->getModuleEditor()) continue;
-			auto *module=player->getModuleEditor()->getModule();
-			unsigned index=(msg>>16)&255;
-			if (module && module->sendMEDDumps && index<module->medDumps.size())
-				module->medDumps[index].sendMessages(transmit,sysex);
-		} else if ((msg>>24)==MidiStream::EndDumps) silence();
-		else if (msg) transmit(msg);
-		else silence(false);
-	}
-	if (!stream.pendingOutput() && stream.overflowed()) {
-		if (stream.divisor) transmit(unsigned(MS_Stop)<<24);
-		silence();
-	}
 }
 
 // The Paula interrupt can enqueue events while the UI is painting. Wake
@@ -113,7 +68,7 @@ void runOutput()
 			if (closing.load()) break;
 			ObtainSemaphore(&outputLock);
 			for (auto *stream:streams)
-				if (stream->pendingOutput()) drain(*stream,nullptr,false);
+				if (stream->pendingOutput()) TrackerMIDI::drain(*stream,nullptr,false);
 			ReleaseSemaphore(&outputLock);
 		}
 		FreeSignal(bit);
@@ -165,6 +120,7 @@ const char *AmigaMIDI::open(const char *input,const char *output,bool syncIn,uns
 	if (!node) return "Could not create the MilkyTracker CAMD node.";
 	if (input && !(receiver=linkTo(input,MLTYPE_Receiver))) return "Could not connect MIDIIN.";
 	if (output && !(sender=linkTo(output,MLTYPE_Sender))) return "Could not connect MIDIOUT.";
+	if (sender) TrackerMIDI::openOutput(transmit,sysex);
 	if (sender && !startOutput()) return "Could not start the CAMD output task.";
 	external=syncIn;
 	clockDivisor=divisor;
@@ -197,7 +153,7 @@ AmigaMIDI::~AmigaMIDI()
 {
 	capture=nullptr;
 	stopOutput();
-	if (sender) { silence(); RemoveMidiLink(sender); sender=NULL; }
+	if (sender) { TrackerMIDI::closeOutput(); RemoveMidiLink(sender); sender=NULL; }
 	if (receiver) { RemoveMidiLink(receiver); receiver=NULL; }
 	if (node) { DeleteMidi(node); node=NULL; }
 	if (CamdBase) { CloseLibrary(CamdBase); CamdBase=NULL; }
@@ -222,7 +178,7 @@ void AmigaMIDI::closeStream(MidiStream *stream)
 	if (stream->output) {
 		ObtainSemaphore(&outputLock);
 		streams.erase(std::remove(streams.begin(),streams.end(),stream),streams.end());
-		drain(*stream,nullptr,true);
+		TrackerMIDI::drain(*stream,nullptr,true);
 		ReleaseSemaphore(&outputLock);
 	}
 	delete stream;
@@ -235,7 +191,7 @@ bool AmigaMIDI::configure(PlayerController &player,bool input,unsigned divisor)
 	player.stop();
 	if (sender) {
 		ObtainSemaphore(&outputLock);
-		drain(*stream,nullptr,true);
+		TrackerMIDI::drain(*stream,nullptr,true);
 		ReleaseSemaphore(&outputLock);
 	}
 	stream->configure(input,divisor);
@@ -251,7 +207,7 @@ bool AmigaMIDI::service(PlayerController &player,void *context,NoteHandler handl
 	// A bank request holds the queue until its owning document is serviced.
 	if (stream->output && stream->pendingOutput()) {
 		ObtainSemaphore(&outputLock);
-		drain(*stream,&player,true);
+		TrackerMIDI::drain(*stream,&player,true);
 		ReleaseSemaphore(&outputLock);
 	}
 	if (!receiver) return false;
@@ -271,19 +227,7 @@ bool AmigaMIDI::service(PlayerController &player,void *context,NoteHandler handl
 			// audition new notes or enter them into the pattern here.
 			if (op!=MS_NoteOff && !(op==MS_NoteOn && !msg.mm_Data2)) continue;
 		}
-		if (op==MS_NoteOn || op==MS_NoteOff) {
-			// Input maps also cover keys outside the normal preview octaves.
-			if (msg.mm_Data1>=128) continue;
-			handler(context,msg.mm_Data1,op==MS_NoteOff ? 0 : (msg.mm_Data2*255+63)/127);
-			changed=true;
-		} else if (stream->clockIn) {
-			switch (msg.mm_Status) {
-			case MS_Clock: stream->pulse(); break;
-			case MS_Start: player.startExternalSong(); changed=true; break;
-			case MS_Continue: player.continuePlaying(); changed=true; break;
-			case MS_Stop: player.stop(); changed=true; break;
-			}
-		}
+		changed|=TrackerMIDI::input(player,msg.mm_Status,msg.mm_Data1,msg.mm_Data2,context,handler);
 	}
 	if (UBYTE errors=GetMidiErr(node)) {
 		if (capture) {
