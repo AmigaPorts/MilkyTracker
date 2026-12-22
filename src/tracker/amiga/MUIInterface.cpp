@@ -379,9 +379,13 @@ bool selectMEDSong(const MEDSongList &songs,int &index)
 
 MEDSaveScope chooseMEDSaveScope(bool all)
 {
-	LONG choice=MUI_RequestA(application,window,0,"MilkyTracker",
-		all ? "_Current|_All|_Cancel" : "_Current|_Cancel",
-		all ? "Which MED songs to save?\nInstruments are shared." : "Can't preserve all MED songs.",NULL);
+	// MorphOS declares the requester arguments as mutable STRPTRs.
+	char title[]="MilkyTracker";
+	char choices[]="_Current|_All|_Cancel", current[]="_Current|_Cancel";
+	char question[]="Which MED songs to save?\nInstruments are shared.";
+	char warning[]="Can't preserve all MED songs.";
+	LONG choice=MUI_RequestA(application,window,0,title,
+		all ? choices : current,all ? question : warning,NULL);
 	return choice==1 ? MEDSaveScope::CurrentSong : choice==2 ? MEDSaveScope::AllSongs : MEDSaveScope::Cancel;
 }
 
