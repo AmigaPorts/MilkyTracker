@@ -154,7 +154,7 @@ void LinkClock::consider(const LinkClock &probe,int64_t now)
 	stateTime=probe.stateTime;
 	statePlaying=probe.statePlaying;
 	pending=stateTime!=0;
-	armed=false;
+	disarm();
 	connected=true;
 	nextAnnouncement=now;
 }
@@ -278,7 +278,7 @@ bool LinkClock::receive(const uint8_t *bytes,size_t size,Endpoint from,int64_t n
 
 bool LinkClock::synchronized(int64_t now) const
 {
-	return locked && (active || (now>=lastReply && now-lastReply<=2000000 && now<expires));
+	return locked && (active || (now>=lastReply && now-lastReply<=MeasurementTimeoutUs && now<expires));
 }
 
 bool LinkClock::canPublish(int64_t now,Endpoint local) const
@@ -309,9 +309,22 @@ bool LinkClock::setPeriod(unsigned us,int64_t now,Endpoint local)
 	return true;
 }
 
-unsigned LinkClock::pulsesBeforeTick(int64_t tick) const
+bool LinkClock::continuous(int64_t tick,int64_t now) const
 {
-	if (!armed || tick<=nextTick || tick-nextTick>resolutionPerBeat) return 0;
+	if (!armed || nextTick-tick>resolutionPerBeat) return false;
+	const int64_t gap=tick-nextTick;
+	if (gap<=resolutionPerBeat) return true;
+	// Desktop audio can keep playing while the application task stalls.
+	// Reconcile those pulses only if the previous clock could have
+	// reached this tick. A jump on the wire still requires a new epoch.
+	if (!projectionPeriod || now<projectionStart || now>projectionEnd) return false;
+	const int64_t elapsed=(now-projectionStart)*resolutionPerBeat;
+	return gap<=elapsed/projectionPeriod+1;
+}
+
+unsigned LinkClock::pulsesBeforeTick(int64_t tick,int64_t now) const
+{
+	if (tick<=nextTick || !continuous(tick,now)) return 0;
 	return unsigned(tick-nextTick);
 }
 
@@ -320,7 +333,7 @@ unsigned LinkClock::pulsesBeforeStop(int64_t now) const
 	if (!armed || !synchronized(now)) return 0;
 	const int64_t beat=microbeatAt(now+offset);
 	if (!bounded(beat)) return 0;
-	return pulsesBeforeTick(-floorDiv(-beat*resolutionPerBeat,1000000));
+	return pulsesBeforeTick(-floorDiv(-beat*resolutionPerBeat,1000000),now);
 }
 
 bool LinkClock::setTransport(bool play,int64_t now,Endpoint local)
@@ -338,6 +351,7 @@ bool LinkClock::setTransport(bool play,int64_t now,Endpoint local)
 	// the scheduled beat. Allow a second command in the same clock tick.
 	stateTime=std::max(ghost,stateTime+1);
 	pending=false;
+	projectionPeriod=0;
 	armed=play;
 	if (play) nextTick=(beat/1000000)*resolutionPerBeat;
 	join(now,local);
@@ -432,11 +446,11 @@ int64_t LinkClock::tickAt(int64_t now) const
 	return whole*resolutionPerBeat+floorDiv(frac*resolutionPerBeat,int64_t(period)*1000000);
 }
 
-LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport,unsigned quantum,bool preroll)
+LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport,unsigned quantum,bool desktopAudio)
 {
 	Step step={};
 	if (active) expireMembers(now);
-	if (peer.port && (now>=expires || now<lastReply || now-lastReply>2000000)) {
+	if (peer.port && (now>=expires || now<lastReply || now-lastReply>MeasurementTimeoutUs)) {
 		step.stop=playing && (locked || lost);
 		*this=LinkClock();
 		return step;
@@ -446,7 +460,7 @@ LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport
 		step.stop=playing;
 		return step;
 	}
-	if (!playing) armed=false;
+	if (!playing) disarm();
 	if (!locked) return step;
 	step.window.reset=resetProjection;
 	resetProjection=false;
@@ -461,7 +475,7 @@ LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport
 	const int64_t eventTick=pending ? -floorDiv(-launch*resolutionPerBeat,1000000) : 0;
 	// Reserve time to suspend and restart a desktop mixer. The first
 	// pulse is still due at the boundary, even if polling stalls here.
-	if (preroll && pending && statePlaying && followTransport && !playing &&
+	if (desktopAudio && pending && statePlaying && followTransport && !playing &&
 	    tick<eventTick && eventTick-tick<=resolutionPerBeat &&
 	    (eventTick-tick)*period<=int64_t(LinkPulseWindow::HorizonUs)*resolutionPerBeat) {
 		step.prepare=true;
@@ -475,8 +489,8 @@ LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport
 		if (followTransport && !statePlaying) {
 			// A display frame can span the last few ticks and the stop.
 			// The transport interval excludes the stop beat itself.
-			if (playing) step.pulses=pulsesBeforeTick(eventTick);
-			armed=false;
+			if (playing) step.pulses=pulsesBeforeTick(eventTick,now);
+			disarm();
 			step.stop=playing;
 			return step;
 		}
@@ -484,7 +498,9 @@ LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport
 			step.start=true;
 			playing=true;
 			// Don't skip a scheduled downbeat if we polled a few ticks late.
-			if (tick-eventTick<=3) {
+			const int64_t late=tick-eventTick;
+			if (late<=3 || (desktopAudio && late<resolutionPerBeat &&
+			    late*period<=int64_t(LinkPulseWindow::HorizonUs)*resolutionPerBeat)) {
 				step.window.reset=true;
 				nextTick=eventTick;
 				armed=true;
@@ -494,7 +510,7 @@ LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport
 	if (!playing) return step;
 	// Quantize a fresh local or remote start to the next beat. A tempo
 	// update keeps the existing beat number, avoiding a second trigger.
-	if (!armed || tick-nextTick>resolutionPerBeat || nextTick-tick>resolutionPerBeat) {
+	if (!continuous(tick,now)) {
 		step.window.reset=true;
 		nextTick=-floorDiv(-tick,resolutionPerBeat)*resolutionPerBeat;
 		armed=true;
@@ -509,10 +525,11 @@ LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport
 	const int64_t elapsed=now+offset-timeOrigin;
 	const int64_t delay=(nextTick-(beatOrigin/1000000)*resolutionPerBeat)*period
 		-floorDiv((beatOrigin%1000000)*period*resolutionPerBeat,1000000)-elapsed*resolutionPerBeat;
-	int64_t horizon=LinkPulseWindow::HorizonUs;
+	projectionPeriod=0;
+	int64_t horizon=desktopAudio ? int64_t(MeasurementTimeoutUs) : int64_t(LinkPulseWindow::HorizonUs);
 	if (peer.port) {
 		if (expires-now<horizon) horizon=expires-now;
-		if (lastReply+2000000-now<horizon) horizon=lastReply+2000000-now;
+		if (lastReply+MeasurementTimeoutUs-now<horizon) horizon=lastReply+MeasurementTimeoutUs-now;
 	}
 	if (delay>0 && delay<=horizon*resolutionPerBeat) {
 		auto &window=step.window;
@@ -525,6 +542,11 @@ LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport
 			// A scheduled stop excludes its own tick.
 			const int64_t stop=delay+(eventTick-nextTick)*period;
 			if (stop<=window.end) window.end=stop>0 ? uint32_t(stop-1) : 0;
+		}
+		if (desktopAudio) {
+			projectionPeriod=period;
+			projectionStart=now;
+			projectionEnd=now+horizon;
 		}
 	}
 	return step;

@@ -284,6 +284,44 @@ void preroll()
 	CHECK(!clock.advance(host+1920000,false,true,4,true).start);
 }
 
+void desktopStall()
+{
+	LinkClock clock;
+	CHECK(clock.create(125,host,measurement));
+	clock.setResolution(48);
+	MidiStream stream(false,false,0);
+	stream.linkIn=true;
+	stream.useLinkQueue(readTime);
+	stream.start();
+	// No display polls for more than two beats. The mixer must play
+	// every pulse once, even when the first update confirms >96 pulses.
+	int64_t now=host;
+	for (unsigned i=0;i<200;++i) {
+		if (i==144) CHECK(clock.setTempo(100,now,measurement));
+		if (!i || i>=110) {
+			const auto step=clock.advance(now,true,false,4,true);
+			CHECK(step.pulses==(i==110 ? 110u : 1u));
+			CHECK(step.window.reset==(i==0));
+			stream.publishLink(step.pulses,step.window);
+		}
+		stream.beginLinkBuffer(now,0,48000);
+		unsigned frames=1024;
+		CHECK(stream.externalTick(24,48000,frames));
+		CHECK(frames==(i<144 ? 480u : 600u));
+		now+=i<144 ? 10000 : 12500;
+	}
+
+	LinkClock follower;
+	CHECK(receive(follower,alive(480000,0,0,true,1200000),0));
+	lock(follower);
+	follower.setResolution(48);
+	// A 45 ms late poll must still account for the original bar boundary.
+	const auto late=follower.advance(host+1965000,false,true,4,true);
+	CHECK(late.start && late.pulses==5);
+	CHECK(late.window.end==(2121000-1965000)*48);
+	CHECK(follower.advance(host+2121001,true,true,4,true).stop);
+}
+
 void audioDeadlines()
 {
 	LinkClock clock;
@@ -671,6 +709,7 @@ int main()
 	scaledTempo();
 	delayedFrames();
 	preroll();
+	desktopStall();
 	audioDeadlines();
 	desktopClock();
 	scheduledStop();

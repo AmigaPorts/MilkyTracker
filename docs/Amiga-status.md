@@ -153,7 +153,12 @@ remains outstanding.
   range was 17–27 ms. These measured transport state only. Changing the
   poll interval from 6 to 33 ms shifted measured phase by 13.5 ms before
   the timestamp fix. With the fix, the largest phase error in the same
-  Linux loopback test was 0.17 ms. Live 12 does not send loop points over Link.
+  Linux loopback test was 0.17 ms. In a separate 48 kHz mixer test, a
+  510 ms pause in polling left the MED song 780–790 ms behind the clock.
+  With desktop audio following the last valid measurement, all 256 note
+  starts stayed within one sample of the simulated clock across three
+  tempo changes and buffer sizes of 128, 512 and 2048 frames.
+  Live 12 does not send loop points over Link.
   The optional [Live 12 Remote Script](../INSTALL.md#follow-the-live-12-arrangement-loop-on-the-same-mac)
   supplies the Arrangement start marker and loop over localhost. A simulated
   Live set and the Linux tracker verified 16 beats, 12 beats and loop off

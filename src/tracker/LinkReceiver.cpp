@@ -346,11 +346,11 @@ LinkClock::Step LinkReceiver::service(int64_t now,bool playing,bool followTransp
 	    LinkClock::validPeriod(outputPeriod))
 		setPeriod(outputPeriod,now);
 #ifdef AMIGA_ARCH
-	constexpr bool preroll=false;
+	constexpr bool desktopAudio=false;
 #else
-	constexpr bool preroll=true;
+	constexpr bool desktopAudio=true;
 #endif
-	auto step=clock.advance(now,playing,followTransport,quantum,preroll);
+	auto step=clock.advance(now,playing,followTransport,quantum,desktopAudio);
 #ifndef AMIGA_ARCH
 	// Let the SDK count and measure this follower. Reply on the route
 	// to the actual peer, preserving the incoming timeline and transport.

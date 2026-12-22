@@ -797,8 +797,11 @@ interface. Session creation announces the clock on the network and tracks
 up to eight peers. The default follower mode selects one peer and locks
 after three clock measurements. In follower mode, playback stops if the
 peer leaves, its announcement expires or measurements stop for two seconds.
-The application polls the network and supplies the replayer with up to
-125 ms of upcoming tick deadlines. Audio checks the clock between polls,
+On Amiga, the application supplies up to 125 ms of upcoming tick deadlines.
+Desktop audio can follow the last measured tempo for up to two seconds
+while the display stalls, bounded by the lifetime of the measurement and
+peer announcement. Tempo edits and new transport commands take effect
+when polling resumes. Audio checks the clock between polls,
 respects scheduled stops and accounts for ticks already played when the
 next measurement arrives. Long stalls and audio buffer boundaries can
 still bunch ticks together.

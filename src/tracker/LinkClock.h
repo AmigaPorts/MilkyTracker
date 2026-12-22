@@ -48,6 +48,7 @@ public:
 				nextTick=n/resolutionPerBeat+(n%resolutionPerBeat>0);
 				resetProjection=true;
 			}
+			projectionPeriod=0;
 			resolutionPerBeat=pulses;
 		}
 	}
@@ -73,9 +74,9 @@ public:
 	unsigned pulsesBeforeStop(int64_t now) const;
 	bool announcement(int64_t now,Reply &reply,bool leaving=false);
 	bool pong(const uint8_t *bytes,size_t size,Endpoint from,int64_t now,Reply &reply) const;
-	Step advance(int64_t now,bool playing,bool followTransport,unsigned quantum=1,bool preroll=false);
+	Step advance(int64_t now,bool playing,bool followTransport,unsigned quantum=1,bool desktopAudio=false);
 	unsigned bpm() const { return locked ? (60000000+period/2)/period : 0; }
-	void disarm() { armed=false; }
+	void disarm() { armed=false; projectionPeriod=0; }
 
 private:
 	struct Member {
@@ -94,7 +95,9 @@ private:
 	bool canPublish(int64_t now,Endpoint local) const;
 	void join(int64_t now,Endpoint local);
 	int64_t microbeatAt(int64_t ghost) const;
-	unsigned pulsesBeforeTick(int64_t tick) const;
+	enum { MeasurementTimeoutUs=2000000 };
+	bool continuous(int64_t tick,int64_t now) const;
+	unsigned pulsesBeforeTick(int64_t tick,int64_t now) const;
 	int64_t tickAt(int64_t now) const;
 	Endpoint peer={};
 	Endpoint discovery={},measurement={};
@@ -106,6 +109,8 @@ private:
 	unsigned samples=0,index=0;
 	bool resetProjection=false;
 	bool locked=false,lost=false,armed=false;
+	int64_t projectionStart=0,projectionEnd=0;
+	unsigned projectionPeriod=0;
 	int64_t beatOrigin=0,timeOrigin=0,nextTick=0;
 	unsigned period=0,resolutionPerBeat=TicksPerBeat;
 	int64_t stateTime=0,stateBeat=0;
