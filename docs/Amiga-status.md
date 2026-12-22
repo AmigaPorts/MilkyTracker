@@ -182,6 +182,14 @@ in the 516×76 note area after accounting for the cursor. All 48 track
 switches, five presets and ten note and rest selectors matched by colour
 role on the first bar. Some captions and disabled printer controls differ.
 
+The multitrack comparison covered 642 bars with 2, 4, 8 and 16 tracks.
+All 30,763 symbol records matched the original 68k routine, including
+note order, overlapping flags and accidentals. On a four-track MED file,
+Linux PPUI and native MUI agreed on the ink positions in the note and
+key signature areas across 18 states, including overlapping ghost parts.
+The comparison accounts for the two cursor styles. It checks placement
+against v4 and compares the rendered pixels between the two backends.
+
 **The shared interface is incomplete.** Many dialogs still construct PPUI
 controls directly. Some tools are available only in the classic layout.
 Adding a full GadTools backend would still require moving those controls

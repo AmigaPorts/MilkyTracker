@@ -317,7 +317,13 @@ the same undo history.
 
 * Select a PSET (1–5). SHOW and GHOST control the parts visible on the
   staff. SEL. TRACK selects the part to edit and ghosts the other visible
-  parts. CLR clears this preset. These controls cover tracks 0–15.
+  parts. Ghost notes use alternating pixels so a solid note underneath
+  stays visible. CLR clears this preset. These controls cover tracks 0–15.
+* When several parts start on the same row, the staff draws the highest
+  played pitch first, before applying each instrument's display transpose.
+  As in OctaMED v4, a short note close to the one above it can appear as
+  a quarter note to avoid overlapping flags. Its recorded length and
+  playback stay the same.
 * Choose 3/4 or 4/4 for bars of 12 or 16 rows. SIG changes the number
   of sharps or flats. T changes the current instrument's written pitch
   by up to 24 semitones. HIDE hides it from the score. NUM shows changes

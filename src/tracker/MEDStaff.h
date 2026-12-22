@@ -62,6 +62,55 @@ inline Figure figure(int remaining)
 	return {};
 }
 
+inline bool downwardStem(int key)
+{
+	return (key>=15 && key<=24) || key>=36;
+}
+
+// Hunk 36+$c40 sorts the pitch/track pairs via 41+$3240, then
+// visits them backwards. Rests follow pitched events on the same row.
+template<class Emit>
+void visitVoices(const Settings &s,const Bar &bar,Emit emit)
+{
+	bool seenDownward=false;
+	for (int j=0;j<bar.count;++j) {
+		int order[MEDNotation::Tracks],count=0;
+		for (int ch=0;ch<MEDNotation::Tracks;++ch) {
+			const auto &e=bar.notes[ch][j];
+			if (!e.length) continue;
+			int k=count++;
+			while (k && bar.notes[order[k-1]][j].sourceNote<=e.sourceNote) {
+				order[k]=order[k-1];
+				--k;
+			}
+			order[k]=ch;
+		}
+		const Event *higher=nullptr;
+		bool higherGhost=false;
+		for (int k=0;k<count;++k) {
+			const int ch=order[k];
+			const auto &event=bar.notes[ch][j];
+			const bool ghost=s.notation.visibility(s.preset,ch)==MEDNotation::Ghost;
+			Event written=event;
+			if (event.sourceNote) {
+				// +$d0e..$d7a suppresses a clashing flag by drawing a
+				// quarter. Only the displayed copy changes. The stem
+				// latch lasts for the bar, the neighbour for this row.
+				if (!seenDownward && higher && higherGhost==ghost &&
+				    higher->sourceNote-event.sourceNote<7 &&
+				    higher->shorterThanQuarter && event.shorterThanQuarter) {
+					written.length=std::min(4,bar.count-j);
+					if (written.length<4) written.ties|=Event::TieOut;
+				}
+				if (downwardStem(event.note)) seenDownward=true;
+				higher=&event;
+				higherGhost=ghost;
+			}
+			emit(j,ch,written,ghost);
+		}
+	}
+}
+
 // Both drawing surfaces receive the same bar in 640x256 editor coordinates.
 // The backend supplies line, glyph and rectangle primitives and the cursor.
 template<class Line,class Type,class Fill,class Ghost>
@@ -83,9 +132,17 @@ void drawBar(const Settings &s,const Bar &bar,Line line,Type type,Fill fill,Ghos
 	for (unsigned i=2;i<sizeof(clef)/sizeof(short);i+=2)
 		line(clef[i-2],clef[i-1],clef[i],clef[i+1]);
 	const bool flats=n.flag(MEDNotation::Flats);
-	static const int sy[2][6]={{95,101,93,99,105,97},{103,97,105,99,107,101}};
+	// Hunk 36+$838 and the four signature rows at A4+15487.
+	static const int sy[2][2][6]={
+		{{95,101,93,99,105,97},{123,129,121,127,119,125}},
+		{{103,97,105,99,107,101},{131,125,133,127,135,129}}
+	};
+	auto sign=[&](int glyph,int x,int y) {
+		const char mark[]={char('A'+glyph),0};
+		type(Symbol,x,y+8,mark);
+	};
 	for (int i=0;i<n.signature();++i)
-		for (int j=0;j<2;++j) type(Music,37+9*i,sy[flats][i]+(j?31:3),flats?"D":"C");
+		for (int j=0;j<2;++j) sign(flats?FlatGlyph:SharpGlyph,32+11*i,sy[flats][j][i]);
 	const int origin=n.rows()==12?144:112;
 	for (int y:{101,125}) {
 		type(TextFace,origin-15,y,n.rows()==12?"3":"4");
@@ -94,66 +151,60 @@ void drawBar(const Settings &s,const Bar &bar,Line line,Type type,Fill fill,Ghos
 	if (bar.count<n.rows()) line(origin+32*bar.count+2,95,origin+32*bar.count+2,135);
 	MEDScore::Accidentals accidentals(n);
 	int lastInstrument=0;
-	for (int j=0;j<bar.count;++j) {
-		for (auto state:{MEDNotation::Ghost,MEDNotation::Shown}) {
-			ghost(state==MEDNotation::Ghost);
-			for (int ch=0;ch<16;++ch) {
-				if (n.visibility(s.preset,ch)!=state) continue;
-				const auto &event=bar.notes[ch][j];
-				if (!event.length) continue;
-				const int column=origin+32*j;
-				if (s.numbers && ch==n.selected(s.preset) && event.instrument!=lastInstrument) {
-					snprintf(label,sizeof(label),"%02d",event.instrument);
-					type(TextFace,column+8,85,label);
-					lastInstrument=event.instrument;
-				}
-				const bool rest=!event.note || event.note==XModule::NOTE_CUT;
-				const int y=rest ? 0 : ordinate(event.note,flats);
-				if (!rest && (y<83 || y>143)) continue;
-				const bool down=(event.note>=15 && event.note<=24) || event.note>=36;
-				// +$508..$5cc draws horizontal ties, including the fixed
-				// staff endpoints shared by 3/4 and 4/4.
-				if (event.ties&Event::TieIn) line(112,y+3,column+20,y+3);
-				int left=column;
-				for (int remaining=event.length;remaining>0;) {
-					const Figure f=figure(remaining);
-					const int x=left+16;
-					int center=y;
-					if (rest) {
-						static const int restY[]={100,102,106,105,105};
-						center=restY[f.glyph];
-						label[0]='F'+f.glyph;
-						label[1]=0;
-						type(Symbol,x,center+6,label);
-					} else {
-						for (int l=91;l>=y;l-=4) line(x-3,l,x+12,l);
-						for (int l=139;l<=y;l+=4) line(x-3,l,x+12,l);
-						if (y==115) line(x-3,y,x+12,y);
-						switch (accidentals.apply(event.note)) {
-						case Accidentals::Natural:
-							line(x-9,y-4,x-9,y+2);
-							line(x-4,y-2,x-4,y+4);
-							line(x-9,y-1,x-4,y-2);
-							line(x-9,y+2,x-4,y+1);
-							break;
-						case Accidentals::Flat: type(Music,x-12,y+3,"D"); break;
-						case Accidentals::Sharp: type(Music,x-12,y+3,"C"); break;
-						default: break;
-						}
-						const bool stemDown=down && f.glyph;
-						label[0]='A'+f.glyph+(stemDown?9:0);
-						label[1]=0;
-						type(Symbol,x,y+(stemDown?11:2),label);
-						if (remaining>f.rows) line(left+22,y+3,left+32*f.rows+20,y+3);
-						else if (event.ties&Event::TieOut) line(left+22,y+3,624,y+3);
-					}
-					for (int d=0;d<f.dots;++d) fill(x+11+3*d,center,x+12+3*d,center+1);
-					remaining-=f.rows;
-					left+=32*f.rows;
-				}
-			}
+	visitVoices(s,bar,[&](int j,int ch,const Event &event,bool shaded) {
+		ghost(shaded);
+		const int column=origin+32*j;
+		if (s.numbers && ch==n.selected(s.preset) && event.instrument!=lastInstrument) {
+			snprintf(label,sizeof(label),"%02d",event.instrument);
+			type(TextFace,column+8,85,label);
+			lastInstrument=event.instrument;
 		}
-	}
+		const bool rest=!event.note || event.note==XModule::NOTE_CUT;
+		const int y=rest ? 0 : ordinate(event.note,flats);
+		if (!rest && (y<83 || y>143)) return;
+		const bool down=downwardStem(event.note);
+		// +$508..$5cc draws horizontal ties, including the fixed
+		// staff endpoints shared by 3/4 and 4/4.
+		if (event.ties&Event::TieIn) line(112,y+3,column+20,y+3);
+		int left=column;
+		for (int remaining=event.length;remaining>0;) {
+			const Figure f=figure(remaining);
+			const int x=left+16;
+			int center=y;
+			if (rest) {
+				static const int restY[]={100,102,106,105,105};
+				center=restY[f.glyph];
+				label[0]='F'+f.glyph;
+				label[1]=0;
+				type(Symbol,x,center+6,label);
+			} else {
+				for (int l=91;l>=y;l-=4) line(x-3,l,x+12,l);
+				for (int l=139;l<=y;l+=4) line(x-3,l,x+12,l);
+				if (y==115) line(x-3,y,x+12,y);
+				switch (accidentals.apply(event.note)) {
+				case Accidentals::Natural: sign(NaturalGlyph,left,y); break;
+				case Accidentals::Flat: sign(FlatGlyph,left,y); break;
+				case Accidentals::Sharp: sign(SharpGlyph,left,y); break;
+				default: break;
+				}
+				const bool stemDown=down && f.glyph;
+				label[0]='A'+f.glyph+(stemDown?9:0);
+				label[1]=0;
+				type(Symbol,x,y+(stemDown?11:2),label);
+				if (remaining>f.rows) line(left+22,y+3,left+32*f.rows+20,y+3);
+				else if (event.ties&Event::TieOut) line(left+22,y+3,624,y+3);
+			}
+			for (int d=0;d<f.dots;++d) {
+				const int dot=x+11+3*d;
+				if (shaded) {
+					fill(dot,center,dot,center);
+					fill(dot+1,center+1,dot+1,center+1);
+				} else fill(dot,center,dot+1,center+1);
+			}
+			remaining-=f.rows;
+			left+=32*f.rows;
+		}
+	});
 }
 }
 #endif

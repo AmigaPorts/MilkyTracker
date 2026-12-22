@@ -20,13 +20,18 @@ public:
 	};
 private:
 	struct Symbols {
-		MEDScore::SymbolBits bits={};
-		Symbols() { MEDScore::makeSymbols(bits); }
-		void draw(PPGraphicsAbstract &g,int x,int y,int index) const
+		MEDScore::SymbolBits bits={},ghost={};
+		Symbols()
 		{
+			MEDScore::makeSymbols(bits);
+			MEDScore::makeGhostSymbols(ghost,bits);
+		}
+		void draw(PPGraphicsAbstract &g,int x,int y,int index,bool shaded) const
+		{
+			const auto &strike=shaded ? ghost : bits;
 			for (int j=0;j<14;++j)
-				for (int i=0;i<15;++i)
-					if (bits[j][index]&(0x8000>>i)) g.setPixel(x+i,y+j);
+				for (int i=0;i<MEDScore::symbolWidth(index);++i)
+					if (strike[j][index]&(0x8000>>i)) g.setPixel(x+i,y+j);
 		}
 	};
 	static const Symbols &symbols() { static const Symbols s; return s; }
@@ -57,9 +62,13 @@ private:
 			g->fill();
 			g->setColor(palette.cursor);
 			g->fill(PPRect(cursor,y+77,cursor+32,y+152));
-			auto line=[&](int a,int b,int c,int d) { g->drawLine(x+a,y+b,x+c,y+d); };
+			bool shaded=false;
+			auto line=[&](int a,int b,int c,int d) {
+				if (!shaded) g->drawLine(x+a,y+b,x+c,y+d);
+				else for (int i=a;i<=c;i+=2) g->setPixel(x+i,y+b);
+			};
 			auto type=[&](MEDScore::Face face,int a,int b,const char *label) {
-				if (face==MEDScore::Symbol) symbols().draw(*g,x+a,y+b-13,*label-'A');
+				if (face==MEDScore::Symbol) symbols().draw(*g,x+a,y+b-13,*label-'A',shaded);
 				else if (face==MEDScore::Music) {
 					for (int j=0;j<7;++j)
 						for (int i=0;i<10;++i)
@@ -70,11 +79,8 @@ private:
 				}
 			};
 			auto fill=[&](int a,int b,int c,int d) { g->fill(PPRect(x+a,y+b,x+c+1,y+d+1)); };
-			auto ink=[&](bool ghost) {
-				g->setColor(ghost ? palette.theme : palette.ink);
-			};
-			ink(false);
-			MEDScore::drawBar(settings,bar,line,type,fill,ink);
+			g->setColor(palette.ink);
+			MEDScore::drawBar(settings,bar,line,type,fill,[&](bool on) { shaded=on; });
 		}
 	};
 	StaffView *staff=nullptr;

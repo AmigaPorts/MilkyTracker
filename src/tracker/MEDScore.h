@@ -16,6 +16,9 @@ struct Settings {
 struct Event {
 	enum { TieIn=1, TieOut=2 };
 	unsigned char note, instrument, length, ties;
+	// Sort on the played pitch before notation transpose and octave folding.
+	unsigned char sourceNote;
+	bool shorterThanQuarter;
 };
 struct Bar {
 	Event notes[MEDNotation::Tracks][16];
@@ -63,10 +66,11 @@ public:
 	}
 	Mark apply(int note)
 	{
-		int y=ordinate(note,flats);
-		if (y<85 || y>143) return None;
-		int natural=pitch(y);
-		bool change=natural!=note;
+		if (note<1 || note>52) return None;
+		// Spelling a top D sharp as E flat puts it above the mouse
+		// entry range. Index by natural pitch, independent of clipping.
+		const bool change=ordinate(note,false)!=ordinate(note,true);
+		const int natural=change ? note+(flats ? 1 : -1) : note;
 		if (altered[natural-1]==change) return None;
 		altered[natural-1]=change;
 		return change ? (flats ? Flat : Sharp) : Natural;
@@ -124,6 +128,7 @@ inline void read(Bar &bar,const Settings &settings,const TXMPattern &p,int row,i
 			auto &event=bar.notes[ch][r-bar.first];
 			event.instrument=slot[1];
 			if (source[0] && source[0]<XModule::NOTE_OFF && !n.hidden(source[1])) {
+				event.sourceNote=source[0];
 				int key=source[0]-base(m.header)+n.transpose(source[1]);
 				// Display outlying pitches in the nearest visible octave.
 				while (key>52) key-=12;
@@ -132,16 +137,18 @@ inline void read(Bar &bar,const Settings &settings,const TXMPattern &p,int row,i
 				if (source!=slot) event.ties=Event::TieIn;
 			} else if (slot[0]>=XModule::NOTE_OFF) event.note=XModule::NOTE_CUT;
 
-			// +$5f4 counts to the next attack or FFF. One row of
-			// lookahead suffices to tell if this fragment needs a tie.
+			// +$5f4 counts to the next attack or FFF. At a bar line
+			// distinguish an actual short note from the tail of a long one.
 			const bool hold=hasHold(m,slot[1]);
 			int next=r+1;
-			while (next<=end && next<p.rows) {
+			const int limit=std::min(int(p.rows),std::max(end+1,r+4));
+			while (next<limit) {
 				const auto *following=cell(next);
 				if (following[0] || (hold && !following[1])) break;
 				++next;
 			}
 			if (next>end && event.note && event.note<XModule::NOTE_OFF) event.ties|=Event::TieOut;
+			event.shorterThanQuarter=next-r<4;
 			event.length=std::min(next,end)-r;
 			r=next;
 		}

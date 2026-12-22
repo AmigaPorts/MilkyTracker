@@ -1027,6 +1027,88 @@ void testSynthEditor()
 	CHECK(a.points[0]==-100 && a.points[4]==-100 && a.points[2]==100 && a.points[6]==100);
 }
 
+void testScoreVoices()
+{
+	using namespace MEDScore;
+	XModule module;
+	Settings settings={};
+	auto &n=settings.notation;
+	n.reset();
+	TXMPattern pattern={};
+	mp_ubyte data[32][2][4]={};
+	pattern.patternData=data[0][0];
+	pattern.channum=2;
+	pattern.effnum=1;
+	pattern.rows=32;
+	auto pair=[&](int row,int low,int high) {
+		for (int ch=0;ch<2;++ch) {
+			data[row][ch][0]=base(module.header)+(ch?high:low);
+			data[row][ch][1]=ch+1;
+			data[row+2][ch][0]=XModule::NOTE_CUT;
+		}
+	};
+	Bar bar;
+	// The second track leads, including on unisons and after an
+	// instrument transpose reverses the order on the staff.
+	auto lower=[&](int row) {
+		read(bar,settings,pattern,row,2,module);
+		int seen=0;
+		Event result={};
+		visitVoices(settings,bar,[&](int j,int ch,const Event &written,bool ghost) {
+			if (bar.first+j!=row) return;
+			CHECK(ch==1-seen);
+			CHECK(ghost==(n.visibility(0,ch)==MEDNotation::Ghost));
+			if (ch==0) result=written;
+			++seen;
+		});
+		CHECK(seen==2);
+		return result;
+	};
+	pair(0,1,5);
+	CHECK(lower(0).length==4);
+	CHECK(bar.notes[0][0].length==2 && data[2][0][0]==XModule::NOTE_CUT);
+	n.setVisibility(0,1,MEDNotation::Ghost);
+	CHECK(lower(0).length==2);
+	n.setVisibility(0,0,MEDNotation::Ghost);
+	CHECK(lower(0).length==4);
+	n.reset();
+	pair(0,1,8);
+	CHECK(lower(0).length==2);
+	pair(0,1,1);
+	CHECK(lower(0).length==4);
+	pair(0,1,5);
+	n.setInstrument(1,24,false);
+	CHECK(lower(0).note==25);
+	n.reset();
+	// The first downward stem inhibits flag suppression until the next bar.
+	pair(0,11,15);
+	pair(4,1,5);
+	pair(16,1,5);
+	CHECK(lower(0).length==2 && lower(4).length==2);
+	CHECK(lower(16).length==4);
+	std::memset(data,0,sizeof data);
+	pair(14,1,5);
+	CHECK(lower(14).ties==Event::TieOut);
+	CHECK(!bar.notes[0][14].ties);
+	data[16][1][0]=0;
+	data[18][1][0]=XModule::NOTE_CUT;
+	CHECK(!lower(14).ties); // The other note lasts four rows across the bar.
+
+	n.setFlag(MEDNotation::Flats,true);
+	Accidentals marks(n);
+	CHECK(marks.apply(52)==Accidentals::Flat);
+	CHECK(marks.apply(52)==Accidentals::None);
+	SymbolBits normal={},ghost={};
+	makeSymbols(normal);
+	makeGhostSymbols(ghost,normal);
+	for (int i=0;i<GlyphCount;++i)
+		for (int y=0;y<14;++y) {
+			CHECK(!(normal[y][i]&(0xffffu>>symbolWidth(i))));
+			const unsigned mask=((y+(i==0))%2) ? 0x5555 : 0xaaaa;
+			CHECK(ghost[y][i]==(normal[y][i]&mask));
+		}
+}
+
 void testScoreTies()
 {
 	using namespace MEDScore;
@@ -3374,6 +3456,7 @@ int main(int argc, char **argv)
 	testSynthEditor();
 	testScore();
 	testScoreTies();
+	testScoreVoices();
 	testNotation();
 	testClassicSettings();
 	testCommands();

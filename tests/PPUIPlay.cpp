@@ -650,6 +650,25 @@ int main()
 	CHECK(commands.action==StaffClick);
 	click(590,43+191);
 	CHECK(commands.action==ThreeFour);
+	// A downward sixteenth on row 7 must stay inside its ten columns.
+	// A ghost over a unison must leave the solid head underneath intact.
+	mp_ubyte parts[16][2][4]={};
+	pattern.patternData=parts[0][0];
+	pattern.channum=2;
+	for (int ch=0;ch<2;++ch) {
+		parts[7][ch][0]=MEDScore::base(scoreModule.header)+18;
+		parts[8][ch][0]=XModule::NOTE_CUT;
+	}
+	settings.notation.setVisibility(0,0,MEDNotation::Ghost);
+	settings.notation.setVisibility(0,1,MEDNotation::Hidden);
+	score.update(settings,pattern,2,scoreModule,1,0,true);
+	screen.paint();
+	for (int x=354;x<360;++x) CHECK(display.pixel(x,43+121)==(x%2?paper:ink));
+	settings.notation.setVisibility(0,1,MEDNotation::Shown);
+	score.update(settings,pattern,2,scoreModule,1,0,true);
+	screen.paint();
+	for (int x=354;x<360;++x) CHECK(display.pixel(x,43+121)==ink);
+	for (int x=362;x<367;++x) CHECK(display.pixel(x,43+121)==paper);
 	score.show(&grid,false);
 	CHECK(!key(commands.base+FourFour)->isVisible());
 

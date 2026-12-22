@@ -9,10 +9,10 @@ class NotationPanel : private TrackerUIUpdates
 	TextFont labels, letters;
 	WORD labelWidths[96],letterWidths[96];
 	Object *objects[ScoreLast-ScoreInsert+1], *amount,*signs,*length,*note;
-	TextFont symbols, music;
+	TextFont symbols, ghostSymbols, music;
 	ULONG locations[MEDScore::GlyphCount+1], musicLoc[5];
 	WORD advances[MEDScore::GlyphCount+1], kern[MEDScore::GlyphCount+1];
-	MEDScore::SymbolBits bits;
+	MEDScore::SymbolBits bits,ghostBits;
 	UWORD musicBits[7][5];
 
 	void prepareSymbols()
@@ -61,6 +61,9 @@ class NotationPanel : private TrackerUIUpdates
 			advances[c]=width;
 		}
 		MEDScore::makeSymbols(bits);
+		MEDScore::makeGhostSymbols(ghostBits,bits);
+		ghostSymbols=symbols;
+		ghostSymbols.tf_CharData=ghostBits;
 	}
 	// The panel's 16-pixel selectors align the narrow figures at x+6.
 	Object *selector(Action action,int value)
@@ -183,12 +186,13 @@ public:
 	// the grid's spare bitmap. Between bars only move the two cursor strips.
 	void drawBar(RastPort &rp,const View &v)
 	{
+		TextFont *strike=&symbols;
 		auto line=[&](int x,int y,int x2,int y2) {
 			Move(&rp,x,y-77);
 			Draw(&rp,x2,y2-77);
 		};
 		auto type=[&](MEDScore::Face face,int x,int y,const char *label) {
-			SetFont(&rp,face==MEDScore::Music ? &music : face==MEDScore::Symbol ? &symbols : font);
+			SetFont(&rp,face==MEDScore::Music ? &music : face==MEDScore::Symbol ? strike : font);
 			Move(&rp,x,y-77);
 			Text(&rp,(STRPTR)label,strlen(label));
 		};
@@ -198,7 +202,10 @@ public:
 		SetAPen(&rp,pen(Ink));
 		MEDScore::drawBar(v.score,v.bar,line,type,
 			[&](int x,int y,int r,int b) { RectFill(&rp,x,y-77,r,b-77); },
-			[&](bool ghost) { SetAPen(&rp,pen(ghost?Shadow:Ink)); });
+			[&](bool ghost) {
+				strike=ghost ? &ghostSymbols : &symbols;
+				SetDrPt(&rp,ghost ? 0xaaaa : 0xffff);
+			});
 	}
 	void paint(RastPort &screen,const View &v,const View &old,bool all)
 	{

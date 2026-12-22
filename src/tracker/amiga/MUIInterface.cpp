@@ -30,6 +30,7 @@ extern unsigned int milkytracker_help_len;
 #include <exec/memory.h>
 #include <graphics/modeid.h>
 #include <graphics/gfxbase.h>
+#include <graphics/gfxmacros.h>
 #include <cstring>
 #include <proto/exec.h>
 #include <proto/dos.h>
