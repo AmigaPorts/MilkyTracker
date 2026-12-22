@@ -203,7 +203,7 @@ and actions behind the shared interface.
 
 | Area | Working today | Remaining gaps |
 | --- | --- | --- |
-| Standard MUI | Small and full layouts, native buttons, lists and strings, clickable numbered scopes, pattern entry, undo and ASL file requests | One document at a time, one-octave piano, incomplete tabs, recording and editing tools |
+| Standard MUI | Small and full layouts, native buttons, lists and strings, clickable numbered scopes, live MIDI block recording, pattern entry, undo and ASL file requests | One document at a time, one-octave piano, incomplete tabs, song recording and editing tools |
 | Config, Help, Instr and Sample | Separate native actions. Synth opens explicitly from the editors | Configuration, sample and instrument editors cover a subset of desktop controls |
 | Classic MUI | 640×256 layout, MilkyTracker title and version, low-colour in-app welcome page, native controls, in-app FILES browser and saved MED palettes | Typography, remaining control details and complete parity across screens |
 | Classic transport and display | PLAY and transport highlights, order controls, BPM/SPD sliders, channel mutes, track borders, activity bars and waveforms | The vertical meters approximate the original copper gradient using eight dithered pens |
@@ -290,7 +290,14 @@ remains outstanding.
   picker shared with PPUI. In FS-UAE a CAMD sender drove four Paula voices,
   six split voices and five simultaneous notes on both AHI and Paula + AHI.
   Replayer traces confirmed that releasing a displaced key left its
-  replacement playing. Live block recording still uses the cursor track.
+  replacement playing.
+- [Multitrack MIDI block recording](Amiga.md#record-midi-into-a-block)
+  shares track selection, note placement and release handling across
+  PPUI and native MUI. FS-UAE tests used CAMD and AHI with the OctaMED,
+  640×480 standard and 320×240 compact layouts. Two notes with velocity
+  and independent releases landed on tracks 0 and 2. On both full layouts,
+  releasing a displaced key left the replacement intact. A Linux PPUI
+  test exercised both layouts, including note delay and bounds checks.
   MIDI Continue preserves the next tick and the fraction of a tick until
   it is due. Song Position Pointer can seek into a row. In FS-UAE a CAMD
   sender stopped five clocks into a twelve-clock row. The next note
@@ -389,7 +396,7 @@ OS3, OS4 and MorphOS use CMakeAmigaCommon. CAMD bindings use SFD.
 ## Remaining work
 
 1. Verify native macOS startup and the new desktop MIDI ports. Investigate intermittent Jenkins failures if they recur.
-2. Finish MIDI input and output, MIDI sync in both directions and Ableton Link across platforms. Keep CAMD specific to Amiga and expose the same controls on Linux and macOS. Address remaining clock jitter and multitrack live MIDI recording in MUI. Check clock division with physical gear and Link with a DAW on a LAN.
+2. Finish MIDI input and output, MIDI sync in both directions and Ableton Link across platforms. Keep CAMD specific to Amiga and expose the same controls on Linux and macOS. Address remaining clock jitter and check longer takes with external hardware. Check clock division with physical gear and Link with a DAW on a LAN.
 3. Put layout and actions in tracker code. Route every control through the shared UI interface to the selected backend. Close the gaps between layouts.
 4. Complete the PPUI OctaMED layout on Linux and macOS. Finish spacing and verify the full keyboard and mouse workflow against MUI.
 5. Preserve more SoundStudio data and complete command-page editing, effects and synth playback.

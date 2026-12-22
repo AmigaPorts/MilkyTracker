@@ -20,7 +20,11 @@
  *
  */
  
+#pragma once
 #include "BasicTypes.h"
+#include "MEDInputMap.h"
+
+struct TXMPattern;
  
 class RecPosProvider
 {
@@ -29,7 +33,15 @@ private:
 	
 	bool roundToClosestRow;
 	
+	TXMPattern *patternAt(int order) const;
 public:
+	struct Position { pp_int32 order, row, tick; bool rounded; };
+	Position position();
+	int tracks(int order) const;
+	bool writeNote(const Position &pos,int channel,int note,int instrument,int volume,
+	               const MEDInputMap::Entry *binding,bool recordDelay);
+	bool writeRelease(Position pos,int channel,int previousOrder,int previousRow,bool recordDelay);
+
 	RecPosProvider(PlayerController& playerController) :
 		playerController(playerController),
 		roundToClosestRow(true)

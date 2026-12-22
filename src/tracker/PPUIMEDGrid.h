@@ -123,7 +123,7 @@ public:
 		g.setColor(pens[invert?bg:fg]);
 		text(left,line*8,grid.cell,data);
 	}
-	void overlay(const Grid &grid,int tracks,int first,int count,const bool *muted,int cursor,int field)
+	void overlay(const Grid &grid,int tracks,int first,int count,const bool *muted,int cursor,int field,unsigned armed=0)
 	{
 		using namespace MEDPalette;
 		char buf[12];
@@ -136,6 +136,7 @@ public:
 		for (int i=0;i<count;++i) {
 			g.setColor(pens[muted[first+i]?Face:Accent]);
 			std::snprintf(buf,sizeof(buf),"%X",first+i);
+			if (armed&(1u<<i)) text(grid.label(i)-8,0,8,"R");
 			text(grid.label(i),0,8,buf);
 			g.setColor(pens[Accent]);
 			if (i) rect(grid.divider(i),0,1+(grid.columns==4),Grid::Height);

@@ -641,7 +641,8 @@ pp_int32 ScopesControl::dispatchEvent(PPEvent* event)
 				switch (currentClickType)
 				{
 					case ClickTypeMute:
-						handleMute(channel);
+						if (::getKeyModifier()&KeyModifierSHIFT) handleRec(channel);
+						else handleMute(channel);
 						break;
 					case ClickTypeSolo:
 						handleSolo(channel);

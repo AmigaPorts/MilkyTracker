@@ -137,7 +137,10 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 			}
 		}
 		static const int fields[]={0,3,4,7,8,6,7,8};
-		display.overlay(grid,count,first,visible,tracker.muteChannels,pos.channel,fields[pos.inner&7]);
+		unsigned armed=0;
+		for (int i=0;i<visible;++i)
+			if (tracker.playerController->isChannelRecording(first+i)) armed|=1u<<i;
+		display.overlay(grid,count,first,visible,tracker.muteChannels,pos.channel,fields[pos.inner&7],armed);
 		const bool trace=options.effects[Trace-History] && tracker.playerController->isPlaying() && view.soundMode<=4;
 		for (int c=0;c<std::min<int>(visible,ClassicMeters::Channels);++c) {
 			signed char samples[ClassicTrace::Samples]={};
@@ -1186,6 +1189,7 @@ public:
 			}
 		} else if (action==PitchUp || action==PitchDown)
 			value=MEDInstrumentView::pitchStep(getKeyModifier()&KeyModifierSHIFT);
+		action=recordingAction(action,getKeyModifier()&KeyModifierSHIFT,value);
 		if (!child) action=options.resolve(action,value,view);
 		if (child && (action==FileInfo || action==AddPaths || action==RemovePaths || action==NoteB ||
 		              action==EightColumns || action==MouseCursor || action==PTKeys)) {
@@ -1277,6 +1281,16 @@ bool Tracker::medAction(Action action,int value)
 	int order=getOrderListBoxIndex();
 	const int bank=medLayout ? pos.channel&~15 : 0;
 	const int width=medLayout && medPanel ? medPanel->tracks() : int(doc.getNumChannels());
+	if (action==ArmTrack) {
+		const int i=bank+value;
+		if (i>=0 && i<width) {
+			bool armed=playerController->toggleRecordingChannel(i);
+			grid->recordChannel(i,armed);
+			if (scopesControl) scopesControl->recordChannel(i,armed);
+			screen->paintControl(grid);
+		}
+		return true;
+	}
 	if (action>=Mute0 && action<=Mute15) {
 		const int i=bank+action-Mute0;
 		if (i<width) {
@@ -1333,6 +1347,7 @@ bool Tracker::medAction(Action action,int value)
 	case Play: playerLogic->playSong(0,0); break;
 	case Stop: eventKeyDownBinding_Stop(); break;
 	case RecordBlock:
+		setFollowSong(true);
 		if (editMode==EditModeMilkyTracker) screen->setFocus(grid);
 		else if (!recorderLogic->getRecordMode()) eventKeyDownBinding_ToggleFT2Edit();
 		grid->setChannel(pos.channel,0);

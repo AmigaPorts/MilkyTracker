@@ -34,11 +34,31 @@ namespace AuditionChannels
 		return voice;
 	}
 
+	// Record into the current block only. With no armed tracks, input
+	// stays at the cursor. Otherwise start on the cursor if armed, then
+	// rotate through free armed tracks before replacing a held voice.
+	inline int nextRecording(int cursor,int tracks,const bool *armed,bool &first,const Held &held)
+	{
+		if (tracks<=0 || tracks>int(held.size()) || cursor<0) return -1;
+		int channel=cursor<tracks ? cursor : 0;
+		if (!first && ++channel==tracks) channel=0;
+		first=false;
+		int fallback=-1;
+		for (int i=0;i<tracks;++i) {
+			if (armed[channel]) {
+				if (!held[channel]) return channel;
+				if (fallback<0) fallback=channel;
+			}
+			if (++channel==tracks) channel=0;
+		}
+		return fallback>=0 ? fallback : cursor<tracks ? cursor : -1;
+	}
+
 	// Index by input key, since several mapped keys can play the same pitch.
 	class MidiKeys
 	{
 	public:
-		struct Voice { unsigned char channel,instrument; };
+		struct Voice { unsigned char channel,instrument; short row; };
 	private:
 		Voice keys[128]={};
 		Held held;
@@ -70,12 +90,12 @@ namespace AuditionChannels
 					break;
 				}
 		}
-		void assign(unsigned key,unsigned char channel,unsigned char instrument)
+		void assign(unsigned key,unsigned char channel,unsigned char instrument,int row=-1)
 		{
 			if (key>=128 || !instrument) return;
 			release(key);
 			displace(channel);
-			keys[key]={channel,instrument};
+			keys[key]={channel,instrument,static_cast<short>(row)};
 			held[channel]=true;
 		}
 	};

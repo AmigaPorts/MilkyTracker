@@ -229,12 +229,14 @@ public:
 	void resetFirstPlayingChannel();
 	mp_sint32 getNextPlayingChannel(mp_sint32 currentChannel,const AuditionChannels::Held &held);
 #ifdef MILKY_CAMD
-	int auditionMidi(unsigned key,int track,int note,int instrument,int volume,bool live);
-	void releaseMidi(unsigned key);
+	int auditionMidi(unsigned key,int track,int note,int instrument,int volume,int recordRow=-1);
+	AuditionChannels::MidiKeys::Voice releaseMidi(unsigned key);
 #endif
 	
 	void initRecording();
-	mp_sint32 getNextRecordingChannel(mp_sint32 currentChannel);
+	mp_sint32 getNextRecordingChannel(mp_sint32 currentChannel,int tracks,
+	                                  const AuditionChannels::Held &held={});
+	bool toggleRecordingChannel(int track);
 	
 	mp_sint32 getSongMainVolume();
 	void resetMainVolume();

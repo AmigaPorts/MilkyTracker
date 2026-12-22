@@ -244,6 +244,17 @@ static bool checkMEDNavigation()
 
 int main()
 {
+	{
+		using namespace TrackerActions;
+		int input=7;
+		if (recordingAction(PlayBlock,true,input)!=RecordBlock ||
+		    recordingAction(PlayBlock,false,input)!=PlayBlock ||
+		    recordingAction(MuteVisible,true,input)!=ArmTrack || input!=7 ||
+		    recordingAction(Mute15,false,input)!=Mute15 || input!=7 ||
+		    recordingAction(Mute15,true,input)!=ArmTrack || input!=15 ||
+		    recordingAction(Mute0,true,input)!=ArmTrack || input!=0 ||
+		    recordingAction(SelectRange,true,input)!=SelectRange) return 1;
+	}
 	if (!checkMEDSamplePage()) return 1;
 	if (!checkMEDNavigation()) {
 		std::fprintf(stderr,"Invalid OctaMED page transition\n");

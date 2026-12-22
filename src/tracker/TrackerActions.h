@@ -103,7 +103,7 @@ namespace TrackerActions
 		PCMDiscard, PCMToSynth, PCMChangeRate, PCMOctaveUp, PCMOctaveDown,
 		PCMClear, PCMDelete, PCMCut, PCMCopy, PCMPaste, PCMReverse, PCMMix, PCMEcho, PCMVolume, PCMFilter, PCMBoost, PCMNoise,
 		PCMLoop, PCMLoopStart, PCMLoopEnd, PCMLoopDec, PCMLoopInc, PCMPrevZero, PCMNextZero, PCMLoopRange, PCMFromLoop,
-		PCMRetain, PCMBlank, PCMStartTake, PCMCancel, PCMFinish, PCMInputError, Quit, Run,
+		PCMRetain, PCMBlank, PCMStartTake, PCMCancel, PCMFinish, PCMInputError, ArmTrack, Quit, Run,
 		PlayPanel, SequencePanel, TempoPanel, TempoValue, LengthValue, EditorPanel, EditorTitle, EditorTempo, InstrumentValue,
 		OrderValue, BlockValue, EditorHelp, SongTitleValue,
 		TrackBank, MasterArrow, SelectedTrack, VolumeDivider, VolumeLogo,
@@ -136,6 +136,20 @@ namespace TrackerActions
 			return true;
 		}
 	};
+
+	// Modified clicks are MilkyTracker extensions. Leave the v4 grid
+	// gestures (including Shift for range selection) alone.
+	inline Action recordingAction(Action action,bool shift,int &input)
+	{
+		if (!shift) return action;
+		if (action==PlayBlock) return RecordBlock;
+		if (action>=Mute0 && action<=Mute15) {
+			input=action-Mute0;
+			return ArmTrack;
+		}
+		if (action==MuteVisible || action==SoloVisible) return ArmTrack;
+		return action;
+	}
 
 	// Only the next confirmation can execute an armed MISC command.
 	inline Action miscCommand(Action &armed,Action action)

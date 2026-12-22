@@ -36,7 +36,8 @@ class MUIBackend : public TrackerUI
 	enum Region { Main, Song, Instruments, Signals, Jam, Keyboard, Root, RegionCount };
 	Hook hooks[RegionCount];
 	Region page;
-	bool samples,solo;
+	bool samples;
+	Action scopeMode;
 	Object *pages,*lower,*lists,*toolbar,*gauges[2];
 	TrackerPanelState panelsState;
 	int titleTab;
@@ -186,15 +187,16 @@ public:
 		SetAttrs(lists,MUIA_Group_ActivePage,samples?1:0,TAG_DONE);
 	}
 	bool scopesShown() const { return !smallLayout || page==Signals; }
-	void setSolo(bool value) {
-		solo=value;
-		SetAttrs(find(BUTTON_SCOPECONTROL_SOLO),MUIA_Selected,solo,TAG_DONE);
-		SetAttrs(find(BUTTON_SCOPECONTROL_MUTE),MUIA_Selected,!solo,TAG_DONE);
+	void setScopeMode(Action value) {
+		scopeMode=value;
+		SetAttrs(find(BUTTON_SCOPECONTROL_SOLO),MUIA_Selected,value==SoloVisible,TAG_DONE);
+		SetAttrs(find(BUTTON_SCOPECONTROL_MUTE),MUIA_Selected,value==MuteVisible,TAG_DONE);
+		SetAttrs(find(BUTTON_SCOPECONTROL_REC),MUIA_Selected,value==ArmTrack,TAG_DONE);
 	}
-	bool soloEnabled() const { return solo; }
+	Action scopeAction() const { return scopeMode; }
 	void recordState(bool entry) {
 		for (unsigned i=0;i<count;++i)
-			if (slots[i].geometry.id==MAINMENU_EDIT || slots[i].geometry.id==BUTTON_SCOPECONTROL_REC)
+			if (slots[i].geometry.id==MAINMENU_EDIT)
 				SetAttrs(slots[i].object,MUIA_Selected,entry,TAG_DONE);
 	}
 	Object *find(int id)
@@ -276,6 +278,7 @@ public:
 			if (count+gridTracks()>sizeof(slots)/sizeof(slots[0])) { failed=true; return; }
 			for (int c=0;c<gridTracks();++c) {
 				obj=(Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_UserData,ScopeButton+c,
+					MUIA_ShortHelp,(ULONG)"Shift-click to arm for recording",
 					MUIA_Frame,MUIV_Frame_Text,InnerSpacing(0,0),
 					MUIA_InputMode,MUIV_InputMode_RelVerify,MUIA_ShowSelState,FALSE,
 					MUIA_Background,MUII_SHADOW,TAG_DONE);
@@ -316,7 +319,8 @@ public:
 	bool failed;
 	Object *root(bool classicLayout)
 	{
-		failed=samples=solo=false;
+		failed=samples=false;
+		scopeMode=MuteVisible;
 		titleTab=BUTTON_ABOUT_SHOWTITLE;
 		panelsState={};
 		page=Main;
@@ -372,7 +376,7 @@ static bool openStandard(bool classicLayout)
 	if (!show(normal.root(classicLayout),MILKYTRACKER_VERSION_STRING,classicScreen)) return false;
 	normal.connect();
 	SetAttrs(normal.find(BUTTON_ABOUT_SHOWTITLE),MUIA_Selected,TRUE,TAG_DONE);
-	if (smallLayout) { SetAttrs(normal.find(BUTTON_0),MUIA_Selected,TRUE,TAG_DONE); normal.setSolo(false); }
+	if (smallLayout) { SetAttrs(normal.find(BUTTON_0),MUIA_Selected,TRUE,TAG_DONE); normal.setScopeMode(MuteVisible); }
 	return true;
 }
 
@@ -411,7 +415,7 @@ static Action standardAction(ULONG id)
 	}
 	if (id>=ScopeButton && id<ScopeButton+gridTracks()) {
 		input=id-ScopeButton;
-		return normal.soloEnabled()?SoloVisible:MuteVisible;
+		return recordingAction(normal.scopeAction(),shiftClick,input);
 	}
 	if (smallLayout && id>=BUTTON_0 && id<=BUTTON_4) { normal.switchPage(id-BUTTON_0); return None; }
 	if (id==PianoRelease) return ReleaseNote;
@@ -432,9 +436,9 @@ static Action standardAction(ULONG id)
 	case BUTTON_JAMMENU_PREVORDERLIST: return PrevOrder;
 	case BUTTON_JAMMENU_NEXTINSTRUMENT: return NextInstrument;
 	case BUTTON_JAMMENU_PREVINSTRUMENT: return PrevInstrument;
-	case BUTTON_SCOPECONTROL_MUTE: normal.setSolo(false); return None;
-	case BUTTON_SCOPECONTROL_SOLO: normal.setSolo(true); return None;
-	case BUTTON_SCOPECONTROL_REC: return ToggleEntry;
+	case BUTTON_SCOPECONTROL_MUTE: normal.setScopeMode(MuteVisible); return None;
+	case BUTTON_SCOPECONTROL_SOLO: normal.setScopeMode(SoloVisible); return None;
+	case BUTTON_SCOPECONTROL_REC: normal.setScopeMode(ArmTrack); return None;
 	case INPUT_BUTTON_INS: return InsertCell;
 	case INPUT_BUTTON_DEL: return DeleteCell;
 	case INPUT_BUTTON_BACK: return EraseNote;
@@ -443,7 +447,7 @@ static Action standardAction(ULONG id)
 	case INPUT_BUTTON_KEYOFF: return NoteOff;
 	case MAINMENU_QUICKOPTIONS: return Quick;
 	case MAINMENU_PLAY_SONG: return Play;
-	case MAINMENU_PLAY_PATTERN: return PlayBlock;
+	case MAINMENU_PLAY_PATTERN: return recordingAction(PlayBlock,shiftClick,input);
 	case MAINMENU_PLAY_POSITION: return ContinueSong;
 	case MAINMENU_STOP: return Stop;
 	case MAINMENU_LOAD: case MAINMENU_DISKMENU: return Open;
@@ -534,14 +538,14 @@ static void paintSignal(RastPort &rp,Object *object,const View &v,int c,bool all
 	const bool visible=v.firstTrack+c<v.tracks;
 	const int mid=(top+10+bottom)/2;
 	if (all || lastNormal.firstTrack!=v.firstTrack || lastNormal.tracks!=v.tracks ||
-	    v.muted[c]!=lastNormal.muted[c]) {
+	    v.armed[c]!=lastNormal.armed[c] || v.muted[c]!=lastNormal.muted[c]) {
 		SetAPen(&rp,pen(7));
 		RectFill(&rp,left,top,right,bottom);
 		if (!visible) return;
 		SetBPen(&rp,pen(7));
 		SetAPen(&rp,pen(v.muted[c]?5:4));
 		char label[12];
-		snprintf(label,sizeof(label),v.muted[c]?"%02d MUTE":"%02d",v.firstTrack+c+1);
+		snprintf(label,sizeof(label),"%02d%s%s",v.firstTrack+c+1,v.armed[c]?"R":"",v.muted[c]?" MUTE":"");
 		Move(&rp,left+2,top+font->tf_Baseline+1);
 		Text(&rp,label,strlen(label));
 	}
@@ -626,7 +630,7 @@ static void paintNormal(const View &v,bool all)
 	}
 	for (int c=0;normal.scopesShown() && c<gridTracks();++c)
 		if (all || v.firstTrack!=last.firstTrack || v.tracks!=last.tracks ||
-		    v.muted[c]!=last.muted[c] || v.levels[c]!=last.levels[c] ||
+		    v.armed[c]!=last.armed[c] || v.muted[c]!=last.muted[c] || v.levels[c]!=last.levels[c] ||
 		    memcmp(v.trace[c],last.trace[c],sizeof(v.trace[c])))
 			MUI_Redraw(normal.find(ScopeButton+c),all?MADF_DRAWOBJECT:MADF_DRAWUPDATE);
 	if (all || v.entry!=last.entry || v.firstTrack!=last.firstTrack || v.tracks!=last.tracks ||

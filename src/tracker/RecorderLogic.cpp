@@ -36,7 +36,6 @@
 #include "PatternEditorControl.h"
 #include "RecPosProvider.h"
 #include "ModuleEditor.h"
-#include "MEDMappedCell.h"
 
 #include "Screen.h"
 
@@ -101,6 +100,7 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 		// Key repeat suppression is enabled when we are looking at a note column (wider suppression than previously done with isLiveRecording)
 		releasePlay = patternEditorControl->getCursorPosInner() == 0;
 
+		AuditionChannels::Held held;
 		if (releasePlay)
 		{
 			// Somewhere editing of text in an edit field takes place,
@@ -110,7 +110,6 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 			
 			// take a look if this key is already pressed
 			bool isPressed = false;
-			AuditionChannels::Held held;
 			for (i = 0; i < TrackerConfig::MAXNOTES; i++)
 			{
 				if (keys[i].note && keys[i].playerController==playerController &&
@@ -139,12 +138,6 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 			{
 				chn = playerController->getNextPlayingChannel(chn,held);
 			}
-			else
-			{
-				// Get next recording channel: The base for selection of the 
-				// next channel is the current channel within the pattern editor
-				chn = playerController->getNextRecordingChannel(chn);
-			}
 		}
 		else
 		{
@@ -164,18 +157,14 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 		}
 
 		RecPosProvider recPosProvider(*playerController, roundToClosestRow && !recordNoteDelay);
-		// key is not pressed, play note and remember key + channel + position within module
-		pp_int32 pos = -1, row = 0, ticker = 0;
-		bool roundedRow = false;
-		
-		// if we are recording we are doing a query on the current position
+		RecPosProvider::Position cursor={-1,-1,0,false};
 		if (isLiveRecording)
-			roundedRow = recPosProvider.getPosition(pos, row, ticker);
-		else
 		{
-			pos = row = -1;
+			cursor=recPosProvider.position();
+			chn=playerController->getNextRecordingChannel(chn,recPosProvider.tracks(cursor.order),held);
 		}
-		
+		const auto pos=cursor.order,row=cursor.row;
+
 		if (chn != -1)
 		{
 
@@ -218,25 +207,7 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 				pp_int32 posInner = patternEditorControl->getCursorPosInner();
 				patternEditorControl->setChannel(chn, posInner);
 				patternEditorControl->setRow(row);
-				patternEditor->setCurrentInstrument(ins);
-				// add delay note if requested
-				if (ticker && recordNoteDelay)
-					patternEditor->writeDirectEffect(1, 0x3D, ticker > 0xf ? 0xf : ticker,
-													 chn, row, pos);
-				else if (roundedRow)
-					patternEditor->writeDirectEffect(1, 0x80, 0,
-													 chn, row, pos);
-				
-				if (keyVolume != -1 && keyVolume >= 0 && keyVolume <= 255)
-					patternEditor->writeDirectEffect(0, 0xC, (pp_uint8)keyVolume,
-													 chn, row, pos);
-
-				if (binding) {
-					auto &module=*tracker.getModuleEditor()->getModule();
-					auto *pattern=pos<0 ? patternEditor->getPattern() : &module.phead[module.header.ord[pos]];
-					if (pattern) MEDMappedCell::write(module.header,*pattern,chn,row,*binding,note,ins);
-				} else patternEditor->writeDirectNote(note, chn, row, pos);
-				
+				recPosProvider.writeNote(cursor,chn,note,ins,keyVolume,binding,recordNoteDelay);
 				tracker.screen->paintControl(patternEditorControl);
 				
 				// update cursor to song position in case we're blocking refresh timer
@@ -261,10 +232,6 @@ void RecorderLogic::sendNoteUpToPatternEditor(PPEvent* event, pp_int32 note, Pat
 	// if this is a valid note look if we're playing something and release note by sending key-off
 	if (note >= 1 && note < PatternTools::getNoteOffNote())
 	{	
-		PatternEditor* patternEditor = patternEditorControl->getPatternEditor();
-
-		pp_int32 pos = -1, row = 0, ticker = 0;
-		
 		bool record = (tracker.editMode == EditModeMilkyTracker ? tracker.screen->hasFocus(patternEditorControl) : recordMode);	
 
 		for (mp_sint32 i = 0; i < TrackerConfig::MAXNOTES; i++)
@@ -281,68 +248,23 @@ void RecorderLogic::sendNoteUpToPatternEditor(PPEvent* event, pp_int32 note, Pat
 									   record && 
 									   tracker.shouldFollowSong();
 							   				
-				bool recPat = false;
-				RecPosProvider recPosProvider(*playerController, roundToClosestRow && !recordNoteDelay);
-				if (isLiveRecording)
-				{
-					recPosProvider.getPosition(pos, row, ticker);
-					if (pos == -1)
-						recPat = true;
-				}
-				else
-				{
-					pos = row = -1;
-				}
-							
-				// send key off
-				tracker.playerLogic->playNote(*playerController, (mp_ubyte)keys[i].channel, 
-											  PatternTools::getNoteOffNote(), 
-											  keys[i].ins);
-				
-				// A preview held across the start of recording has no
-				// recorded row. Its virtual voice is never a pattern column.
+				tracker.playerLogic->playNote(*playerController, (mp_ubyte)keys[i].channel,
+				                              PatternTools::getNoteOffNote(), keys[i].ins);
+
+				// Previews held across the start of recording have no recorded row.
 				if (isLiveRecording && recordKeyOff && keys[i].row>=0 &&
-					playerController==tracker.playerController &&
-					unsigned(keys[i].channel)<tracker.getModuleEditor()->getNumChannels())
-				{														
-					tracker.setChanged();
-					// update cursor to song position in case we're blocking refresh timer
-					tracker.updateSongPosition(pos, row, true);
-					patternEditorControl->setRow(row);
-
-					// if we're in the same slot => send key off by inserting key off effect
-					if (keys[i].row == row && keys[i].pos == pos)
-					{
-						// writing a note off to the same cell will overwrite the note on..
-						// skip one row
-						if (roundToClosestRow && !recordNoteDelay) {
-							recPosProvider.incrementRow(pos, row);
-							patternEditor->writeDirectNote(PatternTools::getNoteOffNote(),
-														   keys[i].channel, row, pos);
-						}
-						//mp_sint32 bpm, speed;
-						//playerController->getSpeed(bpm, speed);
-						else
-							patternEditor->writeDirectEffect(1, 0x14, ticker ? ticker : 1,
-															 keys[i].channel, row, pos);
+				    playerController==tracker.playerController)
+				{
+					RecPosProvider take(*playerController,roundToClosestRow && !recordNoteDelay);
+					const auto release=take.position();
+					if (take.writeRelease(release,keys[i].channel,keys[i].pos,keys[i].row,recordNoteDelay)) {
+						tracker.setChanged();
+						tracker.updateSongPosition(release.order,release.row,true);
+						patternEditorControl->setRow(release.row);
+						tracker.screen->paintControl(patternEditorControl);
 					}
-					// else write key off
-					else
-					{
-						if (ticker && recordNoteDelay)
-							patternEditor->writeDirectEffect(1, 0x14, ticker,
-															 keys[i].channel, row, pos);
-						else
-							patternEditor->writeDirectNote(PatternTools::getNoteOffNote(),
-														   keys[i].channel, row, pos);
-					}
-				
-					tracker.screen->paintControl(patternEditorControl);
-
-					// update cursor to song position in case we're blocking refresh timer
-					//updateSongPosition(-1, -1, true);
 				}
-				
+
 				keys[i].note = 0;
 				keys[i].channel = -1;
 			}
@@ -353,8 +275,7 @@ void RecorderLogic::sendNoteUpToPatternEditor(PPEvent* event, pp_int32 note, Pat
 
 void RecorderLogic::init()
 {
-	if (recordMode)
-		tracker.playerController->initRecording();					
+	tracker.playerController->initRecording();
 }
 
 void RecorderLogic::initToggleEdit()

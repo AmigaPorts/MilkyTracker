@@ -1263,26 +1263,27 @@ void PlayerController::resetFirstPlayingChannel()
 }
 
 #ifdef MILKY_CAMD
-int PlayerController::auditionMidi(unsigned key,int track,int note,int instrument,int volume,bool live)
+int PlayerController::auditionMidi(unsigned key,int track,int note,int instrument,int volume,int recordRow)
 {
 	auto &keys=playerStatusTracker->midiKeys;
 	const auto old=keys.release(key);
 	// Recording uses the actual pattern track. A preview never changes
 	// which cell is written, even when CHRD advances the edit cursor.
-	const int channel=live ? track : getNextPlayingChannel(track,keys.occupied());
+	const int channel=recordRow>=0 ? track : getNextPlayingChannel(track,keys.occupied());
 	if (old.instrument && old.channel!=channel)
 		playNote(old.channel,XModule::NOTE_OFF,old.instrument);
 	if (channel>=0) {
 		playNote(channel,note,instrument,volume);
-		keys.assign(key,channel,instrument);
+		keys.assign(key,channel,instrument,recordRow);
 	}
 	return channel;
 }
 
-void PlayerController::releaseMidi(unsigned key)
+AuditionChannels::MidiKeys::Voice PlayerController::releaseMidi(unsigned key)
 {
 	const auto voice=playerStatusTracker->midiKeys.release(key);
 	if (voice.instrument) playNote(voice.channel,XModule::NOTE_OFF,voice.instrument);
+	return voice;
 }
 #endif
 
@@ -1326,27 +1327,26 @@ void PlayerController::initRecording()
 	firstRecordChannelCall = true;
 }
 
-mp_sint32 PlayerController::getNextRecordingChannel(mp_sint32 currentChannel)
+bool PlayerController::toggleRecordingChannel(int track)
 {
-	if (currentChannel < 0 || currentChannel >= TrackerConfig::MAXCHANNELS)
-		return -1;
+	if (!module || track<0 || track>=module->header.channum) return false;
+	recordChannel(track,!recordChannels[track]);
+	resetFirstPlayingChannel();
+	return recordChannels[track];
+}
 
-	if (firstRecordChannelCall && recordChannels[currentChannel])
-	{
-		firstRecordChannelCall = false;
-		return currentChannel;
-	}
-	else
-	{
-		for (pp_int32 i = currentChannel+1; i < currentChannel + 1 + module->header.channum; i++)
-		{
-			pp_int32 c = i % module->header.channum;
-			if (recordChannels[c])
-				return c;
-		}
-		//return (currentChannel+1)%module->header.channum;
-	}
-	return currentChannel;
+mp_sint32 PlayerController::getNextRecordingChannel(mp_sint32 currentChannel,int tracks,
+                                                    const AuditionChannels::Held &held)
+{
+	if (!module || tracks>module->header.channum) return -1;
+	if (!multiChannelRecord) return currentChannel>=0 && currentChannel<tracks ? currentChannel : -1;
+#ifdef MILKY_CAMD
+	const auto occupied=held | playerStatusTracker->midiKeys.occupied();
+#else
+	const auto &occupied=held;
+#endif
+	return AuditionChannels::nextRecording(currentChannel,tracks,recordChannels,
+	                                       firstRecordChannelCall,occupied);
 }
 
 mp_sint32 PlayerController::getSongMainVolume()

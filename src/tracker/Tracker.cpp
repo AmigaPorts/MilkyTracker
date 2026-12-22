@@ -805,7 +805,8 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 
 			case MAINMENU_PLAY_PATTERN:
-				playerLogic->playPattern();
+				if (getKeyModifier()&KeyModifierSHIFT) medAction(TrackerActions::RecordBlock);
+				else playerLogic->playPattern();
 				break;
 
 			case MAINMENU_PLAY_POSITION:

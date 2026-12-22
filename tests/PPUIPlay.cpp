@@ -847,7 +847,11 @@ int main()
 		bool muted[8]={};
 		grid.row(layout,7,0,false);
 		grid.cell(layout,8,0,false,false,"C#3 10F03");
-		grid.overlay(layout,8,0,8,muted,0,0);
+		grid.overlay(layout,8,0,8,muted,0,0,1u<<2);
+		int armedPixels=0;
+		for (int y=0;y<8;++y) for (int x=-8;x<0;++x)
+			if (display.pixel(layout.label(2)+x,y)!=display.pixel(layout.label(1)+x,y)) ++armedPixels;
+		CHECK(armedPixels>0);
 		grid.history(ClassicMeters{});
 		CHECK(display.pixel(30,124)==face);
 		CHECK(display.pixel(28,60)==line);

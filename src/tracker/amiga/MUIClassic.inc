@@ -150,7 +150,7 @@ static Object *muteKey(int channel)
 {
 	Object *obj=(Object *)NewObject(frameSwitchClass->mcc_Class,NULL,NoFrame,InnerSpacing(2,1),
 		MUIA_InputMode,MUIV_InputMode_RelVerify,MUIA_ShowSelState,FALSE,
-		MUIA_Background,MUII_FILL,MUIA_ShortHelp,(ULONG)"Mute or enable track",TAG_DONE);
+		MUIA_Background,MUII_FILL,MUIA_ShortHelp,(ULONG)"Mute or enable track. Shift-click to arm for recording",TAG_DONE);
 	ui.switches[channel]=obj;
 	return bindControl(obj,Action(Mute0+channel));
 }
@@ -834,6 +834,10 @@ static void updatePattern(RastPort &rp,const View &v,const ClassicGrid &grid,int
 		char label[4];
 		snprintf(label,sizeof(label),"%X",v.firstTrack+c);
 		SetAPen(&rp,pen(v.muted[(v.firstTrack&15)+c] ? Grey : Rose));
+		if (v.armed[(v.firstTrack&15)+c]) {
+			Move(&rp,grid.label(c)-8,6);
+			Text(&rp,"R",1);
+		}
 		Move(&rp,grid.label(c),6);
 		Text(&rp,label,strlen(label));
 	}
@@ -863,7 +867,8 @@ static void paintGrid(RastPort &screen,const View &v,bool all)
 	if (value(pattern,MUIA_Width)<grid.Width || value(pattern,MUIA_Height)<grid.Height) return;
 	const int visible=std::min(grid.columns,v.tracks-v.firstTrack);
 	const bool rebuild=all || v.options.eightColumns!=old.options.eightColumns || v.firstTrack!=old.firstTrack || v.tracks!=old.tracks ||
-		v.cursor!=old.cursor || v.editing.column!=old.editing.column || memcmp(v.muted,old.muted,sizeof(v.muted));
+		v.cursor!=old.cursor || v.editing.column!=old.editing.column || memcmp(v.muted,old.muted,sizeof(v.muted)) ||
+		memcmp(v.armed,old.armed,sizeof(v.armed));
 	const bool lines=rebuild || v.row!=old.row || v.block!=old.block ||
 	                 v.range.firstRow!=old.range.firstRow || v.range.lastRow!=old.range.lastRow ||
 	                 v.range.firstTrack!=old.range.firstTrack || v.range.lastTrack!=old.range.lastTrack ||

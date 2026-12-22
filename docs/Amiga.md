@@ -704,7 +704,29 @@ MilkyTracker PLANAR MIDIOUT=Rack.out
 Incoming notes use the selected instrument unless a key mapping selects
 another one. You can play chords in either MUI layout with **CHRD** off.
 **CHRD** controls how notes enter the pattern. It does not limit how many
-keys you can hear. Live block recording still writes to the cursor track.
+keys you can hear.
+
+### Record MIDI into a block
+
+1. Shift-click the scopes in the regular layout or the channel switches
+   in the OctaMED layout to arm tracks. In the compact layout you can also
+   choose **Scopes → Rec** and click each scope. An **R** marks armed
+   tracks. An ordinary mute click leaves the recording selection alone.
+2. Shift-click the pattern play button (**Pat**, **>|** or **PLAY BLOCK**)
+   to record from the start of the current block. In the compact layout
+   return to **Main** for **Pat**.
+3. Play the MIDI keyboard. Notes start on the cursor track if armed,
+   then rotate through free armed tracks in this block. If all are busy,
+   the next note replaces one in rotation. With no armed tracks in the
+   block, or multichannel recording disabled, input stays at the cursor.
+4. Press **Stop** to end the take. Shift-click again to disarm a track.
+
+PPUI and native MUI use the playback row and tick for live MIDI input.
+Both honour the recording options for key-off, delay and row rounding.
+A short tap can store a key-off effect in the same row as the note.
+Delay and key-off share the main effect column. The Shift-click controls
+are MilkyTracker extensions. Shift-clicking the OctaMED pattern grid
+still extends a range.
 
 PPUI and MUI share the preview channel picker. AHI and hybrid mode use
 virtual channels, leaving the song tracks alone. In PPUI this requires

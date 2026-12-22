@@ -50,7 +50,7 @@ namespace MUIInterface
 		ClassicMeters meters;
 		int firstTrack, tracks, row, levels[16], rowCount, instruments, cursor;
 		int seconds;
-		bool medKeys, follow, wrap, instrumentEnabled, muted[16];
+		bool medKeys, follow, wrap, instrumentEnabled, muted[16], armed[16];
 		char lines[GridRows][80];
 		int repeat,mainVolume,estimate,peaks[2];
 		signed char trace[16][48];

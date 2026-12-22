@@ -610,7 +610,7 @@ bool openInterface(bool welcome,bool classicLayout,bool depthTwo,const bool *eff
 	if (!classic) keyboard.ehn_Object=normal.find(PATTERN_EDITOR);
 #endif
 	keyboard.ehn_Class=areaClass->mcc_Class;
-	keyboard.ehn_Events=IDCMP_RAWKEY | (classic ? IDCMP_MOUSEBUTTONS : 0);
+	keyboard.ehn_Events=IDCMP_RAWKEY | IDCMP_MOUSEBUTTONS;
 	keyboard.ehn_Priority=10;
 	DoMethod(window,MUIM_Window_AddEventHandler,&keyboard);
 	DoMethod(window,MUIM_Notify,MUIA_Window_InputEvent,(ULONG)"control q",application,2,MUIM_Application_ReturnID,KeyCommand+Quit);
@@ -708,7 +708,7 @@ Action poll()
 	}
 #ifdef MILKY_MUI_OCTAMED
 	if (classic && id==SampleFilter && shiftClick) return classicAction(WriteFilter);
-	if (classic) return id<Quit ? classicAction(Action(id)) : None;
+	if (classic) return id<Quit ? classicAction(recordingAction(Action(id),shiftClick,input)) : None;
 #endif
 #ifdef MILKY_MUI_STANDARD
 	return standardAction(id);

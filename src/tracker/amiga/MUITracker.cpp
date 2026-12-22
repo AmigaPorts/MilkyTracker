@@ -18,6 +18,7 @@
 #include "BlockEditor.h"
 #include "MEDKeyEditor.h"
 #include "MEDMappedCell.h"
+#include "RecPosProvider.h"
 #include "MEDChordEntry.h"
 #include "MEDWaveBank.h"
 #include "MEDTranspose.h"
@@ -112,6 +113,12 @@ class Session : private MEDPageState
 		int note=MEDMappedCell::pitch(header,*binding,key,pitch);
 		int ins=editor->getCurrentInstrumentIndex()+1;
 		if (binding->keep[1]!=63) ins=binding->merge(1,ins)&63;
+#ifdef MILKY_CAMD
+		if (midi && liveMidi()) {
+			recordMidi(key,track,note,ins,volume,binding);
+			return true;
+		}
+#endif
 		if (note && ins>0 && ins<=editor->getNumInstruments()) {
 #ifdef MILKY_CAMD
 			if (midi) auditionMidi(key,track,note,ins,volume);
@@ -122,7 +129,7 @@ class Session : private MEDPageState
 				player->playNote(track,note,ins,volume);
 			}
 		}
-		const bool live=recording && player->isPlayingPattern();
+		const bool live=!midi && recording && player->isPlayingPattern();
 		if (entry && (!player->isPlaying() || live) && edit.getNumRows()) {
 			bool written=edit.editPattern([&](TXMPattern &p) {
 				return MEDMappedCell::write(header,p,track,row,*binding,note,ins);
@@ -132,10 +139,28 @@ class Session : private MEDPageState
 		return true;
 	}
 #ifdef MILKY_CAMD
-	void auditionMidi(int key,int track,int pitch,int ins,int volume)
+	bool recordKeyOff=true,recordDelay=false,roundRows=false;
+	bool liveMidi() const
 	{
-		const bool live=recording && player->isPlayingPattern();
-		const int channel=player->auditionMidi(key,track,pitch,ins,volume,live);
+		return recording && player->isPlaying() && player->isReallyPlayingPattern() &&
+		       player->isPlayingPattern(editor->getCurrentPatternIndex());
+	}
+	void recordMidi(int key,int track,int pitch,int ins,int volume,const MEDInputMap::Entry *binding)
+	{
+		RecPosProvider take(*player,roundRows && !recordDelay);
+		const auto pos=take.position();
+		const int channel=player->getNextRecordingChannel(track,take.tracks(pos.order));
+		if (channel<0 || pos.row<0) return;
+		const bool sounds=pitch && ins>0 && ins<=editor->getNumInstruments();
+		if (!take.writeNote(pos,channel,pitch,ins,sounds ? volume : -1,binding,recordDelay)) return;
+		if (sounds) auditionMidi(key,channel,pitch,ins,volume,pos.row);
+		editor->getPatternEditor()->getCursor().channel=channel;
+		showTrack(channel);
+		editor->setChanged();
+	}
+	void auditionMidi(int key,int track,int pitch,int ins,int volume,int recordRow=-1)
+	{
+		const int channel=player->auditionMidi(key,track,pitch,ins,volume,recordRow);
 		if (previewChannel==channel) previewChannel=-1;
 	}
 	void midiInput(int key,int volume)
@@ -144,7 +169,12 @@ class Session : private MEDPageState
 		int source=MEDChordEntry::MidiBase+key;
 		auto &edit=*editor->getPatternEditor();
 		if (!volume) {
-			player->releaseMidi(key);
+			const auto voice=player->releaseMidi(key);
+			if (voice.instrument && voice.row>=0 && liveMidi() && recordKeyOff) {
+				RecPosProvider take(*player,roundRows && !recordDelay);
+				if (take.writeRelease(take.position(),voice.channel,-1,voice.row,recordDelay))
+					editor->setChanged();
+			}
 			finishChord(source);
 			return;
 		}
@@ -154,11 +184,14 @@ class Session : private MEDPageState
 		if (mappedInput(key,pitch,volume,source,false) || pitch<1 || pitch>96) return;
 		int track=edit.getCursor().channel,ins=editor->getCurrentInstrumentIndex()+1;
 		if (track<0 || track>=int(editor->getNumChannels()) || ins<1 || ins>editor->getNumInstruments()) return;
+		if (liveMidi()) {
+			recordMidi(key,track,pitch,ins,volume,nullptr);
+			return;
+		}
 		auditionMidi(key,track,pitch,ins,volume);
-		const bool live=recording && player->isPlayingPattern();
-		if (!entry || (player->isPlaying() && !live) || !edit.getNumRows()) return;
+		if (!entry || player->isPlaying() || !edit.getNumRows()) return;
 		edit.setCurrentInstrument(ins);
-		if (edit.writeNote(pitch,true) && !live) advanceNote(source);
+		if (edit.writeNote(pitch,true)) advanceNote(source);
 	}
 #endif
 	unsigned lastDecay=0;
@@ -725,6 +758,7 @@ class Session : private MEDPageState
 			return;
 		case RecordBlock:
 			entry=recording=true;
+			player->initRecording();
 			editState.alpha=false;
 			editState.column=0;
 			player->playPatternFromUI(block,order,0,muted);
@@ -997,6 +1031,11 @@ class Session : private MEDPageState
 			if (!prefs.medKeys) { editState.column=0; editState.alpha=false; }
 			refreshLists(doc);
 			return;
+		case ArmTrack: {
+			int track=(isClassic() ? firstTrack&~15 : firstTrack)+inputValue();
+			if (track>=0 && track<view.tracks) player->toggleRecordingChannel(track);
+			return;
+		}
 		case SoloVisible: {
 			int active=firstTrack+inputValue();
 			if (active>=int(doc.getNumChannels())) return;
@@ -1034,7 +1073,7 @@ class Session : private MEDPageState
 		const bool playing=player->isPlaying();
 		PatternEditor &edit=*editor->getPatternEditor();
 		mp_sint32 order=editor->getCurrentOrderIndex(),row=edit.getCursor().row,bpm,ticks;
-		if (playing && (isClassic() || prefs.follow)) {
+		if (playing && (isClassic() || prefs.follow || recording)) {
 			afterLast=false;
 			player->getPosition(order,row);
 			if (order<0 || order>=m.header.ordnum) order=0;
@@ -1162,7 +1201,11 @@ class Session : private MEDPageState
 			view.highlighted[i]=r>=0 && r<p.rows && m.highlighted(view.block,r);
 		}
 		if (isClassic()) {
-			for (int i=0;i<16;++i) view.muted[i]=muted[(firstTrack&~15)+i];
+			for (int i=0;i<16;++i) {
+				const int c=(firstTrack&~15)+i;
+				view.muted[i]=muted[c];
+				view.armed[i]=player->isChannelRecording(c);
+			}
 			if (playing && showEffect(Trace) && view.soundMode<=4)
 				for (int c=0;c<ClassicMeters::Channels && firstTrack+c<view.tracks;++c)
 					if (!player->getChannelLevel(firstTrack+c,view.trace[c]))
@@ -1183,8 +1226,10 @@ class Session : private MEDPageState
 				}
 			}
 			int remaining=spread ? 2 : gridTracks();
-			for (int i=0;i<gridTracks() && firstTrack+i<view.tracks;++i)
+			for (int i=0;i<gridTracks() && firstTrack+i<view.tracks;++i) {
 				view.muted[i]=muted[firstTrack+i];
+				view.armed[i]=player->isChannelRecording(firstTrack+i);
+			}
 			for (int j=0;!keepScopes && j<remaining;++j) {
 				int i=spread ? nextScope : j;
 				nextScope=(i+1)%gridTracks();
@@ -1241,11 +1286,19 @@ public:
 		if (isClassic()) ClassicPreferences::load(options,prefs,editState,savedStep,effects);
 		if (initialMedKeys()) prefs.medKeys=true;
 		bool classicLayout=false;
-#ifdef MILKY_MUI_STANDARD
-		if (!isClassic() && XMFile::exists(System::getConfigFileName())) {
+#if defined(MILKY_MUI_STANDARD) || defined(MILKY_CAMD)
+		if (XMFile::exists(System::getConfigFileName())) {
 			XMFile config(System::getConfigFileName());
 			TrackerSettingsDatabase settings;
-			if (settings.serialize(config)) classicLayout=settings.classicLayout();
+			if (settings.serialize(config)) {
+				if (!isClassic()) classicLayout=settings.classicLayout();
+#ifdef MILKY_CAMD
+				if (auto *v=settings.restore("MULTICHN_RECORD")) master.setMultiChannelRecord(v->getIntValue()!=0);
+				if (auto *v=settings.restore("MULTICHN_RECORDKEYOFF")) recordKeyOff=v->getIntValue()!=0;
+				if (auto *v=settings.restore("MULTICHN_RECORDNOTEDELAY")) recordDelay=v->getIntValue()!=0;
+				if (auto *v=settings.restore("BUGFIX_ROUNDTOCLOSESTROW")) roundRows=v->getIntValue()!=0;
+#endif
+			}
 		}
 #endif
 		if (!player || !openInterface(!file,classicLayout,options.depthTwo,effects)) return -1;

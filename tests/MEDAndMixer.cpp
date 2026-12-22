@@ -1441,6 +1441,25 @@ void testAuditionChannels()
 {
 	using namespace AuditionChannels;
 	MidiKeys keys;
+	bool first=true;
+	bool armed[]={false,true,false,true,false,true};
+	CHECK(nextRecording(0,4,armed,first,keys.occupied())==1);
+	keys.assign(60,1,1,8);
+	CHECK(nextRecording(1,4,armed,first,keys.occupied())==3);
+	keys.assign(64,3,1,9);
+	// A full bank rotates. A stolen key cannot release its replacement.
+	CHECK(nextRecording(3,4,armed,first,keys.occupied())==1);
+	keys.assign(67,1,2,10);
+	CHECK(!keys.release(60).instrument);
+	CHECK(keys.release(64).row==9);
+	CHECK(nextRecording(3,4,armed,first,keys.occupied())==3);
+	CHECK(keys.release(67).row==10);
+	first=true;
+	CHECK(nextRecording(3,4,armed,first,keys.occupied())==3);
+	CHECK(nextRecording(3,2,armed,first,keys.occupied())==1);
+	CHECK(nextRecording(0,1,armed,first,keys.occupied())==0);
+	CHECK(nextRecording(3,1,armed,first,keys.occupied())==-1);
+	CHECK(nextRecording(0,0,armed,first,keys.occupied())==-1);
 	int cursor=0;
 	// Resetting to a song track must never select the final song voice.
 	CHECK(next(32,3,0,2,cursor,keys.occupied())==32);
@@ -1454,7 +1473,7 @@ void testAuditionChannels()
 	keys.assign(64,32,5);
 	CHECK(!keys.release(60).instrument && keys.occupied()[32]);
 	auto old=keys.release(64);
-	CHECK(old.channel==32 && old.instrument==5);
+	CHECK(old.channel==32 && old.instrument==5 && old.row==-1);
 	CHECK(!keys.release(64).instrument);
 	keys.clear();
 	CHECK(!keys.occupied().any() && !keys.release(61).instrument);
