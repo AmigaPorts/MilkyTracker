@@ -1,12 +1,52 @@
 #!/usr/bin/env python3
 """Forward local Ableton Link announcements to FS-UAE's loopback socket.
 
-Run on the same host as a Link application and FS-UAE. Only the discovery
-packets are forwarded. The guest measures the application's clock directly.
+Run on the same host as a Link application and FS-UAE. Forward discovery
+and return the guest's responses to the originating application. The
+guest measures the application's clock directly.
 """
 
 import argparse
+import select
 import socket
+import time
+
+
+def forward(discovery, guest):
+    # Give each sender its own return port. A tempo edit belongs only to
+    # the peer selected by the guest, even with multiple local applications.
+    routes = {}
+    try:
+        while True:
+            now = time.monotonic()
+            for source, (route, expires) in list(routes.items()):
+                if now >= expires:
+                    route.close()
+                    del routes[source]
+            destinations = {route: source for source, (route, _) in routes.items()}
+            ready, _, _ = select.select([discovery, *destinations], [], [], 1.0)
+            for sock in ready:
+                data, source = sock.recvfrom(513)
+                if source[0] != guest[0] or not 20 <= len(data) <= 512 or not data.startswith(b"_asdp_v\x01"):
+                    continue
+                if sock is not discovery:
+                    if source == guest and data[8] in (2, 3):
+                        sock.sendto(data, destinations[sock])
+                    continue
+                if data[8] not in (1, 3) or source == guest:
+                    continue
+                if source in routes:
+                    route = routes[source][0]
+                elif len(routes) < 32 and data[8] == 1:
+                    route = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                    route.bind((guest[0], 0))
+                else:
+                    continue
+                routes[source] = (route, time.monotonic() + 12)
+                route.sendto(data, guest)
+    finally:
+        for route, _ in routes.values():
+            route.close()
 
 
 def main():
@@ -18,18 +58,13 @@ def main():
         parser.error("choose a port from 1024 to 65535 other than 20808")
 
     local = "127.0.0.1"
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as discovery, \
-            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as output:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as discovery:
         discovery.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         discovery.bind(("", 20808))
         group = socket.inet_aton("224.76.78.75") + socket.inet_aton(local)
         discovery.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, group)
-        output.bind((local, 0))
         print(f"Forwarding local Link discovery to LINKPORT={args.port}", flush=True)
-        while True:
-            data, source = discovery.recvfrom(513)
-            if source[0] == local and 20 <= len(data) <= 512 and data.startswith(b"_asdp_v\x01"):
-                output.sendto(data, (local, args.port))
+        forward(discovery, (local, args.port))
 
 
 if __name__ == "__main__":

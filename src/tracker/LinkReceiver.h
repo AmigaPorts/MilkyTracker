@@ -17,6 +17,7 @@ public:
 	void close();
 	bool active() const { return discovery>=0; }
 	unsigned bpm() const { return clock.bpm(); }
+	const char *setTempo(unsigned bpm,int64_t now);
 	void disarm() { clock.disarm(); }
 	LinkClock::Step service(int64_t now,bool playing,bool followTransport);
 };

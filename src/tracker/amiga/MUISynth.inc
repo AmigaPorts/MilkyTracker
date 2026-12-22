@@ -63,6 +63,14 @@ class NativeSynth
 	}
 public:
 	bool active() const { return dialog!=NULL; }
+	void updateStatus()
+	{
+		if (!model || !model->statusChanged()) return;
+		// Leave the active string gadget and its uncommitted text alone.
+		char text[80];
+		model->describe(text,sizeof(text));
+		SetAttrs(status,MUIA_Text_Contents,(ULONG)text,TAG_DONE);
+	}
 	void open(ModuleEditor &doc,PlayerMaster &master,Action action)
 	{
 		if (active()) return;

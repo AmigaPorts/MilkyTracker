@@ -155,6 +155,7 @@ SynthEditorModel::Field SynthEditorModel::toolField(int row) const
 	if (selected==LinkSync) {
 		if (!row) return {"Follow Link",0,1,linkIn,false};
 		if (row==1) return {"Start / stop",0,1,linkTransport,false};
+		if (row==2) return {"Send BPM (0 keep)",0,999,int(sendBpm),false};
 		return {};
 	}
 #endif
@@ -278,7 +279,8 @@ void SynthEditorModel::change(int row,int value)
 #ifdef MILKY_LINK
 	if (selected==LinkSync) {
 		if (!row) linkIn=value;
-		else linkTransport=value;
+		else if (row==1) linkTransport=value;
+		else if (row==2) sendBpm=value;
 		return;
 	}
 #endif
@@ -314,7 +316,16 @@ void SynthEditorModel::change(int row,int value)
 	}
 }
 
-void SynthEditorModel::describe(char *text,unsigned size) const
+bool SynthEditorModel::statusChanged() const
+{
+#ifdef MILKY_LINK
+	return selected==LinkSync && linkIn && displayedBpm!=AmigaLink::bpm();
+#else
+	return false;
+#endif
+}
+
+void SynthEditorModel::describe(char *text,unsigned size)
 {
 #ifdef MILKY_CAMD
 	if (selected==MidiSync) {
@@ -326,9 +337,11 @@ void SynthEditorModel::describe(char *text,unsigned size) const
 #ifdef MILKY_LINK
 	if (selected==LinkSync) {
 		const unsigned bpm=AmigaLink::bpm();
+		displayedBpm=bpm;
 		if (!linkIn) snprintf(text,size,"Link off");
 		else if (!AmigaLink::enabled()) snprintf(text,size,"Apply to follow Link");
 		else if (!bpm) snprintf(text,size,"Waiting for a Link clock");
+		else if (sendBpm) snprintf(text,size,"Link %u BPM / Apply sends %u BPM",bpm,sendBpm);
 		else snprintf(text,size,"Link %u BPM / %s",bpm,linkTransport?"start + stop":"clock only");
 		return;
 	}
@@ -469,7 +482,9 @@ const char *SynthEditorModel::apply()
 	if (selected==LinkSync) {
 		auto *controller=module.getPlayerController();
 		if (!controller) return "No player attached.";
-		return AmigaLink::configure(*controller,linkIn,linkTransport);
+		const char *error=AmigaLink::configure(*controller,linkIn,linkTransport,sendBpm);
+		if (!error) sendBpm=0;
+		return error;
 	}
 #endif
 	if (module.getCurrentInstrumentIndex()!=instrument) return "Select an instrument first.";

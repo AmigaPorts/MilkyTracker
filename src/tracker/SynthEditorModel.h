@@ -40,7 +40,8 @@ public:
 	Field field(int row) const;
 	void change(int row,int value);
 	const char *apply();
-	void describe(char *text,unsigned size) const;
+	void describe(char *text,unsigned size);
+	bool statusChanged() const;
 private:
 	const char *toolName() const;
 	const TXMSample *wave(int index) const;
@@ -60,6 +61,7 @@ private:
 #endif
 #ifdef MILKY_LINK
 	bool linkIn=false,linkTransport=false;
+	unsigned sendBpm=0,displayedBpm=0;
 #endif
 	bool existing;
 	bool resetArmed=false;

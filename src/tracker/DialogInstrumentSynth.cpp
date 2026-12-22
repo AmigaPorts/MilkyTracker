@@ -60,6 +60,12 @@ void DialogInstrumentSynth::refresh()
 
 pp_int32 DialogInstrumentSynth::handleEvent(PPObject *sender,PPEvent *event)
 {
+	if (event->getID()==eTimer && model.statusChanged()) {
+		char text[80];
+		model.describe(text,sizeof(text));
+		status->setText(text);
+		parentScreen->paintControl(getMessageBoxContainer());
+	}
 	if (event->getID()!=eCommand && event->getID()!=eValueChanged)
 		return PPDialogBase::handleEvent(sender,event);
 	const int id=static_cast<PPControl *>(sender)->getID();

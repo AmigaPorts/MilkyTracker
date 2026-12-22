@@ -10,7 +10,7 @@ namespace AmigaLink {
 	bool enabled();
 	bool followsTransport();
 	unsigned bpm();
-	const char *configure(PlayerController &player,bool enable,bool transport);
+	const char *configure(PlayerController &player,bool enable,bool transport,unsigned sendBpm);
 	bool service(PlayerController &player);
 }
 

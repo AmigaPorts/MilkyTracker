@@ -52,6 +52,45 @@ int openSocket()
 	}
 	return fd;
 }
+
+bool sendReply(int fd,const LinkClock::Reply &reply)
+{
+	auto to=address(reply.to.address,reply.to.port);
+	return sendto(fd,reply.bytes,reply.size,0,reinterpret_cast<sockaddr *>(&to),sizeof to)==int(reply.size);
+}
+
+LinkClock::Endpoint localEndpoint(int measurement,LinkClock::Endpoint peer)
+{
+	// The measurement socket is bound to a wildcard. Ask the stack which
+	// address it routes to this peer without connecting the listening socket.
+	sockaddr_in local={};
+	socklen_t length=sizeof local;
+	if (getsockname(measurement,reinterpret_cast<sockaddr *>(&local),&length)<0) return {};
+	const uint16_t port=ntohs(local.sin_port);
+	auto remote=address(peer.address,peer.port);
+	int route=openSocket();
+	if (route<0) return {};
+	const bool ok=connect(route,reinterpret_cast<sockaddr *>(&remote),sizeof remote)==0 &&
+		getsockname(route,reinterpret_cast<sockaddr *>(&local),&length)==0;
+	releaseSocket(route);
+	if (!ok) return {};
+	return {ntohl(local.sin_addr.s_addr),port};
+}
+}
+
+const char *LinkReceiver::setTempo(unsigned bpm,int64_t now)
+{
+	if (bpm<20 || bpm>999) return "Link tempo must be 20 to 999 BPM.";
+	if (!clock.bpm()) return "Wait for a Link clock before sending tempo.";
+	const auto local=localEndpoint(measurement,clock.target());
+	if (!local.address || !local.port) return "Cannot determine the local Link address.";
+	auto update=clock;
+	LinkClock::Reply reply;
+	if (!update.setTempo(bpm,now,local) || !update.announcement(now,reply))
+		return "Link timing changed. Try again after lock.";
+	if (!sendReply(discovery,reply)) return "Could not send Link tempo.";
+	clock=update;
+	return nullptr;
 }
 
 const char *LinkReceiver::open(unsigned localPort,uint32_t interfaceAddress)
@@ -93,6 +132,8 @@ const char *LinkReceiver::open(unsigned localPort,uint32_t interfaceAddress)
 
 void LinkReceiver::close()
 {
+	LinkClock::Reply bye;
+	if (clock.announcement(0,bye,true)) sendReply(discovery,bye);
 	releaseSocket(measurement);
 	releaseSocket(discovery);
 	measurement=discovery=-1;
@@ -107,6 +148,7 @@ LinkClock::Step LinkReceiver::service(int64_t now,bool playing,bool followTransp
 	if (!active()) return {};
 	// Bound work per frame. An extra byte detects truncated datagrams.
 	uint8_t packet[LinkClock::MaxPacket+1];
+	LinkClock::Reply reply;
 	for (int fd : {measurement,discovery}) {
 		for (unsigned i=0;i<8;++i) {
 			sockaddr_in from={};
@@ -115,10 +157,14 @@ LinkClock::Step LinkReceiver::service(int64_t now,bool playing,bool followTransp
 			if (n<=0) break;
 			const char *header=fd==discovery ? "_asdp_v\1" : "_link_v\1";
 			if (n<8 || std::memcmp(packet,header,8)!=0) continue;
-			clock.receive(packet,n,{ntohl(from.sin_addr.s_addr),ntohs(from.sin_port)},now);
+			LinkClock::Endpoint source={ntohl(from.sin_addr.s_addr),ntohs(from.sin_port)};
+			if (fd==measurement && clock.pong(packet,n,source,now,reply))
+				sendReply(fd,reply);
+			else clock.receive(packet,n,source,now);
 		}
 	}
 	auto step=clock.advance(now,playing,followTransport);
+	if (clock.announcement(now,reply)) sendReply(discovery,reply);
 	LinkClock::Endpoint peer;
 	uint8_t ping[LinkClock::PingSize];
 	if (clock.ping(now,peer,ping)) {

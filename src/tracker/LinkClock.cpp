@@ -53,6 +53,18 @@ int64_t floorDiv(int64_t n,int64_t d)
 {
 	return n/d-(n%d<0);
 }
+
+void writeBE(uint8_t *&p,uint64_t value,unsigned n)
+{
+	while (n) *p++=uint8_t(value>>(8*--n));
+}
+
+void entry(uint8_t *&p,const char (&key)[5],uint32_t length)
+{
+	memcpy(p,key,4);
+	p+=4;
+	writeBE(p,length,4);
+}
 }
 
 bool LinkClock::receive(const uint8_t *bytes,size_t size,Endpoint from,int64_t now)
@@ -115,16 +127,22 @@ bool LinkClock::receive(const uint8_t *bytes,size_t size,Endpoint from,int64_t n
 		*this=LinkClock();
 		lost=stop;
 	}
-	if (!peer.port) {
+	const bool first=!peer.port;
+	if (first) {
 		peer={from.address,port};
 		node=id;
 		session=group;
 		lastReply=now;
 	}
+	discovery=from;
 	expires=now+std::min<unsigned>(bytes[9],10)*1000000;
-	period=duration;
-	beatOrigin=beat;
-	timeOrigin=time;
+	// Link Sessions::updateTimeline orders changes by their beat origin.
+	// A repeated or delayed packet must not roll back a local tempo edit.
+	if (first || beat>beatOrigin) {
+		period=duration;
+		beatOrigin=beat;
+		timeOrigin=time;
+	}
 	if (fields.transport) {
 		const int64_t stamp=readBE(fields.transport+9,8);
 		const int64_t at=readBE(fields.transport+1,8);
@@ -135,6 +153,85 @@ bool LinkClock::receive(const uint8_t *bytes,size_t size,Endpoint from,int64_t n
 			pending=true;
 		}
 	}
+	return true;
+}
+
+bool LinkClock::setTempo(unsigned bpm,int64_t now,Endpoint local)
+{
+	if (!locked || now<lastReply || now-lastReply>2000000 || now>=expires ||
+	    bpm<20 || bpm>999 || !local.address || !local.port) return false;
+	// Move the origin along the old timeline before changing its slope.
+	// Use signed microbeats, with no floating point requirement on 68020.
+	const int64_t ghost=now+offset;
+	const int64_t elapsed=ghost-timeOrigin;
+	if (elapsed<=0 || !bounded(ghost)) return false;
+	const int64_t at=beatOrigin+(elapsed/period)*1000000+
+		((elapsed%period)*1000000+period/2)/period;
+	if (at<=beatOrigin || !bounded(at)) return false;
+	beatOrigin=at;
+	timeOrigin=ghost;
+	period=(60000000+bpm/2)/bpm;
+	measurement=local;
+	// A stable node identifier for this connection, distinct from the
+	// session ID and the remote node even for two local Link applications.
+	if (!identity) {
+		identity=(uint64_t(local.address)<<32)^(uint64_t(local.port)<<16)^uint64_t(now);
+		while (!identity || identity==node || identity==session) ++identity;
+	}
+	nextAnnouncement=now;
+	return true;
+}
+
+bool LinkClock::announcement(int64_t now,Reply &reply,bool leaving)
+{
+	if (!identity || (!leaving && (now<nextAnnouncement || now>=expires))) return false;
+	reply.to=discovery;
+	uint8_t *p=reply.bytes;
+	memcpy(p,"_asdp_v\1",8);
+	p+=8;
+	*p++=leaving ? 3 : 2; // ByeBye or Response to the selected peer
+	*p++=leaving ? 0 : 5;
+	writeBE(p,0,2);
+	writeBE(p,identity,8);
+	if (leaving) identity=0;
+	else {
+		entry(p,"tmln",24);
+		writeBE(p,period,8);
+		writeBE(p,beatOrigin,8);
+		writeBE(p,timeOrigin,8);
+		entry(p,"sess",8);
+		writeBE(p,session,8);
+		entry(p,"stst",17);
+		*p++=statePlaying;
+		writeBE(p,stateBeat,8);
+		writeBE(p,stateTime,8);
+		entry(p,"mep4",6);
+		writeBE(p,measurement.address,4);
+		writeBE(p,measurement.port,2);
+		nextAnnouncement=now+1000000;
+	}
+	reply.size=unsigned(p-reply.bytes);
+	return true;
+}
+
+bool LinkClock::pong(const uint8_t *bytes,size_t size,Endpoint from,int64_t now,Reply &reply) const
+{
+	// The SDK measures with HostTime and optionally PrevGHostTime. Echo
+	// only these fixed-size fields to the connected peer.
+	if (!identity || from.address!=peer.address || !from.port || now>=expires ||
+	    !bytes || (size!=PingSize && size!=PingSize+16) ||
+	    memcmp(bytes,"_link_v\1\1__ht\0\0\0\010",17) ||
+	    (size>PingSize && memcmp(bytes+PingSize,"_pgt\0\0\0\010",8))) return false;
+	reply.to=from;
+	uint8_t *p=reply.bytes;
+	memcpy(p,"_link_v\1\2",9);
+	p+=9;
+	entry(p,"sess",8);
+	writeBE(p,session,8);
+	entry(p,"__gt",8);
+	writeBE(p,now+offset,8);
+	memcpy(p,bytes+9,size-9);
+	reply.size=unsigned(size+32);
 	return true;
 }
 

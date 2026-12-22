@@ -535,6 +535,9 @@ void waitFrame()
 
 Action poll()
 {
+#ifdef SYNTH
+	if (synth.active()) synth.updateStatus();
+#endif
 	ULONG signals=0;
 	ULONG id=DoMethod(application,MUIM_Application_NewInput,&signals);
 	if (id==Quit || id==MUIV_Application_ReturnID_Quit || (SetSignal(0,SIGBREAKF_CTRL_C)&SIGBREAKF_CTRL_C))

@@ -10,6 +10,13 @@ bool follow=false;
 unsigned forwardingPort=0;
 PlayerController *current=nullptr;
 int64_t stopDeadline=0;
+
+int64_t currentTime()
+{
+	timeval now;
+	GetSysTime(&now);
+	return int64_t(now.tv_secs)*1000000+now.tv_micro;
+}
 }
 
 const char *AmigaLink::open(unsigned localPort,bool transport)
@@ -33,11 +40,17 @@ bool AmigaLink::enabled() { return receiver.active(); }
 bool AmigaLink::followsTransport() { return follow; }
 unsigned AmigaLink::bpm() { return receiver.bpm(); }
 
-const char *AmigaLink::configure(PlayerController &player,bool enable,bool transport)
+const char *AmigaLink::configure(PlayerController &player,bool enable,bool transport,unsigned sendBpm)
 {
+	if (enable && player.midiStream() && player.midiStream()->clockIn)
+		return "Turn off MIDI clock input first.";
+	if (sendBpm && enable) {
+		if (!enabled()) return "Enable Link and wait for a clock first.";
+		if (const char *error=receiver.setTempo(sendBpm,currentTime())) return error;
+	}
+	// A tempo edit alone must keep the song, phase and CAMD clock running.
+	if (enable==enabled() && follow==transport) return nullptr;
 	if (enable) {
-		if (player.midiStream() && player.midiStream()->clockIn)
-			return "Turn off MIDI clock input first.";
 		if (const char *error=open(forwardingPort,transport)) return error;
 	} else close();
 	stopDeadline=0;
@@ -63,9 +76,7 @@ bool AmigaLink::service(PlayerController &player)
 		stopDeadline=0;
 		receiver.disarm();
 	}
-	timeval now;
-	GetSysTime(&now);
-	const int64_t micros=int64_t(now.tv_secs)*1000000+now.tv_micro;
+	const int64_t micros=currentTime();
 	if (stopDeadline) {
 		if (stream->pendingPulses() && micros<stopDeadline) return false;
 		stopDeadline=0;

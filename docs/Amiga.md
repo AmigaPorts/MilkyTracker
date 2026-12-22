@@ -468,12 +468,12 @@ CAMD runs on the application task. The audio callback queues events for
 delivery, so slow frames can add jitter. Continue does not preserve the
 position within a row. MIDI-specific MED effects remain unimplemented.
 
-### Following Ableton Link on AmigaOS 3.x
+### Ableton Link on AmigaOS 3.x
 
 Open **Ableton Link** in the same synth dialog as **MIDI sync**. Enable
 **Follow Link** to follow tempo and beat phase. Enable **Start / stop**
-to follow transport changes from the peer as well. **Apply** stops the
-current song and changes the clock source. These settings apply to the
+to follow transport changes from the peer as well. Changing either
+switch stops the current song. These settings apply to the
 session. You can also select them at launch.
 
 ```text
@@ -489,22 +489,32 @@ per beat. Song speed still determines ticks per row. You can forward
 these ticks through CAMD, including at half rate with `CLOCKDIV=2`.
 Turn off `SYNCIN` before selecting Link. MIDI note input can stay on.
 
+To change the session tempo, wait for the **Ableton Link** page to show
+the connected peer's BPM. Set **Send BPM (0 keep)** to an integer from
+20 through 999 and choose **Apply**. A tempo edit preserves beat phase
+and keeps playback running. Zero leaves the tempo alone. The field resets
+after a successful send. Opening a song, editing its stored BPM and
+switching tabs never publish a tempo change.
+
 The receiver follows one IPv4 peer for the foreground song. It uses
 [Link v1 discovery and clock measurement](https://github.com/Ableton/link/tree/5ba907ae027a8c2ec8824463e37296dcefc5e9be/include/ableton)
 and needs `bsdsocket.library` v4 or newer with multicast on the default
 interface. It locks after three clock measurements. If the peer leaves,
 its announcement expires or measurements stop for two seconds, playback
-stops. MilkyTracker does not advertise a session or send tempo or transport
-changes. The application polls the network outside the audio callback,
-so slow frames can bunch ticks together.
+stops. By default MilkyTracker only follows. After an explicit tempo edit
+it responds to that peer with the updated timeline and answers clock
+measurements until disconnection. It cannot create a new Link session
+or send transport changes. The application polls the network outside the
+audio callback, so slow frames can bunch ticks together.
 
 For FS-UAE builds that cannot join multicast, set
 `bsdsocket_library = 1` in the emulator configuration. Run
 `python3 platforms/amiga/forward-link.py` on the host and use
 `LINKPORT=28108` in the Amiga command line. This enables Link on a
 loopback-only port. Add `LINKSTART` for transport. The helper forwards
-only announcements from applications using the same host's loopback
-interface. The guest measures the peer clock directly.
+announcements from applications using the same host's loopback interface
+and routes each reply back to its original sender. The guest measures
+the peer clock directly.
 
 ### Jenkins builds
 

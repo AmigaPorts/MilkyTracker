@@ -148,6 +148,63 @@ void delayedFrames()
 	CHECK(stream.pop(msg) && msg==0xfc000000 && !stream.pop(msg));
 }
 
+void tempoEdit()
+{
+	LinkClock clock;
+	LinkClock::Reply reply;
+	const LinkClock::Endpoint local={0x7f000001,42001};
+	CHECK(receive(clock,alive(),0));
+	CHECK(!clock.setTempo(100,host,local));
+	lock(clock);
+	CHECK(!clock.announcement(host+150000,reply));
+	CHECK(!clock.setTempo(19,host+150000,local));
+	CHECK(!clock.setTempo(1000,host+150000,local));
+	CHECK(clock.advance(host+480000,true,false).pulses==1);
+	// Change halfway between ticks 24 and 25. At 100 BPM the remaining
+	// half tick takes 12.5 ms. Neither a retrigger nor a missed beat is OK.
+	const int64_t change=host+490000;
+	CHECK(clock.setTempo(100,change,local));
+	CHECK(clock.announcement(change,reply));
+	CHECK(reply.to.address==source.address && reply.to.port==source.port);
+	auto expected=alive(600000,1020833,490000);
+	expected[8]=2;
+	CHECK(reply.size==expected.size());
+	CHECK(memcmp(reply.bytes+12,expected.data()+12,8)!=0);
+	memcpy(expected.data()+12,reply.bytes+12,8);
+	expected[expected.size()-2]=local.port>>8;
+	expected.back()=uint8_t(local.port);
+	CHECK(!memcmp(expected.data(),reply.bytes,reply.size));
+	CHECK(!clock.announcement(change+1000,reply));
+	CHECK(receive(clock,alive(),500000));
+	CHECK(clock.bpm()==100);
+	CHECK(!clock.advance(change+12499,true,false).pulses);
+	CHECK(clock.advance(change+12501,true,false).pulses==1);
+	CHECK(clock.announcement(change+1000000,reply));
+	CHECK(!memcmp(expected.data(),reply.bytes,reply.size));
+
+	// An SDK peer can measure our clock with or without a previous offset.
+	Bytes ping={'_','l','i','n','k','_','v',1,1};
+	field(ping,"__ht",8); put(ping,987654);
+	CHECK(!clock.pong(ping.data(),ping.size(),{0x7f000002,30000},host+1500000,reply));
+	for (int i=0;i<2;++i) {
+		CHECK(clock.pong(ping.data(),ping.size(),source,host+1500000,reply));
+		Bytes answer={'_','l','i','n','k','_','v',1,2};
+		field(answer,"sess",8); put(answer,321);
+		field(answer,"__gt",8); put(answer,1500000);
+		answer.insert(answer.end(),ping.begin()+9,ping.end());
+		CHECK(reply.size==answer.size() && !memcmp(reply.bytes,answer.data(),answer.size()));
+		if (!i) { field(ping,"_pgt",8); put(ping,1000); }
+	}
+	ping[25]='X';
+	CHECK(!clock.pong(ping.data(),ping.size(),source,host+1500000,reply));
+	CHECK(receive(clock,alive(500000,3000000,1677500),1700000));
+	CHECK(clock.bpm()==120);
+	CHECK(clock.announcement(host+1700000,reply,true));
+	CHECK(reply.size==20 && reply.bytes[8]==3 && !memcmp(reply.bytes+12,expected.data()+12,8));
+	CHECK(!clock.announcement(host+1800000,reply,true));
+	CHECK(!clock.setTempo(135,host+2300000,local));
+}
+
 void localPlay()
 {
 	LinkClock clock;
@@ -187,6 +244,7 @@ int main()
 	invalidPackets();
 	transport();
 	delayedFrames();
+	tempoEdit();
 	localPlay();
 	return 0;
 }
