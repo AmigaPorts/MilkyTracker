@@ -29,7 +29,11 @@
  */
 
 #include "PlayerController.h"
+#include "MidiStream.h"
 #include "PlayerMaster.h"
+#ifdef MILKY_CAMD
+#include "amiga/AmigaMIDI.h"
+#endif
 #include "MilkyPlay.h"
 #include "ResamplerMacros.h"
 #include "PPSystem.h"
@@ -321,6 +325,10 @@ PlayerController::PlayerController(MasterMixer* mixer, bool fakeScopes) :
 	criticalSection = new PlayerCriticalSection(*this);
 
 	player = new PlayerSTD(mixer->getSampleRate(), playerStatusTracker);
+#ifdef MILKY_CAMD
+	midi=AmigaMIDI::createStream();
+	player->setMidiStream(midi);
+#endif
 	player->setPlayMode(PlayerBase::PlayMode_FastTracker2);
 	player->resetMainVolumeOnStartPlay(false);
 	player->setBufferSize(mixer->getBufferSize());
@@ -365,6 +373,9 @@ PlayerController::~PlayerController()
 		delete player;
 	}
 
+#ifdef MILKY_CAMD
+	AmigaMIDI::closeStream(midi);
+#endif
 	delete playerStatusTracker;
 
 	delete criticalSection;
@@ -423,6 +434,7 @@ void PlayerController::playSong(mp_sint32 startIndex, mp_sint32 rowPosition, boo
 		this->muteChannels[i] = muteChannels[i];
 	}
 	player->restart(startIndex, rowPosition, false, panning);
+	if (midi) midi->start(startIndex || rowPosition);
 	player->setIdle(false);
 	//resetPlayTimeCounter();
 
@@ -472,6 +484,7 @@ void PlayerController::playPattern(mp_sint32 index, mp_sint32 songPosition, mp_s
 	}
 
 	player->restart(songPosition, rowPosition, false, panning, playRowOnly);
+	if (midi && !playRowOnly) midi->start(rowPosition!=0);
 	player->setIdle(false);
 	//resetPlayTimeCounter();
 
@@ -538,6 +551,11 @@ void PlayerController::stop(bool bResetMainVolume/* = true*/)
 	criticalSection->leave(false);
 }
 
+bool PlayerController::followsMidiClock() const
+{
+	return midi && midi->clockIn;
+}
+
 void PlayerController::continuePlaying()
 {
 	continuePlaying(true);
@@ -574,6 +592,7 @@ void PlayerController::continuePlaying(bool assureNotSuspended)
 		player->muteChannel(i, muteChannels[i]);
 
 	player->restart(lastPosition, lastRow, false, panning);
+	if (midi) midi->start(true);
 	player->setIdle(false);
 
 	patternPlay = wasPlayingPattern;
@@ -858,6 +877,7 @@ void PlayerController::setNoteEvents(NoteEvents *events)
 void PlayerController::muteChannel(mp_sint32 c, bool m)
 {
 	muteChannels[c] = m;
+	if (midi && m) midi->release(c,true);
 
 	if (player)
 		player->muteChannel(c, m);

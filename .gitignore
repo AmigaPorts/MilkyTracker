@@ -42,3 +42,6 @@ build-debug/
 # Audio files
 *.wav
 *.wav.asd
+
+# CPM source cache
+/external/

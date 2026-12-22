@@ -4,6 +4,9 @@
 #include "MEDShortcuts.h"
 #include "ClassicPreferences.h"
 #include "NoteEvents.h"
+#ifdef MILKY_CAMD
+#include "AmigaMIDI.h"
+#endif
 #include "TrackerUI.h"
 #include "ModuleEditor.h"
 #include "BlockEditor.h"
@@ -109,6 +112,33 @@ class Session
 {
 	std::unique_ptr<ModuleEditor> editor;
 	NoteEvents notes;
+#ifdef MILKY_CAMD
+	int midiKey=0,midiTrack=0,midiInstrument=0;
+	void midiInput(int key,int volume)
+	{
+		auto &edit=*editor->getPatternEditor();
+		if (!volume) {
+			if (key==midiKey) {
+				player->playNote(midiTrack,PatternTools::getNoteOffNote(),midiInstrument);
+				midiKey=0;
+			}
+			return;
+		}
+		// Still deliver key releases when a dialog has taken focus.
+		if (!acceptsNotes()) return;
+		int track=edit.getCursor().channel,ins=editor->getCurrentInstrumentIndex()+1;
+		if (track<0 || track>=int(editor->getNumChannels()) || ins<1 || ins>editor->getNumInstruments()) return;
+		if (midiKey && midiTrack!=track) midiInput(midiKey,0);
+		midiTrack=track;
+		midiKey=key;
+		midiInstrument=ins;
+		player->playNote(track,key,ins,volume);
+		const bool live=recording && player->isPlayingPattern();
+		if (!entry || (player->isPlaying() && !live) || !edit.getNumRows()) return;
+		edit.setCurrentInstrument(ins);
+		if (edit.writeNote(key,true) && !live) advanceEdit();
+	}
+#endif
 	unsigned lastDecay=0;
 	PlayerMaster master;
 	PlayerController *player;
@@ -149,6 +179,9 @@ class Session
 	void attach(std::unique_ptr<ModuleEditor> song)
 	{
 		// Keep the previous document alive until the player has switched.
+#ifdef MILKY_CAMD
+		midiKey=0;
+#endif
 		editor.swap(song);
 		resetPlayback();
 	}
@@ -1796,7 +1829,7 @@ public:
 			message("Could not start the audio driver.");
 			return -1;
 		}
-		if (file) command(Play);
+		if (file && !player->followsMidiClock()) command(Play);
 		for (;;) {
 #ifdef MILKY_AMIGA_PPC
 			waitFrame();
@@ -1806,6 +1839,12 @@ public:
 				waitFrame();
 				if (driver) driver->bufferAudio();
 			}
+#endif
+			bool midiChanged=false;
+#ifdef MILKY_CAMD
+			midiChanged=AmigaMIDI::service(*player,this,[](void *session,int note,int volume) {
+				static_cast<Session *>(session)->midiInput(note,volume);
+			});
 #endif
 			Action action=poll();
 			if (action==Quit && !editor->hasChanged()) break;
@@ -1844,7 +1883,7 @@ public:
 				message("Could not restart the audio driver.");
 				return -1;
 			}
-			update(PPGetTickCount(),action!=None);
+			update(PPGetTickCount(),midiChanged || action!=None);
 		}
 		player->stop();
 		master.stop(true);

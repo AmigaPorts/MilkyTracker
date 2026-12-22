@@ -395,6 +395,15 @@ static bool enteringText()
 	return false;
 }
 
+bool acceptsNotes()
+{
+	if (!activeView || sections.active() || enteringText()) return false;
+#ifdef SYNTH
+	if (synth.active()) return false;
+#endif
+	return true;
+}
+
 static bool handleKey(const IntuiMessage *event)
 {
 	static MEDKeys::PTKeyboard pt;
@@ -403,11 +412,7 @@ static bool handleKey(const IntuiMessage *event)
 		pt.reset();
 		shiftClick=(event->Qualifier & (IEQUALIFIER_LSHIFT|IEQUALIFIER_RSHIFT))!=0;
 	}
-	if (!event || event->Class!=IDCMP_RAWKEY || !activeView ||
-	    sections.active() || enteringText()) return false;
-#ifdef SYNTH
-	if (synth.active()) return false;
-#endif
+	if (!event || event->Class!=IDCMP_RAWKEY || !acceptsNotes()) return false;
 	#ifdef MILKY_MUI_OCTAMED
 	if (classic && ui.visible==ClassicUI::LiveSynth && activeView->live.count &&
 	    event->Code<128 && !(event->Qualifier & (3|8|48|192))) {

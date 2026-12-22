@@ -54,6 +54,7 @@ public:
 	
 	// Editor copy/swap metadata. XI files store only the resulting curve.
 	MEDHoldDecay medGate{};
+	MidiRoute midi{};
 	TEnvelope venv;
 	TEnvelope penv;
 

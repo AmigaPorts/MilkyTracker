@@ -43,6 +43,8 @@
 
 class NoteEvents;
 
+class MidiStream;
+
 class PlayerSTD : public PlayerBase
 {
 public:
@@ -263,6 +265,7 @@ private:
 
 	StatusEventListener* statusEventListener;
 	NoteEvents *noteEvents = nullptr;
+	MidiStream *midi = nullptr;
 
 	TModuleChannel*	chninfo;				// our channel information
 	mp_sint32		lastNumAllocatedChannels;
@@ -482,6 +485,7 @@ public:
 			chninfo[channel].masterVol=XModule::vol64to255(module->header.trackVolume(channel));
 	}
 
+	void setMidiStream(MidiStream *stream) { midi=stream; }
 	void setNoteEvents(NoteEvents *events) { noteEvents=events; }
 	static mp_uint32 referenceFrequency(const TXMSample &sample,const MEDVoice &voice,bool linear);
 

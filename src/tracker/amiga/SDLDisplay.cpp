@@ -144,6 +144,7 @@ void AmigaApplication::loop()
 	while (running) {
 		if (Wait(vbMask | SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) break;
 		auto *driver = static_cast<AudioDriverInterface_Amiga *>(const_cast<AudioDriverInterface *>(tracker->playerMaster->getCurrentDriver()));
+		serviceMidi();
 		if (driver) driver->bufferAudio();
 		SDL_Event e;
 		while (VIDEO(PollEvent)(&e)) {

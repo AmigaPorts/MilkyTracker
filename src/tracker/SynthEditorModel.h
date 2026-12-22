@@ -2,6 +2,7 @@
 #define MILKYTRACKER_SYNTH_EDITOR_MODEL_H
 
 #include "MEDSynth.h"
+#include "MidiRoute.h"
 class ModuleEditor;
 class SampleEditor;
 class PlayerMaster;
@@ -13,7 +14,11 @@ class SynthEditorModel
 {
 public:
 	enum { Rows=10, BytesPerPage=6 };
-	enum Mode { FM, Cycle, Sonant, Unz, MEDVolume, MEDWaveform, TableTools, BankTools, RangeTools, ShapeTools, InstrumentType, ModeCount };
+	enum Mode { FM, Cycle, Sonant, Unz, MEDVolume, MEDWaveform, TableTools, BankTools, RangeTools, ShapeTools, InstrumentType, MidiRouting,
+#ifdef MILKY_CAMD
+		MidiSync,
+#endif
+		ModeCount };
 	struct Field {
 		char name[48];
 		int min,max,value;
@@ -46,6 +51,10 @@ private:
 	int values[MEDVolume][32];
 	MEDProgram::Table tables[2];
 	unsigned hold,decay,waves;
+	MidiRoute midi={};
+#ifdef MILKY_CAMD
+	int syncIn=0,clockDiv=0;
+#endif
 	bool existing;
 	bool resetArmed=false;
 	int waveIndex=0,otherWave=0,waveLength=0,first=0,last=0;

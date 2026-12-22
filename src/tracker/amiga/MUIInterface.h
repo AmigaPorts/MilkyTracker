@@ -203,6 +203,7 @@ namespace MUIInterface
 	void refreshLists(ModuleEditor &module);
 	void waitFrame();
 	Action poll();
+	bool acceptsNotes();
 	int inputValue();
 	const char *annotationText();
 	bool needsUpdate(unsigned now,bool playing,bool edited);

@@ -441,6 +441,8 @@ struct MED
 		const Byte *meta = song + index*8;
 		const Byte *name = entry(20,index,1);
 		if (name) memcpy(ins.name,name,std::min<unsigned>(MP_MAXTEXT-1,word(expansion+26)));
+		const Byte *ext=entry(4,index,3);
+		h.med.midi[index]={meta[4],meta[5],Byte(ext ? ext[2] : 0)};
 		if (!offset) return MP_OK; // Empty slot or external MIDI instrument.
 		const Byte *header = at(offset,6);
 		if (!header) return MP_LOADER_FAILED;

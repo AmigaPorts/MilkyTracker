@@ -52,6 +52,7 @@
 #include <cybergraphx/cybergraphics.h>
 #include <graphics/gfxbase.h>
 #include "AmigaApplication.h"
+#include "AmigaMIDI.h"
 #include "Log.h"
 #ifdef MILKY_MUI
 #include "MUIInterface.h"
@@ -159,6 +160,8 @@ static struct {
 	long octamed, medkeys;
 	long windowed, fullscreen, interlaced, small;
 	LONG *dmaDelay, *dmaLevel;
+	char *midiIn,*midiOut;
+	LONG syncIn,syncOut,*clockDiv,camd;
 	char *file;
 } args;
 
@@ -923,6 +926,24 @@ static int boot(int argc, char * argv[])
 
 	INFO("Booting application", NULL);
 
+#ifdef MILKY_CAMD
+	AmigaMIDI midi;
+	if (args.clockDiv && (*args.clockDiv<1 || *args.clockDiv>24)) {
+		puts("CLOCKDIV must be 1 to 24.");
+		return 5;
+	}
+	const char *input=args.midiIn ? args.midiIn : args.camd ? "MilkyTracker.in" : NULL;
+	const char *output=args.midiOut ? args.midiOut : args.camd ? "MilkyTracker.out" : NULL;
+	const char *error=midi.open(input,output,args.syncIn,
+		args.clockDiv ? *args.clockDiv : args.syncOut ? 1 : 0);
+	if (error) { puts(error); return 5; }
+#else
+	if (args.camd || args.midiIn || args.midiOut || args.syncIn || args.syncOut || args.clockDiv) {
+		puts("This build has no CAMD support.");
+		return 5;
+	}
+#endif
+
 	app = new AmigaApplication();
 
 	INFO("Reading boot configuration", NULL);
@@ -1047,7 +1068,11 @@ int main2(int argc, char * argv[])
 	struct RDArgs * rd;
 	int ret = 0;
 
-	rd = ReadArgs("SETUP/S,AHI/S,HYBRID/S,PAULA/S,PLANAR/S,AGA/S,RTG/S,MUI/S,OCTAMED/S,MEDKEYS/S,WINDOWED/S,FULLSCREEN/S,INTERLACED/S,SMALL/S,DMADELAY/K/N,DMALEVEL/K/N,FILE", (LONG *) &args, NULL);
+	rd = argc ? ReadArgs("SETUP/S,AHI/S,HYBRID/S,PAULA/S,PLANAR/S,AGA/S,RTG/S,MUI/S,OCTAMED/S,MEDKEYS/S,WINDOWED/S,FULLSCREEN/S,INTERLACED/S,SMALL/S,DMADELAY/K/N,DMALEVEL/K/N,MIDIIN/K,MIDIOUT/K,SYNCIN/S,SYNCOUT/S,CLOCKDIV/K/N,CAMD/S,FILE", (LONG *) &args, NULL) : NULL;
+	if (argc && !rd) {
+		PrintFault(IoErr(), "MilkyTracker");
+		return 5;
+	}
 
 	INFO("Checking hardware", NULL);
 

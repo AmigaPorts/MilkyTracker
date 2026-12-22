@@ -359,9 +359,13 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 				if (name[j]==':' || name[j]=='/') start=j+1;
 			memcpy(b.data()+names+42*i,name+start,MP_MAXTEXT-start);
 		}
+		unsigned meta=song+i*8, settings=ext+i*extSize;
+		const auto &route=h.med.midi[i];
+		b[meta+4]=route.channel;
+		b[meta+5]=route.preset;
+		b[settings+2]=route.suppressOff;
 		if (!samples[i]) continue;
 		const TXMSample &s=*samples[i];
-		unsigned meta=song+i*8, settings=ext+i*extSize;
 		b[meta+6]=volume(s.vol);
 		const MEDProgram *prog=programs[i];
 		const bool synthetic=prog && !prog->hybrid;

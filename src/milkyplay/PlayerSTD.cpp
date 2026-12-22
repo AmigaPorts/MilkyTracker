@@ -34,6 +34,7 @@
  *
  */
 #include "PlayerSTD.h"
+#include "MidiStream.h"
 #include "NoteEvents.h"
 
 #define CHANNEL_FLAGS_DVS				0x10000
@@ -296,8 +297,11 @@ void PlayerSTD::processTimer(mp_sint32 currentBeatPacket, bool songTick)
 
 	// A zero adder also stops one-row playback and a halted song.
 	if (!songTick) BPMCounter+=adder;
-	if (songTick ? adder!=0 : BPMCounter<adder)
+	const bool internal=songTick ? adder!=0 : BPMCounter<adder;
+	const bool due=midi && !idle && adder ? midi->due(internal) : internal;
+	if (due)
 	{
+		if (midi && !idle) midi->tick();
 #ifdef MILKYTRACKER
 		setActiveChannels(initialNumChannels);
 #else
@@ -360,6 +364,7 @@ void PlayerSTD::restart(mp_uint32 startPosition/* = 0*/, mp_uint32 startRow/* = 
 	if (chninfo == NULL)
 		return;
 
+	if (midi) midi->stop();
 	amigaFilter=module->header.med.filterOn;
 	bpm	= module->header.speed;
 	tickSpeed = module->header.tempo;
@@ -1438,6 +1443,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 			//if (chnInf->eop[effcnt]) {
 				if (ticker == chnInf->eop[effcnt])
 				{
+					if (midi) midi->release(chn);
 					chnInf->vol=0;
 					chnInf->tremorVol = chnInf->tremoloVol = chnInf->vol;
 					chnInf->hasTremolo = false; chnInf->finalTremoloVol = 0;
@@ -1596,6 +1602,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 		case 0x51:
 			if (ticker == chnInf->eop[effcnt])
 			{
+				if (midi) midi->release(chn);
 				if (chnInf->venv.envstruc!=NULL) {
 					if (!(chnInf->venv.envstruc->type&1))
 						chnInf->vol = 0;
@@ -2416,6 +2423,10 @@ void PlayerSTD::progressRow()
 				continue;
 			}
 			
+			// Remember MIDI instruments even for slots without a mapped sample.
+			// This is the delayed row dispatch, not the pattern read-ahead.
+			const int midiIns=i;
+			const int midiNote=note;
 			// Check new instrument settings only if valid note or no note at all
 			if (i && note <= XModule::NOTE_LAST) {
 				// valid sample?
@@ -2446,7 +2457,7 @@ void PlayerSTD::progressRow()
 				if (i <= module->header.insnum && n && n <= 120)
 				{
 					mp_sint32 s = module->instr[i-1].snum[n-1];
-					if (module->smp[s].sample)
+					if (s>=0 && s<module->header.smpnum && module->smp[s].sample)
 						invalidIns = false;
 				}
 				// invalid sample
@@ -2697,6 +2708,10 @@ void PlayerSTD::progressRow()
 				doEffect(chn, chnInf, effcnt);
 			} // for
 
+			if (midi && !noteporta) {
+				unsigned level=chnInf->ins && chnInf->smp>=0 ? chnInf->vol : 255;
+				midi->note(chn,module->header.med.midi,midiIns,midiNote,level,isChannelMuted(chn));
+			}
 			if (note)
 			{
 				if (note <= XModule::NOTE_OFF)
@@ -3187,6 +3202,7 @@ nextrow:
 
 void PlayerSTD::halt()
 {
+	if (midi) midi->stop();
 	halted = true;
 	BPMCounter = adder = 0;
 	if (resetOnStopFlag)
@@ -3213,7 +3229,7 @@ void PlayerSTD::playNote(mp_ubyte chn, mp_sint32 note, mp_sint32 i, mp_sint32 vo
 	if (!i)
 		return;
 
-	//stopSample(chn);
+	if (midi) midi->note(chn,module->header.med.midi,i,note,vol<0 ? 255 : vol,isChannelMuted(chn));
 
 	smpoffs[chn] = 0;
 

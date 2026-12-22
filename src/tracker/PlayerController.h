@@ -36,6 +36,7 @@
 
 class XModule;
 class NoteEvents;
+class MidiStream;
 struct TXMSample;
 struct TEnvelope;
 
@@ -63,6 +64,7 @@ public:
 private:
 	class MasterMixer* mixer;
 	class PlayerSTD* player;
+	MidiStream *midi=nullptr;
 	class ModuleEditor* moduleEditor;
 	XModule* module;
 	class PlayerCriticalSection* criticalSection;
@@ -159,6 +161,9 @@ public:
 	void suspendPlayer(bool bResetMainVolume = true, bool stopPlaying = true);	
 	void resumePlayer(bool continuePlaying);
 
+	MidiStream *midiStream() { return midi; }
+	bool followsMidiClock() const;
+	void startMidiSong() { playSong(0,0,muteChannels); }
 	void setNoteEvents(NoteEvents *events);
 	void muteChannel(mp_sint32 c, bool m);
 	bool isChannelMuted(mp_sint32 c);

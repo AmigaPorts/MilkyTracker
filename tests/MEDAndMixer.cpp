@@ -1,5 +1,6 @@
 // Self-contained fixtures. No copyrighted modules or Amiga runtime required.
 #include "XModule.h"
+#include "XIInstrument.h"
 #include "../src/tracker/BlockEditor.h"
 #include "../src/tracker/MEDTranspose.h"
 #include "../src/tracker/MEDRange.h"
@@ -14,6 +15,7 @@
 #include "MEDEditorState.h"
 #include "ChannelMixer.h"
 #include "PlayerSTD.h"
+#include "MidiStream.h"
 #include "NoteEvents.h"
 #include "../src/tracker/amiga/ClassicMeters.h"
 #include "PaulaSplit.h"
@@ -889,6 +891,120 @@ void testPaulaSplit()
 	CHECK(ticks==unsigned(572ULL*124*250*1000/3546895));
 }
 
+void testMidi()
+{
+	XIInstrument slot;
+	slot.midi={16,128,1};
+	XIInstrument copied(slot);
+	slot=XIInstrument();
+	CHECK(!slot.midi.channel && copied.midi.channel==16);
+	slot=copied;
+	CHECK(slot.midi.preset==128 && slot.midi.suppressOff);
+
+	unsigned msg;
+	MidiRoute route[63]={};
+	route[0]={16,128,0};
+	MidiStream stream(true,true,2);
+	auto expect=[&](unsigned word) { CHECK(stream.pop(msg) && msg==word); };
+	stream.start();
+	expect(0xfa000000);
+	for (int i=0;i<48;++i) {
+		CHECK(!stream.due(true));
+		stream.pulse();
+		CHECK(stream.due(false));
+		stream.tick();
+		if (!(i%2)) expect(0xf8000000);
+		CHECK(!stream.pop(msg));
+	}
+	stream.note(0,route,1,49,193,false);
+	expect(0xcf7f0000);
+	expect(0x9f3c6000);
+	stream.note(0,route,0,50,255,false);
+	expect(0x8f3c0000);
+	expect(0x9f3d7f00);
+	stream.note(0,route,0,51,255,true);
+	expect(0x8f3d0000);
+	stream.stop();
+	expect(0xfc000000);
+	stream.configure(false,1);
+	stream.start(true);
+	expect(0xfb000000);
+	CHECK(!stream.due(false) && stream.due(true));
+	for (int i=0;i<300;++i) stream.tick();
+	CHECK(stream.overflowed() && !stream.overflowed());
+	for (int i=0;i<256;++i) expect(0xf8000000);
+	CHECK(!stream.pop(msg));
+
+	// With note-off suppression, ending the song still silences every key.
+	route[0]={1,0,1};
+	stream.note(0,route,1,49,255,false);
+	stream.note(0,route,0,50,255,false);
+	expect(0x903c7f00);
+	expect(0x903d7f00);
+	stream.stop();
+	expect(0xfc000000);
+	expect(0x803d0000);
+	expect(0);
+	CHECK(!stream.pop(msg));
+
+	MidiStream inputOnly(true,false,2);
+	inputOnly.start();
+	inputOnly.pulse();
+	inputOnly.stop();
+	inputOnly.pulse();
+	inputOnly.start(true);
+	CHECK(!inputOnly.due(true));
+	inputOnly.pulse();
+	CHECK(inputOnly.due(false));
+	inputOnly.tick();
+	CHECK(!inputOnly.pop(msg));
+
+	for (bool externalOnly : {false,true}) {
+		Fixture b(1);
+		b[68]=3; b[69]=8;
+		if (externalOnly) b.dword(868,0);
+		XModule m;
+		CHECK(b.load(m)==MP_OK);
+		CHECK(m.header.med.midi[0].channel==3 && m.header.med.midi[0].preset==8);
+		m.header.med.midi[0].suppressOff=1;
+		convertForEditor(m,"milkyplay-midi.xm");
+		const char *out="milkyplay-midi.med";
+		reserveOutput(out);
+		CHECK(m.saveMEDModule(out)==MP_OK);
+		CHECK(m.loadModule(out)==MP_OK);
+		std::remove(out);
+		auto &r=m.header.med.midi[0];
+		CHECK(r.channel==3 && r.preset==8 && r.suppressOff==1);
+		CHECK((m.header.smpnum==0)==externalOnly);
+		r.suppressOff=0;
+		struct Output : Paula {
+			BlockTiming beginBlock(const TXMHeader *,unsigned,mp_uint32 &) override { return {1,true}; }
+		} output;
+		MixerProxyHardwareOut proxy(4,&output);
+		MidiStream midi(true,true,1);
+		PlayerSTD player(22050);
+		player.setMidiStream(&midi);
+		player.setBufferSize(512);
+		CHECK(player.startPlaying(&m)==MP_OK);
+		midi.start();
+		auto mix=[&]() {
+			CHECK(proxy.lock(512,8));
+			player.mix(&proxy);
+			proxy.unlock(NULL);
+		};
+		mix();
+		CHECK(midi.pop(msg) && msg==0xfa000000 && !midi.pop(msg));
+		midi.pulse();
+		mix();
+		CHECK(midi.pop(msg) && msg==0xf8000000);
+		CHECK(midi.pop(msg) && msg==0xc2070000);
+		CHECK(midi.pop(msg) && (msg>>16)==0x9230);
+		mix();
+		CHECK(!midi.pop(msg));
+		player.stopPlaying();
+	}
+}
+
 void testClassicMeters()
 {
 	using namespace MUIInterface;
@@ -1593,6 +1709,7 @@ int main(int argc, char **argv)
 	testMEDRange();
 	testMEDHoldDecay();
 	testClassicTempo();
+	testMidi();
 	testClassicMeters();
 	for (unsigned flags=0;flags<8;++flags) testMEDPlayFlags(flags&1,flags&2,flags&4);
 	testPaulaSplit();

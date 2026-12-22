@@ -39,6 +39,7 @@
 #include "XMFile.h"
 #include "SamplePool.h"
 #include "MEDSynth.h"
+#include "MidiRoute.h"
 #include "MEDNotation.h"
 #include <vector>
 
@@ -77,6 +78,7 @@ struct MEDSettings
 	bool filterOn, decimalVolume, slideFirstTick;
 	mp_uword colors[8];
 	MEDHoldDecay sampleGate[63];
+	MidiRoute midi[63];
 	MEDNotation notation;
 
 	enum { maxBPM = 624 };

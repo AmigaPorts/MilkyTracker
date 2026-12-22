@@ -193,6 +193,7 @@ public:
 	                   const MEDProgram::Table &waveform,unsigned hold,unsigned decay,
 	                   MEDProgram::Type type=MEDProgram::Type::Automatic);
 	bool editMEDWaveBank(int index,TXMSample &base,MEDWaveEdit op,unsigned pos,unsigned arg);
+	bool setMidiRoute(int index,MidiRoute route);
 	bool setMEDWave(int index,TXMSample &base,unsigned number,const struct MEDWave &wave);
 	bool setMEDHoldDecay(int index,TXMSample &base,MEDHoldDecay gate);
 	void reloadCurrentPattern();

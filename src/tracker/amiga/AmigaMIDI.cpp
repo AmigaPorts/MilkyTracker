@@ -1,0 +1,139 @@
+#include "AmigaMIDI.h"
+#include "PlayerController.h"
+#include "MidiStream.h"
+#include <new>
+#include <cstring>
+#include <proto/exec.h>
+#include <midi/camd.h>
+#include <midi/mididefs.h>
+#include <proto/camd.h>
+
+struct Library *CamdBase=NULL;
+
+namespace {
+MidiNode *node=NULL;
+MidiLink *receiver=NULL,*sender=NULL;
+bool external=false;
+unsigned clockDivisor=0;
+unsigned char sounding[16][16]={};
+
+MidiLink *linkTo(const char *cluster,LONG direction)
+{
+	TagItem tags[]={{MLINK_Location,(ULONG)cluster},{TAG_DONE,0}};
+	return AddMidiLinkA(node,direction,tags);
+}
+
+void transmit(unsigned msg)
+{
+	unsigned status=msg>>24,key=(msg>>16)&127;
+	auto &bits=sounding[status&15][key/8];
+	if ((status&240)==MS_NoteOn) bits|=1<<(key%8);
+	if ((status&240)==MS_NoteOff) bits&=~(1<<(key%8));
+	PutMidi(sender,msg);
+}
+
+void silence()
+{
+	// Never send a blanket All Notes Off to unrelated CAMD clients.
+	for (unsigned ch=0;ch<16;++ch)
+		for (unsigned k=0;k<128;++k)
+			if (sounding[ch][k/8]&(1<<(k%8)))
+				transmit(((MS_NoteOff+ch)<<24)|(k<<16));
+}
+
+void drain(MidiStream &stream)
+{
+	if (!sender) return;
+	unsigned msg;
+	while (stream.pop(msg)) {
+		if (msg) transmit(msg);
+		else silence();
+	}
+	if (stream.overflowed()) {
+		if (stream.divisor) transmit(unsigned(MS_Stop)<<24);
+		silence();
+	}
+}
+}
+
+const char *AmigaMIDI::open(const char *input,const char *output,bool syncIn,unsigned divisor)
+{
+	if (syncIn && !input) return "SYNCIN requires MIDIIN.";
+	if (divisor && !output) return "SYNCOUT requires MIDIOUT.";
+	if (input && output && !std::strcmp(input,output)) return "Choose separate MIDIIN and MIDIOUT clusters.";
+	if (!input && !output) return NULL;
+	CamdBase=OpenLibrary("camd.library",37);
+	if (!CamdBase) return "Could not open camd.library v37 or newer.";
+	TagItem tags[]={{MIDI_Name,(ULONG)"MilkyTracker"},{MIDI_MsgQueue,256},{TAG_DONE,0}};
+	node=CreateMidiA(tags);
+	if (!node) return "Could not create the MilkyTracker CAMD node.";
+	if (input && !(receiver=linkTo(input,MLTYPE_Receiver))) return "Could not connect MIDIIN.";
+	if (output && !(sender=linkTo(output,MLTYPE_Sender))) return "Could not connect MIDIOUT.";
+	external=syncIn;
+	clockDivisor=divisor;
+	return NULL;
+}
+
+AmigaMIDI::~AmigaMIDI()
+{
+	if (sender) { silence(); RemoveMidiLink(sender); sender=NULL; }
+	if (receiver) { RemoveMidiLink(receiver); receiver=NULL; }
+	if (node) { DeleteMidi(node); node=NULL; }
+	if (CamdBase) { CloseLibrary(CamdBase); CamdBase=NULL; }
+}
+
+MidiStream *AmigaMIDI::createStream()
+{
+	return node ? new MidiStream(external,sender!=NULL,clockDivisor) : NULL;
+}
+
+void AmigaMIDI::closeStream(MidiStream *stream)
+{
+	if (!stream) return;
+	stream->stop();
+	drain(*stream);
+	delete stream;
+}
+
+bool AmigaMIDI::configure(PlayerController &player,bool input,unsigned divisor)
+{
+	auto *stream=player.midiStream();
+	if (!stream || (input && !receiver) || (divisor && !sender) || divisor>24) return false;
+	player.stop();
+	drain(*stream);
+	stream->configure(input,divisor);
+	external=input;
+	clockDivisor=divisor;
+	return true;
+}
+
+bool AmigaMIDI::service(PlayerController &player,void *context,NoteHandler handler)
+{
+	auto *stream=player.midiStream();
+	if (!stream) return false;
+	drain(*stream);
+	if (!receiver) return false;
+	bool changed=false;
+	MidiMsg msg;
+	for (unsigned i=0;i<256 && GetMidi(node,&msg);++i) {
+		const int op=msg.mm_Status&240;
+		if (op==MS_NoteOn || op==MS_NoteOff) {
+			int pitch=msg.mm_Data1-11;
+			if (pitch<1 || pitch>96) continue;
+			handler(context,pitch,op==MS_NoteOff ? 0 : (msg.mm_Data2*255+63)/127);
+			changed=true;
+		} else if (stream->clockIn) {
+			switch (msg.mm_Status) {
+			case MS_Clock: stream->pulse(); break;
+			case MS_Start: player.startMidiSong(); changed=true; break;
+			case MS_Continue: player.continuePlaying(); changed=true; break;
+			case MS_Stop: player.stop(); changed=true; break;
+			}
+		}
+	}
+	if (GetMidiErr(node)) {
+		player.stop();
+		changed=true;
+	}
+	return changed;
+}

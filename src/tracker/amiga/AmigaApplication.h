@@ -135,6 +135,7 @@ private:
     pp_int32                verticalBlank();
 public:
     int                     start();
+    void                    serviceMidi();
     void                    loop();
     int                     stop();
 

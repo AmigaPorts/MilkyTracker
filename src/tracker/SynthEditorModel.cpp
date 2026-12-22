@@ -3,6 +3,10 @@
 #include "MEDWaveEditor.h"
 #include "MEDWaveBank.h"
 #include "PlayerMaster.h"
+#ifdef MILKY_CAMD
+#include "amiga/AmigaMIDI.h"
+#include "MidiStream.h"
+#endif
 #include "PPSystem.h"
 #include "ModuleEditor.h"
 #include "SampleEditor.h"
@@ -26,7 +30,11 @@ const char *SynthEditorModel::label(int mode)
 {
 	static const char *labels[]={"MilkySynth FM","MilkySynth Cycle","MilkySynth Sonant","MilkySynth UNZ",
 	                             "MED volume table","MED waveform table","MED table tools",
-	                             "MED wave bank","MED wave tools","MED wave shapes","MED instrument type"};
+	                             "MED wave bank","MED wave tools","MED wave shapes","MED instrument type","MIDI routing"
+#ifdef MILKY_CAMD
+	                             ,"MIDI sync"
+#endif
+	};
 	return mode>=0 && mode<ModeCount ? labels[mode] : "";
 }
 
@@ -34,9 +42,17 @@ SynthEditorModel::SynthEditorModel(ModuleEditor &doc,PlayerMaster &audio) :
 	module(doc),master(audio),editor(*doc.getSampleEditor()),selected(FM),current(0),
 	instrument(doc.getCurrentInstrumentIndex()),values(),tables(),hold(0),decay(0),waves(1),existing(false)
 {
+#ifdef MILKY_CAMD
+	auto *controller=doc.getPlayerController();
+	if (controller && controller->midiStream()) {
+		syncIn=controller->midiStream()->clockIn;
+		clockDiv=controller->midiStream()->divisor;
+	}
+#endif
 	Synth &s=*editor.getSynth();
 	TXMSample *sample=editor.getSample();
 	XModule &m=*doc.getModule();
+	if (instrument>=0 && instrument<63) midi=m.header.med.midi[instrument];
 	const MEDProgram *program=m.medBank && sample ? m.medBank->find(instrument+1,*sample) : NULL;
 	if (program) {
 		existing=true;
@@ -118,6 +134,21 @@ void SynthEditorModel::selectWave(int index)
 
 SynthEditorModel::Field SynthEditorModel::toolField(int row) const
 {
+#ifdef MILKY_CAMD
+	if (selected==MidiSync) {
+		if (!row) return {"Follow clock",0,1,syncIn,false};
+		if (row==1) return {"Out div (0 off)",0,24,clockDiv,false};
+		return {};
+	}
+#endif
+	if (selected==MidiRouting) {
+		switch (row) {
+		case 0: return {"Channel (0 off)",0,16,midi.channel,false};
+		case 1: return {"Preset (0 none)",0,128,midi.preset,false};
+		case 2: return {"Suppress off",0,1,midi.suppressOff!=0,false};
+		default: return {};
+		}
+	}
 	if (!existing || selected==InstrumentType) return {};
 	if (selected==TableTools)
 		return !row ? Field{"Table address",0,127,tableRow,true} : Field{};
@@ -141,6 +172,7 @@ SynthEditorModel::Field SynthEditorModel::toolField(int row) const
 
 int SynthEditorModel::pages() const
 {
+	if (selected>=MidiRouting) return 1;
 	if (selected==InstrumentType) return 2;
 	if (selected==BankTools) return BankCount;
 	if (selected==RangeTools) return RangeCount;
@@ -219,6 +251,19 @@ void SynthEditorModel::change(int row,int value)
 	Field f=field(row);
 	if (!*f.name || value<f.min || value>f.max || value==f.value) return;
 	resetArmed=false;
+#ifdef MILKY_CAMD
+	if (selected==MidiSync) {
+		if (!row) syncIn=value;
+		else clockDiv=value;
+		return;
+	}
+#endif
+	if (selected==MidiRouting) {
+		if (!row) midi.channel=value;
+		else if (row==1) midi.preset=value;
+		else midi.suppressOff=value;
+		return;
+	}
 	if (selected==TableTools) { tableRow=value; return; }
 	if (waveTools()) {
 		if (!row) selectWave(value);
@@ -247,7 +292,19 @@ void SynthEditorModel::change(int row,int value)
 
 void SynthEditorModel::describe(char *text,unsigned size) const
 {
-	if (selected>=TableTools && selected!=InstrumentType && !existing)
+#ifdef MILKY_CAMD
+	if (selected==MidiSync) {
+		snprintf(text,size,"Clock in %s / out %s",syncIn?"on":"off",
+			!clockDiv?"off":clockDiv==1?"normal":clockDiv==2?"half speed":"divided");
+		return;
+	}
+#endif
+	if (selected==MidiRouting) {
+		auto *s=editor.getSample();
+		const char *local=existing ? "MED synth" : s && s->sample ? "Sample" : "";
+		snprintf(text,size,"%s%s%s",local,*local && midi.channel ? " + " : "",
+			midi.channel ? "MIDI" : *local ? "" : "MIDI off");
+	} else if (selected>=TableTools && selected!=InstrumentType && !existing)
 		snprintf(text,size,"Apply a MED program first.");
 	else if (selected>=TableTools)
 		snprintf(text,size,"%s  /  %d of %d",toolName(),current+1,pages());
@@ -366,8 +423,18 @@ const char *SynthEditorModel::applyTool(TXMSample &base)
 
 const char *SynthEditorModel::apply()
 {
+#ifdef MILKY_CAMD
+	if (selected==MidiSync) {
+		auto *controller=module.getPlayerController();
+		if (!controller || !controller->midiStream()) return "Start MilkyTracker with CAMD.";
+		return AmigaMIDI::configure(*controller,syncIn,clockDiv) ? NULL : "Check MIDIIN and MIDIOUT.";
+	}
+#endif
+	if (module.getCurrentInstrumentIndex()!=instrument) return "Select an instrument first.";
+	if (selected==MidiRouting)
+		return module.setMidiRoute(instrument,midi) ? NULL : "Use an instrument from 1 to 63.";
 	TXMSample *sample=editor.getSample();
-	if (!sample || module.getCurrentInstrumentIndex()!=instrument) return "Select an instrument first.";
+	if (!sample) return "Select a sample first.";
 	if (live()) {
 		if (!sample->sample || !sample->samplen) return "Generate or load wave zero first.";
 		if (selected>=TableTools && selected!=InstrumentType) return applyTool(*sample);

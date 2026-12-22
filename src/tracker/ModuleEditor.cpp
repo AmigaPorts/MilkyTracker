@@ -264,6 +264,17 @@ bool ModuleEditor::editMEDWaveBank(int index,TXMSample &base,MEDWaveEdit op,unsi
 	return applied;
 }
 
+bool ModuleEditor::setMidiRoute(int index,MidiRoute route)
+{
+	if (index<0 || index>=63 || index>=getNumInstruments() || route.channel>16 || route.preset>128)
+		return false;
+	enterCriticalSection();
+	module->header.med.midi[index]=route;
+	leaveCriticalSection();
+	changed=true;
+	return true;
+}
+
 // Keep the sample identity stable for the MED bank and for active voices.
 // Never treat the PCM part of a hybrid as a short synth waveform.
 bool ModuleEditor::setMEDWave(int index,TXMSample &base,unsigned number,const MEDWave &wave)
@@ -1519,7 +1530,10 @@ void ModuleEditor::freeInstrument()
 	enterCriticalSection();
 
 	TEditorInstrument& removed = instruments[--module->header.insnum];
-	if (module->header.insnum<63) module->header.med.sampleGate[module->header.insnum]={};
+	if (module->header.insnum<63) {
+		module->header.med.sampleGate[module->header.insnum]={};
+		module->header.med.midi[module->header.insnum]={};
+	}
 	for (mp_sint32 j = 0; j < 16; j++)
 		removed.usedSamples[j] = -1;
 
@@ -1551,7 +1565,10 @@ bool ModuleEditor::insertXIInstrument(mp_sint32 index, const XIInstrument* ins)
 
 	instruments[index].instrument->samp = ins->numsamples;
 
-	if (index<63) module->header.med.sampleGate[index]=ins->medGate;
+	if (index<63) {
+		module->header.med.sampleGate[index]=ins->medGate;
+		module->header.med.midi[index]=ins->midi;
+	}
 	memcpy(&module->venvs[instruments[index].volumeEnvelope], const_cast<TEnvelope*>(&ins->venv), sizeof(ins->venv));
 	memcpy(&module->penvs[instruments[index].panningEnvelope], const_cast<TEnvelope*>(&ins->penv), sizeof(ins->penv));
 
@@ -1686,7 +1703,10 @@ XIInstrument* ModuleEditor::extractXIInstrument(mp_sint32 index)
 
 	ins->numsamples = 16;
 
-	if (index<63) ins->medGate=module->header.med.sampleGate[index];
+	if (index<63) {
+		ins->medGate=module->header.med.sampleGate[index];
+		ins->midi=module->header.med.midi[index];
+	}
 	memcpy(&ins->venv, &module->venvs[instruments[index].volumeEnvelope], sizeof(ins->venv));
 	memcpy(&ins->penv, &module->penvs[instruments[index].panningEnvelope], sizeof(ins->penv));
 

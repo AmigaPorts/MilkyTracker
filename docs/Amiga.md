@@ -145,7 +145,8 @@ first or last page.
 * SLIST reads `MED_paths` from the current directory, falling back to
   `S:MED_paths`. Save edits with >CD or >S: respectively. A sample entry
   can include `::start/length` in bytes for a forward loop. MIDI suffixes
-  are preserved in the index. MIDI playback is still pending.
+  are preserved in the index. Loading a sample from the index does not
+  assign its MIDI route.
 
 | Classic control | Action |
 | --- | --- |
@@ -426,7 +427,59 @@ MilkyTracker RTG HYBRID Work:Modules/Studio.med
   25 writes and how often the other write had already finished. DMA mask
   `f` indicates all four legacy Paula channels are enabled.
 
+### CAMD MIDI on AmigaOS 3.x
+
+The 68k frontends open `camd.library` v37 or newer only when you request
+MIDI. Use `CAMD` for the two clusters `MilkyTracker.in` and
+`MilkyTracker.out`. Connect a sequencer to those clusters or specify
+existing cluster names using `MIDIIN` and `MIDIOUT`. You can enable just
+one direction. Keep input and output separate to avoid feedback.
+
+```text
+MilkyTracker MUI CAMD SYNCIN SYNCOUT CLOCKDIV=2 Work:Modules/Song.med
+MilkyTracker OCTAMED MIDIIN=Keys.in MIDIOUT=Rack.out SYNCOUT
+MilkyTracker PLANAR MIDIOUT=Rack.out
+```
+
+Incoming notes use the selected instrument. Standard and classic MUI
+audition one key at a time on the cursor track and enter notes when
+editing is enabled. PPUI uses its existing keyboard input path.
+In the shared synth dialog, choose **MIDI routing** and apply a channel
+from 1 to 16. Use an empty instrument for MIDI alone or a sample or MED
+synth to play both. Channel 0 disables output. Presets 1 through 128 send
+programs 0 through 127. Preset 0 leaves the current program alone.
+**Suppress off** defers normal note releases until transport stop.
+These settings are stored in MED instrument slots 1 through 63. XM export
+does not retain them.
+
+Open the dialog via **Sample → Synth** in PPUI, **Instr → Synth** in
+standard MUI or Shift-click **SYNTH** in classic MUI. **MIDI sync**
+changes the session's clock settings using the ports opened at launch.
+Applying these settings stops playback.
+
+* `SYNCIN` waits for MIDI Start and follows incoming clocks, one tracker
+  tick per pulse. Stop saves the current row. Continue resumes at that row.
+* `SYNCOUT` sends transport and one timing clock per tracker tick. At six
+  ticks per row and four rows per quarter this gives 24 pulses per quarter.
+  `CLOCKDIV=2` sends every second pulse. Values 1 through 24 enable output
+  at the chosen divisor. In the dialog, 0 disables clock output.
+
+CAMD runs on the application task. The audio callback queues events for
+delivery, so slow frames can add jitter. Continue does not preserve the
+position within a row. MIDI-specific MED effects and Ableton Link remain
+unimplemented.
+
 ### Build the 68k executables
+
+`AMIGA_CAMD` defaults to ON. It needs CMake 3.19 or later, Git, the SDK
+MIDI headers and the host `sfdc` tool. CPM 0.43.2 fetches the packages
+listed in `package-lock.cmake`. CMakeAmigaCommon generates the CAMD
+client headers from `src/tracker/amiga/sfd/camd.sfd` in the build tree.
+The first configure needs network access or a populated CPM cache.
+The default cache is `external/`. Set `CPM_SOURCE_CACHE` to an absolute
+writable directory for a shared cache or a read-only source checkout.
+Build the `write-licenses` target for `third_party.txt`. Use
+`-DAMIGA_CAMD=OFF` to skip CAMD and its build dependencies.
 
 Use the [amigadev/crosstools images](https://hub.docker.com/r/amigadev/crosstools)
 and the SDK's CMake toolchain. The following Bash commands extract the
@@ -658,8 +711,8 @@ The following limitations still apply.
 * Hold extensions, unusual table commands,
   timing and pitch can still differ from the original player. The XM
   conversion can drop extra command pages and trailing unused blocks.
-* The loader does not implement MMDC packing, linked subsongs, external
-  MIDI instruments, SoundStudio echo or all extended effects. MED export
+* The loader does not implement MMDC packing, linked subsongs,
+  SoundStudio echo or all extended effects. MED export
   cannot reconstruct stereo sample pairs.
 
 ### Sources and verification

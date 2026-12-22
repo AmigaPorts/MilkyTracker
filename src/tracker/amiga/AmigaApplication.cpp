@@ -9,6 +9,10 @@
 #include "PPSystem_Amiga.h"
 #include "PPPath_Amiga.h"
 #include "PlayerMaster.h"
+#include "PlayerController.h"
+#ifdef MILKY_CAMD
+#include "AmigaMIDI.h"
+#endif
 #include "../../milkyplay/drivers/amiga/AudioDriver_Paula.h"
 #include "../../milkyplay/drivers/amiga/AudioDriver_AHI.h"
 #include "../../milkyplay/drivers/amiga/AudioDriver_Arne.h"
@@ -126,6 +130,21 @@ AudioDriverInterface * AmigaApplication::createAudioDriver()
     return NULL;
 }
 
+void AmigaApplication::serviceMidi()
+{
+#ifdef MILKY_CAMD
+	if (!tracker || !tracker->playerController || !tracker->playerController->midiStream()) return;
+	globalMutex->lock();
+	AmigaMIDI::service(*tracker->playerController,tracker,[](void *context,int note,int volume) {
+		auto &doc=*static_cast<Tracker *>(context);
+		// The PPUI keyboard entry point takes a zero-based pitch.
+		if (volume) doc.sendNoteDown(note-1,volume);
+		else doc.sendNoteUp(note-1);
+	});
+	globalMutex->unlock();
+#endif
+}
+
 void AmigaApplication::raiseEventSynchronized(PPEvent * event)
 {
     if(!tracker || !trackerScreen)
@@ -154,10 +173,12 @@ int AmigaApplication::load(char * loadFile)
 	PPEvent eventDrop(eFileDragDropped, &strPtr, sizeof(PPSystemString*));
 	raiseEventSynchronized(&eventDrop);
 
-    // And confirm
-    pp_uint16 chr[3] = {VK_RETURN, 0, 0};
-    PPEvent eventConfirm(eKeyDown, &chr, sizeof(chr));
-    raiseEventSynchronized(&eventConfirm);
+    // Return also starts playback. With external sync, wait for MIDI Start.
+    if (!tracker->playerController->followsMidiClock() || trackerScreen->getModalControl()) {
+        pp_uint16 chr[3] = {VK_RETURN, 0, 0};
+        PPEvent eventConfirm(eKeyDown, &chr, sizeof(chr));
+        raiseEventSynchronized(&eventConfirm);
+    }
 
     // Restore path
     path.change(newCwd);
@@ -433,6 +454,7 @@ AmigaApplication::loop()
     while(running) {
 		ULONG signal = Wait(vbMask | portMask);
 
+        serviceMidi();
         // Prebuffering audio has first priority
         if(signal & vbMask) {
             AudioDriverInterface_Amiga * driverInterface = (AudioDriverInterface_Amiga *) tracker->playerMaster->getCurrentDriver();
