@@ -9,7 +9,6 @@
 #include "Seperator.h"
 #include "PPUIConfig.h"
 #include "Font.h"
-#include <algorithm>
 #include <cassert>
 
 PPUIControlPanel::PPUIControlPanel(PPScreen *s,EventListenerInterface *events,int base,const PPColor *color)
@@ -43,9 +42,7 @@ void PPUIControlPanel::create(const Item &item)
 		field->setFont(font ? font : PPFont::getFont(PPFont::FONT_TINY));
 		field->showSelection(false);
 		field->setSingleButtonClickEdit(true);
-		// Leave room for the caret inside the classic field's two-pixel borders.
-		const int columns=(item.width-4)/int(field->getFont()->getCharWidth());
-		field->setMaxEditSize(item.style&ClassicBevel ? std::max(1,columns-1) : item.width/4);
+		if (!(item.style&ClassicBevel)) field->setMaxEditSize(item.width/4);
 		field->addItem(item.text);
 		control=field;
 		break;

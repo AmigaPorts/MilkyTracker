@@ -260,7 +260,10 @@ int main()
 		{EditPage,AuditionRow,54,58},{EditPage,AdvanceUp,78,57},{EditPage,AdvanceDown,101,57},
 		{EditPage,AdvanceTrackRight,122,57},{EditPage,AdvanceTrackLeft,146,57},
 		{EditPage,AdvanceFieldRight,173,57},{EditPage,AdvanceFieldLeft,197,57},
-		{BlockPage,MoreLines,407,34},{EditPage,PickNote,264,57},
+		{BlockPage,FewerLines,387,34},{BlockPage,MoreLines,407,34},
+		{BlockPage,TenFewerLines,427,34},{BlockPage,TenMoreLines,447,34},
+		{BlockPage,Width4,342,23},{BlockPage,Width16,441,23},
+		{BlockPage,SplitBlock,390,56},{BlockPage,JoinBlock,431,56},{EditPage,PickNote,264,57},
 		{InstrumentPage,InstrumentMidi,330,23},{InstrumentPage,FineUp,301,41},
 		{MiscPage,ResetColors,180,28},{VolumePage,TrackDown1,107,56},
 		{TransposePage,PlayTransposeUp,418,45},{RangePage,RangeCancel,201,45}
@@ -269,6 +272,37 @@ int main()
 		commands.base=0x20000+(i-PlayPage)*0x1000;
 		PPUIMEDPage page(&screen,host,&commands,Action(i),commands.base);
 		screen.paint();
+		if (i==BlockPage) {
+			// v4 hunk 9+$71c and +$748. Both fields have a recessed frame.
+			CHECK(display.pixel(334,29)==light && display.pixel(335,29)==shadow);
+			CHECK(display.pixel(88,41)==light && display.pixel(89,41)==shadow);
+			for (int k=0;k<4;++k) {
+				const auto &background=*key(commands.base+FewerLines+k)->getColor();
+				for (int y=0;y<7;++y) for (int x=0;x<8;++x) {
+					const int dx=(k&1) ? 7-x : x;
+					const int inset=std::abs(y-3);
+					const bool ink=k<2 ? dx>=2*inset : dx%4>=inset;
+					CHECK(display.pixel(384+20*k+x,31+y)==(ink ? arrowInk : background));
+				}
+			}
+			page.number(SetBlockRows,256);
+			auto *field=static_cast<PPListBox *>(page.find(SetBlockRows));
+			click(354,33);
+			CHECK(field->isEditing());
+			auto send=[&](pp_uint16 code,EEventDescriptor id=eKeyDown) {
+				PPEvent event(id,&code,sizeof(code));
+				field->dispatchEvent(&event);
+			};
+			send(VK_END);
+			send(VK_BACK);
+			send('X',eKeyChar);
+			CHECK(!std::strcmp(field->getItem(0),"25"));
+			send(VK_HOME);
+			send('1',eKeyChar);
+			CHECK(!std::strcmp(field->getItem(0),"125"));
+			send(VK_ESCAPE);
+			CHECK(!field->isEditing() && !std::strcmp(field->getItem(0),"256"));
+		}
 		if (i==EditPage) {
 			// The nine touching octave buttons each own a 17 x 12 bevel.
 			for (int k=0;k<9;++k) {

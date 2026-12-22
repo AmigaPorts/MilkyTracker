@@ -1279,6 +1279,13 @@ void PPListBox::placeCursorAtStart()
 {
 	if (items->size())
 	{
+		// Moving within an open edit must preserve the value for Escape
+		// and for the change comparison on Return.
+		if (selectionIndex == 0 && isEditing())
+		{
+			columnSelectionStart = 0;
+			return;
+		}
 		selectionIndex = 0;
 		columnSelectionStart = 0;
 

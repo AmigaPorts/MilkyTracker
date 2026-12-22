@@ -249,7 +249,7 @@ struct Command
 		const unsigned index=editor->getCurrentPatternIndex();
 		if (index>=m.header.patnum) return;
 		auto &p=m.phead[index];
-		const unsigned width=p.medTracks ? std::min<unsigned>(p.medTracks,m.header.channum) : m.header.channum;
+		const unsigned width=BlockEditor::trackCount(p,m.header.channum);
 		const unsigned channel=edit.getCursor().channel, row=edit.getCursor().row;
 		if (action==FreeBuffer) { state.blockBuffer.clear(); return; }
 		if (action==SetFactor) {
@@ -340,7 +340,7 @@ struct Command
 		}
 		auto *p=edit.getPattern();
 		if (!p || !p->patternData || !p->rows) return;
-		const int tracks=std::min<int>(editor->getNumChannels(),p->channum);
+		const int tracks=BlockEditor::trackCount(*p,editor->getNumChannels());
 		if (tracks<1 || cursor.channel<0 || cursor.channel>=tracks) return;
 		auto &selection=edit.getSelection();
 		if (action==RangeSelectTrack || action==RangeSelectBlock) {

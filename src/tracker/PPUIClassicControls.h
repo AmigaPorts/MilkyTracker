@@ -2,6 +2,7 @@
 #define TRACKER_PPUI_CLASSIC_CONTROLS_H
 
 #include "TrackerUI.h"
+#include "MEDPlayLayout.h"
 #include "ClassicGlyphs.h"
 #include "MEDStaff.h"
 #include "Container.h"
@@ -12,6 +13,7 @@
 #include "Screen.h"
 #include "StaticText.h"
 #include "ListBox.h"
+#include "VirtualKeys.h"
 #include "PPUIConfig.h"
 #include <algorithm>
 
@@ -202,9 +204,33 @@ public:
 // Keep the normal editable field and its caret while typing.
 class Entry final : public PPListBox
 {
+	MEDNumberField field;
+	bool inset;
 public:
 	Entry(int id,PPScreen *screen,EventListenerInterface *events,const U::Item &item)
-		:PPListBox(id,screen,events,PPPoint(item.x,item.y),PPSize(item.width,item.height),false,true,false) {}
+		:PPListBox(id,screen,events,PPPoint(item.x,item.y),PPSize(item.width,item.height),false,true,false),
+		 field(item),inset(item.style&U::InsetFrame)
+	{
+		setMaxEditSize(field.digits);
+	}
+	pp_int32 dispatchEvent(PPEvent *event) override
+	{
+		if (isEditing() && event->getID()==eKeyChar && event->getDataSize()) {
+			const auto code=event->getDataSize()==1 ? *static_cast<const pp_uint8 *>(event->getDataPtr()) :
+			                *static_cast<const pp_uint16 *>(event->getDataPtr());
+			if (code<'0' || code>'9') return 0;
+		}
+		if (isEditing() && event->getID()==eKeyDown && event->getDataSize()>=sizeof(pp_uint16)) {
+			switch (*static_cast<const pp_uint16 *>(event->getDataPtr())) {
+			case VK_HOME: placeCursorAtStart(); break;
+			case VK_END: placeCursorAtEnd(); break;
+			default: return PPListBox::dispatchEvent(event);
+			}
+			parentScreen->paintControl(this);
+			return 0;
+		}
+		return PPListBox::dispatchEvent(event);
+	}
 	void paint(PPGraphicsAbstract *g) override
 	{
 		if (!isVisible()) return;
@@ -212,10 +238,10 @@ public:
 		g->setRect(location.x,location.y,location.x+size.width,location.y+size.height);
 		g->setColor(TrackerConfig::colorThemeMain);
 		g->fill();
-		bevel(*g,location,size,false);
+		bevel(*g,location,size,inset);
 		g->setColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
 		g->setFont(getFont());
-		if (getNumItems()) g->drawString(getItem(0),location.x+2,location.y+size.height-1-getFont()->getCharHeight());
+		if (getNumItems()) g->drawString(getItem(0),location.x+field.left,location.y+field.top);
 	}
 };
 
@@ -226,7 +252,7 @@ class Button final : public PPButton
 public:
 	Button(int id,PPScreen *screen,EventListenerInterface *events,const U::Item &item)
 		:PPButton(id,screen,events,PPPoint(item.x,item.y),PPSize(item.width,item.height),false),style(item.style),
-		 symbol(item.id-TrackerActions::AuditionRow) {}
+		 symbol(item.id-(style&U::LengthIcon ? TrackerActions::FewerLines : TrackerActions::AuditionRow)) {}
 
 	void paint(PPGraphicsAbstract *g) override
 	{
@@ -251,11 +277,14 @@ public:
 		if (style&U::Padded) bevel(*g,PPPoint(x+2,y+1),PPSize(w-4,h-2),false);
 		else if (!row) bevel(*g,location,size,style&U::InsetFrame);
 		g->setColor(row || active ? TrackerConfig::colorPatternEditorNote : *getTextColor());
-		if (style&U::AdvanceIcon) {
+		if (style&(U::AdvanceIcon|U::LengthIcon)) {
+			const bool length=style&U::LengthIcon;
+			const int width=length ? 8 : 18;
 			for (int j=0;j<7;++j) {
-				const auto bits=ClassicGlyphs::advanceRow(symbol,j);
-				for (int i=0;i<18;++i)
-					if (bits&(0x80000000UL>>i)) g->setPixel(x+(w-18)/2+i,y+(h-7)/2+j);
+				const unsigned long bits=length ? (unsigned long)ClassicGlyphs::lengthRow(symbol,j)<<24 :
+				                         ClassicGlyphs::advanceRow(symbol,j);
+				for (int i=0;i<width;++i)
+					if (bits&(0x80000000UL>>i)) g->setPixel(x+(w-width)/2+i,y+(h-7)/2+j);
 			}
 		} else if (style&U::MusicIcon) {
 			for (int k=0;k<4;++k)

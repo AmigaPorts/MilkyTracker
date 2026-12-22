@@ -284,7 +284,7 @@ first or last page.
 | CH.MODE, HQ | Select the classic 4–8 voice Paula mode or toggle higher split sample rate while stopped |
 | Octave pair, E, SP, CHRD | Cycle the octave pair, toggle editing, toggle the row step or advance across tracks while entering a chord |
 | Channel switches | Mute individual tracks. The first row controls tracks 0–7, the second 8–F |
-| BLOCK → TRKS | Set this block to 4, 8, 12 or 16 tracks. Reducing the width asks before deleting populated cells |
+| BLOCK → TRKS | Set this block to 4, 8, 12 or 16 tracks. The channel switches, cursor and RANGE selection follow this width. Reducing the width asks before deleting populated cells |
 | VOL | Select a track in the two rows of eight levels. The left field changes that track, the right field changes the whole song. Type a level and press Return, or use single arrows for one step and double arrows for ten |
 | MISC | Pick one of eight colours and adjust the RGB sliders. RES restores defaults. UNDO restores the colours from when you entered MISC |
 | MISC → H>B | Show B in note names. Switch it off for H |

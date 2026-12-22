@@ -10,6 +10,19 @@ TrackerUI::Item medToolbarPanel();
 TrackerUI::Item medPageKey(int index);
 TrackerUI::Item medMuteKey(int channel);
 
+// The v4 numeric fields sit inside the frame. Their text baseline and
+// capacity are independent of the platform's preferred control height.
+struct MEDNumberField {
+	int left,top,width,digits;
+	explicit MEDNumberField(const TrackerUI::Item &item)
+	{
+		left=item.style&TrackerUI::Padded ? 4 : 2;
+		top=item.height-9;
+		width=item.width-2*left;
+		digits=item.id==TrackerActions::SetBlockRows ? 4 : 2;
+	}
+};
+
 struct MEDPlayView {
 	TempoReadout link;
 	unsigned char orders[256];

@@ -44,7 +44,9 @@ The Fairlight test compared the 640×64 PLAY toolbar in Linux PPUI and
 68040 MUI in FS-UAE. With matching octave and spacing, all pixels matched
 by colour role in 49 states, including all 32 tick settings. EDIT matched
 in 41 comparisons covering octave pairs, advance directions, keypad
-modes, program keys, track switches, entry and spacing. Both backends
+modes, program keys, track switches, entry and spacing. BLOCK matched
+in 36 comparisons including mixed track counts, row length changes,
+clipboard operations, marks and block insertion. Both backends
 use the [same octave rules](../src/tracker/MEDShortcuts.h) for samples
 and MIDI instruments. The tests compared native bitplanes with the
 PPUI framebuffer. They cover the toolbar

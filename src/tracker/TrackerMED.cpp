@@ -411,7 +411,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 		const auto &m=*doc.getModule();
 		const auto &h=m.header;
 		const auto *pattern=edit.getPattern();
-		const int width=pattern && pattern->medTracks ? pattern->medTracks : h.channum;
+		const int width=tracks();
 		const int bank=state.firstTrack=edit.getCursor().channel&~15;
 		char buf[48];
 		switch (active) {
@@ -548,8 +548,8 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 			p.select(SpaceDelete,advance.spaceDelete);
 			for (int i=0;i<7;++i) p.select(AuditionRow+i,advance.selected(i));
 			for (int i=0;i<16;++i) {
-				p.find(Mute0+i)->enable(bank+i<h.channum);
-				p.select(Mute0+i,bank+i<h.channum && !(muted&(1u<<i)));
+				p.find(Mute0+i)->enable(bank+i<width);
+				p.select(Mute0+i,!(muted&(1u<<i)));
 			}
 			for (int i=0;i<9;++i) p.select(EditOctave1+i,view.octave==i+1);
 			p.select(ToggleEntry,view.entry);
@@ -944,7 +944,7 @@ public:
 	{
 		const auto *pattern=tracker.moduleEditor->getPatternEditor()->getPattern();
 		const int count=tracker.moduleEditor->getNumChannels();
-		return pattern && pattern->medTracks && pattern->medTracks<count ? pattern->medTracks : count;
+		return pattern ? BlockEditor::trackCount(*pattern,count) : count;
 	}
 	void scoreEvent(Action action,PPControl *control,PPEvent *event)
 	{
@@ -976,9 +976,21 @@ public:
 		ui.find(LiveSynthPage)->enable(false);
 #endif
 	}
+	void syncGridWidth(int width)
+	{
+		// The ordinary keyboard navigation and selection code uses this
+		// limit. Scopes and playback continue to follow the whole song.
+		if (width>0 && tracker.getPatternEditor()->getNumChannels()!=width)
+			tracker.getPatternEditorControl()->setNumVisibleChannels(width);
+	}
 	void show(bool on)
 	{
-		if (!on) { armed=None; pt.reset(); state.afterLast=false; }
+		if (!on) {
+			armed=None;
+			pt.reset();
+			state.afterLast=false;
+			if (tracker.moduleEditor) syncGridWidth(tracker.moduleEditor->getNumChannels());
+		}
 		tracker.getPatternEditorControl()->setNavigation(on ? this : nullptr);
 		tracker.getPatternEditorControl()->setPresentation(on ? this : nullptr);
 		tracker.getPatternEditorControl()->setNoteB(!on || tracker.medOptions.noteB);
@@ -1019,6 +1031,8 @@ public:
 		char text[64];
 		if (instrument>=0 && instrument<doc.getNumInstruments())
 			doc.getInstrumentName(instrument,next.instrument,22);
+		const int width=tracks();
+		syncGridWidth(width);
 		const int bank=doc.getPatternEditor()->getCursor().channel&~15;
 		if (bank!=shownBank) force=true;
 		shownBank=bank;
@@ -1030,7 +1044,7 @@ public:
 		}
 		unsigned mask=0;
 		for (int i=0;i<16;++i)
-			if (bank+i>=h.channum || tracker.muteChannels[bank+i]) mask|=1u<<i;
+			if (bank+i>=width || tracker.muteChannels[bank+i]) mask|=1u<<i;
 		next.ins=instrument+1;
 		next.block=doc.getCurrentPatternIndex();
 		next.blockCount=h.patnum;
@@ -1097,7 +1111,7 @@ public:
 		muted=mask;
 		for (int i=0;i<16;++i) {
 			auto *key=tracker.screen->getControlByID(base+Mute0+i);
-			key->enable(bank+i<h.channum);
+			key->enable(bank+i<width);
 			ui.select(Mute0+i,!(muted&(1u<<i)));
 		}
 		refresh();
@@ -1235,9 +1249,10 @@ bool Tracker::medAction(Action action,int value)
 	if (medLayout && medPanel && (medPanel->octaveCommand(action) || medPanel->sequenceCommand(action,value))) return true;
 	int order=getOrderListBoxIndex();
 	const int bank=medLayout ? pos.channel&~15 : 0;
+	const int width=medLayout && medPanel ? medPanel->tracks() : int(doc.getNumChannels());
 	if (action>=Mute0 && action<=Mute15) {
 		const int i=bank+action-Mute0;
-		if (i<int(doc.getNumChannels())) {
+		if (i<width) {
 			muteChannels[i]=!muteChannels[i];
 			playerController->muteChannel(i,muteChannels[i]);
 			grid->muteChannel(i,muteChannels[i]);
@@ -1260,7 +1275,7 @@ bool Tracker::medAction(Action action,int value)
 		return medPanel->editKey(action);
 	switch (action) {
 	case TracksOn: case TracksOff:
-		for (int i=0;i<16 && bank+i<int(doc.getNumChannels());++i)
+		for (int i=0;i<16 && bank+i<width;++i)
 			if (bool(muteChannels[bank+i])!=(action==TracksOff)) medAction(Action(Mute0+i));
 		break;
 	case SetSpacing:

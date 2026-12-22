@@ -1010,7 +1010,7 @@ class Session : private MEDPageState
 		default:
 			if (action==MuteVisible || (action>=Mute0 && action<=Mute15)) {
 				int c=action==MuteVisible ? firstTrack+inputValue() : (firstTrack&~15)+action-Mute0;
-				if (c<int(doc.getNumChannels())) {
+				if (c>=0 && c<(isClassic() ? view.tracks : int(doc.getNumChannels()))) {
 					muted[c]=!muted[c];
 					player->muteChannel(c,muted[c]);
 				}
@@ -1047,7 +1047,7 @@ class Session : private MEDPageState
 		wasPlaying=playing;
 		const bool classic=isClassic();
 		const TXMPattern &p=*edit.getPattern();
-		const int tracks=classic && p.medTracks && p.medTracks<m.header.channum ? p.medTracks : m.header.channum;
+		const int tracks=classic ? BlockEditor::trackCount(p,m.header.channum) : m.header.channum;
 		if (firstTrack>=tracks) firstTrack=0;
 		if (classic) {
 			const bool history=showEffect(History), bars=showEffect(Meters);

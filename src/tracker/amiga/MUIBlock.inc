@@ -10,20 +10,17 @@ class BlockPanel
 	ULONG locations[5];
 	UWORD bits[7][5];
 
-	Object *entry(Action action,WORD x,WORD y,WORD width)
+	Object *entry(const TrackerUI::Item &item)
 	{
+		const Action action=Action(item.id);
+		const MEDNumberField field(item);
 		bool lines=action==SetBlockRows;
 		Object *obj=MUI_NewObject(MUIC_String,NoFrame,InnerSpacing(0,0),MUIA_Font,(ULONG)font,
-			MUIA_String_MaxLen,lines?5:3,MUIA_String_Accept,(ULONG)"0123456789",
+			MUIA_String_MaxLen,field.digits+1,MUIA_String_Accept,(ULONG)"0123456789",
 			MUIA_CycleChain,TRUE,TAG_DONE);
 		(lines?rows:factor)=bindControl(obj,action,MUIA_String_Acknowledge,MUIV_EveryTime);
-		WORD left=x+(lines?0:2), top=y+1, w=lines?width:16;
-		return (lines?rowBox:factorBox).make(x,y,width,9,{{obj,left,top,w,8}},Recessed);
-	}
-
-	static Object *button(Action a,const char *label)
-	{
-		return key(a,label,0,0,&small);
+		return (lines?rowBox:factorBox).make(item.x+2,item.y+1,item.width-4,item.height-2,
+			{{obj,WORD(item.x+field.left),WORD(item.y+field.top),WORD(field.width),8}},Recessed);
 	}
 
 public:
@@ -42,31 +39,20 @@ public:
 		arrows.tf_CharLoc=locations;
 		arrows.tf_Modulo=sizeof(bits[0]);
 		for (int i=0;i<5;++i) locations[i]=(ULONG(i*16)<<16)|8;
-		for (int y=0;y<7;++y) {
-			int d=y<4?3-y:y-3;
-			bits[y][0]=(255>>(2*d))<<8;
-			bits[y][1]=0xff00<<(2*d);
-			bits[y][2]=(0x11*(15>>d))<<8;
-			bits[y][3]=(0x11*((15<<d)&15))<<8;
-		}
+		for (int y=0;y<7;++y)
+			for (int i=0;i<4;++i) bits[y][i]=UWORD(ClassicGlyphs::lengthRow(i,y))<<8;
 		return nativeMEDPage(panel,BlockPage,[&](const TrackerUI::Item &item)->Object * {
+			using U=TrackerUI;
 			const auto action=Action(item.id);
-			if (action==None) return field(item.text,0,false);
-			switch (action) {
-			case Width4: return key(action,item.text);
-			case Width8: return key(action,item.text);
-			case Width12: return key(action,item.text);
-			case Width16: return key(action,item.text);
-			case SetBlockRows: return entry(SetBlockRows,336,30,40);
-			case FewerLines: return key(FewerLines,"A",0,0,&arrows);
-			case MoreLines: return key(MoreLines,"B",0,0,&arrows);
-			case TenFewerLines: return key(TenFewerLines,"C",0,0,&arrows);
-			case TenMoreLines: return key(TenMoreLines,"D",0,0,&arrows);
-			case SetFactor: return entry(SetFactor,90,42,20);
-			case Mark16: return key(action,item.text,0,0,&interval);
-			case RemoveLast: return key(action,item.text,0,0,&captionFont);
-			default: return key(action,item.text,0,0,&small);
+			if (item.kind==U::Label) return field(item.text,0,false);
+			if (item.kind==U::Entry) return entry(item);
+			if (item.style&U::LengthIcon) {
+				static const char *const labels[]={"A","B","C","D"};
+				return key(action,labels[action-FewerLines],0,0,&arrows);
 			}
+			if (item.style&U::ClassicDigits) return key(action,item.text);
+			TextFont *face=item.style&U::Tiny ? &interval : item.style&U::Caption ? &captionFont : &small;
+			return key(action,item.text,0,0,face);
 		});
 	}
 

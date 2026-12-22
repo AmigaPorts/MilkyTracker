@@ -12,6 +12,13 @@
 namespace BlockEditor {
 enum { MaxRows=256, MaxBlocks=256 };
 enum class Structure { Append, Insert, RemoveLast, Delete, Split, Join };
+// Enlarging one block raises the song channel count. Other blocks
+// retain their own width, even when their storage has room for more.
+inline unsigned trackCount(const TXMPattern &p,unsigned songChannels)
+{
+	const unsigned available=std::min<unsigned>(p.channum,songChannels);
+	return p.medTracks ? std::min<unsigned>(p.medTracks,available) : available;
+}
 inline unsigned slotSize(const TXMPattern &p) { return 2+2*p.effnum; }
 inline unsigned stride(const TXMPattern &p) { return p.channum*slotSize(p); }
 

@@ -724,6 +724,14 @@ void testMEDRange()
 void testBlockEditor()
 {
 	using namespace BlockEditor;
+	TXMPattern narrow={};
+	narrow.channum=32;
+	CHECK(trackCount(narrow,16)==16);
+	narrow.medTracks=4;
+	CHECK(trackCount(narrow,16)==4 && trackCount(narrow,2)==2);
+	narrow.medTracks=16;
+	narrow.channum=8;
+	CHECK(trackCount(narrow,16)==8);
 	Fixture b(1);
 	b.dword(964,1024);
 	b.dword(1024,1096);

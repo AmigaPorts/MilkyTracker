@@ -106,6 +106,20 @@ inline unsigned short panelRow(char ch,int y)
 	return ink<<(16-width);
 }
 
+// BLOCK length controls use seven scanlines, with two triangles for
+// ten-row steps. The first column is the most significant bit.
+inline unsigned char lengthRow(int symbol,int y)
+{
+	const int d=y<4?3-y:y-3;
+	switch (symbol) {
+	case 0: return 255>>(2*d);
+	case 1: return (255<<(2*d))&255;
+	case 2: return 0x11*(15>>d);
+	case 3: return 0x11*((15<<d)&15);
+	default: return 0;
+	}
+}
+
 // Native glyph positions are left-aligned in 32-bit words. Each of the
 // seven EDIT icons uses the top 18 bits and has a seven-line baseline.
 inline unsigned long advanceRow(int symbol,int y)
