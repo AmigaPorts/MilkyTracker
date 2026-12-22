@@ -16,9 +16,7 @@ def notify(status){
 def killall_jobs() {
 	def jobname = env.JOB_NAME
 	def buildnum = env.BUILD_NUMBER.toInteger()
-	def killnums = ""
 	def job = Jenkins.instance.getItemByFullName(jobname)
-	def fixed_job_name = env.JOB_NAME.replace('%2F','/')
 
 	for (build in job.builds) {
 		if (!build.isBuilding()) { continue; }
@@ -27,14 +25,9 @@ def killall_jobs() {
 
 		echo "Kill task = ${build}"
 
-		killnums += "#" + build.getNumber().toInteger() + ", "
-
 		build.doStop();
 	}
 
-	if (killnums != "") {
-		slackSend color: "danger", channel: "#jenkins", message: "Killing task(s) ${fixed_job_name} ${killnums} in favor of #${buildnum}, ignore following failed builds for ${killnums}"
-	}
 	echo "Done killing"
 }
 
@@ -64,8 +57,6 @@ def buildStep(dockerImage, os, flags, suffix) {
 				sh "rm -rf build/*"
 				sh "mkdir -p build/${os}/milkytracker"
 				sh "mkdir -p lib/"
-
-				slackSend color: "good", channel: "#jenkins", message: "Starting ${os} build target..."
 
 				try {
 					sh "platforms/${os}/prep.sh"
@@ -125,11 +116,9 @@ def buildStep(dockerImage, os, flags, suffix) {
 
 					sh "cp -fvr build/${os}/src/tracker/milkytracker ${env.WORKSPACE}/publishing/deploy/milkytracker/${os}/"
 				}
-				slackSend color: "good", channel: "#jenkins", message: "Build ${fixed_job_name} #${env.BUILD_NUMBER} Target: ${os} DockerImage: ${dockerImage} successful!"
 			}
 		}
 	} catch(err) {
-		slackSend color: "danger", channel: "#jenkins", message: "Build Failed: ${fixed_job_name} #${env.BUILD_NUMBER} Target: ${os} DockerImage: ${dockerImage} (<${env.BUILD_URL}|Open>)"
 		currentBuild.result = 'FAILURE'
 		notify("Build Failed: ${fixed_job_name} #${env.BUILD_NUMBER} Target: ${os} DockerImage: ${dockerImage}");
 		throw err;
@@ -138,8 +127,6 @@ def buildStep(dockerImage, os, flags, suffix) {
 
 node('master') {
 	killall_jobs();
-	def fixed_job_name = env.JOB_NAME.replace('%2F','/');
-	slackSend color: "good", channel: "#jenkins", message: "Build Started: ${fixed_job_name} #${env.BUILD_NUMBER} (<${env.BUILD_URL}|Open>)";
 
 	checkout scm;
 
@@ -179,16 +166,10 @@ node('master') {
 			sh "scp -r ./publishing/deploy/milkytracker/* $DEPLOYHOST:~/public_html/downloads/releases/milkytracker/$TAG_NAME/"
 			sh "scp ./publishing/deploy/STABLE $DEPLOYHOST:~/public_html/downloads/releases/milkytracker/"
 		} else if (env.BRANCH_NAME.equals('master')) {
-			def deploy_url = sh (
-				script: 'echo "nightly/milkytracker/`date +\'%Y\'`/`date +\'%m\'`/`date +\'%d\'`/"',
-				returnStdout: true
-			).trim()
 			sh "date +'%Y-%m-%d %H:%M:%S' > publishing/deploy/BUILDTIME"
 			sh "ssh $DEPLOYHOST mkdir -p public_html/downloads/nightly/milkytracker/`date +'%Y'`/`date +'%m'`/`date +'%d'`/"
 			sh "scp -r ./publishing/deploy/milkytracker/* $DEPLOYHOST:~/public_html/downloads/nightly/milkytracker/`date +'%Y'`/`date +'%m'`/`date +'%d'`/"
 			sh "scp ./publishing/deploy/BUILDTIME $DEPLOYHOST:~/public_html/downloads/nightly/milkytracker/"
-
-			slackSend color: "good", channel: "#jenkins", message: "New ${fixed_job_name} build #${env.BUILD_NUMBER} to web (<https://dl.amigadev.com/${deploy_url}|https://dl.amigadev.com/${deploy_url}>)"
 		}
 	}
 }
