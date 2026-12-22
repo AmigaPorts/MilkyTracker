@@ -18,6 +18,9 @@ public:
 #ifdef MILKY_CAMD
 		MidiSync,
 #endif
+#ifdef MILKY_LINK
+		LinkSync,
+#endif
 		ModeCount };
 	struct Field {
 		char name[48];
@@ -54,6 +57,9 @@ private:
 	MidiRoute midi={};
 #ifdef MILKY_CAMD
 	int syncIn=0,clockDiv=0;
+#endif
+#ifdef MILKY_LINK
+	bool linkIn=false,linkTransport=false;
 #endif
 	bool existing;
 	bool resetArmed=false;

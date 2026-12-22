@@ -162,8 +162,11 @@ public:
 	void resumePlayer(bool continuePlaying);
 
 	MidiStream *midiStream() { return midi; }
-	bool followsMidiClock() const;
-	void startMidiSong() { playSong(0,0,muteChannels); }
+	bool followsExternalClock() const;
+#ifdef MILKY_LINK
+	void followLink(bool enable);
+#endif
+	void startExternalSong() { playSong(0,0,muteChannels); }
 	void setNoteEvents(NoteEvents *events);
 	void muteChannel(mp_sint32 c, bool m);
 	bool isChannelMuted(mp_sint32 c);

@@ -4,6 +4,9 @@
 #include "MEDShortcuts.h"
 #include "ClassicPreferences.h"
 #include "NoteEvents.h"
+#ifdef MILKY_LINK
+#include "AmigaLink.h"
+#endif
 #ifdef MILKY_CAMD
 #include "AmigaMIDI.h"
 #endif
@@ -1829,7 +1832,7 @@ public:
 			message("Could not start the audio driver.");
 			return -1;
 		}
-		if (file && !player->followsMidiClock()) command(Play);
+		if (file && !player->followsExternalClock()) command(Play);
 		for (;;) {
 #ifdef MILKY_AMIGA_PPC
 			waitFrame();
@@ -1841,8 +1844,11 @@ public:
 			}
 #endif
 			bool midiChanged=false;
+#ifdef MILKY_LINK
+			midiChanged=AmigaLink::service(*player);
+#endif
 #ifdef MILKY_CAMD
-			midiChanged=AmigaMIDI::service(*player,this,[](void *session,int note,int volume) {
+			midiChanged|=AmigaMIDI::service(*player,this,[](void *session,int note,int volume) {
 				static_cast<Session *>(session)->midiInput(note,volume);
 			});
 #endif

@@ -18,6 +18,7 @@ class MidiStream
 	std::atomic<unsigned> writePos{0},readPos{0},pulses{0},lost{0};
 	unsigned phase=0;
 	bool deferredOff=false;
+	unsigned pendingTransport=0;
 	std::atomic<unsigned> running{0};
 
 	void enqueue(unsigned status,unsigned a=0,unsigned b=0)
@@ -32,6 +33,8 @@ class MidiStream
 	}
 public:
 	bool clockIn;
+	bool linkIn=false;
+	bool external() const { return clockIn || linkIn; }
 	const bool output;
 	unsigned divisor; // zero disables clock output
 	MidiStream(bool external,bool out,unsigned divide) :
@@ -51,11 +54,12 @@ public:
 	// Keep the queue bounded if the audio device is suspended.
 	void pulse()
 	{
-		if (clockIn && running && pulses.load()<96) pulses.fetch_add(1);
+		if (external() && running && pulses.load()<96) pulses.fetch_add(1);
 	}
+	bool pendingPulses() const { return pulses.load()!=0; }
 	bool due(bool internal)
 	{
-		if (!clockIn || !running) return internal;
+		if (!external() || !running) return internal;
 		if (!pulses.load()) return false;
 		pulses.fetch_sub(1);
 		return true;
@@ -63,6 +67,10 @@ public:
 	void tick()
 	{
 		if (!running || !divisor) return;
+		if (pendingTransport) {
+			enqueue(pendingTransport);
+			pendingTransport=0;
+		}
 		if (!phase) enqueue(0xf8);
 		if (++phase>=divisor) phase=0;
 	}
@@ -79,7 +87,11 @@ public:
 		pulses.store(0);
 		if (!resume) phase=0;
 		running=true;
-		if (divisor) enqueue(resume ? 0xfb : 0xfa);
+		if (divisor) {
+			// A local Play can arm Link well before its first beat.
+			if (linkIn) pendingTransport=resume ? 0xfb : 0xfa;
+			else enqueue(resume ? 0xfb : 0xfa);
+		}
 	}
 	void release(unsigned track,bool force=false)
 	{
@@ -93,7 +105,8 @@ public:
 	}
 	void stop()
 	{
-		if (running && divisor) enqueue(0xfc);
+		if (running && divisor && !pendingTransport) enqueue(0xfc);
+		pendingTransport=0;
 		running=false;
 		pulses.store(0);
 		if (output) {

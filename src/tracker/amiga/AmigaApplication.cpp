@@ -10,6 +10,9 @@
 #include "PPPath_Amiga.h"
 #include "PlayerMaster.h"
 #include "PlayerController.h"
+#ifdef MILKY_LINK
+#include "AmigaLink.h"
+#endif
 #ifdef MILKY_CAMD
 #include "AmigaMIDI.h"
 #endif
@@ -132,15 +135,25 @@ AudioDriverInterface * AmigaApplication::createAudioDriver()
 
 void AmigaApplication::serviceMidi()
 {
-#ifdef MILKY_CAMD
-	if (!tracker || !tracker->playerController || !tracker->playerController->midiStream()) return;
+#if defined(MILKY_CAMD) || defined(MILKY_LINK)
+	if (!tracker || !tracker->playerController) return;
+	if (!tracker->playerController->midiStream()
+#ifdef MILKY_LINK
+	    && !AmigaLink::enabled()
+#endif
+	   ) return;
 	globalMutex->lock();
+#ifdef MILKY_LINK
+	AmigaLink::service(*tracker->playerController);
+#endif
+#ifdef MILKY_CAMD
 	AmigaMIDI::service(*tracker->playerController,tracker,[](void *context,int note,int volume) {
 		auto &doc=*static_cast<Tracker *>(context);
 		// The PPUI keyboard entry point takes a zero-based pitch.
 		if (volume) doc.sendNoteDown(note-1,volume);
 		else doc.sendNoteUp(note-1);
 	});
+#endif
 	globalMutex->unlock();
 #endif
 }
@@ -173,8 +186,8 @@ int AmigaApplication::load(char * loadFile)
 	PPEvent eventDrop(eFileDragDropped, &strPtr, sizeof(PPSystemString*));
 	raiseEventSynchronized(&eventDrop);
 
-    // Return also starts playback. With external sync, wait for MIDI Start.
-    if (!tracker->playerController->followsMidiClock() || trackerScreen->getModalControl()) {
+    // Return also starts playback. With external sync, wait for the external transport.
+    if (!tracker->playerController->followsExternalClock() || trackerScreen->getModalControl()) {
         pp_uint16 chr[3] = {VK_RETURN, 0, 0};
         PPEvent eventConfirm(eKeyDown, &chr, sizeof(chr));
         raiseEventSynchronized(&eventConfirm);

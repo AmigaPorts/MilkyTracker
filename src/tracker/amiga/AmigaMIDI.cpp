@@ -98,7 +98,7 @@ void AmigaMIDI::closeStream(MidiStream *stream)
 bool AmigaMIDI::configure(PlayerController &player,bool input,unsigned divisor)
 {
 	auto *stream=player.midiStream();
-	if (!stream || (input && !receiver) || (divisor && !sender) || divisor>24) return false;
+	if (!stream || (input && (!receiver || stream->linkIn)) || (divisor && !sender) || divisor>24) return false;
 	player.stop();
 	drain(*stream);
 	stream->configure(input,divisor);
@@ -125,7 +125,7 @@ bool AmigaMIDI::service(PlayerController &player,void *context,NoteHandler handl
 		} else if (stream->clockIn) {
 			switch (msg.mm_Status) {
 			case MS_Clock: stream->pulse(); break;
-			case MS_Start: player.startMidiSong(); changed=true; break;
+			case MS_Start: player.startExternalSong(); changed=true; break;
 			case MS_Continue: player.continuePlaying(); changed=true; break;
 			case MS_Stop: player.stop(); changed=true; break;
 			}

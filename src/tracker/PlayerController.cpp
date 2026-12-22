@@ -30,6 +30,9 @@
 
 #include "PlayerController.h"
 #include "MidiStream.h"
+#ifdef MILKY_LINK
+#include "amiga/AmigaLink.h"
+#endif
 #include "PlayerMaster.h"
 #ifdef MILKY_CAMD
 #include "amiga/AmigaMIDI.h"
@@ -327,7 +330,10 @@ PlayerController::PlayerController(MasterMixer* mixer, bool fakeScopes) :
 	player = new PlayerSTD(mixer->getSampleRate(), playerStatusTracker);
 #ifdef MILKY_CAMD
 	midi=AmigaMIDI::createStream();
+#endif
 	player->setMidiStream(midi);
+#ifdef MILKY_LINK
+	if (AmigaLink::enabled() && !(midi && midi->clockIn)) followLink(true);
 #endif
 	player->setPlayMode(PlayerBase::PlayMode_FastTracker2);
 	player->resetMainVolumeOnStartPlay(false);
@@ -375,6 +381,8 @@ PlayerController::~PlayerController()
 
 #ifdef MILKY_CAMD
 	AmigaMIDI::closeStream(midi);
+#else
+	delete midi;
 #endif
 	delete playerStatusTracker;
 
@@ -551,10 +559,21 @@ void PlayerController::stop(bool bResetMainVolume/* = true*/)
 	criticalSection->leave(false);
 }
 
-bool PlayerController::followsMidiClock() const
+bool PlayerController::followsExternalClock() const
 {
-	return midi && midi->clockIn;
+	return midi && midi->external();
 }
+
+#ifdef MILKY_LINK
+void PlayerController::followLink(bool enable)
+{
+	if (!midi && enable) {
+		midi=new MidiStream(false,false,0);
+		player->setMidiStream(midi);
+	}
+	if (midi) midi->linkIn=enable;
+}
+#endif
 
 void PlayerController::continuePlaying()
 {

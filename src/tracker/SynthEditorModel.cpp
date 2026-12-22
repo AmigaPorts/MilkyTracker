@@ -3,6 +3,9 @@
 #include "MEDWaveEditor.h"
 #include "MEDWaveBank.h"
 #include "PlayerMaster.h"
+#ifdef MILKY_LINK
+#include "amiga/AmigaLink.h"
+#endif
 #ifdef MILKY_CAMD
 #include "amiga/AmigaMIDI.h"
 #include "MidiStream.h"
@@ -34,6 +37,9 @@ const char *SynthEditorModel::label(int mode)
 #ifdef MILKY_CAMD
 	                             ,"MIDI sync"
 #endif
+#ifdef MILKY_LINK
+	                             ,"Ableton Link"
+#endif
 	};
 	return mode>=0 && mode<ModeCount ? labels[mode] : "";
 }
@@ -48,6 +54,10 @@ SynthEditorModel::SynthEditorModel(ModuleEditor &doc,PlayerMaster &audio) :
 		syncIn=controller->midiStream()->clockIn;
 		clockDiv=controller->midiStream()->divisor;
 	}
+#endif
+#ifdef MILKY_LINK
+	linkIn=AmigaLink::enabled();
+	linkTransport=AmigaLink::followsTransport();
 #endif
 	Synth &s=*editor.getSynth();
 	TXMSample *sample=editor.getSample();
@@ -138,6 +148,13 @@ SynthEditorModel::Field SynthEditorModel::toolField(int row) const
 	if (selected==MidiSync) {
 		if (!row) return {"Follow clock",0,1,syncIn,false};
 		if (row==1) return {"Out div (0 off)",0,24,clockDiv,false};
+		return {};
+	}
+#endif
+#ifdef MILKY_LINK
+	if (selected==LinkSync) {
+		if (!row) return {"Follow Link",0,1,linkIn,false};
+		if (row==1) return {"Start / stop",0,1,linkTransport,false};
 		return {};
 	}
 #endif
@@ -258,6 +275,13 @@ void SynthEditorModel::change(int row,int value)
 		return;
 	}
 #endif
+#ifdef MILKY_LINK
+	if (selected==LinkSync) {
+		if (!row) linkIn=value;
+		else linkTransport=value;
+		return;
+	}
+#endif
 	if (selected==MidiRouting) {
 		if (!row) midi.channel=value;
 		else if (row==1) midi.preset=value;
@@ -296,6 +320,16 @@ void SynthEditorModel::describe(char *text,unsigned size) const
 	if (selected==MidiSync) {
 		snprintf(text,size,"Clock in %s / out %s",syncIn?"on":"off",
 			!clockDiv?"off":clockDiv==1?"normal":clockDiv==2?"half speed":"divided");
+		return;
+	}
+#endif
+#ifdef MILKY_LINK
+	if (selected==LinkSync) {
+		const unsigned bpm=AmigaLink::bpm();
+		if (!linkIn) snprintf(text,size,"Link off");
+		else if (!AmigaLink::enabled()) snprintf(text,size,"Apply to follow Link");
+		else if (!bpm) snprintf(text,size,"Waiting for a Link clock");
+		else snprintf(text,size,"Link %u BPM / %s",bpm,linkTransport?"start + stop":"clock only");
 		return;
 	}
 #endif
@@ -427,7 +461,15 @@ const char *SynthEditorModel::apply()
 	if (selected==MidiSync) {
 		auto *controller=module.getPlayerController();
 		if (!controller || !controller->midiStream()) return "Start MilkyTracker with CAMD.";
+		if (syncIn && controller->midiStream()->linkIn) return "Turn off Link first.";
 		return AmigaMIDI::configure(*controller,syncIn,clockDiv) ? NULL : "Check MIDIIN and MIDIOUT.";
+	}
+#endif
+#ifdef MILKY_LINK
+	if (selected==LinkSync) {
+		auto *controller=module.getPlayerController();
+		if (!controller) return "No player attached.";
+		return AmigaLink::configure(*controller,linkIn,linkTransport);
 	}
 #endif
 	if (module.getCurrentInstrumentIndex()!=instrument) return "Select an instrument first.";

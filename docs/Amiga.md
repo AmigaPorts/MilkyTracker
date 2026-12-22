@@ -466,8 +466,45 @@ Applying these settings stops playback.
 
 CAMD runs on the application task. The audio callback queues events for
 delivery, so slow frames can add jitter. Continue does not preserve the
-position within a row. MIDI-specific MED effects and Ableton Link remain
-unimplemented.
+position within a row. MIDI-specific MED effects remain unimplemented.
+
+### Following Ableton Link on AmigaOS 3.x
+
+Open **Ableton Link** in the same synth dialog as **MIDI sync**. Enable
+**Follow Link** to follow tempo and beat phase. Enable **Start / stop**
+to follow transport changes from the peer as well. **Apply** stops the
+current song and changes the clock source. These settings apply to the
+session. You can also select them at launch.
+
+```text
+MilkyTracker PLANAR LINK Work:Modules/Song.med
+MilkyTracker MUI LINKSTART MIDIOUT=Rack.out SYNCOUT CLOCKDIV=2
+MilkyTracker OCTAMED LINKSTART Work:Modules/Song.med
+```
+
+With `LINK`, press Play to start on a beat once the clock has locked.
+`LINKSTART` enables Link and follows remote start and stop. A remote
+start plays the song from the beginning. MilkyTracker schedules 24 ticks
+per beat. Song speed still determines ticks per row. You can forward
+these ticks through CAMD, including at half rate with `CLOCKDIV=2`.
+Turn off `SYNCIN` before selecting Link. MIDI note input can stay on.
+
+The receiver follows one IPv4 peer for the foreground song. It uses
+[Link v1 discovery and clock measurement](https://github.com/Ableton/link/tree/5ba907ae027a8c2ec8824463e37296dcefc5e9be/include/ableton)
+and needs `bsdsocket.library` v4 or newer with multicast on the default
+interface. It locks after three clock measurements. If the peer leaves,
+its announcement expires or measurements stop for two seconds, playback
+stops. MilkyTracker does not advertise a session or send tempo or transport
+changes. The application polls the network outside the audio callback,
+so slow frames can bunch ticks together.
+
+For FS-UAE builds that cannot join multicast, set
+`bsdsocket_library = 1` in the emulator configuration. Run
+`python3 platforms/amiga/forward-link.py` on the host and use
+`LINKPORT=28108` in the Amiga command line. This enables Link on a
+loopback-only port. Add `LINKSTART` for transport. The helper forwards
+only announcements from applications using the same host's loopback
+interface. The guest measures the peer clock directly.
 
 ### Jenkins builds
 
@@ -509,6 +546,10 @@ close-on-exec gzip modes because this runtime lacks `fcntl`.
 MIDI headers and the host `sfdc` tool. CMakeAmigaCommon generates the CAMD
 client headers from `src/tracker/amiga/sfd/camd.sfd` in the build tree.
 Use `-DAMIGA_CAMD=OFF` to skip CAMD and header generation.
+
+`AMIGA_LINK` defaults to ON for 68k builds and works independently of
+CAMD. Use `-DAMIGA_LINK=OFF` to omit the receiver. Networking stays off
+at runtime until you enable Link.
 
 Use the [amigadev/crosstools images](https://hub.docker.com/r/amigadev/crosstools)
 and the SDK's CMake toolchain. The following Bash commands extract the
