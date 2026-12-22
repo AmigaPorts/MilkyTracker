@@ -324,7 +324,7 @@ def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=
     return expected
 
 
-def check(path, files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False, ranges=False, slist=False, notation=False):
+def check(path, files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False, ranges=False, slist=False, notation=False, window_score=False):
     data = path.read_bytes()
     size = 80 * 256
     if len(data) not in (2 * size, 4 * size):
@@ -336,16 +336,33 @@ def check(path, files=False, instr=False, block=False, edit=False, misc=False, v
         mask = 128 >> (x % 8)
         return sum(1 << p for p in range(depth) if data[p * size + offset] & mask)
 
-    expected = panel(files, instr, block, edit, misc, volume, trans, ranges, slist, notation)
+    if window_score:
+        # Four-colour 640x256 Workbench with the horizontal scrollbar at
+        # its right limit. The editor origin is (-39,22). Leave out the
+        # clipped edges and toolbar, which changes during playback.
+        if depth != 2:
+            raise ValueError(f"{path} requires a four-colour Workbench capture")
+        pens = (1, 0, 3, 0)
+        expected = {(x - 39, y + 22): pens[value]
+                    for (x, y), value in panel(notation=True).items()
+                    if 62 <= x < 638 and 153 <= y < 195}
+    else:
+        expected = panel(files, instr, block, edit, misc, volume, trans, ranges, slist, notation)
     errors = [(x, y, value, pen(x, y)) for (x, y), value in expected.items()
               if value != pen(x, y)]
     if errors:
         raise ValueError(f"{path} has {len(errors)} mismatches (x, y, expected, actual) {errors[:5]}")
-    if notation:
+    if notation or window_score:
         for y in (95, 99, 103, 107, 111, 119, 123, 127, 131, 135):
-            line = [pen(x, y) for x in range(12, 628)]
-            if line.count(0) < 560 or max(line) > 3:
+            if window_score:
+                line = [pen(x, y + 22) for x in range(25, 585)]
+            else:
+                line = [pen(x, y) for x in range(12, 628)]
+            if line.count(1 if window_score else 0) < len(line) - 56 or max(line) > 3:
                 raise ValueError(f"{path} missing staff or bad cursor palette at y={y}")
+        if window_score:
+            print(f"{path} passed {len(expected)} Workbench notation pixels and both staves")
+            return
     if files or slist:
         for x in ((434, 618) if files else (270, 610)):
             y = 174 if files else 176
@@ -418,6 +435,7 @@ def check(path, files=False, instr=False, block=False, edit=False, misc=False, v
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     page = parser.add_mutually_exclusive_group()
+    page.add_argument("--window-score", action="store_true", help="check notation on 640x256 four-colour Workbench scrolled fully right")
     page.add_argument("--notation", action="store_true", help="check the notation panel below PLAY")
     page.add_argument("--slist", action="store_true", help="check SLIST below PLAY")
     page.add_argument("--range", dest="ranges", action="store_true", help="check the RANGE page instead of PLAY")
@@ -432,6 +450,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     for path in args.planes:
         try:
-            check(path, args.files, args.instr, args.block, args.edit, args.misc, args.volume, args.trans, args.ranges, args.slist, args.notation)
+            check(path, args.files, args.instr, args.block, args.edit, args.misc, args.volume, args.trans, args.ranges, args.slist, args.notation, args.window_score)
         except ValueError as error:
             sys.exit(str(error))

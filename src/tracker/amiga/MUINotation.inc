@@ -145,13 +145,15 @@ public:
 	Object *body()
 	{
 		staff=bindControl((Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_FillArea,FALSE,
-			MUIA_InputMode,MUIV_InputMode_RelVerify,MUIA_ShowSelState,FALSE,TAG_DONE),StaffClick);
+			MUIA_InputMode,MUIV_InputMode_RelVerify,MUIA_ShowSelState,FALSE,MUIA_FixHeight,76,TAG_DONE),StaffClick);
 		amount=bindControl(MUI_NewObject(MUIC_String,NoFrame,InnerSpacing(0,0),MUIA_Font,(ULONG)font,
 			MUIA_String_MaxLen,4,MUIA_String_Accept,(ULONG)"-0123456789",MUIA_CycleChain,TRUE,TAG_DONE),
 			ScoreTranspose,MUIA_String_Acknowledge,MUIV_EveryTime);
 		auto command=[](Action action,const char *label) { return key(action,label,0,0,&panelKeyFont); };
-		return panel.make(0,77,640,120,{
-			{staff,0,77,640,76},
+		// In MUI 3.8's scrolling Workbench group the staff can clip its
+		// siblings if included in their layout hook. Stack the two native
+		// areas separately at the original 76/44 line boundary.
+		Object *controls=panel.make(0,153,640,44,{
 			{printer("PRINT"),11,153,50,11},{printer("HEADER"),61,153,50,11},
 			{printer("NOTES"),11,164,50,11},{printer("TEXT"),61,164,50,11},
 			{printer(">FILE"),11,175,50,11},{printer("FFEED"),61,175,50,11},
@@ -178,6 +180,7 @@ public:
 			{field("TS",0,false,true,&panelKeyFont),557,189,15,5},{caption(":"),572,189,4,5},{three=key(ThreeFour,"3/4"),576,186,28,11},
 			{four=key(FourFour,"4/4"),604,186,28,11}
 		});
+		return group(Vertical,{staff,controls},640,120);
 	}
 	bool editing(ULONG active) const { return active==(ULONG)amount; }
 	Action handle(Action a)

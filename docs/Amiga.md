@@ -623,7 +623,11 @@ path fields, lists and scrollbar frames. For SLIST below PLAY, use
 `python3 tests/ClassicPanel.py --slist SLIST.planes` to check both lists,
 the status line, command bank and scrollbars. Use
 `python3 tests/ClassicPanel.py --notation SCORE.planes` with the notation
-panel below PLAY for the staff, duration selectors and preset frames. Use `python3 tests/ClassicPanel.py
+panel below PLAY for the staff, duration selectors and preset frames.
+For a four-colour 640×256 Workbench capture, leave the window at its
+initial position, scroll fully right and use `--window-score` to check
+both staves and the visible controls during playback.
+Use `python3 tests/ClassicPanel.py
 --instr INSTR.planes` to check the instrument fields, frames and volume
 slider. Use `python3 tests/ClassicPanel.py --block BLOCK.planes` to check the
 BLOCK controls, margins, number fields and single and double length arrows.
