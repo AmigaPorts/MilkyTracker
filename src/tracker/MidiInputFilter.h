@@ -5,7 +5,7 @@
 struct MidiInputFilter {
 	unsigned char channel[255]={};
 	unsigned char held[128]={};
-	bool accept(int instrument,unsigned source,unsigned key,bool down)
+	bool acceptNote(int instrument,unsigned source,unsigned key,bool down)
 	{
 		if (source<1 || source>16 || key>=128) return false;
 		if (down) {

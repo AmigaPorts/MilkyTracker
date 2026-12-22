@@ -81,7 +81,7 @@ bool TrackerMIDI::input(PlayerController &player,unsigned status,unsigned key,un
 		if (key>=128 || velocity>=128) return false;
 		auto *doc=player.getModuleEditor();
 		const bool down=op==0x90 && velocity;
-		if (doc && !doc->midiInput.accept(doc->getCurrentInstrumentIndex(),(status&15)+1,key,down))
+		if (doc && !doc->midiInput.acceptNote(doc->getCurrentInstrumentIndex(),(status&15)+1,key,down))
 			return false;
 		handler(context,key,down ? (velocity*255+63)/127 : 0);
 		return true;
