@@ -33,6 +33,11 @@ public:
 	void update() override {}
 	void update(const PPRect &) override {}
 	void shutDown() override {}
+	PPColor pixel(int x,int y) const
+	{
+		const auto *p=&pixels[(y*640+x)*3];
+		return PPColor(p[2],p[1],p[0]);
+	}
 };
 
 struct Commands : EventListenerInterface {
@@ -263,7 +268,50 @@ int main()
 			CHECK(PPUIMEDGrid::local(PPPoint(100,height),size).y<0);
 		}
 	}
-	PPUIMEDGrid displayGrid(*display.open(),PPPoint(0,0),PPSize(640,168),MEDPalette::defaults);
+	// The panel, grid, MISC swatches and history band must all follow
+	// the active PPUI palette. Keep full precision until a MED edit.
+	using Colors=GlobalColorConfig;
+	auto *colors=Colors::getInstance();
+	const PPColor dark(32,40,41),cursor(71,116,132),line(51,58,77);
+	colors->setColor(Colors::ColorTheme,dark);
+	colors->setColor(Colors::ColorCursor,cursor);
+	colors->setColor(Colors::ColorCursorLine,line);
+	colors->setColor(Colors::ColorPatternNote,PPColor(255,255,255));
+	colors->setColor(Colors::ColorPatternInstrument,PPColor(114,125,236));
+	unsigned short rgb[8];
+	colors->getMEDColors(rgb);
+	CHECK(rgb[MEDPalette::Face]==0x222);
+	auto checkGrid=[&](PPColor face,PPColor cursor,PPColor line,PPColor instrument) {
+		PPUIMEDGrid grid(*display.open(),PPPoint(0,0),PPSize(640,168));
+		ClassicGrid layout(8);
+		bool muted[8]={};
+		grid.row(layout,7,0,false);
+		grid.cell(layout,8,0,false,false,"C#3 10F03");
+		grid.overlay(layout,8,0,8,muted,0,0);
+		grid.history(ClassicMeters{});
+		CHECK(display.pixel(30,124)==face);
+		CHECK(display.pixel(28,60)==line);
+		CHECK(display.pixel(layout.left(0),ClassicGrid::CursorTop)==cursor);
+		int inkCount=0;
+		for(int y=64;y<72;++y) for(int x=64;x<72;++x)
+			if (display.pixel(x,y)==instrument) ++inkCount;
+		CHECK(inkCount>0);
+		display.close();
+	};
+	checkGrid(dark,cursor,line,PPColor(114,125,236));
+	colors->setSongPalette(rgb);
+	CHECK(colors->getColor(Colors::ColorButtonText)==PPColor(255,255,255));
+	unsigned short embedded[8]={0x123,0xccc,0x567,0x89a,0xf00,0xf88,0xfaa,0xfcc};
+	colors->setSongPalette(embedded);
+	colors->getMEDColors(rgb);
+	CHECK(!std::memcmp(embedded,rgb,sizeof(rgb)));
+	CHECK(TrackerConfig::colorPatternEditorBackground==PPColor(17,34,51));
+	checkGrid(PPColor(136,153,170),PPColor(255,0,0),PPColor(85,102,119),PPColor(204,204,204));
+	colors->setSongPalette(nullptr);
+	CHECK(TrackerConfig::colorPatternEditorBackground==PPColor(0,0,0));
+	checkGrid(dark,cursor,line,PPColor(114,125,236));
+
+	PPUIMEDGrid displayGrid(*display.open(),PPPoint(0,0),PPSize(640,168));
 	ClassicMeters meters;
 	meters.trigger(1,43,3,64);
 	displayGrid.history(meters);

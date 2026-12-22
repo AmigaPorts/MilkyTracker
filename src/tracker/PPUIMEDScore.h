@@ -39,7 +39,7 @@ private:
 			if (!isVisible()) return;
 			PPButton::paint(g);
 			g->setRect(location.x,location.y,location.x+size.width,location.y+size.height);
-			g->setColor(isPressed() ? PPColor(255,255,255) : PPColor(0,0,0));
+			g->setColor(*getTextColor());
 			symbols().draw(*g,location.x+1,location.y+1,index);
 		}
 	};

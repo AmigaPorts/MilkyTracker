@@ -102,9 +102,17 @@ Two independent choices work in either desktop layout.
   this mode automatically unless **Keep settings** is on. The song still
   determines which MED commands, samples and synth programs play.
 
-Embedded MED colours follow the current song in standard and OctaMED
-layouts. Config edits the underlying PPUI theme. Switching back to a
-song without a palette restores that theme. Native MUI uses the song
+Both PPUI layouts use the colours from Config, including the pattern
+fields, cursor, selection, track dividers and history band. A MED with
+embedded colours temporarily overrides that theme in both layouts.
+Switching songs restores your colours. Config still edits your personal
+theme while a themed song is open.
+
+In MISC, the eight swatches show the nearest four-bit RGB values for the
+current theme until you edit a song colour. MISC edits stay with the
+document. RES selects the original OctaMED palette and UNDO also restores
+the link to your personal theme if the song had no palette on entry.
+Native MUI uses the song
 palette on private screens and requests available pens on Workbench.
 
 ### Optional MUI interfaces

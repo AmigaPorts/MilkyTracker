@@ -5,6 +5,8 @@
 #include "ClassicMeters.h"
 #include "MEDPalette.h"
 #include "MEDWelcome.h"
+#include "GlobalColorConfig.h"
+#include "TrackerConfig.h"
 #include "Font.h"
 #include "GraphicsAbstract.h"
 #include <algorithm>
@@ -22,6 +24,7 @@ class PPUIMEDGrid
 	PPSize size;
 	int height;
 	PPColor pens[8];
+	bool songPalette;
 	const PPFont *font=PPFont::getFont(PPFont::FONT_SYSTEM);
 
 	static int patternHeight(PPSize size)
@@ -34,11 +37,11 @@ class PPUIMEDGrid
 	{
 		g.fill(PPRect(x(left),y(top),x(left+width),y(top+h)));
 	}
-	void text(int left,int top,int width,const char *s)
+	void text(int left,int top,int width,const char *s,int length=Grid::Width)
 	{
 		// The narrow strike has three ink pixels and a blank column.
 		// Four-track mode doubles the system font horizontally.
-		for (;*s;++s,left+=width) {
+		for (;length>0 && *s;--length,++s,left+=width) {
 			if (*s==' ') continue;
 			for (int j=0;j<8;++j) {
 				const int cols=width==4?4:8;
@@ -62,13 +65,12 @@ public:
 		if (size.width<=0 || p.x<0 || p.y<0 || p.y>=patternHeight(size)) return PPPoint(-1,-1);
 		return PPPoint(((p.x+1)*Grid::Width-1)/size.width,((p.y+1)*Grid::Height-1)/patternHeight(size));
 	}
-	PPUIMEDGrid(PPGraphicsAbstract &graphics,PPPoint pos,PPSize bounds,const unsigned short *colors)
+	PPUIMEDGrid(PPGraphicsAbstract &graphics,PPPoint pos,PPSize bounds)
 		:g(graphics),origin(pos),size(bounds),height(patternHeight(bounds))
 	{
-		for (int i=0;i<8;++i) {
-			const auto rgb=colors[i];
-			pens[i]=PPColor((rgb>>8&15)*17,(rgb>>4&15)*17,(rgb&15)*17);
-		}
+		const auto *config=GlobalColorConfig::getInstance();
+		config->getMEDPens(pens);
+		songPalette=config->hasSongPalette();
 		g.setRect(pos.x,pos.y,pos.x+size.width,pos.y+size.height);
 		g.setColor(pens[MEDPalette::Background]);
 		g.fill();
@@ -92,11 +94,26 @@ public:
 		std::snprintf(s,sizeof(s),"%03d",number);
 		text(0,line*8,grid.cell,s);
 	}
-	void cell(const Grid &grid,int line,int c,bool selected,bool highlighted,const char *data)
+	void cell(const Grid &grid,int line,int c,bool selected,bool highlighted,const char *data,bool volume=false)
 	{
 		using namespace MEDPalette;
 		const bool center=line==Grid::Center;
 		const int left=grid.left(c);
+		if (!songPalette && !highlighted) {
+			if (selected) {
+				g.setColor(TrackerConfig::colorPatternEditorSelection);
+				rect(left,line*8,grid.stride,8);
+			}
+			auto field=[&](int column,int length,const PPColor &ink) {
+				g.setColor(ink);
+				text(left+column*grid.cell,line*8,grid.cell,data+column,length);
+			};
+			field(0,3,TrackerConfig::colorPatternEditorNote);
+			field(3,2,TrackerConfig::colorPatternEditorInstrument);
+			field(5,2,TrackerConfig::colorPatternEditorEffect);
+			field(7,2,volume ? TrackerConfig::colorPatternEditorVolume : TrackerConfig::colorPatternEditorOperand);
+			return;
+		}
 		const int fg=center?Light:Text,bg=center?Shadow:Background;
 		bool invert=selected!=highlighted;
 		if (selected) {
@@ -139,7 +156,7 @@ public:
 		auto fill=[&](int left,int right,int y,int h) { g.fill(PPRect(x(left),y,x(right),y+h)); };
 		g.setColor(pens[MEDPalette::Face]);
 		fill(0,640,top,48);
-		g.setColor(pens[MEDPalette::Background]);
+		g.setColor(GlobalColorConfig::getInstance()->getColor(GlobalColorConfig::ColorForegroundText));
 		for (int edge:{14,264,278,624}) fill(edge,edge+2,top+8,33);
 		for (int t=top+8;t<bottom;t+=4) {
 			fill(8,14,t,1); fill(264,280,t,1); fill(626,632,t,1);
@@ -165,7 +182,7 @@ public:
 	void signal(const Grid &grid,int c,int level,const signed char *samples)
 	{
 		if (samples) {
-			g.setColor(pens[MEDPalette::Accent]);
+			g.setColor(songPalette ? pens[MEDPalette::Accent] : TrackerConfig::colorScopes);
 			for (int i=0;i<Trace::Samples;++i)
 				rect(68+144*c+2*i,Grid::Height-32+samples[i],2,1);
 		}

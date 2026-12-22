@@ -1,6 +1,7 @@
 #include "Tracker.h"
 #include "MEDPageState.h"
 #include "MEDPalette.h"
+#include "GlobalColorConfig.h"
 #include "Zapper.h"
 #include "Button.h"
 #include "DialogBase.h"
@@ -101,7 +102,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 		const int first=pos.channel<count ? grid.bank(pos.channel) : 0;
 		const int visible=std::min(grid.columns,count-first);
 		const bool med=h.flags&XModule::MODULE_MEDTIMING;
-		PPUIMEDGrid display(graphics,origin,size,h.med.hasPalette ? h.med.colors : MEDPalette::defaults);
+		PPUIMEDGrid display(graphics,origin,size);
 		if (welcome) {
 			display.welcome();
 			display.history(meters);
@@ -125,7 +126,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 				if (!tracker.medOptions.noteB && data[0]=='B') data[0]='H';
 				const bool inside=selected && channel>=std::min(range.start.channel,range.end.channel) &&
 				                  channel<=std::max(range.start.channel,range.end.channel);
-				display.cell(grid,i,c,inside,marked,data);
+				display.cell(grid,i,c,inside,marked,data,volume);
 			}
 		}
 		static const int fields[]={0,3,4,7,8,6,7,8};
@@ -329,7 +330,8 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 		paletteOwner=tracker.moduleEditor;
 		const auto &med=paletteOwner->getModule()->header.med;
 		embedded=med.hasPalette;
-		std::memcpy(original,embedded ? med.colors : MEDPalette::defaults,sizeof(original));
+		if (embedded) std::memcpy(original,med.colors,sizeof(original));
+		else GlobalColorConfig::getInstance()->getMEDColors(original);
 	}
 	bool misc(Action action,int value)
 	{
@@ -340,7 +342,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 			if (action==UndoColors || action==ResetColors)
 				std::memcpy(med.colors,action==UndoColors ? original : MEDPalette::defaults,sizeof(original));
 			else {
-				if (!med.hasPalette) std::memcpy(med.colors,MEDPalette::defaults,sizeof(original));
+				if (!med.hasPalette) GlobalColorConfig::getInstance()->getMEDColors(med.colors);
 				MEDPalette::setComponent(med.colors[color],action-RedLevel,value);
 			}
 			med.hasPalette=action!=UndoColors || embedded;
@@ -388,7 +390,8 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 			p.select(EightColumns,tracker.medOptions.eightColumns);
 			p.select(MouseCursor,tracker.medOptions.mouseCursor);
 			if (paletteOwner!=&doc) beginPalette();
-			const auto *colors=h.med.hasPalette ? h.med.colors : MEDPalette::defaults;
+			unsigned short colors[8];
+			GlobalColorConfig::getInstance()->getMEDColors(colors);
 			for (int i=0;i<8;++i) {
 				const auto c=colors[i];
 				swatches[i]=PPColor(17*(c>>8),17*((c>>4)&15),17*(c&15));
@@ -839,7 +842,7 @@ public:
 			synth.reset(new PPUIMEDSynth(tracker.screen,this,synthBase,tracker.getPatternEditorControl(),
 				{TrackerConfig::colorThemeMain,TrackerConfig::colorPatternEditorBackground,
 				 TrackerConfig::colorPatternEditorNote,TrackerConfig::colorPatternEditorCursorLine,
-				 TrackerConfig::colorPatternEditorInstrument}));
+				 TrackerConfig::colorSampleEditorWaveform}));
 		if (next==NotationPage && !score)
 			score.reset(new PPUIMEDScore(tracker.screen,this,scoreBase,tracker.getPatternEditorControl(),
 				{TrackerConfig::colorThemeMain,TrackerConfig::colorPatternEditorNote,

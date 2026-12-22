@@ -24,7 +24,6 @@
 #include "TabManager.h"
 #include "TrackerConfig.h"
 #include "GlobalColorConfig.h"
-#include "MEDPalette.h"
 #include "PlayerController.h"
 #include "PlayerMaster.h"
 #include "ModuleEditor.h"
@@ -571,9 +570,7 @@ void Tracker::updateSongPalette()
 	const bool show=med.hasPalette && !sectionSettings->isVisible();
 	auto *config=GlobalColorConfig::getInstance();
 	config->setSongPalette(show ? med.colors : NULL);
-	const unsigned bg=med.colors[MEDPalette::Background];
-	getPatternEditorControl()->setColor(show ? PPColor((bg>>8)*17,((bg>>4)&15)*17,(bg&15)*17)
-	                                         : TrackerConfig::colorPatternEditorBackground);
+	getPatternEditorControl()->setColor(TrackerConfig::colorPatternEditorBackground);
 }
 
 void Tracker::updateSongInfo(bool repaint/* = true*/)
