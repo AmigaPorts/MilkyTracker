@@ -95,7 +95,7 @@ bool TrackerMIDI::input(PlayerController &player,unsigned status,unsigned key,un
 	case 0xf8: stream->measureClock(PPGetTickCount()); stream->pulse(); return false;
 	case 0xfa: player.startExternalSong(); return true;
 	case 0xfb: player.continueExternalSong(); return true;
-	case 0xfc: player.stop(); return true;
+	case 0xfc: player.stopExternalSong(); return true;
 	default: return false;
 	}
 }

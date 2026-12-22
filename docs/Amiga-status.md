@@ -1,6 +1,6 @@
 # Amiga integration status
 
-**22 December 2026** · [Feature branch](https://github.com/AmigaPorts/MilkyTracker/tree/feature/amiga-integration) · [PR #57](https://github.com/AmigaPorts/MilkyTracker/pull/57) · [Baseline 7315306](https://github.com/AmigaPorts/MilkyTracker/commit/73153069a3d9881717e63524fa0927078b4fdc11)
+**23 December 2026** · [Feature branch](https://github.com/AmigaPorts/MilkyTracker/tree/feature/amiga-integration) · [PR #57](https://github.com/AmigaPorts/MilkyTracker/pull/57) · [Baseline 7315306](https://github.com/AmigaPorts/MilkyTracker/commit/73153069a3d9881717e63524fa0927078b4fdc11)
 
 **AmigaOS 3.x is ready for wider testing. The branch still needs work before merge.**
 The 68k builds run in FS-UAE. All three interfaces open MED files directly,
@@ -291,7 +291,12 @@ remains outstanding.
   six split voices and five simultaneous notes on both AHI and Paula + AHI.
   Replayer traces confirmed that releasing a displaced key left its
   replacement playing. Live block recording still uses the cursor track.
-  Continue resumes at row precision.
+  MIDI Continue preserves the next tick and the fraction of a tick until
+  it is due. Song Position Pointer can seek into a row. In FS-UAE a CAMD
+  sender stopped five clocks into a twelve-clock row. The next note
+  arrived on the eighth clock after Continue. A separate half-row seek
+  put it on the seventh. OctaMED layout with Paula and standard MUI with
+  AHI returned identical clock, transport and note messages.
 - [Ableton Link](Amiga.md#ableton-link-on-amigaos-3x) can join or create
   IPv4 sessions, follow beat phase, change tempo and send or receive transport.
   The shared MIDI page switches between MIDI clock and Ableton Link.
@@ -384,7 +389,7 @@ OS3, OS4 and MorphOS use CMakeAmigaCommon. CAMD bindings use SFD.
 ## Remaining work
 
 1. Verify native macOS startup and the new desktop MIDI ports. Investigate intermittent Jenkins failures if they recur.
-2. Finish MIDI input and output, MIDI sync in both directions and Ableton Link across platforms. Keep CAMD specific to Amiga and expose the same controls on Linux and macOS. Address remaining clock jitter, multitrack live MIDI recording in MUI and Continue within a row. Check clock division with physical gear and Link with a DAW on a LAN.
+2. Finish MIDI input and output, MIDI sync in both directions and Ableton Link across platforms. Keep CAMD specific to Amiga and expose the same controls on Linux and macOS. Address remaining clock jitter and multitrack live MIDI recording in MUI. Check clock division with physical gear and Link with a DAW on a LAN.
 3. Put layout and actions in tracker code. Route every control through the shared UI interface to the selected backend. Close the gaps between layouts.
 4. Complete the PPUI OctaMED layout on Linux and macOS. Finish spacing and verify the full keyboard and mouse workflow against MUI.
 5. Preserve more SoundStudio data and complete command-page editing, effects and synth playback.

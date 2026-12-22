@@ -117,6 +117,7 @@ private:
 		updateTimeRecord();
 	}
 
+protected:
 	void updateTimeRecord()
 	{
 		for (mp_uint32 i = 0; i < getNumBeatPackets()+1; i++)

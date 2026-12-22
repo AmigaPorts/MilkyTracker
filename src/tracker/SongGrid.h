@@ -16,8 +16,24 @@ struct SongGrid
 		const uint64_t scale=uint64_t(rows)*resolution;
 		const uint64_t divisor=uint64_t(units)*24;
 		if (!scale || !divisor || (start*scale)%divisor || (span*scale)%divisor) return false;
-		uint64_t offset=start*scale/divisor;
-		const uint64_t length=span*scale/divisor;
+		return locateRows(song,start*scale/divisor,span*scale/divisor,p);
+	}
+
+	// MIDI Song Position Pointer counts six-clock units. A pointer
+	// can land a quarter, half or three quarters into a tracker row.
+	template<class Song>
+	bool locateMidi(const Song &song,unsigned pointer,Position &p,unsigned &quarter) const
+	{
+		if (!rows || pointer>0x3fff) return false;
+		const uint64_t quarters=uint64_t(pointer)*rows;
+		quarter=unsigned(quarters%4);
+		return locateRows(song,quarters/4,0,p);
+	}
+
+private:
+	template<class Song>
+	bool locateRows(const Song &song,uint64_t offset,uint64_t length,Position &p) const
+	{
 		const auto &h=song.header;
 		for (unsigned i=0;i<h.ordnum;++i) {
 			const unsigned count=song.phead[h.ord[i]].rows;

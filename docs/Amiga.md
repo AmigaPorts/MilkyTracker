@@ -898,7 +898,10 @@ choose **MIDI clock** under **Sync via**. The Amiga controls use the CAMD
 ports opened at launch. Changing the clock source stops playback.
 
 * `SYNCIN` waits for MIDI Start and follows incoming clocks. Stop saves
-  the current row. Continue resumes at that row.
+  the next tracker tick and its timing relative to the MIDI clock.
+  Continue waits for the next clock before playing. It skips past notes
+  in the saved row and keeps later delayed notes on their original ticks.
+  Stop releases sounding notes. Continue does not restore sample tails.
 * `SYNCOUT` sends transport and 24 timing clocks per musical beat before
   division. [Beat grouping](#beat-grouping) determines the tracker ticks
   per beat.
@@ -910,9 +913,11 @@ controllers, transport and clocks independently of screen updates. The
 audio interrupt only queues and signals. Input and song-owned MIDI dumps
 stay on the application task. Later events wait for a pending dump to keep
 wire order intact. MIDI Clock input accepts Song Position Pointer followed
-by Continue. Four pointer units equal one quarter note. Targets must fall
-on whole rows within the song. Start always returns to zero. In Live 12,
-use MIDI Clock Type **Song** to send position changes in MIDI clock mode.
+by Continue. Four pointer units equal one quarter note. The beat grouping
+sets the row spacing. With two rows per beat, pointer 1 lands halfway
+through the first row. With sixteen rows per beat, it lands on row 4.
+A pointer beyond the song stops playback. Start always returns to zero.
+In Live 12, use MIDI Clock Type **Song** to send position changes in MIDI clock mode.
 
 ### Ableton Link on AmigaOS 3.x
 

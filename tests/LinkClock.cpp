@@ -129,6 +129,16 @@ void arrangement()
 	CHECK(midi.locate(song,130,0,4,position));
 	CHECK(position.order==2 && position.row==34);
 	CHECK(!midi.locate(song,160,0,4,position));
+	unsigned quarter=0;
+	midi.rows=3;
+	CHECK(midi.locateMidi(song,1,position,quarter));
+	CHECK(position.order==0 && position.row==0 && quarter==3);
+	CHECK(midi.locateMidi(song,86,position,quarter));
+	CHECK(position.order==1 && position.row==0 && quarter==2);
+	CHECK(midi.locateMidi(song,213,position,quarter));
+	CHECK(position.order==2 && position.row==63 && quarter==3);
+	CHECK(!midi.locateMidi(song,214,position,quarter));
+	CHECK(!midi.locateMidi(song,16384,position,quarter));
 	Bytes packet={'M','T','L','1'};
 	put(packet,960,4);
 	put(packet,2*960,4);

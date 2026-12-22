@@ -1790,6 +1790,95 @@ void testExternalRowLoop()
 	player.stopPlaying();
 }
 
+void testMidiContinue()
+{
+	// Stop on arbitrary pulse boundaries. The last pulse may already
+	// have started rendering, or still be in the same batch as Stop.
+	for (unsigned ticks:{3u,6u,15u,24u,30u,64u,169u}) {
+		MidiStream stream(true,true,2);
+		unsigned played=0,clocks=0,msg;
+		stream.start();
+		for (unsigned n=1;n<=72;++n) {
+			CHECK(stream.pop(msg) && msg==(n==1 ? 0xfa000000 : 0xfb000000));
+			stream.pulse();
+			if (n%2) {
+				unsigned frames=16;
+				if (stream.externalTick(ticks,48000,frames)) ++played;
+			}
+			while (stream.finishInputTick(ticks)) ++played;
+			const unsigned offset=stream.resumeOffset();
+			CHECK(played==(n*ticks+23)/24 && offset==played*24-n*ticks);
+			stream.stop();
+			while (stream.pop(msg) && msg==0xf8000000) ++clocks;
+			CHECK(msg==0xfc000000 && clocks==(n+1)/2);
+			stream.pulse(); // clocks received while stopped do not count
+			stream.start(true,offset);
+			unsigned frames=1024;
+			CHECK(!stream.externalTick(ticks,48000,frames));
+		}
+	}
+
+	Fixture b(1);
+	b.word(962,3);
+	b[64+769]=6;
+	b[68]=3;
+	XModule m;
+	CHECK(b.load(m)==MP_OK);
+	auto &pattern=m.phead[0];
+	auto *first=pattern.patternData;
+	auto *delayed=first+2+2*pattern.effnum;
+	first[2]=first[3]=0;
+	delayed[0]=first[0]+1;
+	delayed[1]=first[1];
+	delayed[2]=0x3d;
+	delayed[3]=4;
+	struct Output : Paula {
+		BlockTiming beginBlock(const TXMHeader *,unsigned,mp_uint32 &) override { return {1,true}; }
+	} output;
+	MixerProxyHardwareOut proxy(4,&output);
+	MidiStream stream(true,true,1);
+	stream.rowsPerBeat=4;
+	NoteEvents events;
+	NoteEvents::Start note;
+	PlayerSTD player(22050);
+	player.setMidiStream(&stream);
+	player.setNoteEvents(&events);
+	player.setBufferSize(512);
+	CHECK(player.startPlaying(&m)==MP_OK);
+	auto mix=[&]() {
+		CHECK(proxy.lock(512,8));
+		player.mix(&proxy);
+		proxy.unlock(nullptr);
+	};
+	// Seek halfway into a six-tick row. Do not send the first note
+	// again. The delayed note must still play on tick four.
+	CHECK(player.seekMidiRow(0,2)==0);
+	mp_sint32 order,row,tick;
+	player.getPosition(order,row,tick);
+	CHECK(!order && !row && tick==3);
+	CHECK(!stream.pendingOutput() && !events.pop(note));
+	stream.start(true);
+	unsigned msg;
+	CHECK(stream.pop(msg) && msg==0xfb000000);
+	stream.pulse(); mix();
+	CHECK(stream.pop(msg) && msg==0xf8000000 && !stream.pop(msg) && !events.pop(note));
+	stream.pulse(); mix();
+	CHECK(stream.pop(msg) && msg==0xf8000000);
+	CHECK(stream.pop(msg) && msg>>24==0x92);
+	CHECK(events.pop(note) && note.channel==1 && !events.pop(note));
+	stream.pulse();
+	CHECK(player.finishMidiClock()==0);
+	player.getPosition(order,row,tick);
+	CHECK(!order && row==1 && !tick);
+	player.restart(0,0);
+	// A speed change on tick zero precedes the fractional seek.
+	first[2]=0x0f; first[3]=5;
+	CHECK(player.seekMidiRow(0,2)==12);
+	player.getPosition(order,row,tick);
+	CHECK(tick==3 && player.getSpeed()==5);
+	player.stopPlaying();
+}
+
 void testBeatClock()
 {
 	TXMHeader h={};
@@ -3554,6 +3643,7 @@ int main(int argc, char **argv)
 	CHECK(input.acceptNote(0,2,60,false));
 	testMidiBytes();
 	testMidi();
+	testMidiContinue();
 	testBeatClock();
 	testExternalRowLoop();
 	testMEDMidiEffects();

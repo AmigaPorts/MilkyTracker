@@ -409,6 +409,48 @@ void PlayerSTD::setRowLoop(mp_uint32 order,mp_uint32 row,mp_uint32 length)
 	if (remaining>0) rowLoop={order,row,length,mp_uint32(remaining)};
 }
 
+// Use the real effect and row handlers for elapsed time, without
+// transmitting past notes, SysEx or duplicate visualizer events.
+void PlayerSTD::silentMidiTick()
+{
+	auto *stream=midi;
+	auto *events=noteEvents;
+	midi=nullptr;
+	noteEvents=nullptr;
+	tickhandler();
+	noteEvents=events;
+	midi=stream;
+}
+
+unsigned PlayerSTD::finishMidiClock()
+{
+	if (!midi || !midi->clockIn || idle) return 0;
+	while (!halted && midi->finishInputTick(module->header.syncTicks(tickSpeed,midi->rowsPerBeat)))
+		silentMidiTick();
+	updateTimeRecord();
+	return halted ? 0 : midi->resumeOffset();
+}
+
+unsigned PlayerSTD::seekMidiRow(unsigned ticks,unsigned quarter)
+{
+	if ((!ticks && !quarter) || idle || halted) return 0;
+	// Tick zero initializes delayed notes, jumps and speed commands.
+	// An SPP seek must use the speed *after* those commands.
+	silentMidiTick();
+	unsigned offset=0;
+	if (quarter) {
+		const unsigned elapsed=quarter*tickSpeed;
+		ticks=(elapsed+3)/4;
+		offset=(4*ticks-elapsed)*6;
+	}
+	// A changed pattern may now end the row earlier than when stopped.
+	for (unsigned i=1;i<ticks && ticker && !halted;++i)
+		silentMidiTick();
+	resetChannelsWithoutMuting();
+	updateTimeRecord();
+	return offset;
+}
+
 void PlayerSTD::mix(MixerProxy *proxy)
 {
 	if (midi && midi->linkIn && midi->activeClock() && proxy->getProcessingType()==MixerProxy::MixDown)

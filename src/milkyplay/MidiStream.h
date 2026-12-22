@@ -231,17 +231,38 @@ public:
 		}
 		return play;
 	}
+	// Stop can arrive in the same input batch as one or more clocks.
+	// Finish exactly their intervals under the player lock, including
+	// ticks which the audio callback had scheduled between two pulses.
+	bool finishInputTick(unsigned ticks)
+	{
+		if (!clockIn || !running || !ticks) return false;
+		while (offset>=beatTicks)
+			if (!takePulse(ticks)) return false;
+		offset+=24;
+		return true;
+	}
+	// Distance from the next MIDI pulse to the next tracker tick,
+	// measured in 24ths of a tracker tick. Call after finishInputTick.
+	unsigned resumeOffset() const { return offset-beatTicks; }
+
 private:
+	bool takePulse(unsigned ticks)
+	{
+		if (!due(false)) return false;
+		tick();
+		offset-=beatTicks;
+		beatTicks=ticks;
+		return true;
+	}
+
 	// Map one 24 PPQN pulse to the half-open interval of tracker ticks
 	// it owns. The remainder carries across pulses, even for odd groups
 	// such as 13 rows of 13 ticks. Never advance past the last pulse.
 	bool advanceTick(unsigned ticks,unsigned frequency,unsigned &frames)
 	{
 		if (!beatTicks || offset>=beatTicks) {
-			if (!due(false)) return false;
-			tick();
-			if (beatTicks) offset-=beatTicks;
-			beatTicks=ticks;
+			if (!takePulse(ticks)) return false;
 			elapsedFrames=0;
 			if (ticks!=24 || offset) {
 				const unsigned period=linkIn ? window.period : inputPeriod.load();
@@ -304,10 +325,11 @@ public:
 		phase=outPhase=0;
 		resetClock();
 	}
-	void start(bool resume=false)
+	void start(bool resume=false,unsigned firstOffset=0)
 	{
 		if (running) stop();
 		resetClock();
+		if (resume && clockIn) offset=firstOffset;
 		if (!resume) phase=outPhase=0;
 		running=true;
 		if (divisor) {

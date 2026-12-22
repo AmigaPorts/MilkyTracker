@@ -77,7 +77,7 @@ private:
 	bool linkStarted=false;
 	unsigned liveScale=0;
 #endif
-	class ModuleEditor* moduleEditor;
+	class ModuleEditor* moduleEditor=nullptr;
 	XModule* module;
 	class PlayerCriticalSection* criticalSection;
 	class PlayerStatusTracker* playerStatusTracker;
@@ -89,7 +89,8 @@ private:
 	mp_sint32 nextPatternIndexToPlay;
 
 	mp_sint32 lastPosition, lastRow;
-	bool wasPlayingPattern;
+	unsigned midiResumeTick=0,midiResumeOffset=0;
+	bool wasPlayingPattern=false;
 	bool suspended;
 	
 	mp_ubyte panning[TrackerConfig::MAXCHANNELS];
@@ -111,7 +112,8 @@ private:
 	mp_sint32* mixerDataCache;
 
 	void assureNotSuspended();
-	void continuePlaying(bool assureNotSuspended);
+	enum class TransportSource { Internal, UI, MIDI };
+	void continuePlaying(bool assureNotSuspended,TransportSource source=TransportSource::Internal);
 	
 	// no construction outside
 	PlayerController(class MasterMixer* mixer, bool fakeScopes);
@@ -119,7 +121,8 @@ private:
 	bool detachDevice();
 
 	void reset();
-	void stopInternal(bool resetVolume,bool userCommand);
+	void stopInternal(bool resetVolume,TransportSource source);
+	void playSongAt(mp_sint32 order,mp_sint32 row,bool *muted,const SongGrid::Position &loop,int midiQuarter);
 	
 public:
 	~PlayerController();
@@ -202,8 +205,10 @@ public:
 	void startLinkSong(unsigned resolution);
 #endif
 	int midiPosition=-1;
+	void clearSongPosition();
 	void startExternalSong() { midiPosition=-1; playSong(0,0,muteChannels); }
 	void continueExternalSong();
+	void stopExternalSong();
 	void setNoteEvents(NoteEvents *events);
 	NoteEvents &displayNoteEvents();
 	void muteChannel(mp_sint32 c, bool m);

@@ -482,6 +482,7 @@ private:
 	void			setNewPosition(mp_sint32 poscnt);
 
 	void			tickhandler();
+	void silentMidiTick();
 	enum class TickSource { Timer, Due, Waiting, ExternalDue, ExternalWaiting };
 	void processTimer(mp_sint32 currentBeatPacket, TickSource source);
 	mp_uint32 mixTick(mp_uint32 index, mp_uint32 frames) override;
@@ -515,6 +516,9 @@ public:
 	}
 
 	void setRowLoop(mp_uint32 order,mp_uint32 row,mp_uint32 length);
+	// Transport operations, called only with the mixer suspended.
+	unsigned finishMidiClock();
+	unsigned seekMidiRow(unsigned ticks,unsigned quarter=0);
 	void setMidiStream(MidiStream *stream) { midi=stream; }
 	void setNoteEvents(NoteEvents *events) { noteEvents=events; }
 	static mp_uint32 referenceFrequency(const TXMSample &sample,const MEDVoice &voice,bool linear);

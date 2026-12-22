@@ -457,6 +457,7 @@ PlayerController::~PlayerController()
 
 void PlayerController::attachModuleEditor(ModuleEditor* moduleEditor)
 {
+	if (this->moduleEditor!=moduleEditor) clearSongPosition();
 	this->moduleEditor = moduleEditor;
 	this->module = moduleEditor->getModule();
 
@@ -496,10 +497,16 @@ void PlayerController::playPatternFromUI(mp_sint32 pattern,mp_sint32 order,mp_si
 
 void PlayerController::stopFromUI()
 {
-	stopInternal(true,true);
+	stopInternal(true,TransportSource::UI);
 }
 
 void PlayerController::playSong(mp_sint32 startIndex, mp_sint32 rowPosition, bool* muteChannels, const SongGrid::Position &loop)
+{
+	playSongAt(startIndex,rowPosition,muteChannels,loop,-1);
+}
+
+void PlayerController::playSongAt(mp_sint32 startIndex,mp_sint32 rowPosition,bool *muteChannels,
+                                  const SongGrid::Position &loop,int midiQuarter)
 {
 	if (!player)
 		return;
@@ -531,8 +538,12 @@ void PlayerController::playSong(mp_sint32 startIndex, mp_sint32 rowPosition, boo
 	}
 	player->restart(startIndex, rowPosition, false, panning);
 	if (loop.length) player->setRowLoop(loop.order,loop.row,loop.length);
-	if (midi) midi->start(startIndex || rowPosition);
 	player->setIdle(false);
+	midiResumeTick=midiResumeOffset=0;
+	if (midi) {
+		const unsigned offset=midiQuarter>0 ? player->seekMidiRow(0,midiQuarter) : 0;
+		midi->start(midiQuarter>=0 || startIndex || rowPosition,offset);
+	}
 	//resetPlayTimeCounter();
 
 	patternPlay = false;
@@ -581,6 +592,7 @@ void PlayerController::playPattern(mp_sint32 index, mp_sint32 songPosition, mp_s
 	}
 
 	player->restart(songPosition, rowPosition, false, panning, playRowOnly);
+	midiResumeTick=midiResumeOffset=0;
 	if (midi && !playRowOnly) midi->start(rowPosition!=0);
 	player->setIdle(false);
 	//resetPlayTimeCounter();
@@ -600,11 +612,12 @@ void PlayerController::setCurrentPatternIndex(mp_sint32 index)
 
 void PlayerController::stop(bool bResetMainVolume/* = true*/)
 {
-	stopInternal(bResetMainVolume,false);
+	stopInternal(bResetMainVolume,TransportSource::Internal);
 }
 
-void PlayerController::stopInternal(bool bResetMainVolume,bool userCommand)
+void PlayerController::stopInternal(bool bResetMainVolume,TransportSource source)
 {
+	const bool external=source==TransportSource::MIDI;
 	if (!player)
 		return;
 
@@ -612,7 +625,7 @@ void PlayerController::stopInternal(bool bResetMainVolume,bool userCommand)
 		return;
 
 #ifdef MILKY_LINK
-	const bool localStop=userCommand && midi && midi->linkIn && isPlaying() && !playRowOnly;
+	const bool localStop=source==TransportSource::UI && midi && midi->linkIn && isPlaying() && !playRowOnly;
 	const unsigned finalClocks=localStop ? TrackerLink::sendTransport(*this,false) : 0;
 	linkPreroll=false;
 #endif
@@ -622,13 +635,22 @@ void PlayerController::stopInternal(bool bResetMainVolume,bool userCommand)
 #ifdef MILKY_LINK
 	if (localStop) midi->finishLinkClock(finalClocks);
 #endif
+	// A repeated MIDI Stop still silences previews, but must keep the
+	// previous position until Start, a seek or a new song supersedes it.
+	if (!external) midiResumeTick=midiResumeOffset=0;
+	if (external && midi && isPlaying() && !playRowOnly) {
+		midiResumeOffset=player->finishMidiClock();
+		midiResumeTick=player->ticker;
+	}
 	if (isPlaying() && !playRowOnly)
 	{
-		lastPosition = player->getOrder();
-		lastRow = player->getRow();
+		// MIDI Stop needs the next tick to render. The display snapshot
+		// can still refer to the first packet of an earlier audio buffer.
+		lastPosition = external ? player->poscnt : player->getOrder();
+		lastRow = external ? player->rowcnt : player->getRow();
 		wasPlayingPattern = isPlayingPattern();
 	}
-	else
+	else if (!external)
 	{
 		lastPosition = -1;
 		lastRow = -1;
@@ -703,10 +725,23 @@ bool PlayerController::followsExternalClock() const
 	return midi && midi->external();
 }
 
+void PlayerController::clearSongPosition()
+{
+	midiPosition=-1;
+	midiResumeTick=midiResumeOffset=0;
+	lastPosition=lastRow=-1;
+	wasPlayingPattern=false;
+}
+
+void PlayerController::stopExternalSong()
+{
+	stopInternal(true,TransportSource::MIDI);
+}
+
 void PlayerController::continueExternalSong()
 {
 	if (midiPosition<0) {
-		continuePlaying();
+		if (!isPlaying()) continuePlaying(true,TransportSource::MIDI);
 		return;
 	}
 	// MIDI SPP units are six clocks, four units per quarter note.
@@ -716,8 +751,9 @@ void PlayerController::continueExternalSong()
 	const unsigned rows=midi->rowsPerBeat.load();
 	SongGrid grid={rows ? rows : module->header.syncRows(),24};
 	SongGrid::Position point;
-	if (grid.locate(*module,position,0,4,point))
-		playSong(point.order,point.row,muteChannels);
+	unsigned quarter;
+	if (grid.locateMidi(*module,position,point,quarter))
+		playSongAt(point.order,point.row,muteChannels,{},quarter);
 	else stop();
 }
 
@@ -789,8 +825,9 @@ void PlayerController::continuePlaying()
 	continuePlaying(true);
 }
 
-void PlayerController::continuePlaying(bool assureNotSuspended)
+void PlayerController::continuePlaying(bool assureNotSuspended,TransportSource source)
 {
+	const bool external=source==TransportSource::MIDI;
 	if (lastPosition == -1 || lastRow == -1)
 		return;
 
@@ -821,8 +858,9 @@ void PlayerController::continuePlaying(bool assureNotSuspended)
 
 	playerStatusTracker->resetAudition();
 	player->restart(lastPosition, lastRow, false, panning);
-	if (midi) midi->start(true);
 	player->setIdle(false);
+	if (external && midiResumeTick) player->seekMidiRow(midiResumeTick);
+	if (midi) midi->start(true,external ? midiResumeOffset : 0);
 
 	patternPlay = wasPlayingPattern;
 	playRowOnly = false;
@@ -841,6 +879,7 @@ void PlayerController::restartPlaying()
 	if (!module->isModuleLoaded())
 		return;
 
+	clearSongPosition();
 	lastPosition = lastRow = 0;
 }
 
