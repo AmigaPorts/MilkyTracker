@@ -336,10 +336,13 @@ remains outstanding.
   follow Link, including at half rate. The Linux receiver followed a local
   SDK peer at 125 BPM for 144 pulses and produced 72 MIDI clock events
   between Start and Stop. This test ended at the software MIDI queue.
-- Linux passed a software-port test with the real tracker controller,
-  notes, divided clock, transport and split SysEx capture. The ALSA codec
-  passed a separate round trip. Live ALSA routing and the macOS application
-  and CoreMIDI ports still need testing on their target systems.
+- Linux passed a live ALSA sequencer test on 7335268a. A local peer
+  sent note-on, note-off and 72 clock pulses to the tracker. It received
+  36 pulses at half rate with Start, Stop, Continue and Stop in order.
+  In a second pass the peer received 64 pulses spaced 10 ms apart, with
+  a maximum delay of 456 microseconds. Stop cancelled two pending pulses.
+  A separate software-port test covered split SysEx capture. The macOS
+  application and CoreMIDI ports still need testing on a Mac.
 - Tests used a guest CAMD peer and the official Link SDK with a local
   multicast forwarder for FS-UAE. Physical MIDI and DAWs on a real LAN
   still need testing.
@@ -350,20 +353,21 @@ A CAMD receiver in FS-UAE timed 384 pulses per run with the OctaMED
 layout, an emulated 68040 with FPU and JIT off. Butterfly Flew Away
 uses 140 tracker BPM and five ticks per row. With four rows per beat,
 20 tracker ticks produce 24 MIDI clocks. The interval is 14.88 ms,
-or 29.76 ms at half rate. The earlier 17.86 ms target assumed 24 tracker ticks per beat.
+or 29.76 ms at half rate. The earlier 17.86 ms target assumed 24 tracker
+ticks per beat. Both full-rate comparisons use 68040 release builds.
 
 | Internal clock on Butterfly | Mean interval | 95th percentile | Longest | Intervals below 2 ms |
 | --- | ---: | ---: | ---: | ---: |
 | Paula, before (6fe6028d) | 14.86 ms | 20.48 ms | 21.50 ms | 98 |
-| Paula, scheduled | 14.88 ms | 15.69 ms | 18.94 ms | 0 |
-| Paula, scheduled at half rate | 29.76 ms | 30.08 ms | 33.73 ms | 0 |
+| Paula, scheduled (7335268a) | 14.88 ms | 15.94 ms | 18.88 ms | 0 |
+| Paula, half rate (MinSizeRel) | 29.76 ms | 30.08 ms | 33.73 ms | 0 |
 | AHI stereo, before (6fe6028d) | 15.12 ms | 53.63 ms | 137.02 ms | 82 |
-| AHI stereo, scheduled | 14.88 ms | 14.98 ms | 29.57 ms | 1 |
+| AHI stereo, scheduled (7335268a) | 14.88 ms | 14.98 ms | 15.14 ms | 0 |
 
 The output task now spaces internally generated clocks across audio
-buffers and between tracker ticks. One AHI interval still dropped below
-2 ms. A Linux software-port test delivered 64 scheduled clocks within
-0.12 ms of their deadlines and cancelled two future clocks on Stop.
+buffers and between tracker ticks. Results vary between runs. In a
+separate MinSizeRel run on AHI one interval dropped below 2 ms and the
+longest reached 29.57 ms.
 
 External sync still needs separate checks. In an earlier local Link
 test at 125 BPM the 95th percentile was 20.93 ms and the longest
@@ -387,7 +391,7 @@ checkouts, including the prototype that created MUI objects inside PPUI.
 | FS-UAE | All three interfaces preserved four command columns and an unused 37-row block with a line mark. A two-song collection saved unchanged byte-for-byte |
 | Classic layout | [PLAY checks](../tests/ClassicPanel.py) passed for 14,929 frame and margin pixels and two sliders on native bitplanes. Other panels have separate checks |
 | macOS | The Apple Silicon app compiled and linked on Linux against macOS SDK 26.1. A reported launch that exits with status zero still needs native verification. |
-| Remote CI | [Jenkins #77](https://jenkins.amigadev.com/job/MilkyTracker/job/PR-57/77/display/redirect) passed on `78a991e9`. The cause of the earlier intermittent failures remains unknown |
+| Remote CI | [Jenkins #95](https://jenkins.amigadev.com/job/MilkyTracker/job/PR-57/95/display/redirect) passed on `7335268a`. The cause of the earlier intermittent failures remains unknown |
 
 The [compatibility investigation](Amiga.md#sources-and-verification) used the
 format documentation, OpenMPT, disassembled OctaMED Professional 4 shareware
@@ -402,7 +406,7 @@ OS3, OS4 and MorphOS use CMakeAmigaCommon. CAMD bindings use SFD.
 
 ## Remaining work
 
-1. Verify native macOS startup and the new desktop MIDI ports. Investigate intermittent Jenkins failures if they recur.
+1. Verify native macOS startup and CoreMIDI input and output. Investigate intermittent Jenkins failures if they recur.
 2. Finish MIDI input and output, MIDI sync in both directions and Ableton Link across platforms. Keep CAMD specific to Amiga and expose the same controls on Linux and macOS. Check residual AHI and Link clock jitter and longer takes with external hardware. Check clock division with physical gear and Link with a DAW on a LAN.
 3. Put layout and actions in tracker code. Route every control through the shared UI interface to the selected backend. Close the gaps between layouts.
 4. Complete the PPUI OctaMED layout on Linux and macOS. Finish spacing and verify the full keyboard and mouse workflow against MUI.
