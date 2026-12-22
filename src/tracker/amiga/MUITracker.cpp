@@ -1584,6 +1584,10 @@ class Session
 			openSection(request,doc,prefs,master.getCurrentDriverName());
 			return;
 		}
+		case MidiSettings: case InstrumentMidi:
+			openSection(action==MidiSettings?TrackerSection::Midi:TrackerSection::InstrumentMidi,
+			            doc,prefs,master.getCurrentDriverName());
+			return;
 		case MessageEditor: case SynthEditor: case MEDSynth: case MEDHybrid:
 			if (ins>=0 && ins<doc.getNumInstruments()) editSynth(doc,master,action);
 			return;

@@ -1,10 +1,27 @@
 // Native section views use the same document, sample editor and manual as
 // the desktop sections. The MUI application keeps servicing audio and input.
 namespace {
-class NativeSections
+class NativeSections : private TrackerUI
 {
-	enum { Done=0x40000, Cancel, Synth, Load, Save };
-	Object *dialog=NULL,*name,*list,*loop,*fields[6];
+	enum { Done=0x40000, Cancel, Synth, Load, Save, Routing };
+	Object *dialog=NULL,*name,*list,*loop,*fields[MidiPage::MaxFields];
+	std::unique_ptr<MidiPage> midiPage;
+	TagItem midiItems[MidiPage::MaxFields+3];
+	void create(const Item &item) override
+	{
+		auto &r=*item.range;
+		midiItems[item.id]={Child,(ULONG)slider(item.id,item.text,r.min,r.max,r.initial)};
+	}
+	void endPanel() override {}
+	Object *midiControls()
+	{
+		midiPage->build(*this);
+		char status[80];
+		midiPage->describe(status,sizeof(status));
+		midiItems[midiPage->count()]={Child,(ULONG)caption(status)};
+		midiItems[midiPage->count()+1]={TAG_DONE,0};
+		return MUI_NewObjectA(MUIC_Group,midiItems);
+	}
 	ModuleEditor *doc;
 	Preferences *prefs;
 	TrackerSection section;
@@ -150,6 +167,8 @@ class NativeSections
 		return MUI_NewObject(MUIC_Group,Child,(ULONG)caption(head),Child,(ULONG)name,
 			Child,(ULONG)controls,Child,(ULONG)MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
 				Child,(ULONG)action("_Load",Load),Child,(ULONG)action("_Save",Save),
+				section==TrackerSection::Instrument?Child:TAG_IGNORE,
+				section==TrackerSection::Instrument?(ULONG)action("_MIDI",Routing):0,
 #ifdef SYNTH
 				Child,(ULONG)action("S_ynth",Synth),
 #endif
@@ -233,7 +252,13 @@ public:
 		index=doc->getCurrentSampleIndex();
 		Object *body;
 		const char *title;
+		midiPage.reset();
 		switch (section) {
+		case TrackerSection::Midi: case TrackerSection::InstrumentMidi:
+			midiPage.reset(new MidiPage(module,section==TrackerSection::Midi ? MidiPage::Sync : MidiPage::Instrument));
+			title=midiPage->title();
+			body=midiControls();
+			break;
 		case TrackerSection::Advanced: case TrackerSection::Transpose:
 			title=section==TrackerSection::Advanced?"Advanced edit":"Transpose";
 			body=patternTools();
@@ -289,7 +314,18 @@ public:
 	}
 	Action handle(ULONG id)
 	{
-		if (id<Done || id>Save) return None;
+		if (id<Done || id>Routing) return None;
+		if (midiPage) {
+			if (id==Done) {
+				for (int i=0;i<midiPage->count();++i) midiPage->change(i,number(i));
+				if (const char *error=midiPage->apply()) {
+					MUI_RequestA(application,dialog,0,(STRPTR)"MIDI",(STRPTR)"_OK",(STRPTR)error,NULL);
+					return None;
+				}
+			}
+			close();
+			return None;
+		}
 		if (id==Done && (section==TrackerSection::Advanced || section==TrackerSection::Transpose ||
 		                 section==TrackerSection::Optimize)) {
 			edit={};
@@ -313,8 +349,9 @@ public:
 			close();
 			return ApplyPatternEdit;
 		}
-		if (id==Done || id==Save || id==Synth) apply();
+		if (id==Done || id==Save || id==Synth || id==Routing) apply();
 		close();
+		if (id==Routing) return InstrumentMidi;
 		if (id==Synth) return SynthEditor;
 		if (id==Load) return section==TrackerSection::Sample?LoadSample:LoadInstrument;
 		if (id==Save) return section==TrackerSection::Sample?SaveSample:SaveInstrument;

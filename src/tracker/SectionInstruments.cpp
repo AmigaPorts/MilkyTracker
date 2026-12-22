@@ -807,7 +807,10 @@ void SectionInstruments::initDesktopControls(pp_int32 x, pp_int32 y)
 	containerEntire->addControl(container);
 	container->setColor(TrackerConfig::colorThemeMain);
 
-	button = new PPButton(BUTTON_INSTRUMENTEDITOR_EXIT, screen, &tracker, PPPoint(nx + 2, y + 2), PPSize(34, 34));
+	button = new PPButton(BUTTON_INSTRUMENT_MIDI, screen, &tracker, PPPoint(nx + 2, y + 2), PPSize(34, 16));
+	button->setText("MIDI");
+	container->addControl(button);
+	button = new PPButton(BUTTON_INSTRUMENTEDITOR_EXIT, screen, &tracker, PPPoint(nx + 2, y + 19), PPSize(34, 17));
 	button->setText("Exit");
 
 	container->addControl(button);
@@ -1256,12 +1259,17 @@ void SectionInstruments::initSmallControls(pp_int32 x, pp_int32 y)
 	containerEntire->addControl(container);
 	container->setColor(TrackerConfig::colorThemeMain);
 
-	button = new PPButton(MAINMENU_SMPEDIT, screen, &tracker, PPPoint(nx + 2, y + 2), PPSize(34, 12));
+	button = new PPButton(BUTTON_INSTRUMENT_MIDI, screen, &tracker, PPPoint(nx + 2, y + 1), PPSize(34, 8));
+	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
+	button->setText("MIDI");
+	container->addControl(button);
+	button = new PPButton(MAINMENU_SMPEDIT, screen, &tracker, PPPoint(nx + 2, y + 10), PPSize(34, 8));
 	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
 	button->setText("Smp.Ed.");
 	container->addControl(button);
 
-	button = new PPButton(BUTTON_INSTRUMENTEDITOR_EXIT, screen, &tracker, PPPoint(nx + 2, y + 2+13), PPSize(34, 12));
+	button = new PPButton(BUTTON_INSTRUMENTEDITOR_EXIT, screen, &tracker, PPPoint(nx + 2, y + 19), PPSize(34, 8));
+	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
 	button->setText("Exit");
 	container->addControl(button);
 

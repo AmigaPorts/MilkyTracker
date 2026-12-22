@@ -1,0 +1,43 @@
+#ifndef TRACKER_MIDI_PAGE_H
+#define TRACKER_MIDI_PAGE_H
+
+#include "TrackerUI.h"
+
+class ModuleEditor;
+
+// The page supplies the same ordered fields, units and bounds to every
+// toolkit. Editing is local until Apply. Zero clock division means off.
+class MidiPage
+{
+public:
+	enum Kind { Sync, Instrument, ClockOnly, LinkOnly };
+	enum Parameter { Follow, Divide, Ports, Dumps, Link, Receive, Tempo, Send, Create,
+	                 OutChannel, Preset, Suppress, Volume, InChannel, MaxFields };
+	struct Field {
+		Parameter parameter;
+		const char *label;
+		TrackerUI::Range range;
+		int value;
+	};
+	MidiPage(ModuleEditor &doc,Kind kind);
+	const char *title() const;
+	int count() const { return rows; }
+	const Field &field(int i) const { return fields[i]; }
+	void build(TrackerUI &ui) const;
+	void change(int i,int value);
+	void describe(char *text,unsigned size);
+	bool statusChanged() const;
+	const char *apply();
+private:
+	ModuleEditor &doc;
+	const Kind kind;
+	const int instrument;
+	int rows=0;
+	Field fields[MaxFields]={};
+	unsigned displayedBpm=0,displayedPeers=0;
+	void add(Parameter p,const char *label,int max,int value);
+	int get(Parameter p) const;
+	bool changed(Parameter p) const;
+	unsigned linkRate() const;
+};
+#endif

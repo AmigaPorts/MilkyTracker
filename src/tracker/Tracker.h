@@ -293,6 +293,7 @@ private:
 	class MEDPanel;
 	MEDPanel *medPanel = nullptr;
 	bool medLayout = false;
+	void showMidiPage(bool instrument);
 	void showMEDPanel(bool show);
 	void updateMEDPanel();
 	void disposeMEDPanel();

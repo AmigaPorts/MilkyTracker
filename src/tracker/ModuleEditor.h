@@ -30,6 +30,7 @@
 #include "PlayerController.h"
 #include "DialogSynth.h"
 #include "MEDInputMap.h"
+#include "MidiInputFilter.h"
 #include "MEDSongList.h"
 
 class XIInstrument;
@@ -47,6 +48,7 @@ class ModuleEditor
 {
 public:
 	MEDInputMap inputMap;
+	MidiInputFilter midiInput;
 	enum
 	{
 		// FT2 noterange

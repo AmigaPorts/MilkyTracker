@@ -386,7 +386,7 @@ static Object *classicRoot()
 		{framed(framed(ui.clock,Raised),Raised),50,0,48,12},
 		{banner(""),50,12,48,1},
 		{banner(MILKYTRACKER_VERSION_STRING,0,false,true),98,0,444,13},
-		{banner(""),542,0,98,13}
+		{key(Settings,"CONFIG"),542,0,98,13}
 	});
 	ui.pages=toolPages();
 	if (ui.pages) SetAttrs(ui.pages,MUIA_Group_ActivePage,ui.page,TAG_DONE);

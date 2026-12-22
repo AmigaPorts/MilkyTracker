@@ -22,6 +22,7 @@
 #include "ChannelMixer.h"
 #include "PlayerSTD.h"
 #include "MidiStream.h"
+#include "../src/tracker/MidiInputFilter.h"
 #include "MidiBytes.h"
 #include "NoteEvents.h"
 #include "../src/tracker/amiga/ClassicMeters.h"
@@ -2851,6 +2852,16 @@ int main(int argc, char **argv)
 	testMEDRange();
 	testMEDHoldDecay();
 	testClassicTempo();
+	MidiInputFilter input;
+	CHECK(input.accept(0,16,60,true));
+	input.channel[0]=2;
+	CHECK(!input.accept(0,1,60,true));
+	CHECK(!input.accept(0,1,60,false));
+	CHECK(input.accept(1,16,60,false));
+	CHECK(input.accept(0,2,60,true));
+	input.channel[0]=17;
+	CHECK(!input.accept(0,2,61,true));
+	CHECK(input.accept(0,2,60,false));
 	testMidiBytes();
 	testMidi();
 	testMEDMidiEffects();

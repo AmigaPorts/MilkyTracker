@@ -126,6 +126,7 @@ void buildMEDEditorLayout(TrackerUI &ui,int width,const char *title)
 	using U=TrackerUI;
 	ui.create({U::Panel,EditorPanel,0,0,width,118,"",U::RaisedFrame});
 	ui.create({U::Label,EditorTitle,245,4,190,9,title,0});
+	ui.create({U::Button,Settings,542,0,98,13,"CONFIG",U::Compact});
 	buildMEDPlayLayout(ui);
 	auto key=[&](Action action,int x,int y,int w,int h,const char *label,unsigned style=U::Compact) {
 		ui.create({U::Button,action,x,y,w,h,label,style});
@@ -163,7 +164,7 @@ TrackerUI::Item medPageKey(int i)
 	static const struct { Action action; const char *text; } pages[]={
 		{FilePage,"FILES"},{MiscPage,"MISC"},{PatternPage,"===="},
 		{PlayPage,"PLAY"},{VolumePage,"VOL"},{NotationPage,"NOTES"},
-		{InstrumentPage,"INSTR"},{Settings,"CONFIG"},{LiveSynthPage,"SYNTH"},
+		{InstrumentPage,"INSTR"},{MidiSettings,"MIDI"},{LiveSynthPage,"SYNTH"},
 		{BlockPage,"BLOCK"},{TransposePage,"TRANS"},{Samples,"SMPED"},
 		{EditPage,"EDIT"},{RangePage,"RANGE"},{SampleList,"SLIST"}
 	};

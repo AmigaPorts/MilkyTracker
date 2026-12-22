@@ -478,6 +478,20 @@ MilkyTracker PLANAR MIDIOUT=Rack.out
 Incoming notes use the selected instrument. Standard and classic MUI
 audition one key at a time on the cursor track and enter notes when
 editing is enabled. PPUI uses its existing keyboard input path.
+Use **MIDI** in the main editor for clock input, output division and
+Ableton Link. The available controls follow the build options. In normal
+mode the button is above the sample list. In the compact layout use the
+instrument page. In the OctaMED layout use the button beside INSTR.
+Choose one incoming clock source. Output division 0 disables clock out,
+1 sends the regular clock and 2 sends half speed.
+
+Use **INSTR → MIDI** to set the selected instrument's input and output.
+Input 0 accepts all channels, 1–16 selects one and 17 disables input.
+This input filter belongs to the editor tab. It does not change the MED
+file or filter clock messages. Note releases follow the channel that
+started each note. MED stores the output channel and preset for the
+first 63 instruments. A local sample or synth can play alongside MIDI.
+
 In the shared synth dialog, choose **MIDI routing** and apply a channel
 from 1 to 16. Use an empty instrument for MIDI alone or a sample or MED
 synth to play both. Channel 0 disables output. Presets 1 through 128 send

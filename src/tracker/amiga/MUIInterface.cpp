@@ -4,6 +4,7 @@
 #include "MEDPalette.h"
 #include "version.h"
 #include "TrackerUI.h"
+#include "MidiPage.h"
 #include "ControlIDs.h"
 #include "ModuleEditor.h"
 #include "MEDSongList.h"

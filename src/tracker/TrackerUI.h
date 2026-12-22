@@ -5,7 +5,7 @@
 
 // Shared section routing. A control chooses a section, never a toolkit
 // window. Synth editing is an explicit action within the editors.
-enum class TrackerSection { None, Configuration, Help, Instrument, Sample, Advanced, Transpose, Optimize };
+enum class TrackerSection { None, Configuration, Help, Instrument, Sample, Advanced, Transpose, Optimize, Midi, InstrumentMidi };
 TrackerSection trackerSectionFor(int control);
 
 class TrackerUI

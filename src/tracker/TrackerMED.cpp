@@ -247,6 +247,8 @@ bool Tracker::medAction(Action action,int value)
 		sectionSamples->getSampleEditorControl()->invokeSynth();
 		break;
 	case EditorHelp: eventKeyDownBinding_InvokeHelp(); break;
+	case MidiSettings: showMidiPage(false); break;
+	case InstrumentMidi: showMidiPage(true); break;
 	case Settings: eventKeyDownBinding_InvokeSectionSettings(); break;
 	case Quick: case MiscPage: eventKeyDownBinding_InvokeSectionQuickOptions(); break;
 	case BlockPage: case EditPage: case RangePage: case Advanced:

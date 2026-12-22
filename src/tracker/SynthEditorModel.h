@@ -2,7 +2,7 @@
 #define MILKYTRACKER_SYNTH_EDITOR_MODEL_H
 
 #include "MEDSynth.h"
-#include "MidiRoute.h"
+#include "MidiPage.h"
 #include "MEDMessageEditor.h"
 #include "MEDMapEditor.h"
 class ModuleEditor;
@@ -75,19 +75,7 @@ private:
 	int values[MEDVolume][32];
 	MEDProgram::Table tables[2];
 	unsigned hold,decay,waves;
-	MidiRoute midi={};
-#ifdef MILKY_MIDI
-	int syncIn=0,clockDiv=0;
-	bool sendDumps=false;
-#ifdef MILKY_DESKTOP_MIDI
-	bool ports=false;
-#endif
-#endif
-#ifdef MILKY_LINK
-	bool linkIn=false,linkReceive=false,linkSend=false,linkCreate=false;
-	unsigned sendBpm=0,displayedBpm=0,displayedPeers=0;
-	unsigned linkRate() const;
-#endif
+	std::unique_ptr<MidiPage> midiPage;
 	bool existing;
 	bool resetArmed=false;
 	int waveIndex=0,otherWave=0,waveLength=0,first=0,last=0;

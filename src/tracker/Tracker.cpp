@@ -604,6 +604,8 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 	{
 		const int control=reinterpret_cast<PPControl*>(sender)->getID();
 		switch (trackerSectionFor(control)) {
+		case TrackerSection::Midi: showMidiPage(false); return 0;
+		case TrackerSection::InstrumentMidi: showMidiPage(true); return 0;
 		case TrackerSection::Configuration: eventKeyDownBinding_InvokeSectionSettings(); return 0;
 		case TrackerSection::Help: eventKeyDownBinding_InvokeHelp(); return 0;
 		case TrackerSection::Instrument: eventKeyDownBinding_InvokeSectionInstruments(); return 0;

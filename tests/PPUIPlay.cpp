@@ -106,6 +106,8 @@ int main()
 	screen.paint();
 	CHECK(!key(Play)->isVisible() && key(commands.base+Play)->isVisible());
 	click(548,39);
+	CHECK(commands.action==MidiSettings);
+	click(560,6);
 	CHECK(commands.action==Settings);
 	click(265,47);
 	CHECK(commands.action==Play);

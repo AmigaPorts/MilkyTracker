@@ -81,7 +81,7 @@ namespace TrackerActions
 		PatternPage, SampleList, ScrollNames, ScrollDirs, SelectName, SelectDir,
 		ForgetName, ForgetDir, ArmDelete, ListAddName, ListAddDir,
 		ListSaveInstrument, ListSaveAll, ListDeleteFile, SavePathsHere, SavePathsSystem,
-		EraseCell, AutoSpace, CycleOctave, ToggleChord, Quit, Run,
+		EraseCell, AutoSpace, CycleOctave, ToggleChord, MidiSettings, InstrumentMidi, Quit, Run,
 		PlayPanel, SequencePanel, TempoPanel, TempoValue, LengthValue, EditorPanel, EditorTitle, InstrumentValue,
 		OrderValue, BlockValue, EditorHelp, SongTitleValue, ActionCount
 	};

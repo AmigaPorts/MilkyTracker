@@ -7,6 +7,8 @@ TrackerSection trackerSectionFor(int control)
 	case MAINMENU_ADVEDIT: return TrackerSection::Advanced;
 	case MAINMENU_TRANSPOSE: return TrackerSection::Transpose;
 	case MAINMENU_OPTIMIZE: return TrackerSection::Optimize;
+	case BUTTON_MIDI_PAGE: return TrackerSection::Midi;
+	case BUTTON_INSTRUMENT_MIDI: return TrackerSection::InstrumentMidi;
 	case MAINMENU_CONFIG: return TrackerSection::Configuration;
 	case MAINMENU_HELP: return TrackerSection::Help;
 	case MAINMENU_INSEDIT: return TrackerSection::Instrument;
@@ -173,7 +175,8 @@ class EditorLayout
 		key(BUTTON_SAMPLE_EDIT_CLEAR,2*size+4-92,3,30,10,"Clear",U::Tiny);
 		key(BUTTON_SAMPLE_LOAD,2*size+4-61,3,30,10,"Load",U::Tiny);
 		key(BUTTON_SAMPLE_SAVE,2*size+4-30,3,30,10,"Save",U::Tiny);
-		text(STATICTEXT_SAMPLEHEADER,size+7,4,56,"Samples",U::Caption);
+		text(STATICTEXT_SAMPLEHEADER,size+7,4,23,"Smp",U::Caption);
+		key(BUTTON_MIDI_PAGE,size+32,3,33,10,"MIDI",U::Tiny);
 		ui.create({U::List,LISTBOX_SAMPLES,326+size,15,size,h-18,"",0});
 		ui.endPanel();
 	}
@@ -218,6 +221,7 @@ class EditorLayout
 		key(BUTTON_INSTRUMENTS_MINUS,112,2,15,9,"-");
 		key(BUTTON_JAMMENU_NEXTINSTRUMENT,153,2,15,9,"v");
 		key(BUTTON_JAMMENU_PREVINSTRUMENT,169,2,15,9,"^");
+		key(BUTTON_MIDI_PAGE,128,2,24,9,"MIDI",U::Tiny);
 		key(BUTTON_INSTRUMENTS_FLIP,185,1,24,11,"Flip",U::Tiny|U::Flat|U::Caption);
 		text(STATICTEXT_INSTRUMENTS_ALTERNATIVEHEADER,3,3,112,"Samples / Ins:",U::Caption|U::Hidden);
 		text(STATICTEXT_INSTRUMENTS_ALTERNATIVEHEADER2,115,3,18,"00",U::Hidden);

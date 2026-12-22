@@ -47,7 +47,8 @@ public:
 		},Raised);
 		return panel.make(10,18,448,45,{
 			{framed(number=field("",0,false),RaisedNumber),12,18,20,10},
-			{entry(InstrumentName,34,19,336),32,18,340,10},
+			{entry(InstrumentName,34,19,276),32,18,280,10},
+			{key(InstrumentMidi,"MIDI"),312,18,60,10},
 			{key(FirstInstrument,"|<"),12,28,31,11},
 			{step(PrevInstrument,MUII_ArrowLeft,31),43,28,31,11},
 			{step(NextInstrument,MUII_ArrowRight,31),74,28,31,11},

@@ -55,27 +55,9 @@ SynthEditorModel::SynthEditorModel(ModuleEditor &doc,PlayerMaster &audio) :
 	module(doc),master(audio),editor(*doc.getSampleEditor()),selected(FM),current(0),
 	instrument(doc.getCurrentInstrumentIndex()),values(),tables(),hold(0),decay(0),waves(1),existing(false)
 {
-#ifdef MILKY_MIDI
-	auto *controller=doc.getPlayerController();
-	if (controller && controller->midiStream()) {
-#ifdef MILKY_DESKTOP_MIDI
-		ports=controller->midiStream()->output;
-#endif
-		syncIn=controller->midiStream()->clockIn;
-		clockDiv=controller->midiStream()->divisor;
-		sendDumps=doc.getModule()->sendMEDDumps;
-	}
-#endif
-#ifdef MILKY_LINK
-	linkIn=TrackerLink::enabled();
-	linkReceive=TrackerLink::transport().receive;
-	linkSend=TrackerLink::transport().send;
-	linkCreate=TrackerLink::participating();
-#endif
 	Synth &s=*editor.getSynth();
 	TXMSample *sample=editor.getSample();
 	XModule &m=*doc.getModule();
-	if (instrument>=0 && instrument<63) midi=m.header.med.midi[instrument];
 	const MEDProgram *program=m.medBank && sample ? m.medBank->find(instrument+1,*sample) : NULL;
 	if (program) {
 		existing=true;
@@ -219,40 +201,14 @@ SynthEditorModel::Field SynthEditorModel::toolField(int row) const
 		f.hex=map->masks || i>=2;
 		return f;
 	}
-#ifdef MILKY_MIDI
-	if (selected==MidiSync) {
-		if (!row) return {"Follow clock",0,1,syncIn,false};
-		if (row==1) return {"Out div (0 off)",0,24,clockDiv,false};
-#ifdef MILKY_DESKTOP_MIDI
-		if (row==2) return {"MIDI ports",0,1,ports,false};
-		if (row==3 && !module.getModule()->medDumps.empty())
-#else
-		if (row==2 && !module.getModule()->medDumps.empty())
-#endif
-			return {"Send MED dumps",0,1,sendDumps,false};
-		return {};
-	}
-#endif
-#ifdef MILKY_LINK
-	if (selected==LinkSync) {
-		if (!row) return {"Link enabled",0,1,linkIn,false};
-		if (row==1) return {"Start / stop in",0,1,linkReceive,false};
-		if (row==2) return {"Send BPM (0 keep)",0,999,int(sendBpm),false};
-		if (row==3) return {"Start / stop out",0,1,linkSend,false};
-		if (row==4) return {"Create session",0,1,linkCreate,false};
-		return {};
-	}
-#endif
-	if (selected==MidiRouting) {
-		switch (row) {
-		case 0: return {"Channel (0 off)",0,16,midi.channel,false};
-		case 1: return {"Preset (0 none)",0,128,midi.preset,false};
-		case 2: return {"Suppress off",0,1,midi.suppressOff!=0,false};
-		case 3:
-			if (existing || (editor.getSample() && editor.getSample()->sample)) return {};
-			return {"MIDI volume",0,64,int(midi.volume()),false};
-		default: return {};
-		}
+	if (midiPage) {
+		if (row>=midiPage->count()) return {};
+		const auto &source=midiPage->field(row);
+		Field f={};
+		std::snprintf(f.name,sizeof(f.name),"%s",source.label);
+		f.max=source.range.max;
+		f.value=source.value;
+		return f;
 	}
 	if (!existing || selected==InstrumentType) return {};
 	if (selected==TableTools)
@@ -306,6 +262,14 @@ void SynthEditorModel::select(int mode)
 	}
 	resetArmed=false;
 	selected=mode;
+	midiPage.reset();
+	if (mode==MidiRouting) midiPage.reset(new MidiPage(module,MidiPage::Instrument));
+#ifdef MILKY_MIDI
+	if (mode==MidiSync) midiPage.reset(new MidiPage(module,MidiPage::ClockOnly));
+#endif
+#ifdef MILKY_LINK
+	if (mode==LinkSync) midiPage.reset(new MidiPage(module,MidiPage::LinkOnly));
+#endif
 	current=0;
 	if (waveTools()) selectWave(waveIndex);
 	if (selected==InstrumentType) {
@@ -377,36 +341,7 @@ void SynthEditorModel::change(int row,int value)
 		current=map->key;
 		return;
 	}
-#ifdef MILKY_MIDI
-	if (selected==MidiSync) {
-		if (!row) syncIn=value;
-		else if (row==1) clockDiv=value;
-#ifdef MILKY_DESKTOP_MIDI
-		else if (row==2) ports=value;
-		else if (row==3) sendDumps=value;
-#else
-		else if (row==2) sendDumps=value;
-#endif
-		return;
-	}
-#endif
-#ifdef MILKY_LINK
-	if (selected==LinkSync) {
-		if (!row) linkIn=value;
-		else if (row==1) linkReceive=value;
-		else if (row==2) sendBpm=value;
-		else if (row==3) linkSend=value;
-		else if (row==4) linkCreate=value;
-		return;
-	}
-#endif
-	if (selected==MidiRouting) {
-		if (!row) midi.channel=value;
-		else if (row==1) midi.preset=value;
-		else if (row==2) midi.suppressOff=value;
-		else if (row==3) midi.volumePlusOne=value+1;
-		return;
-	}
+	if (midiPage) { midiPage->change(row,value); return; }
 	if (selected==TableTools) { tableRow=value; return; }
 	if (waveTools()) {
 		if (!row) selectWave(value);
@@ -433,24 +368,10 @@ void SynthEditorModel::change(int row,int value)
 	}
 }
 
-#ifdef MILKY_LINK
-unsigned SynthEditorModel::linkRate() const
-{
-	if (sendBpm || !linkCreate || TrackerLink::participating()) return sendBpm;
-	const int song=module.getSongBPM();
-	return song>=20 && song<=999 ? song : 125;
-}
-#endif
-
 bool SynthEditorModel::statusChanged() const
 {
 	if (capturing()) return displayedBytes!=messages->capture()->count();
-#ifdef MILKY_LINK
-	return selected==LinkSync && linkIn && (displayedBpm!=TrackerLink::bpm() ||
-		displayedPeers!=TrackerLink::peers());
-#else
-	return false;
-#endif
+	return midiPage && midiPage->statusChanged();
 }
 
 void SynthEditorModel::describe(char *text,unsigned size)
@@ -477,43 +398,8 @@ void SynthEditorModel::describe(char *text,unsigned size)
 		}
 		return;
 	}
-#ifdef MILKY_MIDI
-	if (selected==MidiSync) {
-		if (!module.getModule()->medDumps.empty()) {
-			snprintf(text,size,"%u MED dumps / %s",unsigned(module.getModule()->medDumps.size()),
-				sendDumps ? "can change device settings" : "output disabled");
-			return;
-		}
-		snprintf(text,size,"Clock in %s / out %s",syncIn?"on":"off",
-			!clockDiv?"off":clockDiv==1?"normal":clockDiv==2?"half speed":"divided");
-		return;
-	}
-#endif
-#ifdef MILKY_LINK
-	if (selected==LinkSync) {
-		const unsigned bpm=TrackerLink::bpm();
-		displayedBpm=bpm;
-		displayedPeers=TrackerLink::peers();
-		if (!linkIn) snprintf(text,size,linkCreate ? "Enable Link to create a session" : "Link off");
-		else if (linkCreate && !TrackerLink::participating())
-			snprintf(text,size,"Apply to start a session at %u BPM",linkRate());
-		else if (!linkCreate && TrackerLink::participating())
-			snprintf(text,size,"Apply to leave and follow a peer");
-		else if (!TrackerLink::enabled()) snprintf(text,size,"Apply to follow Link");
-		else if (!bpm) snprintf(text,size,"Waiting for a Link clock");
-		else if (sendBpm) snprintf(text,size,"Link %u BPM / Apply sends %u BPM",bpm,sendBpm);
-		else snprintf(text,size,"Link %u BPM / %u peer%s / %s",bpm,displayedPeers,displayedPeers==1?"":"s",linkReceive ?
-			(linkSend ? "transport in + out" : "transport in") :
-			(linkSend ? "transport out" : "clock only"));
-		return;
-	}
-#endif
-	if (selected==MidiRouting) {
-		auto *s=editor.getSample();
-		const char *local=existing ? "MED synth" : s && s->sample ? "Sample" : "";
-		snprintf(text,size,"%s%s%s",local,*local && midi.channel ? " + " : "",
-			midi.channel ? "MIDI" : *local ? "" : "MIDI off");
-	} else if (selected>=TableTools && selected!=InstrumentType && !existing)
+	if (midiPage) return midiPage->describe(text,size);
+	if (selected>=TableTools && selected!=InstrumentType && !existing)
 		snprintf(text,size,"Apply a MED program first.");
 	else if (selected>=TableTools)
 		snprintf(text,size,"%s  /  %d of %d",toolName(),current+1,pages());
@@ -641,34 +527,8 @@ const char *SynthEditorModel::apply()
 		module.applyMidiMessages(*messages);
 		return nullptr;
 	}
-#ifdef MILKY_MIDI
-	if (selected==MidiSync) {
-		auto *controller=module.getPlayerController();
-		if (!controller || !controller->midiStream()) return "No MIDI stream available.";
-		if (syncIn && controller->midiStream()->linkIn) return "Turn off Link first.";
-#ifdef MILKY_DESKTOP_MIDI
-		if (sendDumps && !ports) return "Enable MIDI ports for MED dumps.";
-		if (const char *error=DesktopMIDI::configure(*controller,ports,syncIn,clockDiv)) return error;
-#else
-		if (sendDumps && !controller->midiStream()->output) return "MED dumps require MIDIOUT.";
-		if (!MidiBackend::configure(*controller,syncIn,clockDiv)) return "Check MIDIIN and MIDIOUT.";
-#endif
-		module.getModule()->sendMEDDumps=sendDumps;
-		return NULL;
-	}
-#endif
-#ifdef MILKY_LINK
-	if (selected==LinkSync) {
-		auto *controller=module.getPlayerController();
-		if (!controller) return "No player attached.";
-		const char *error=TrackerLink::configure(*controller,linkIn,{linkReceive,linkSend},linkCreate,linkRate());
-		if (!error) sendBpm=0;
-		return error;
-	}
-#endif
+	if (midiPage) return midiPage->apply();
 	if (module.getCurrentInstrumentIndex()!=instrument) return "Select an instrument first.";
-	if (selected==MidiRouting)
-		return module.setMidiRoute(instrument,midi) ? NULL : "Use an instrument from 1 to 63.";
 	TXMSample *sample=editor.getSample();
 	if (!sample) return "Select a sample first.";
 	if (live()) {
