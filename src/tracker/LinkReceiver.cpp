@@ -67,6 +67,7 @@ LinkClock::Endpoint localEndpoint(int measurement,LinkClock::Endpoint peer)
 	socklen_t length=sizeof local;
 	if (getsockname(measurement,reinterpret_cast<sockaddr *>(&local),&length)<0) return {};
 	const uint16_t port=ntohs(local.sin_port);
+	if (local.sin_addr.s_addr!=INADDR_ANY) return {ntohl(local.sin_addr.s_addr),port};
 	auto remote=address(peer.address,peer.port);
 	int route=openSocket();
 	if (route<0) return {};
@@ -92,7 +93,7 @@ const char *LinkReceiver::setTransport(bool play,int64_t now)
 const char *LinkReceiver::publish(Change change,unsigned bpm,int64_t now)
 {
 	if (!clock.bpm()) return "Wait for a Link clock before sending.";
-	const auto local=localEndpoint(measurement,clock.target());
+	const auto local=clock.participating() ? clock.localEndpoint() : localEndpoint(measurement,clock.target());
 	if (!local.address || !local.port) return "Cannot determine the local Link address.";
 	auto update=clock;
 	LinkClock::Reply reply;
@@ -100,7 +101,7 @@ const char *LinkReceiver::publish(Change change,unsigned bpm,int64_t now)
 	                                         : update.setTransport(change==Change::Start,now,local);
 	if (!accepted || !update.announcement(now,reply))
 		return "Link timing changed. Try again after lock.";
-	if (!sendReply(discovery,reply)) return "Could not send Link update.";
+	if (!announce(reply)) return "Could not send Link update.";
 	clock=update;
 	return nullptr;
 }
@@ -119,6 +120,13 @@ const char *LinkReceiver::open(unsigned localPort,uint32_t interfaceAddress)
 	if (discovery<0 || measurement<0) {
 		close();
 		return "Could not open nonblocking Link sockets.";
+	}
+	forwardingPort=localPort;
+	network=localPort ? 0x7f000001u : interfaceAddress;
+	auto timing=address(network,0);
+	if (bind(measurement,reinterpret_cast<sockaddr *>(&timing),sizeof timing)<0) {
+		close();
+		return "Could not bind the Link clock socket.";
 	}
 	// A forwarded discovery port is local to the emulator host. Native
 	// discovery joins the ordinary Link multicast group on the default NIC.
@@ -142,14 +150,62 @@ const char *LinkReceiver::open(unsigned localPort,uint32_t interfaceAddress)
 	return nullptr;
 }
 
-void LinkReceiver::close()
+bool LinkReceiver::announce(const LinkClock::Reply &reply)
+{
+	if (reply.to.address!=LinkClock::Group) return sendReply(discovery,reply);
+	// Use a unicast source port so SDK discovery replies reach this node
+	// even when several applications share port 20808.
+	if (!forwardingPort) return sendReply(measurement,reply);
+	auto forwarded=reply;
+	forwarded.to={0x7f000001u,uint16_t(forwardingPort+1)};
+	return sendReply(discovery,forwarded);
+}
+
+void LinkReceiver::leave()
 {
 	LinkClock::Reply bye;
-	if (clock.announcement(0,bye,true)) sendReply(discovery,bye);
+	if (clock.announcement(0,bye,true)) announce(bye);
+	clock=LinkClock();
+	probe=LinkClock();
+}
+
+const char *LinkReceiver::create(unsigned bpm,int64_t now)
+{
+	if (!active()) return "Enable Link before creating a session.";
+	if (!bpm) {
+		if (participating()) leave();
+		return nullptr;
+	}
+	if (participating()) return setTempo(bpm,now);
+	if (forwardingPort==65535 || forwardingPort+1==LinkClock::DiscoveryPort)
+		return "Choose another LINKPORT for session creation.";
+	if (!forwardingPort && network) {
+		in_addr nic={};
+		nic.s_addr=htonl(network);
+		if (setsockopt(measurement,IPPROTO_IP,IP_MULTICAST_IF,&nic,sizeof nic)<0)
+			return "Cannot select the Link multicast interface.";
+	}
+	const LinkClock::Endpoint route=forwardingPort ?
+		LinkClock::Endpoint{network,uint16_t(forwardingPort+1)} :
+		LinkClock::Endpoint{LinkClock::Group,LinkClock::DiscoveryPort};
+	auto local=localEndpoint(measurement,route);
+	if (!local.address || !local.port) return "Cannot determine the local Link address.";
+	LinkClock session;
+	if (!session.create(bpm,now,local)) return "Link tempo must be 20 to 999 BPM.";
+	LinkClock::Reply first;
+	if (!session.announcement(now,first) || !announce(first))
+		return "Could not announce Link session.";
+	leave();
+	clock=session;
+	return nullptr;
+}
+
+void LinkReceiver::close()
+{
+	leave();
 	releaseSocket(measurement);
 	releaseSocket(discovery);
 	measurement=discovery=-1;
-	clock=LinkClock();
 #ifdef AMIGA_ARCH
 	if (SocketBase) { CloseLibrary(SocketBase); SocketBase=nullptr; }
 #endif
@@ -161,25 +217,30 @@ LinkClock::Step LinkReceiver::service(int64_t now,bool playing,bool followTransp
 	// Bound work per frame. An extra byte detects truncated datagrams.
 	uint8_t packet[LinkClock::MaxPacket+1];
 	LinkClock::Reply reply;
+	const bool activeSession=clock.participating();
+	LinkClock &measured=activeSession ? probe : clock;
 	for (int fd : {measurement,discovery}) {
 		for (unsigned i=0;i<8;++i) {
 			sockaddr_in from={};
 			socklen_t length=sizeof from;
 			int n=recvfrom(fd,packet,sizeof packet,0,reinterpret_cast<sockaddr *>(&from),&length);
 			if (n<=0) break;
-			const char *header=fd==discovery ? "_asdp_v\1" : "_link_v\1";
-			if (n<8 || std::memcmp(packet,header,8)!=0) continue;
+			if (n<9 || n>LinkClock::MaxPacket) continue;
 			LinkClock::Endpoint source={ntohl(from.sin_addr.s_addr),ntohs(from.sin_port)};
-			if (fd==measurement && clock.pong(packet,n,source,now,reply))
-				sendReply(fd,reply);
-			else clock.receive(packet,n,source,now);
+			if (fd==measurement && !std::memcmp(packet,"_link_v\1",8)) {
+				if (clock.pong(packet,n,source,now,reply)) sendReply(fd,reply);
+				else if (measured.receive(packet,n,source,now) && activeSession)
+					clock.consider(probe,now);
+			} else if ((fd==discovery || activeSession) && !std::memcmp(packet,"_asdp_v\1",8))
+				clock.receive(packet,n,source,now,activeSession ? &probe : nullptr);
 		}
 	}
+	if (activeSession) probe.advance(now,false,false);
 	auto step=clock.advance(now,playing,followTransport);
-	if (clock.announcement(now,reply)) sendReply(discovery,reply);
+	if (clock.announcement(now,reply)) announce(reply);
 	LinkClock::Endpoint peer;
 	uint8_t ping[LinkClock::PingSize];
-	if (clock.ping(now,peer,ping)) {
+	if (measured.ping(now,peer,ping)) {
 		auto to=address(peer.address,peer.port);
 		sendto(measurement,ping,sizeof ping,0,reinterpret_cast<sockaddr *>(&to),sizeof to);
 	}

@@ -67,7 +67,99 @@ void entry(uint8_t *&p,const char (&key)[5],uint32_t length)
 }
 }
 
-bool LinkClock::receive(const uint8_t *bytes,size_t size,Endpoint from,int64_t now)
+bool LinkClock::create(unsigned bpm,int64_t now,Endpoint local)
+{
+	if (bpm<20 || bpm>999 || now<=0 || !bounded(now) || !local.address || !local.port)
+		return false;
+	*this=LinkClock();
+	join(now,local);
+	active=locked=true;
+	session=identity;
+	offset=-now;
+	period=(60000000+bpm/2)/bpm;
+	discovery={Group,DiscoveryPort};
+	return true;
+}
+
+unsigned LinkClock::peers() const
+{
+	if (!active) return locked ? 1 : 0;
+	unsigned count=0;
+	for (const auto &m:members) if (m.expiry && m.group==session) ++count;
+	return count;
+}
+
+bool LinkClock::remember(uint64_t id,uint64_t group,uint32_t address,int64_t expiry,int64_t now)
+{
+	Member *slot=nullptr;
+	for (auto &m:members) {
+		if (m.expiry>now && m.id==id) {
+			if (m.address!=address) return false;
+			slot=&m;
+			break;
+		}
+		if (m.expiry<=now) slot=&m;
+	}
+	if (!slot) return false;
+	// Let a newcomer measure us without waiting for the next heartbeat.
+	if (slot->expiry<=now) nextAnnouncement=now;
+	*slot={id,group,address,expiry};
+	if (group==session) connected=true;
+	return true;
+}
+
+bool LinkClock::known(uint32_t address,int64_t now) const
+{
+	if (!active) return peer.address==address && now<expires;
+	for (const auto &m:members) if (m.address==address && m.expiry>now) return true;
+	return false;
+}
+
+void LinkClock::expireMembers(int64_t now)
+{
+	for (auto &m:members) if (m.expiry && m.expiry<=now) m={};
+	if (!connected || peers()) return;
+	// Link Controller::resetState starts a fresh session when the last
+	// member leaves. Preserve musical position, including the next tick.
+	connected=false;
+	beatOrigin=microbeatAt(now+offset);
+	timeOrigin=0;
+	offset=-now;
+	stateTime=stateBeat=0;
+	statePlaying=pending=false;
+	identity=0;
+	join(now,measurement);
+	session=identity;
+}
+
+void LinkClock::consider(const LinkClock &probe,int64_t now)
+{
+	if (!active || !probe.synchronized(now) || probe.node==identity) return;
+	if (probe.session==session) {
+		// Only the founding node can correct our clock in this session.
+		if (probe.node==session) offset=probe.offset;
+		return;
+	}
+	// Link Sessions::handleSuccessfulMeasurement prefers the older ghost
+	// clock. Within 500 ms it compares the eight ID bytes in network order.
+	const int64_t difference=probe.offset-offset;
+	if (!(difference>500000 || (difference>-500000 && difference<500000 && probe.session<session)))
+		return;
+	session=probe.session;
+	offset=probe.offset;
+	beatOrigin=probe.beatOrigin;
+	timeOrigin=probe.timeOrigin;
+	period=probe.period;
+	stateBeat=probe.stateBeat;
+	stateTime=probe.stateTime;
+	statePlaying=probe.statePlaying;
+	pending=stateTime!=0;
+	armed=false;
+	connected=true;
+	nextAnnouncement=now;
+}
+
+bool LinkClock::receive(const uint8_t *bytes,size_t size,Endpoint from,int64_t now,LinkClock *probe)
 {
 	if (!bytes || size<9 || size>MaxPacket || !from.port || !from.address ||
 	    from.address>=0xe0000000U || now<=0 || !bounded(now)) return false;
@@ -105,8 +197,20 @@ bool LinkClock::receive(const uint8_t *bytes,size_t size,Endpoint from,int64_t n
 
 	if (size<20 || memcmp(bytes,"_asdp_v\1",8) || readBE(bytes+10,2)!=0) return false;
 	const uint64_t id=readBE(bytes+12,8);
+	if (identity && id==identity) return false;
 	if (peer.port && (id!=node || from.address!=peer.address)) return false;
 	if (bytes[8]==3) {
+		if (active) {
+			if (size!=20) return false;
+			if (probe) probe->receive(bytes,size,from,now);
+			for (auto &m:members) {
+				if (m.expiry && m.id==id && m.address==from.address) {
+					m={};
+					return true;
+				}
+			}
+			return false;
+		}
 		if (!peer.port || size!=20) return false;
 		const bool stop=locked;
 		*this=LinkClock();
@@ -122,26 +226,41 @@ bool LinkClock::receive(const uint8_t *bytes,size_t size,Endpoint from,int64_t n
 	// Only measure the sender of the announcement, never a third party.
 	if (readBE(fields.endpoint,4)!=from.address || !port || duration<60000 ||
 	    duration>3000000 || !bounded(beat) || !bounded(time)) return false;
-	if (peer.port && (group!=session || port!=peer.port || now>=expires)) {
+	const int64_t expiry=now+std::min<unsigned>(bytes[9],10)*1000000;
+	if (active) {
+		if (!remember(id,group,from.address,expiry,now)) return false;
+		if (probe) {
+			// Reserve the measurement socket for another session while
+			// deciding which clock wins. Once a peer joins us it is no
+			// longer a candidate, unless it owns our current session.
+			if (group!=session && probe->session==session) *probe=LinkClock();
+			if (group!=session || id==session) probe->receive(bytes,size,from,now);
+			else if (id==probe->node) *probe=LinkClock();
+		}
+		if (group!=session) return true;
+	} else if (peer.port && (group!=session || port!=peer.port || now>=expires)) {
 		const bool stop=locked;
 		*this=LinkClock();
 		lost=stop;
 	}
-	const bool first=!peer.port;
+	const bool first=!active && !peer.port;
 	if (first) {
 		peer={from.address,port};
 		node=id;
 		session=group;
 		lastReply=now;
 	}
-	discovery=from;
-	expires=now+std::min<unsigned>(bytes[9],10)*1000000;
+	if (!active) {
+		discovery=from;
+		expires=expiry;
+	}
 	// Link Sessions::updateTimeline orders changes by their beat origin.
 	// A repeated or delayed packet must not roll back a local tempo edit.
 	if (first || beat>beatOrigin) {
 		period=duration;
 		beatOrigin=beat;
 		timeOrigin=time;
+		if (active) nextAnnouncement=now;
 	}
 	if (fields.transport) {
 		const int64_t stamp=readBE(fields.transport+9,8);
@@ -151,15 +270,20 @@ bool LinkClock::receive(const uint8_t *bytes,size_t size,Endpoint from,int64_t n
 			stateBeat=at;
 			statePlaying=fields.transport[0]!=0;
 			pending=true;
+			if (active) nextAnnouncement=now;
 		}
 	}
 	return true;
 }
 
+bool LinkClock::synchronized(int64_t now) const
+{
+	return locked && (active || (now>=lastReply && now-lastReply<=2000000 && now<expires));
+}
+
 bool LinkClock::canPublish(int64_t now,Endpoint local) const
 {
-	return locked && now>=lastReply && now-lastReply<=2000000 && now<expires &&
-		local.address && local.port && bounded(now+offset);
+	return synchronized(now) && local.address && local.port && bounded(now+offset);
 }
 
 int64_t LinkClock::microbeatAt(int64_t ghost) const
@@ -193,7 +317,7 @@ unsigned LinkClock::pulsesBeforeTick(int64_t tick) const
 
 unsigned LinkClock::pulsesBeforeStop(int64_t now) const
 {
-	if (!locked || !armed || now<lastReply || now-lastReply>2000000 || now>=expires) return 0;
+	if (!armed || !synchronized(now)) return 0;
 	const int64_t beat=microbeatAt(now+offset);
 	if (!bounded(beat)) return 0;
 	return pulsesBeforeTick(-floorDiv(-beat*TicksPerBeat,1000000));
@@ -234,12 +358,12 @@ void LinkClock::join(int64_t now,Endpoint local)
 
 bool LinkClock::announcement(int64_t now,Reply &reply,bool leaving)
 {
-	if (!identity || (!leaving && (now<nextAnnouncement || now>=expires))) return false;
+	if (!identity || (!leaving && (now<nextAnnouncement || (!active && now>=expires)))) return false;
 	reply.to=discovery;
 	uint8_t *p=reply.bytes;
 	memcpy(p,"_asdp_v\1",8);
 	p+=8;
-	*p++=leaving ? 3 : 2; // ByeBye or Response to the selected peer
+	*p++=leaving ? 3 : active ? 1 : 2; // ByeBye, multicast Alive or unicast Response
 	*p++=leaving ? 0 : 5;
 	writeBE(p,0,2);
 	writeBE(p,identity,8);
@@ -268,7 +392,7 @@ bool LinkClock::pong(const uint8_t *bytes,size_t size,Endpoint from,int64_t now,
 {
 	// The SDK measures with HostTime and optionally PrevGHostTime. Echo
 	// only these fixed-size fields to the connected peer.
-	if (!identity || from.address!=peer.address || !from.port || now>=expires ||
+	if (!identity || !from.port || !known(from.address,now) ||
 	    !bytes || (size!=PingSize && size!=PingSize+16) ||
 	    memcmp(bytes,"_link_v\1\1__ht\0\0\0\010",17) ||
 	    (size>PingSize && memcmp(bytes+PingSize,"_pgt\0\0\0\010",8))) return false;
@@ -311,6 +435,7 @@ int64_t LinkClock::tickAt(int64_t now) const
 LinkClock::Step LinkClock::advance(int64_t now,bool playing,bool followTransport)
 {
 	Step step={};
+	if (active) expireMembers(now);
 	if (peer.port && (now>=expires || now<lastReply || now-lastReply>2000000)) {
 		step.stop=playing && (locked || lost);
 		*this=LinkClock();

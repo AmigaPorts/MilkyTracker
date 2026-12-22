@@ -60,8 +60,9 @@ private:
 	int syncIn=0,clockDiv=0;
 #endif
 #ifdef MILKY_LINK
-	bool linkIn=false,linkReceive=false,linkSend=false;
-	unsigned sendBpm=0,displayedBpm=0;
+	bool linkIn=false,linkReceive=false,linkSend=false,linkCreate=false;
+	unsigned sendBpm=0,displayedBpm=0,displayedPeers=0;
+	unsigned linkRate() const;
 #endif
 	bool existing;
 	bool resetArmed=false;

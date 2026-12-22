@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <cstddef>
 
-// Single-peer IPv4 Link clock. All times are in microseconds, all socket
+// IPv4 Link clock. All times are in microseconds, all socket
 // addresses and ports passed to this class are in host byte order.
 class LinkClock
 {
@@ -25,10 +25,15 @@ public:
 	};
 	static const uint32_t Group=0xe04c4e4b; // 224.76.78.75
 
-	bool receive(const uint8_t *bytes,size_t size,Endpoint from,int64_t now);
+	bool create(unsigned bpm,int64_t now,Endpoint local);
+	bool participating() const { return active; }
+	unsigned peers() const;
+	bool receive(const uint8_t *bytes,size_t size,Endpoint from,int64_t now,LinkClock *probe=nullptr);
+	void consider(const LinkClock &probe,int64_t now);
 	bool ping(int64_t now,Endpoint &to,uint8_t (&packet)[PingSize]);
 	// Remain passive until a local edit on a locked session.
 	Endpoint target() const { return peer; }
+	Endpoint localEndpoint() const { return measurement; }
 	bool setTempo(unsigned bpm,int64_t now,Endpoint local);
 	bool setTransport(bool play,int64_t now,Endpoint local);
 	unsigned pulsesBeforeStop(int64_t now) const;
@@ -39,6 +44,19 @@ public:
 	void disarm() { armed=false; }
 
 private:
+	struct Member {
+		uint64_t id,group;
+		uint32_t address;
+		int64_t expiry;
+	};
+	// Bounded storage for the application task, including peers measuring
+	// our clock before they have switched to our session.
+	Member members[8]={};
+	bool active=false,connected=false;
+	bool remember(uint64_t id,uint64_t group,uint32_t address,int64_t expiry,int64_t now);
+	bool known(uint32_t address,int64_t now) const;
+	void expireMembers(int64_t now);
+	bool synchronized(int64_t now) const;
 	bool canPublish(int64_t now,Endpoint local) const;
 	void join(int64_t now,Endpoint local);
 	int64_t microbeatAt(int64_t ghost) const;

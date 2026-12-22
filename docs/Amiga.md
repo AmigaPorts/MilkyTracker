@@ -470,8 +470,8 @@ position within a row. MIDI-specific MED effects remain unimplemented.
 
 ### Ableton Link on AmigaOS 3.x
 
-Open **Ableton Link** in the same synth dialog as **MIDI sync**. Enable
-**Follow Link** to follow tempo and beat phase. **Start / stop in**
+Open **Ableton Link** in the same synth dialog as **MIDI sync**. Set
+**Link enabled** to 1 to follow tempo and beat phase. **Start / stop in**
 receives transport commands. **Start / stop out** sends them. The two
 directions are independent and both default to off. Changing the clock
 source or transport input stops playback. Changing transport output
@@ -482,6 +482,7 @@ MilkyTracker PLANAR LINK Work:Modules/Song.med
 MilkyTracker MUI LINKSTART MIDIOUT=Rack.out SYNCOUT CLOCKDIV=2
 MilkyTracker OCTAMED LINKSTART Work:Modules/Song.med
 MilkyTracker MUI LINKSTART LINKSEND Work:Modules/Song.med
+MilkyTracker MUI LINKCREATE=135 LINKSTART LINKSEND Work:Modules/Song.med
 ```
 
 With `LINK`, press Play to start on a beat once the clock has locked.
@@ -490,6 +491,17 @@ start plays the song from the beginning. MilkyTracker schedules 24 ticks
 per beat. Song speed still determines ticks per row. You can forward
 these ticks through CAMD, including at half rate with `CLOCKDIV=2`.
 Turn off `SYNCIN` before selecting Link. MIDI note input can stay on.
+
+To start a session without an existing peer, set **Link enabled** and
+**Create session** to 1, then choose **Apply**. The initial tempo comes
+from **Send BPM** or, when that field is zero, the song's BPM (125 if
+outside 20 through 999). The command-line equivalent is `LINKCREATE=135`
+for a 135 BPM session. The page shows the current tempo and peer count.
+You can play immediately and other Link applications can join later.
+If two sessions meet, the older clock wins. Within half a second, the
+lower session ID wins. When the last peer leaves, MilkyTracker keeps
+playing at the current tempo and beat position. Turn off **Create session**
+to return to following an external clock.
 
 `LINKSEND` enables Link and publishes local transport commands to the
 connected peer. Enable Start Stop Sync there too. After the clock locks,
@@ -501,21 +513,20 @@ Incoming commands do not trigger another outgoing command. Commands
 issued before lock are never sent to a later peer.
 
 To change the session tempo, wait for the **Ableton Link** page to show
-the connected peer's BPM. Set **Send BPM (0 keep)** to an integer from
+the current BPM. Set **Send BPM (0 keep)** to an integer from
 20 through 999 and choose **Apply**. A tempo edit preserves beat phase
 and keeps playback running. Zero leaves the tempo alone. The field resets
 after a successful send. Opening a song, editing its stored BPM and
 switching tabs never publish a tempo change.
 
-The receiver follows one IPv4 peer for the foreground song. It uses
+The foreground song uses IPv4
 [Link v1 discovery and clock measurement](https://github.com/Ableton/link/tree/5ba907ae027a8c2ec8824463e37296dcefc5e9be/include/ableton)
 and needs `bsdsocket.library` v4 or newer with multicast on the default
-interface. It locks after three clock measurements. If the peer leaves,
-its announcement expires or measurements stop for two seconds, playback
-stops. By default MilkyTracker only follows. After an explicit tempo or
-transport change it responds to that peer with the updated state and
-answers clock measurements until disconnection. It cannot create a new
-Link session. The application polls the network outside the
+interface. Session creation announces the clock on the network and tracks
+up to eight peers. The default follower mode selects one peer and locks
+after three clock measurements. In follower mode, playback stops if the
+peer leaves, its announcement expires or measurements stop for two seconds.
+The application polls the network outside the
 audio callback, so slow frames can bunch ticks together.
 
 For FS-UAE builds that cannot join multicast, set
@@ -523,10 +534,11 @@ For FS-UAE builds that cannot join multicast, set
 `python3 platforms/amiga/forward-link.py` on the host and use
 `LINKPORT=28108` in the Amiga command line. This enables Link on a
 loopback-only port. Add `LINKSTART` for transport input or `LINKSEND`
-for output. The helper forwards
-announcements from applications using the same host's loopback interface
-and routes each reply back to its original sender. The guest measures
-the peer clock directly.
+for output. To create a session, start the helper with `--create` and
+use `LINKPORT=28108 LINKCREATE=135` in the guest. The helper uses the
+next port (28109 by default) for guest announcements. It confines
+multicast to the host's loopback interface. The guest exchanges clock
+measurements directly with local Link applications.
 
 ### Jenkins builds
 

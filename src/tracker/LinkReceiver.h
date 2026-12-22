@@ -6,8 +6,12 @@
 // Polled by the application task. The audio callback never touches a socket.
 class LinkReceiver
 {
-	LinkClock clock;
+	LinkClock clock,probe;
 	int discovery=-1,measurement=-1;
+	unsigned forwardingPort=0;
+	uint32_t network=0;
+	bool announce(const LinkClock::Reply &reply);
+	void leave();
 	enum class Change { Tempo, Start, Stop };
 	const char *publish(Change change,unsigned bpm,int64_t now);
 public:
@@ -18,6 +22,9 @@ public:
 	const char *open(unsigned localPort=0,uint32_t interfaceAddress=0);
 	void close();
 	bool active() const { return discovery>=0; }
+	const char *create(unsigned bpm,int64_t now);
+	bool participating() const { return clock.participating(); }
+	unsigned peers() const { return clock.peers(); }
 	unsigned bpm() const { return clock.bpm(); }
 	const char *setTempo(unsigned bpm,int64_t now);
 	const char *setTransport(bool play,int64_t now);

@@ -273,6 +273,98 @@ void tempoEdit()
 	CHECK(!clock.setTempo(135,host+2300000,local));
 }
 
+void election(int64_t startA,int64_t startB)
+{
+	const LinkClock::Endpoint a={0x7f000001,42001},b={0x7f000002,42002};
+	LinkClock first,second,probeA,probeB;
+	CHECK(!first.create(0,startA,a));
+	CHECK(first.create(120,startA,a));
+	CHECK(second.create(135,startB,b));
+	const auto now=host+2000000;
+	LinkClock::Reply left,right;
+	CHECK(first.announcement(now,left) && second.announcement(now,right));
+	CHECK(left.to.address==LinkClock::Group && left.to.port==20808 && left.bytes[8]==1);
+	CHECK(!first.receive(left.bytes,left.size,a,now,&probeA));
+	CHECK(first.receive(right.bytes,right.size,b,now,&probeA));
+	CHECK(second.receive(left.bytes,left.size,a,now,&probeB));
+	CHECK(first.peers()==0 && second.peers()==0);
+	const bool preferA=startA==startB ? memcmp(left.bytes+12,right.bytes+12,8)<0 : startA<startB;
+	for (int i=0;i<3;++i) {
+		const auto t=now+i*60000;
+		LinkClock::Endpoint destination;
+		uint8_t ping[LinkClock::PingSize];
+		CHECK(probeA.ping(t,destination,ping));
+		CHECK(destination.address==b.address && destination.port==b.port);
+		CHECK(!second.pong(ping,sizeof ping,{0x7f000003,42003},t+500,right));
+		CHECK(second.pong(ping,sizeof ping,a,t+500,right));
+		CHECK(probeA.receive(right.bytes,right.size,b,t+1000));
+		CHECK(probeB.ping(t,destination,ping));
+		CHECK(first.pong(ping,sizeof ping,b,t+500,left));
+		CHECK(probeB.receive(left.bytes,left.size,a,t+1000));
+		first.consider(probeA,t+1000);
+		second.consider(probeB,t+1000);
+	}
+	CHECK(first.bpm()==(preferA?120:135) && second.bpm()==first.bpm());
+	CHECK(first.announcement(now+1000000,left) && second.announcement(now+1000000,right));
+	CHECK(first.receive(right.bytes,right.size,b,now+1000000,&probeA));
+	CHECK(second.receive(left.bytes,left.size,a,now+1000000,&probeB));
+	CHECK(first.peers()==1 && second.peers()==1);
+	CHECK(second.setTempo(150,now+1100000,b));
+	CHECK(second.announcement(now+1100000,right));
+	CHECK(first.receive(right.bytes,right.size,b,now+1100000,&probeA));
+	CHECK(first.bpm()==150);
+	CHECK(first.setTransport(true,now+1200000,a));
+	CHECK(first.announcement(now+1200000,left));
+	CHECK(second.receive(left.bytes,left.size,a,now+1200000,&probeB));
+	bool playing=false;
+	for (int i=0;i<60;++i) {
+		const auto t=now+1200000+i*10000;
+		const auto local=first.advance(t,true,true);
+		const auto remote=second.advance(t,playing,true);
+		if (remote.start) playing=true;
+		CHECK(local.pulses==remote.pulses && !remote.stop && !local.stop);
+	}
+	CHECK(playing);
+	CHECK(second.announcement(now+1800000,right,true));
+	CHECK(first.receive(right.bytes,right.size,b,now+1800000,&probeA));
+	unsigned ticks=0;
+	for (int i=0;i<40;++i) {
+		auto step=first.advance(now+1800000+i*10000,true,true);
+		CHECK(!step.stop);
+		ticks+=step.pulses;
+	}
+	CHECK(ticks==24 && !first.peers() && first.bpm()==150);
+	CHECK(!first.advance(now+9000000,true,true).stop && first.bpm()==150);
+}
+
+void sessionExpiry()
+{
+	LinkClock clock;
+	const LinkClock::Endpoint local={0x7f000001,42001};
+	CHECK(clock.create(125,host,local));
+	LinkClock::Reply state;
+	CHECK(clock.announcement(host,state));
+	// Eight different nodes on one machine. Expire half of them early
+	// and verify that loss of the remaining peers leaves a working clock.
+	const uint8_t id=state.bytes[19];
+	for (int i=1;i<=9;++i) {
+		state.bytes[19]=id+i;
+		state.bytes[9]=i<=4 ? 1 : 3;
+		CHECK(clock.receive(state.bytes,state.size,local,host)==(i<=8));
+	}
+	CHECK(clock.peers()==8);
+	unsigned pulses=0;
+	for (int i=0;i<200;++i) {
+		auto step=clock.advance(host+i*20000,true,true);
+		CHECK(!step.stop && !step.start);
+		CHECK(clock.peers()==(i<50 ? 8u : i<150 ? 4u : 0u));
+		pulses+=step.pulses;
+	}
+	CHECK(pulses==200 && clock.bpm()==125);
+	CHECK(clock.announcement(host+4000000,state,true));
+	CHECK(state.bytes[8]==3 && state.to.address==LinkClock::Group);
+}
+
 void localPlay()
 {
 	LinkClock clock;
@@ -314,6 +406,10 @@ int main()
 	delayedFrames();
 	sendTransport();
 	tempoEdit();
+	election(host,host+1000000);
+	election(host+1000000,host);
+	election(host,host);
+	sessionExpiry();
 	localPlay();
 	return 0;
 }

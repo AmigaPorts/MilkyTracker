@@ -59,6 +59,7 @@ SynthEditorModel::SynthEditorModel(ModuleEditor &doc,PlayerMaster &audio) :
 	linkIn=AmigaLink::enabled();
 	linkReceive=AmigaLink::transport().receive;
 	linkSend=AmigaLink::transport().send;
+	linkCreate=AmigaLink::participating();
 #endif
 	Synth &s=*editor.getSynth();
 	TXMSample *sample=editor.getSample();
@@ -154,10 +155,11 @@ SynthEditorModel::Field SynthEditorModel::toolField(int row) const
 #endif
 #ifdef MILKY_LINK
 	if (selected==LinkSync) {
-		if (!row) return {"Follow Link",0,1,linkIn,false};
+		if (!row) return {"Link enabled",0,1,linkIn,false};
 		if (row==1) return {"Start / stop in",0,1,linkReceive,false};
 		if (row==2) return {"Send BPM (0 keep)",0,999,int(sendBpm),false};
 		if (row==3) return {"Start / stop out",0,1,linkSend,false};
+		if (row==4) return {"Create session",0,1,linkCreate,false};
 		return {};
 	}
 #endif
@@ -284,6 +286,7 @@ void SynthEditorModel::change(int row,int value)
 		else if (row==1) linkReceive=value;
 		else if (row==2) sendBpm=value;
 		else if (row==3) linkSend=value;
+		else if (row==4) linkCreate=value;
 		return;
 	}
 #endif
@@ -319,10 +322,20 @@ void SynthEditorModel::change(int row,int value)
 	}
 }
 
+#ifdef MILKY_LINK
+unsigned SynthEditorModel::linkRate() const
+{
+	if (sendBpm || !linkCreate || AmigaLink::participating()) return sendBpm;
+	const int song=module.getSongBPM();
+	return song>=20 && song<=999 ? song : 125;
+}
+#endif
+
 bool SynthEditorModel::statusChanged() const
 {
 #ifdef MILKY_LINK
-	return selected==LinkSync && linkIn && displayedBpm!=AmigaLink::bpm();
+	return selected==LinkSync && linkIn && (displayedBpm!=AmigaLink::bpm() ||
+		displayedPeers!=AmigaLink::peers());
 #else
 	return false;
 #endif
@@ -341,11 +354,16 @@ void SynthEditorModel::describe(char *text,unsigned size)
 	if (selected==LinkSync) {
 		const unsigned bpm=AmigaLink::bpm();
 		displayedBpm=bpm;
-		if (!linkIn) snprintf(text,size,"Link off");
+		displayedPeers=AmigaLink::peers();
+		if (!linkIn) snprintf(text,size,linkCreate ? "Enable Link to create a session" : "Link off");
+		else if (linkCreate && !AmigaLink::participating())
+			snprintf(text,size,"Apply to start a session at %u BPM",linkRate());
+		else if (!linkCreate && AmigaLink::participating())
+			snprintf(text,size,"Apply to leave and follow a peer");
 		else if (!AmigaLink::enabled()) snprintf(text,size,"Apply to follow Link");
 		else if (!bpm) snprintf(text,size,"Waiting for a Link clock");
 		else if (sendBpm) snprintf(text,size,"Link %u BPM / Apply sends %u BPM",bpm,sendBpm);
-		else snprintf(text,size,"Link %u BPM / %s",bpm,linkReceive ?
+		else snprintf(text,size,"Link %u BPM / %u peer%s / %s",bpm,displayedPeers,displayedPeers==1?"":"s",linkReceive ?
 			(linkSend ? "transport in + out" : "transport in") :
 			(linkSend ? "transport out" : "clock only"));
 		return;
@@ -487,7 +505,7 @@ const char *SynthEditorModel::apply()
 	if (selected==LinkSync) {
 		auto *controller=module.getPlayerController();
 		if (!controller) return "No player attached.";
-		const char *error=AmigaLink::configure(*controller,linkIn,{linkReceive,linkSend},sendBpm);
+		const char *error=AmigaLink::configure(*controller,linkIn,{linkReceive,linkSend},linkCreate,linkRate());
 		if (!error) sendBpm=0;
 		return error;
 	}

@@ -165,7 +165,7 @@ static struct {
 	LONG *dmaDelay, *dmaLevel;
 	char *midiIn,*midiOut;
 	LONG syncIn,syncOut,*clockDiv,camd;
-	LONG link,linkStart,linkSend,*linkPort;
+	LONG link,linkStart,linkSend,*linkPort,*linkCreate;
 	char *file;
 } args;
 
@@ -930,15 +930,20 @@ static int boot(int argc, char * argv[])
 
 	INFO("Booting application", NULL);
 
-	if (args.link || args.linkStart || args.linkSend || args.linkPort) {
+	if (args.link || args.linkStart || args.linkSend || args.linkPort || args.linkCreate) {
 #ifdef MILKY_LINK
 		if (args.syncIn) { puts("Choose LINK or SYNCIN."); return 5; }
 		if (args.linkPort && (*args.linkPort<1024 || *args.linkPort>65535)) {
 			puts("LINKPORT must be 1024 to 65535.");
 			return 5;
 		}
+		if (args.linkCreate && (*args.linkCreate<20 || *args.linkCreate>999)) {
+			puts("LINKCREATE needs a tempo from 20 to 999 BPM.");
+			return 5;
+		}
 		if (const char *error=AmigaLink::open(args.linkPort ? *args.linkPort : 0,
-		                                     {args.linkStart!=0,args.linkSend!=0})) {
+		                                     {args.linkStart!=0,args.linkSend!=0},
+		                                     args.linkCreate ? *args.linkCreate : 0)) {
 			puts(error);
 			return 5;
 		}
@@ -1089,7 +1094,7 @@ int main2(int argc, char * argv[])
 	struct RDArgs * rd;
 	int ret = 0;
 
-	rd = argc ? ReadArgs("SETUP/S,AHI/S,HYBRID/S,PAULA/S,PLANAR/S,AGA/S,RTG/S,MUI/S,OCTAMED/S,MEDKEYS/S,WINDOWED/S,FULLSCREEN/S,INTERLACED/S,SMALL/S,DMADELAY/K/N,DMALEVEL/K/N,MIDIIN/K,MIDIOUT/K,SYNCIN/S,SYNCOUT/S,CLOCKDIV/K/N,CAMD/S,LINK/S,LINKSTART/S,LINKSEND/S,LINKPORT/K/N,FILE", (LONG *) &args, NULL) : NULL;
+	rd = argc ? ReadArgs("SETUP/S,AHI/S,HYBRID/S,PAULA/S,PLANAR/S,AGA/S,RTG/S,MUI/S,OCTAMED/S,MEDKEYS/S,WINDOWED/S,FULLSCREEN/S,INTERLACED/S,SMALL/S,DMADELAY/K/N,DMALEVEL/K/N,MIDIIN/K,MIDIOUT/K,SYNCIN/S,SYNCOUT/S,CLOCKDIV/K/N,CAMD/S,LINK/S,LINKSTART/S,LINKSEND/S,LINKPORT/K/N,LINKCREATE/K/N,FILE", (LONG *) &args, NULL) : NULL;
 	if (argc && !rd) {
 		PrintFault(IoErr(), "MilkyTracker");
 		return 5;

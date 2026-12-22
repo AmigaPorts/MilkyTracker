@@ -22,14 +22,17 @@ int64_t currentTime()
 }
 }
 
-const char *AmigaLink::open(unsigned localPort,Transport transport)
+const char *AmigaLink::open(unsigned localPort,Transport transport,unsigned createBpm)
 {
-	const char *error=receiver.open(localPort);
-	if (!error) {
-		forwardingPort=localPort;
-		directions=transport;
+	const bool wasOpen=receiver.active();
+	if (const char *error=receiver.open(localPort)) return error;
+	if (const char *error=receiver.create(createBpm,currentTime())) {
+		if (!wasOpen) receiver.close();
+		return error;
 	}
-	return error;
+	forwardingPort=localPort;
+	directions=transport;
+	return nullptr;
 }
 
 void AmigaLink::close()
@@ -41,6 +44,8 @@ void AmigaLink::close()
 }
 
 bool AmigaLink::enabled() { return receiver.active(); }
+bool AmigaLink::participating() { return receiver.participating(); }
+unsigned AmigaLink::peers() { return receiver.peers(); }
 AmigaLink::Transport AmigaLink::transport() { return directions; }
 unsigned AmigaLink::bpm() { return receiver.bpm(); }
 
@@ -61,22 +66,25 @@ unsigned AmigaLink::sendTransport(PlayerController &player,bool play)
 	return due;
 }
 
-const char *AmigaLink::configure(PlayerController &player,bool enable,Transport transport,unsigned sendBpm)
+const char *AmigaLink::configure(PlayerController &player,bool enable,Transport transport,bool create,unsigned rate)
 {
 	if (enable && player.midiStream() && player.midiStream()->clockIn)
 		return "Turn off MIDI clock input first.";
-	if (sendBpm && enable) {
-		if (!enabled()) return "Enable Link and wait for a clock first.";
-		if (const char *error=receiver.setTempo(sendBpm,currentTime())) return error;
-	}
-	// A tempo edit alone must keep the song, phase and CAMD clock running.
-	if (enable==enabled() && directions.receive==transport.receive) {
-		directions.send=enable && transport.send;
-		return nullptr;
-	}
+	const bool changeSource=enable!=enabled() || (enable && create!=participating());
+	const bool restart=changeSource || (enable && directions.receive!=transport.receive);
 	if (enable) {
-		if (const char *error=open(forwardingPort,transport)) return error;
+		if (changeSource) {
+			if (!create && rate) return "Follow a Link clock before sending tempo.";
+			if (create && !rate) return "Choose an initial Link tempo.";
+			if (const char *error=open(forwardingPort,transport,rate)) return error;
+		} else {
+			if (rate) {
+				if (const char *error=receiver.setTempo(rate,currentTime())) return error;
+			}
+			directions=transport;
+		}
 	} else close();
+	if (!restart) return nullptr;
 	stopDeadline=0;
 	player.stop();
 	player.followLink(enable);
