@@ -1,6 +1,7 @@
 // Exercise the shared PLAY page using the real PPUI controls and event loop.
 #include "MEDPlayLayout.h"
 #include "PPUIMEDPage.h"
+#include "PPUIMEDScore.h"
 #include "Graphics.h"
 #include "Screen.h"
 #include "Button.h"
@@ -141,6 +142,42 @@ int main()
 		}
 		page.container->show(false);
 	}
+	// The staff is independent of the upper toolbar and uses absolute
+	// score coordinates even when the editor starts below the tabs.
+	commands.base=0x30000;
+	PPContainer grid(1,&screen,&commands,PPPoint(0,120),PPSize(640,136),false);
+	const PPColor paper(230,230,230),ink(0,0,0),theme(128,128,128);
+	PPUIMEDScore score(&screen,&commands,commands.base,&grid,{theme,paper,ink,theme});
+	MEDScore::Settings settings={};
+	settings.notation.reset();
+	settings.duration=2;
+	TXMPattern pattern={};
+	mp_ubyte data[16*4]={37,1};
+	pattern.patternData=data;
+	pattern.channum=pattern.effnum=1;
+	pattern.rows=16;
+	score.update(settings,pattern,1,36,1,0,true);
+	screen.paint();
+	CHECK(score.bar().notes[0][0].note==1);
+	CHECK(key(commands.base+ScoreShow)->isPressed());
+	CHECK(key(commands.base+FourFour)->isPressed());
+	CHECK(key(commands.base+ScoreValue+3)->isPressed());
+	for (int i=0;i<48;++i) {
+		click(384+16*(i%16),43+158+11*(i/16));
+		CHECK(commands.action==ScoreShow+i);
+	}
+	for (int i=0;i<10;++i) {
+		auto *button=key(commands.base+ScoreValue+i);
+		click(button->getLocation().x+2,43+162);
+		CHECK(commands.action==ScoreValue+i);
+	}
+	click(184,43+115);
+	CHECK(commands.action==StaffClick);
+	click(590,43+191);
+	CHECK(commands.action==ThreeFour);
+	score.show(&grid,false);
+	CHECK(!key(commands.base+FourFour)->isVisible());
+
 	Action armed=None;
 	CHECK(miscCommand(armed,ConfirmMisc)==None);
 	CHECK(miscCommand(armed,ArmAll)==None && armed==ArmAll);

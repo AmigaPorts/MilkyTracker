@@ -42,8 +42,12 @@ picks a cell and Shift+digit writes it while editing. On MISC, **UNDO**
 restores the palette from when you entered the panel. Clearing and quitting
 require a separate **CONFIRM** click. Leaving the panel cancels the choice.
 
+**NOTES** opens the same staff editor as the music-symbol button in MUI.
+The score stays open when changing upper tools. FILES borrows both areas.
+Select another upper tool to restore the score or **====** for the pattern.
+
 The desktop editor retains its PPUI pattern, scopes and tabs. SYNTH opens
-the shared synth editor. The in-place waveform editor, staff notation,
+the shared synth editor. The in-place waveform editor,
 SLIST, E1–E3 displays, classic grid and welcome screen still need desktop
 support. Some EDIT advance and MISC options are disabled.
 
@@ -166,8 +170,9 @@ the same undo history.
   notes within its duration on the selected track, keeping other effects.
   A rest stops sound until the next note. INS shifts the track down
   before writing. DEL removes the event and closes the gap.
-* Enable SAVE on the notation panel and INFO on FILES to include the
-  notation settings in a MED. Loading a MED with notation data enables
+* Enable SAVE on the notation panel to include the
+  notation settings in a MED. On MUI, also enable INFO on FILES.
+  Desktop saves include INFO automatically. Loading a MED with notation data enables
   SAVE automatically. Other file formats omit these settings.
 
 The score display is still in development. It does not show ties over bar

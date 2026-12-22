@@ -19,6 +19,7 @@
 #include "MEDShortcuts.h"
 #include "MEDMappedCell.h"
 #include "PPUIMEDPage.h"
+#include "PPUIMEDScore.h"
 #include "Screen.h"
 #include "Container.h"
 #include "Slider.h"
@@ -58,7 +59,10 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 	static_assert(ActionCount<stride,"Panel IDs must not overlap");
 	using Page=PPUIMEDPage;
 	std::unique_ptr<Page> pages[RangePage-PlayPage+1];
-	Action active=PlayPage;
+	Action active=PlayPage,lower=PatternPage;
+	static constexpr int scoreBase=0x30000;
+	std::unique_ptr<PPUIMEDScore> score;
+	ModuleEditor *scoreOwner=nullptr;
 	MEDPageState state;
 	Action pending=None;
 	ModuleEditor *pendingDoc=nullptr;
@@ -431,6 +435,7 @@ public:
 	}
 	void resetDocument()
 	{
+		scoreOwner=nullptr;
 		paletteOwner=nullptr;
 		pending=None;
 		armed=None;
@@ -438,7 +443,9 @@ public:
 	}
 	bool editing() const
 	{
-		if (!root->isVisible() || !page()) return false;
+		if (!root->isVisible()) return false;
+		if (active!=FilePage && lower==NotationPage && score && score->editing()) return true;
+		if (!page()) return false;
 		if (active==FilePage && browser.list->gotFocus()) return true;
 		for (auto *field:page()->fields) if (field->isEditing()) return true;
 		return false;
@@ -457,22 +464,30 @@ public:
 		update(true);
 		return true;
 	}
+	void showBody(bool on)
+	{
+		auto *grid=tracker.getPatternEditorControl();
+		if (score) score->show(grid,on && active!=FilePage && lower==NotationPage);
+		if (active==FilePage) browser.show(grid,on);
+		else if (lower!=PatternPage) grid->show(!on);
+		else if (on) grid->show(true);
+	}
 	void open(Action next,Action command=Open)
 	{
 		auto *grid=tracker.getPatternEditorControl();
 		const bool files=active==FilePage || next==FilePage;
 		if (next==FilePage) {
 			if (active!=FilePage) browser.previous=active;
-			browser.show(grid,true);
 			browser.command=command;
-			browser.scan();
 		} else if (active==FilePage) browser.show(grid,false);
-		tracker.screen->setFocus(next==FilePage ? static_cast<PPControl *>(browser.list) : grid,false);
 		if (page()) page()->container->show(false);
 		state.trans.picking=0;
 		if (next==MiscPage && active!=next) beginPalette();
 		armed=None;
 		active=next;
+		showBody(true);
+		if (next==FilePage) browser.scan();
+		tracker.screen->setFocus(next==FilePage ? static_cast<PPControl *>(browser.list) : grid,false);
 		ui.find(PlayPanel)->show(active==PlayPage);
 		if (active!=PlayPage) {
 			auto &slot=pages[active-PlayPage];
@@ -483,10 +498,46 @@ public:
 		update(true);
 		if (files) tracker.screen->paint();
 	}
-	void pattern()
+	void switchBody(Action next)
 	{
+		if (next==NotationPage && !score)
+			score.reset(new PPUIMEDScore(tracker.screen,this,scoreBase,tracker.getPatternEditorControl(),
+				{TrackerConfig::colorThemeMain,TrackerConfig::colorPatternEditorNote,
+				 TrackerConfig::colorPatternEditorBackground,TrackerConfig::colorPatternEditorCursorLine}));
+		lower=next;
 		if (active==FilePage) open(browser.previous);
-		else tracker.eventKeyDownBinding_InvokeMainScreen();
+		else {
+			showBody(true);
+			update(true);
+			tracker.screen->paint();
+		}
+	}
+	int tracks() const
+	{
+		const auto *pattern=tracker.moduleEditor->getPatternEditor()->getPattern();
+		const int count=tracker.moduleEditor->getNumChannels();
+		return pattern && pattern->medTracks && pattern->medTracks<count ? pattern->medTracks : count;
+	}
+	void scoreEvent(Action action,PPControl *control,PPEvent *event)
+	{
+		if (lower!=NotationPage || active==FilePage || !score) return;
+		int value=0;
+		if (action==StaffClick) {
+			if (event->getDataSize()!=sizeof(int)) return;
+			std::memcpy(&value,event->getDataPtr(),sizeof(value));
+		} else if (action==ScoreTranspose) {
+			const auto text=static_cast<PPListBox *>(control)->getItem(0);
+			value=std::atoi(text.getStrBuffer());
+		} else if (action>=ScoreValue && action<=ScoreValueLast) value=getKeyModifier()&KeyModifierSHIFT;
+		const char *error=state.scoreCommand(*tracker.moduleEditor,action,value,score->bar(),tracks(),
+			tracker.playerController->isPlaying(),tracker.recorderLogic->getRecordMode());
+		if (error && !tracker.screen->getModalControl()) {
+			pending=None;
+			delete tracker.dialog;
+			tracker.dialog=new PPDialogBase(tracker.screen,this,PP_DEFAULT_ID,error,PPDialogBase::MessageBox_OK);
+			tracker.dialog->show();
+		}
+		update(true);
 	}
 	explicit MEDPanel(Tracker &t):tracker(t),ui(t.screen,this,base,&TrackerConfig::colorThemeMain),browser(t.screen,this)
 	{
@@ -497,7 +548,6 @@ public:
 #ifndef SYNTH
 		ui.find(LiveSynthPage)->enable(false);
 #endif
-		ui.find(NotationPage)->enable(false);
 		ui.find(SampleList)->enable(false);
 		for (int id=History;id<=Trace;++id)
 			t.screen->getControlByID(base+id)->enable(false);
@@ -505,7 +555,7 @@ public:
 	void show(bool on)
 	{
 		if (!on) armed=None;
-		if (active==FilePage) browser.show(tracker.getPatternEditorControl(),on);
+		showBody(on);
 		root->show(on);
 		if (on) update(true);
 	}
@@ -552,6 +602,17 @@ public:
 		char song[64]={};
 		doc.getTitle(song,ModuleEditor::MAX_TITLETEXT);
 		if (refreshFields) { force=true; refreshFields=false; }
+		if (active!=FilePage && lower==NotationPage && score) {
+			auto &edit=*doc.getPatternEditor();
+			if (scoreOwner!=&doc) {
+				state.resetScore(h.med.notation);
+				scoreOwner=&doc;
+				force=true;
+			}
+			if (edit.getPattern())
+				score->update(state.score,*edit.getPattern(),tracks(),MEDScore::base(h),
+				              instrument+1,edit.getCursor().row,force || ins!=instrument || block!=pattern);
+		}
 		if (!force && !(view.link!=next.link) && block==pattern && ins==instrument && !std::strcmp(name,instrumentName) &&
 		    octave==currentOctave && chord==tracker.mapChord && !std::strcmp(title,song) &&
 		    recording==entry && advance==spacing && mask==muted && next.order==view.order &&
@@ -585,6 +646,8 @@ public:
 		ui.setButtonText(CycleOctave,text);
 		ui.select(ToggleChord,chord);
 		for (int i=PlayPage;i<=RangePage;++i) ui.select(i,active==i);
+		ui.select(NotationPage,active!=FilePage && lower==NotationPage);
+		ui.select(PatternPage,active!=FilePage && lower==PatternPage);
 		ui.select(ToggleEntry,entry);
 		ui.select(AutoSpace,spacing);
 		muted=mask;
@@ -611,6 +674,10 @@ public:
 		if (event->getID()!=eCommand && event->getID()!=eValueChanged) return 0;
 		auto *control=static_cast<PPControl *>(sender);
 		int id=control->getID();
+		if (id>=scoreBase+StaffClick && id<=scoreBase+ScoreLast) {
+			scoreEvent(Action(id-scoreBase),control,event);
+			return 0;
+		}
 		int value=0;
 		const bool child=id>=pageBase;
 		const int local=child ? id-pageBase-stride*(active-PlayPage) : id-base;
@@ -815,8 +882,8 @@ bool Tracker::medAction(Action action,int value)
 		applyMEDPlayAction(doc,playerController,medPanel->current(),action,value,true);
 		updateSpeed();
 		break;
-	case PatternPage:
-		if (medPanel && medLayout) medPanel->pattern();
+	case NotationPage: case PatternPage:
+		if (medPanel && medLayout) medPanel->switchBody(action);
 		else eventKeyDownBinding_InvokeMainScreen();
 		break;
 	case Open: eventKeyDownBinding_Open(); break;

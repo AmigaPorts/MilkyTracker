@@ -337,7 +337,7 @@ static MUIControlPanel playControls;
 // The shared page owns placement and commands. The native factory provides
 // gadgets and keeps the references needed for live updates and notifications.
 template<unsigned N,class Factory>
-static Object *nativeMEDPage(ClassicPanel<N> &panel,Action page,Factory factory)
+static Object *nativeMEDPage(ClassicPanel<N> &panel,Action page,Factory factory,const TrackerUI::Item *bounds=nullptr)
 {
 	struct Backend : TrackerUI {
 		Factory &make;
@@ -354,6 +354,12 @@ static Object *nativeMEDPage(ClassicPanel<N> &panel,Action page,Factory factory)
 		return panel.makeGroup(2,78,636,118,ui.children,Raised);
 	}
 	buildMEDPageLayout(ui,page);
+	if (bounds) {
+		const bool inset=bounds->style&TrackerUI::InsetFrame;
+		const int dx=inset ? 2 : 0,dy=inset ? 1 : 0;
+		return panel.makeGroup(bounds->x+dx,bounds->y+dy,bounds->width-2*dx,bounds->height-2*dy,
+		                       ui.children,inset ? InkFrame : Flat);
+	}
 	return panel.makeGroup(10,18,448,45,ui.children,Recessed);
 }
 

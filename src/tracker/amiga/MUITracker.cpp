@@ -183,7 +183,6 @@ class Session : private MEDPageState
 	bool muted[TrackerConfig::MAXCHANNELS]={};
 #ifdef MILKY_MUI_OCTAMED
 	LiveSynthController liveSynth;
-	MEDScore::Settings score={};
 	bool notationReady=false;
 #endif
 	Preferences prefs;
@@ -248,9 +247,7 @@ class Session : private MEDPageState
 			lastDecay=PPGetTickCount();
 #ifdef MILKY_MUI_OCTAMED
 			if (!med.notation.initialized) med.notation.reset();
-			score={};
-			score.notation=med.notation;
-			score.duration=2;
+			resetScore(med.notation);
 			liveSynth.leave();
 			view.live={};
 			view.live.waves[1].size=128;
@@ -619,79 +616,13 @@ class Session : private MEDPageState
 #ifdef MILKY_MUI_OCTAMED
 	void scoreCommand(Action action)
 	{
-		auto &m=*editor->getModule();
-		auto &n=score.notation;
-		int instrument=editor->getCurrentInstrumentIndex()+1;
-		if (action==StaffClick) {
-			auto &edit=*editor->getPatternEditor();
-			const int x=inputValue()&1023,y=inputValue()>>10;
-			int column=MEDScore::column(n.rows(),x);
-			if (column<0 || column>=view.bar.count || player->isPlaying()) return;
-			const int row=view.bar.first+column;
-			int ch=n.selected(score.preset);
-			if (!entry) {
-				edit.getCursor().row=row;
-				return;
-			}
-			if (ch<0 || ch>=view.tracks) {
-				message(ch<0 ? "No track selected." : "Selected track does not exist.");
-				return;
-			}
-			const int note=MEDScore::pitch(y)-n.transpose(instrument);
-			const int key=score.rest ? int(XModule::NOTE_CUT) : note+MEDScore::base(m.header);
-			if (score.tool!=MEDScore::Delete && !score.rest &&
-			    (!MEDScore::pitch(y) || note<1 || note>63 || key>=XModule::NOTE_OFF ||
-			     instrument<1 || instrument>m.header.insnum)) return;
-			if (edit.editPattern([&](TXMPattern &p) {
-				return MEDScore::write(p,row,ch,key,instrument,score.duration,score.tool);
-			})) {
-				edit.getCursor().channel=ch;
-				firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(ch);
-				edit.getCursor().row=std::min(int(edit.getNumRows())-1,row+(score.tool==MEDScore::Delete?0:score.duration));
-				editor->setChanged();
-			}
-			return;
-		}
-		if (action>=ScoreValue && action<=ScoreValueLast) {
-			int index=action-ScoreValue;
-			score.rest=index>=5;
-			int length=16>>(index%5);
-			score.duration=inputValue() ? score.duration^length : length;
-			if (!score.duration) score.duration=length;
-			if (score.tool==MEDScore::Delete) score.tool=MEDScore::Replace;
-			return;
-		}
-		if (action>=ScorePreset && action<=ScorePresetLast) {
-			score.preset=action-ScorePreset;
-			return;
-		}
-		if (action>=ScoreShow && action<=ScoreLast) {
-			int ch=(action-ScoreShow)%16;
-			if (action>=ScoreSelect) {
-				n.select(score.preset,ch);
-				if (ch<view.tracks) {
-					editor->getPatternEditor()->getCursor().channel=ch;
-					firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(ch);
-				}
-			} else {
-				auto state=action>=ScoreGhost ? MEDNotation::Ghost : MEDNotation::Shown;
-				n.setVisibility(score.preset,ch,n.visibility(score.preset,ch)==state ? MEDNotation::Hidden : state);
-			}
-		} else switch (action) {
-		case ScoreInsert: score.tool=score.tool==MEDScore::Insert?MEDScore::Replace:MEDScore::Insert; return;
-		case ScoreDelete: score.tool=score.tool==MEDScore::Delete?MEDScore::Replace:MEDScore::Delete; return;
-		case ScoreNumbers: score.numbers=!score.numbers; return;
-		case ScoreClear: n.clear(score.preset); break;
-		case ScoreSave: n.save=!n.save; break;
-		case ScoreHide: n.setInstrument(instrument,n.transpose(instrument),!n.hidden(instrument)); break;
-		case ScoreTranspose: n.setInstrument(instrument,inputValue(),n.hidden(instrument)); break;
-		case Sharps: case Flats: n.setFlag(MEDNotation::Flats,action==Flats); break;
-		case ThreeFour: case FourFour: n.setFlag(MEDNotation::ThreeFour,action==ThreeFour); break;
-		case FewerSigns: case MoreSigns: n.setSignature(n.signature()+(action==MoreSigns?1:-1)); break;
-		default: return;
-		}
-		m.header.med.notation=n;
-		if (n.save || action==ScoreSave) editor->setChanged();
+		auto &cursor=editor->getPatternEditor()->getCursor();
+		const int before=cursor.channel;
+		if (const char *error=MEDPageState::scoreCommand(*editor,action,inputValue(),view.bar,
+		                                                view.tracks,player->isPlaying(),entry))
+			message(error);
+		if (before!=cursor.channel)
+			firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(cursor.channel);
 	}
 
 	void sampleListCommand(Action action)

@@ -3,6 +3,7 @@
 
 #include "TrackerActions.h"
 #include "MEDKeyEditor.h"
+#include "MEDScore.h"
 #include "MEDRange.h"
 
 class ModuleEditor;
@@ -13,6 +14,10 @@ class PatternEditor;
 // any destructive operation so either toolkit can display its own requester.
 struct MEDPageState
 {
+	MEDScore::Settings score={};
+	void resetScore(const MEDNotation &n);
+	const char *scoreCommand(ModuleEditor &editor,TrackerActions::Action action,int value,
+	                         const MEDScore::Bar &bar,int tracks,bool playing,bool entry);
 	int firstTrack=0,volumeTrack=0,estimate=-1,factor=2;
 	bool chord=false,chordReset=true;
 	MEDTrackMask selectedTracks;

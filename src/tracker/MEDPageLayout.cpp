@@ -38,6 +38,70 @@ void buildMEDPageLayout(TrackerUI &ui,Action page)
 		ui.create({U::Entry,id,x,y,w,h,"",0});
 	};
 	switch (page) {
+	case NotationPage:
+		ui.create({U::Staff,StaffClick,0,77,640,76,"",0});
+		ui.create({U::Panel,ScoreControls,0,153,640,44,"",0});
+		break;
+	case ScoreControls: {
+		static const char *const print[]={"PRINT","HEADER","NOTES","TEXT",">FILE","FFEED"};
+		for (int i=0;i<6;++i) key(None,11+50*(i%2),153+11*(i/2),50,11,print[i]);
+		text(None,9,189,29,5,"BLKS:",U::Compact);
+		text(None,38,186,20,11,"",U::InsetFrame);
+		text(None,58,189,5,5,">");
+		text(None,63,186,20,11,"",U::InsetFrame);
+		key(None,83,186,28,11,"ALL");
+		ui.create({U::Panel,ScoreNotes,115,154,76,18,"",U::InsetFrame});
+		ui.create({U::Panel,ScoreRests,194,154,63,18,"",U::InsetFrame});
+		key(ScoreInsert,115,172,28,11,"INS");
+		key(ScoreDelete,143,172,29,11,"DEL");
+		text(None,174,175,16,5,"NT",U::Bold);
+		text(None,190,175,4,5,":");
+		text(ScoreNote,194,172,30,11,"---",U::InsetFrame);
+		text(None,225,175,10,5,"L:");
+		text(ScoreLength,235,172,22,11,"",U::InsetFrame);
+		text(None,115,189,26,5,"INS:",U::Bold);
+		key(ScoreHide,141,186,37,11,"HIDE");
+		text(None,180,189,12,5,"T:");
+		entry(ScoreTranspose,192,186,36,11);
+		key(ScoreNumbers,231,186,34,11,"NUM");
+		text(None,285,156,39,5,"SHOW",U::Bold);
+		text(None,324,156,48,5,"TRACKS",U::Bold);
+		text(None,372,156,4,5,":");
+		text(None,279,167,24,5,"GHO",U::Bold);
+		text(None,303,167,21,5,"ST");
+		text(None,324,167,48,5,"TRACKS",U::Bold);
+		text(None,372,167,4,5,":");
+		text(None,304,178,28,5,"SEL.",U::Bold);
+		text(None,332,178,40,5,"TRACK",U::Bold);
+		text(None,372,178,4,5,":");
+		for (int i=0;i<3;++i) ui.create({U::Panel,ScoreBank0+i,376,153+11*i,256,11,"",0});
+		text(None,269,189,33,5,"PSET:");
+		for (int i=0;i<5;++i) key(ScorePreset+i,302+16*i,186,16,11,hex[i+1]);
+		key(ScoreClear,382,186,26,11,"CLR");
+		key(ScoreSave,408,186,32,11,"SAVE");
+		text(None,450,189,22,5,"SIG:");
+		text(ScoreSigns,472,186,16,11,"",U::InsetFrame);
+		key(FewerSigns,488,186,16,11,"-");
+		key(MoreSigns,504,186,16,11,"+");
+		key(Sharps,520,186,16,11,"#");
+		key(Flats,536,186,16,11,"b");
+		text(None,557,189,15,5,"TS",U::Compact);
+		text(None,572,189,4,5,":");
+		key(ThreeFour,576,186,28,11,"3/4");
+		key(FourFour,604,186,28,11,"4/4");
+		break;
+	}
+	case ScoreBank0: case ScoreBank1: case ScoreBank2:
+		for (int i=0;i<16;++i)
+			key(ScoreShow+16*(page-ScoreBank0)+i,376+16*i,153+11*(page-ScoreBank0),16,11,hex[i]);
+		break;
+	case ScoreNotes: case ScoreRests: {
+		static const int edges[][6]={{117,130,142,154,171,189},{196,211,225,233,243,255}};
+		const int rest=page==ScoreRests;
+		const int *x=edges[rest];
+		for (int i=0;i<5;++i) key(ScoreValue+5*rest+i,x[i],155,x[i+1]-x[i],16,"",U::Flat);
+		break;
+	}
 	case BlockPage:
 		text(None,10,18,30,11,"TRK");
 		key(CutTrack,40,18,48,11,"CUT");

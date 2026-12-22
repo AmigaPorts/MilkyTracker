@@ -432,7 +432,7 @@ if(MILKYPLAY_TESTS)
     add_executable(ppui_play_tests tests/PPUIPlay.cpp src/tracker/MEDPlayLayout.cpp src/tracker/MEDPageLayout.cpp
         src/tracker/PPUIControlPanel.cpp)
     target_include_directories(ppui_play_tests PRIVATE src/tracker src/ppui/osinterface/posix)
-    target_link_libraries(ppui_play_tests PRIVATE ppui)
+    target_link_libraries(ppui_play_tests PRIVATE ppui milkyplay)
     add_test(NAME ppui_play COMMAND ppui_play_tests)
     add_executable(link_clock_tests tests/LinkClock.cpp src/tracker/LinkClock.cpp)
     target_include_directories(link_clock_tests PRIVATE src/tracker src/milkyplay)

@@ -100,7 +100,9 @@ namespace TrackerActions
 		TrackBank, MasterArrow, SelectedTrack, VolumeDivider, VolumeLogo,
 		RangeEndpoint0, RangeEndpoint1, RangeEndpoint2, RangeEndpoint3, ProgramContents,
 		TransposeValue, InstrumentNumber, PitchGroup, FineGroup, InstrumentLength, LevelValue,
-		Component0, Component1, Component2, SaveFormatGroup, FileToolGroup, PagePanel, BrowserPanel, DiskName, ActionCount
+		Component0, Component1, Component2, SaveFormatGroup, FileToolGroup, PagePanel, BrowserPanel, DiskName,
+		ScoreNote, ScoreLength, ScoreSigns, ScoreNotes, ScoreRests, ScoreBank0, ScoreBank1, ScoreBank2,
+		ScoreControls, ActionCount
 	};
 
 	// Only the next confirmation can execute an armed MISC command.
