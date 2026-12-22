@@ -469,17 +469,46 @@ delivery, so slow frames can add jitter. Continue does not preserve the
 position within a row. MIDI-specific MED effects and Ableton Link remain
 unimplemented.
 
+### Jenkins builds
+
+Jenkins runs the entries in `JenkinsEnv.json` in parallel. Each job uses
+`amigadev/crosstools:<DockerTag>` and gets its own build directory, stash
+and LHA archive. Both 68k jobs use newlib. GCC 16.2.1 in the 68k image
+rejects `-m68080`. The builds retain runtime Apollo detection.
+
+| Target | Docker tag | Configuration |
+| --- | --- | --- |
+| AmigaOS 3.x | m68k-amigaos | 68020 soft-float or 68040 hard-float, native |
+| AmigaOS 4.x | ppc-amigaos | PPC newlib, SDL2 |
+| MorphOS | ppc-morphos | PPC, SDL2 |
+| Linux | x86_64-linux | SDL2 |
+
+All four Amiga jobs include both MUI layouts. To reproduce a job, run
+`platforms/jenkins-build.sh` inside its image from the checkout root.
+Pass the Docker tag, a fresh output directory and that row's BuildParam
+arguments. For example, inside `amigadev/crosstools:ppc-morphos` run
+
+```sh
+platforms/jenkins-build.sh ppc-morphos build/ppc-morphos -DAMIGA_FETCH_PPC_SDK=ON
+```
+
+The shared AmigaPorts `cmake/CPM-init.cmake` loads CMakeAmigaCommon and
+the license helper on all three Amiga operating systems. The root
+`CMakeLists.txt` selects project dependencies from `package-lock.cmake`.
+The first configure needs network access or a populated CPM cache.
+For a read-only checkout, mount a writable cache at `external/` inside
+the source tree. Build the `write-licenses` target for `third_party.txt`.
+
+Jenkins enables `AMIGA_BUILD_ZLIB` to compile zlib with each target's
+C runtime. The 68k newlib build omits the optional nonblocking and
+close-on-exec gzip modes because this runtime lacks `fcntl`.
+
 ### Build the 68k executables
 
 `AMIGA_CAMD` defaults to ON. It needs CMake 3.19 or later, Git, the SDK
-MIDI headers and the host `sfdc` tool. CPM 0.43.2 fetches the packages
-listed in `package-lock.cmake`. CMakeAmigaCommon generates the CAMD
+MIDI headers and the host `sfdc` tool. CMakeAmigaCommon generates the CAMD
 client headers from `src/tracker/amiga/sfd/camd.sfd` in the build tree.
-The first configure needs network access or a populated CPM cache.
-The default cache is `external/`. Set `CPM_SOURCE_CACHE` to an absolute
-writable directory for a shared cache or a read-only source checkout.
-Build the `write-licenses` target for `third_party.txt`. Use
-`-DAMIGA_CAMD=OFF` to skip CAMD and its build dependencies.
+Use `-DAMIGA_CAMD=OFF` to skip CAMD and header generation.
 
 Use the [amigadev/crosstools images](https://hub.docker.com/r/amigadev/crosstools)
 and the SDK's CMake toolchain. The following Bash commands extract the
@@ -535,10 +564,12 @@ They retain the native Paula, AHI and hybrid options.
 
 OS4 and MorphOS build the SDL frontend and use the platform SDL audio
 driver for AHI. These SDL2 cross-builds linked successfully. Hardware and
-emulator playback on PPC remain untested. The example uses an external
+emulator playback on PPC remain untested. Set `AMIGA_FETCH_PPC_SDK=ON`
+to fetch the OS4 MUI SDK or MorphOS SDL2 SDK via CPM as Jenkins does.
+The manual SDK example below uses an external
 [SDL 2.32.11 MorphOS SDK](https://morphos-storage.net/?id=2468135)
-mounted read-only. Point MOS_SDK at its SDK directory. The tested PPC
-builds disable zlib because of a C runtime mismatch in the OS4 SDK.
+mounted read-only. Point MOS_SDK at its SDK directory. The manual
+examples disable zlib because of a C runtime mismatch in the OS4 SDK.
 The OS4 example uses headers from the
 [official MUI SDK release](https://github.com/amiga-mui/muidev/releases/tag/MUI-5.0-20210831).
 The MorphOS compiler image includes MUI headers.
@@ -547,9 +578,9 @@ The MorphOS compiler image includes MUI headers.
 build_amiga_ppc() {
   local target=$1 dir=$2
   shift 2
-  mkdir -p "$dir"
+  mkdir -p "$dir" external
   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src:ro" \
-    -v "$PWD/$dir:/build" -w /build "${mount_sdk[@]}" --entrypoint sh \
+    -v "$PWD/external:/src/external" -v "$PWD/$dir:/build" -w /build "${mount_sdk[@]}" --entrypoint sh \
     "amigadev/crosstools:$target" -c '
       target=$1
       shift

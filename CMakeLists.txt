@@ -24,7 +24,15 @@ cmake_minimum_required(VERSION 3.10)
 # Additional CMake modules
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 
-project(MilkyTracker C CXX ASM)
+# Preserve the two-digit minor and patch in MilkyTracker's version.
+if(POLICY CMP0096)
+    cmake_policy(SET CMP0096 NEW)
+endif()
+set(VER_X  1)
+set(VER_YY 05)
+set(VER_ZZ 01)
+set(VER_FULL "${VER_X}.${VER_YY}.${VER_ZZ}")
+project(MilkyTracker VERSION ${VER_FULL} LANGUAGES C CXX ASM)
 
 # WarpOS cross toolchains may also advertise the host AmigaOS 3 SDK.
 option(WARPOS "Target WarpOS PPC with the supplied SDL2 toolchain" OFF)
@@ -74,18 +82,55 @@ endif()
 string(TOLOWER ${PROJECT_NAME} PROJECT_NAME_LOWER)
 string(TOLOWER ${CMAKE_SYSTEM_NAME} SYSTEM_NAME_LOWER)
 
-# Version number in format X.YY.ZZ
-set(VER_X  1)
-set(VER_YY 05)
-set(VER_ZZ 01)
-set(VER_FULL "${VER_X}.${VER_YY}.${VER_ZZ}")
-
 # Build date Information
 string(TIMESTAMP VER_YEAR "%Y")
 string(TIMESTAMP VER_MONTH "%m")
 string(TIMESTAMP VER_DAY "%d")
 string(REGEX REPLACE "^0+" "" VER_MONTH "${VER_MONTH}")
 string(REGEX REPLACE "^0+" "" VER_DAY "${VER_DAY}")
+
+if(AMIGAOS3)
+    option(AMIGA_CAMD "Build MIDI support for camd.library" ON)
+elseif(AMIGAOS4 OR MORPHOS)
+    option(AMIGA_FETCH_PPC_SDK "Fetch the OS4 MUI or MorphOS SDL2 SDK with CPM" OFF)
+endif()
+
+# Source archives have no Git metadata for get_verstring().
+set(AMIGA_VERSTRING "$VER: MilkyTracker ${VER_X}.${VER_YY} (${VER_DAY}.${VER_MONTH}.${VER_YEAR})")
+if(AMIGAOS3 OR AMIGAOS4 OR MORPHOS)
+    # Give the shared license target a destination without moving tracker.
+    if(DEFINED CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+        include(CPM-init)
+    else()
+        set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+        include(CPM-init)
+        unset(CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+    endif()
+
+    # The static zlib in some SDKs was built for a different C runtime.
+    option(AMIGA_BUILD_ZLIB "Build static zlib with the tracker toolchain" OFF)
+    if(AMIGA_BUILD_ZLIB)
+        CPMGetPackage(AmigaZlib)
+        if(AMIGAOS3 AND M68K_CRT STREQUAL "newlib")
+            target_compile_options(zlibstatic PRIVATE
+                -include "${PROJECT_SOURCE_DIR}/platforms/m68k-amigaos/zlib-newlib.h")
+        endif()
+    endif()
+
+    if(AMIGA_FETCH_PPC_SDK AND AMIGAOS4)
+        CPMGetPackage(MUIAmigaOS4)
+        set(AMIGA_MUI_INCLUDE "${MUIAmigaOS4_SOURCE_DIR}/SDK/MUI/C/include")
+    elseif(AMIGA_FETCH_PPC_SDK AND MORPHOS)
+        CPMGetPackage(SDL2MorphOS)
+        set(_sdl2_sdk "${SDL2MorphOS_SOURCE_DIR}/SDL_2.32.11_Libraries/SDK")
+        set(AMIGA_SDL_INCLUDE "${_sdl2_sdk}/include/SDL2")
+        set(AMIGA_SDL_LIBRARY "${_sdl2_sdk}/lib/libSDL2.a")
+    endif()
+
+    if(EXISTS "${PROJECT_SOURCE_DIR}/.git" AND GIT_EXECUTABLE)
+        get_verstring(AMIGA_VERSTRING)
+    endif()
+endif()
 
 # Generate version header from the above
 configure_file(
@@ -204,7 +249,6 @@ elseif(WIN32)
 elseif(AMIGA OR AROS)
     if(AMIGAOS3)
         add_definitions(-DAMIGA_ARCH=${M68K_CPU})
-        option(AMIGA_CAMD "Build MIDI support for camd.library" ON)
         if(AMIGA_CAMD)
             if(CMAKE_VERSION VERSION_LESS 3.19)
                 message(FATAL_ERROR "CAMD header generation requires CMake 3.19 or later")
@@ -212,7 +256,6 @@ elseif(AMIGA OR AROS)
             find_program(SFDC_EXECUTABLE sfdc HINTS "${TOOLCHAIN_PATH}/bin" NO_CMAKE_FIND_ROOT_PATH REQUIRED)
             add_executable(sfdc IMPORTED)
             set_target_properties(sfdc PROPERTIES IMPORTED_LOCATION "${SFDC_EXECUTABLE}")
-            include(CPM-init)
         endif()
     endif()
     install(FILES ${PROJECT_SOURCE_DIR}/resources/packaging/amigaos/milkytracker.info DESTINATION .)

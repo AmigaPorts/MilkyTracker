@@ -59,7 +59,12 @@ if(APPLE OR WIN32 OR AMIGA)
     set(LHASA_SUBMODULE_DIR ${PROJECT_SOURCE_DIR}/src/submodules/lhasa)
     set(ZLIB_SUBMODULE_DIR ${PROJECT_SOURCE_DIR}/src/submodules/zlib)
     set(ZZIPLIB_SUBMODULE_DIR ${PROJECT_SOURCE_DIR}/src/submodules/zziplib)
-    find_package(ZLIB)
+    if(AMIGA AND AMIGA_BUILD_ZLIB)
+        set(ZLIB_FOUND TRUE)
+        set(ZLIB_LIBRARY ZLIB::ZLIBSTATIC)
+    else()
+        find_package(ZLIB)
+    endif()
 endif()
 
 # macOS: Build submodules using their own build systems
