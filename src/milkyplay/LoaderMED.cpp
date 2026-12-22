@@ -999,6 +999,18 @@ bool XModule::prepareMEDEditor(unsigned channels)
 	}
 	header.smpnum=header.insnum*16;
 
+	// With Hold off the file needs no envelope. The editor still needs a
+	// separate one per instrument so enabling Hold cannot affect a neighbour.
+	// Keep existing synth previews and share a gate across IFFOCT octaves.
+	for (unsigned i=0;i<header.insnum;++i) {
+		if (!instr[i].samp || smp[i*16].venvnum) continue;
+		TEnvelope env;
+		MEDHoldDecay{}.apply(env);
+		if (!addVolumeEnvelope(env)) return false;
+		header.volenvnum=numVEnvs;
+		for (unsigned j=0;j<instr[i].samp;++j) smp[i*16+j].venvnum=numVEnvs;
+	}
+
 	// Widen tracks and single-command cells together. The tracker expects
 	// a volume pair followed by an effect pair. A block with command pages
 	// already has at least two pairs and their execution order matters.

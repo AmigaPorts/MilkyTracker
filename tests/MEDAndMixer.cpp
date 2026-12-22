@@ -507,6 +507,11 @@ void testMEDNativeEditor()
 	CHECK(m.smp[32].sample==first && m.smp[33].sample==second);
 	CHECK(m.instr[2].snum[0]==33 && m.instr[2].snum[119]==32);
 	CHECK(m.instr[1].snum[0]==16 && m.smp[0].sample[0]==42);
+	const auto gate=m.smp[0].venvnum, octaves=m.smp[32].venvnum;
+	CHECK(gate && octaves && gate!=octaves && octaves==m.smp[33].venvnum);
+	CHECK(m.header.volenvnum==m.numVEnvs && !(m.venvs[gate-1].type&1));
+	MEDHoldDecay{5,7}.apply(m.venvs[gate-1]);
+	CHECK((m.venvs[gate-1].type&1) && !(m.venvs[octaves-1].type&1));
 }
 
 void testMMDC()
