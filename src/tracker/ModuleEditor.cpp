@@ -23,6 +23,7 @@
 #include <new>
 #include <math.h>
 #include "ModuleEditor.h"
+#include "MEDWaveEditor.h"
 #include "MEDTranspose.h"
 #include "BlockEditor.h"
 #include "MEDEditorState.h"
@@ -241,6 +242,24 @@ bool ModuleEditor::setMEDProgram(int index,TXMSample &base,const MEDProgram::Tab
 	dest->waveform=waveform;
 	dest->hold=hold;
 	dest->decay=decay;
+	leaveCriticalSection();
+	changed=true;
+	return true;
+}
+
+// Keep the sample identity stable for the MED bank and for active voices.
+// Never treat the PCM part of a hybrid as a short synth waveform.
+bool ModuleEditor::setMEDWave(int index,TXMSample &base,unsigned number,const MEDWave &wave)
+{
+	const MEDProgram *program=module->medBank ? module->medBank->find(index+1,base) : NULL;
+	if (!program || number>=program->count || (!number && program->hybrid)) return false;
+	auto &target=number ? program->extra[number-1] : base;
+	if (!target.sample || (target.type&16) || wave.size<=0 || wave.size>128 ||
+	    unsigned(wave.size)!=target.samplen) return false;
+	enterCriticalSection();
+	target.restoreOriginalState();
+	for (int i=0;i<wave.size;++i) target.setSampleValue(i,wave.points[i]);
+	target.postProcessSamples();
 	leaveCriticalSection();
 	changed=true;
 	return true;

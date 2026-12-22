@@ -100,6 +100,10 @@ static const SongFormat &songFormatFor(const char *name)
 	return formats[0];
 }
 
+#ifdef MILKY_MUI_OCTAMED
+#include "MUILiveSynthController.inc"
+#endif
+
 class Session
 {
 	std::unique_ptr<ModuleEditor> editor;
@@ -110,6 +114,7 @@ class Session
 	bool muted[TrackerConfig::MAXCHANNELS]={};
 	int firstTrack=0, volumeTrack=0;
 #ifdef MILKY_MUI_OCTAMED
+	LiveSynthController liveSynth;
 	MEDScore::Settings score={};
 	bool notationReady=false;
 #endif
@@ -171,6 +176,9 @@ class Session
 			score={};
 			score.notation=med.notation;
 			score.duration=2;
+			liveSynth.leave();
+			view.live={};
+			view.live.waves[1].size=128;
 #endif
 			loadColors(med.hasPalette ? med.colors : NULL);
 			readColors(med.colors);
@@ -971,6 +979,12 @@ class Session
 		const int order=doc.getCurrentOrderIndex(), block=doc.getCurrentPatternIndex();
 		const int row=edit.getCursor().row, ins=doc.getCurrentInstrumentIndex();
 #ifdef MILKY_MUI_OCTAMED
+		if (action>=SynthRow && action<=WaveDrawRight) {
+			liveSynth.command(doc,view.live,entry,action,inputValue());
+			return;
+		}
+		if (action==SynthApplied) liveSynth.leave();
+		else liveSynth.cancelDigit();
 		if (action>=StaffClick && action<=ScoreLast) { scoreCommand(action); return; }
 		if (action>=ListAddName && action<=SavePathsSystem) { sampleListCommand(action); return; }
 #endif
@@ -1709,6 +1723,10 @@ class Session
 		memset(view.instrument,0,sizeof(view.instrument));
 		editor->getTitle(view.title,20);
 		view.ins=editor->getCurrentInstrumentIndex()+1;
+#ifdef MILKY_MUI_OCTAMED
+		if (liveSynthActive()) liveSynth.refresh(*editor,view.live,edited);
+		else liveSynth.leave();
+#endif
 		if (view.ins>0 && view.ins<=m.header.insnum)
 			editor->getInstrumentName(view.ins-1,view.instrument,classic ? ModuleEditor::MAX_INSTEXT : 20);
 		if (classic) view.details=instrumentDetails();

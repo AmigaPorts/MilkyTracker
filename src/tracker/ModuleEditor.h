@@ -191,6 +191,7 @@ public:
 	bool setMEDProgram(int index,TXMSample &base,const MEDProgram::Table &volume,
 	                   const MEDProgram::Table &waveform,unsigned hold,unsigned decay,
 	                   MEDProgram::Type type=MEDProgram::Type::Automatic);
+	bool setMEDWave(int index,TXMSample &base,unsigned number,const struct MEDWave &wave);
 	bool setMEDHoldDecay(int index,TXMSample &base,MEDHoldDecay gate);
 	void reloadCurrentPattern();
 	void reloadSample(mp_sint32 insIndex, mp_sint32 smpIndex);

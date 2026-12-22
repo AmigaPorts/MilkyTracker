@@ -1,4 +1,5 @@
 #include "SynthEditorModel.h"
+#include "MEDTableEditor.h"
 #include "ModuleEditor.h"
 #include "SampleEditor.h"
 #include "FilterParameters.h"
@@ -111,8 +112,9 @@ SynthEditorModel::Field SynthEditorModel::field(int row) const
 	default: {
 		int offset=current*BytesPerPage+row-4;
 		if (offset>=128) return Field();
-		snprintf(f.name,sizeof(f.name),"%s %02X%s",selected==MEDVolume?"VOL":"WAV",offset,
-		         offset<t.length ? "" : " unused");
+		const char *symbol=offset<t.length ? MEDTableEditor::mnemonic(selected==MEDWaveform,t.bytes[offset]) : "unused";
+		snprintf(f.name,sizeof(f.name),"%s %02X %s",selected==MEDVolume?"VOL":"WAV",offset,
+		         symbol ? symbol : "");
 		f.value=t.bytes[offset];
 		f.hex=true;
 		break;

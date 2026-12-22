@@ -390,7 +390,7 @@ static bool enteringText()
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) return browser.editing(active) || instrumentPanel.editing(active) ||
 		blockPanel.editing(active) || editPanel.editing(active) || volumePanel.editing(active) ||
-		transposePanel.editing(active) || rangePanel.editing(active) || notationPanel.editing(active);
+		transposePanel.editing(active) || rangePanel.editing(active) || notationPanel.editing(active) || livePanel.editing(active);
 #endif
 	return false;
 }
@@ -409,6 +409,14 @@ static bool handleKey(const IntuiMessage *event)
 	if (synth.active()) return false;
 #endif
 	#ifdef MILKY_MUI_OCTAMED
+	if (classic && ui.visible==ClassicUI::LiveSynth && activeView->live.count &&
+	    event->Code<128 && !(event->Qualifier & (3|8|48|192))) {
+		Action edit=livePanel.shortcut(event->Code,activeView->entry);
+		if (edit!=None) {
+			DoMethod(application,MUIM_Application_ReturnID,MedCommand+edit);
+			return true;
+		}
+	}
 	if (classic && ui.visible==ClassicUI::Library && activeView->medKeys && (event->Qualifier & 48) &&
 	    !(event->Qualifier & (3|8|192)) && sampleList.shortcut(event->Code)) return true;
 #endif
@@ -557,7 +565,7 @@ Action poll()
 			if (!shortcut && key==EnterNote && med && (ui.last.editing.column || ui.last.editing.alpha))
 				return None;
 			if (!med && !shortcut && !ui.last.entry && ui.page!=EditPage-PlayPage) return None;
-			if ((ui.visible==ClassicUI::Library || ui.visible==ClassicUI::Files) && key==EnterNote) return None;
+			if ((ui.visible==ClassicUI::Library || ui.visible==ClassicUI::Files || ui.visible==ClassicUI::LiveSynth) && key==EnterNote) return None;
 			return classicAction(key);
 		}
 #endif
@@ -643,6 +651,8 @@ static void renderArea(Object *obj,const View &v,bool all)
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) {
 		if (obj==ui.scope) paintScope(rp,v,all);
+		else if (obj==livePanel.graph[0] || obj==livePanel.graph[1])
+			livePanel.paint(rp,v.live,obj==livePanel.graph[1]);
 		else if (obj==notationPanel.staff) notationPanel.paint(rp,v,ui.last,all);
 		else if (obj==pattern) {
 			if (ui.welcome) paintWelcome(rp);
@@ -787,6 +797,7 @@ void selectPage(Action page)
 MEDPaths::Directory *listDirectory() { return sampleList.current(); }
 void refreshSampleList() { sampleList.refresh(); }
 void sampleListDiskCommand(Action action) { sampleList.diskCommand(action); }
+bool liveSynthActive() { return classic && ui.visible==ClassicUI::LiveSynth; }
 bool notationActive() { return classic && ui.visible==ClassicUI::Notation; }
 bool patternVisible() { return !classic || ui.visible==ClassicUI::Grid; }
 const char *sampleListEntry() { return classic && ui.visible==ClassicUI::Library ? sampleList.entry() : NULL; }

@@ -5,6 +5,8 @@
 #include "../src/tracker/MEDRange.h"
 #include "../src/tracker/MEDPaths.h"
 #include "../src/tracker/MEDScore.h"
+#include "../src/tracker/MEDTableEditor.h"
+#include "../src/tracker/MEDWaveEditor.h"
 #include "../src/tracker/MEDKeyEditor.h"
 #include "../src/tracker/amiga/MEDShortcuts.h"
 #include "../src/tracker/amiga/ClassicPreferences.h"
@@ -577,6 +579,44 @@ void testClassicTempo()
 		CHECK(m.header.speed==125 && m.header.tempo==7 && m.header.med.savedBeat==8);
 		CHECK(m.header.medTempo(row[7])==367);
 	}
+}
+
+void testSynthEditor()
+{
+	MEDProgram::Table vol={6,1,{64,0xfe,3,0xfa,1,0xff}};
+	MEDProgram::Table wav={6,3,{0,4,0xfa,4,0xfe,0}};
+	MEDTableEditor volume(vol,wav,false),wave(vol,wav,true);
+	CHECK(!volume.insert(6) && !volume.remove(5));
+	CHECK(volume.insert(3));
+	CHECK(vol.bytes[2]==4 && !vol.bytes[3] && vol.bytes[4]==0xfa && wav.bytes[3]==5);
+	CHECK(volume.remove(3));
+	CHECK(vol.length==6 && vol.bytes[2]==3 && wav.bytes[3]==4);
+	CHECK(wave.transition(1));
+	CHECK(wav.length==9 && wav.bytes[1]==1 && wav.bytes[2]==2 && wav.bytes[3]==3 && wav.bytes[4]==4);
+	CHECK(vol.bytes[4]==4 && !wave.transition(0) && !wave.transition(5));
+	wav.bytes[0]=6;
+	CHECK(wave.transition(1) && wav.bytes[1]==5 && wav.bytes[5]==1);
+	wav.length=128;
+	CHECK(!wave.insert(0) && !wave.remove(127));
+	CHECK(!strcmp(MEDTableEditor::mnemonic(true,0xfc),"ARP"));
+	CHECK(!strcmp(MEDTableEditor::mnemonic(false,0xf4),"EN1"));
+	CHECK(!MEDTableEditor::mnemonic(false,0xfc));
+	MEDWave a={8,{}},b={8,{}};
+	unsigned seed=1;
+	a.generate(MEDWave::Sine,seed);
+	CHECK(a.points[0]==0 && a.points[2]==127 && a.points[6]==-127);
+	b.generate(MEDWave::Square,seed);
+	a.mix(b,true);
+	CHECK(a.points[2]==127 && a.points[6]==-128);
+	a.mix(b,false);
+	CHECK(a.points[0]==127 && a.points[6]==-128);
+	a.points[0]=0;
+	a.line(0,4,100);
+	CHECK(a.points[1]==25 && a.points[3]==75 && a.points[4]==100);
+	a.line(4,0,-100);
+	CHECK(a.points[0]==-100 && a.points[1]==-50 && a.points[3]==50);
+	a.doubleCycle(0,7);
+	CHECK(a.points[0]==-100 && a.points[4]==-100 && a.points[2]==100 && a.points[6]==100);
 }
 
 void testScore()
@@ -1485,6 +1525,7 @@ int main(int argc, char **argv)
 	testPaulaSplit();
 	testSplitClock(false);
 	testSplitClock(true);
+	testSynthEditor();
 	testScore();
 	testNotation();
 	testClassicSettings();

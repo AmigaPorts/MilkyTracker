@@ -6,6 +6,8 @@
 #ifdef MILKY_MUI_OCTAMED
 #include "MEDPaths.h"
 #include "MEDScore.h"
+#include "MEDTableEditor.h"
+#include "MEDWaveEditor.h"
 #endif
 
 class ModuleEditor;
@@ -75,6 +77,14 @@ namespace MUIInterface
 		ScorePreset, ScorePresetLast=ScorePreset+4,
 		ScoreValue, ScoreValueLast=ScoreValue+9,
 		ScoreShow, ScoreGhost=ScoreShow+16, ScoreSelect=ScoreGhost+16, ScoreLast=ScoreSelect+15,
+		LiveSynthPage, SynthRow, SynthColumn, SynthInsert, SynthDelete, SynthTransition,
+		SynthVolSpeed, SynthWaveSpeed, SynthFaster, SynthSlower, SynthUp, SynthDown,
+		SynthLeft, SynthRight, SynthDigit, SynthDigitLast=SynthDigit+15,
+		WaveIndex, WavePrev, WaveNext, WaveCopyRight, WaveCopyLeft, WaveExchange, WaveMix, WaveAdd,
+		WaveEditLeft, WaveEditRight, WaveUndo, WaveAll, WavePixel, WaveLine, WaveBlend,
+		WaveCut, WaveCopy, WavePaste, WaveClear, WaveDouble, WaveReverse, WaveRotateLeft, WaveRotateRight,
+		WaveSine, WaveDown, WaveTriangle, WaveUp, WaveSquare, WaveNoise, WaveZero,
+		WaveStartDown, WaveStartUp, WaveEndDown, WaveEndUp, WaveDraw, WaveDrawRight,
 		PatternPage, SampleList, ScrollNames, ScrollDirs, SelectName, SelectDir,
 		ForgetName, ForgetDir, ArmDelete, ListAddName, ListAddDir,
 		ListSaveInstrument, ListSaveAll, ListDeleteFile, SavePathsHere, SavePathsSystem,
@@ -101,8 +111,17 @@ namespace MUIInterface
 		int scope, note[2], instrument[2], picking;
 		bool current;
 	};
+#ifdef MILKY_MUI_OCTAMED
+	struct SynthView {
+		MEDProgram::Table tables[2];
+		int row, column, speedTable, index, count, start, end;
+		MEDWave waves[2];
+		bool right, line, blend, hybrid;
+	};
+#endif
 	struct View {
 #ifdef MILKY_MUI_OCTAMED
+		SynthView live;
 		MEDScore::Settings score;
 		MEDScore::Bar bar;
 #endif
@@ -159,6 +178,7 @@ namespace MUIInterface
 	void refreshSampleList();
 	void sampleListDiskCommand(Action action);
 	const char *sampleListEntry();
+	bool liveSynthActive();
 	bool notationActive();
 	bool patternVisible();
 #endif

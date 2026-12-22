@@ -40,9 +40,9 @@ static ULONG narrowLoc[96];
 #include "ClassicLogo.inc"
 struct Binding { Object *object; ULONG attr, trigger; Action action; };
 struct ClassicUI {
-	enum Body { Grid, Files, Library, Notation } visible, previousBody;
+	enum Body { Grid, Files, Library, Notation, LiveSynth } visible, previousBody;
 	int previousPage;
-	Object *notationKey, *patternKey, *slistKey, *body, *pages, *orders[5], *entry, *space, *chord, *octave, *bpm, *ticks, *clock, *playSong, *playBlock, *hex, *dec;
+	Object *synthKey, *notationKey, *patternKey, *slistKey, *body, *pages, *orders[5], *entry, *space, *chord, *octave, *bpm, *ticks, *clock, *playSong, *playBlock, *hex, *dec;
 	Object *position, *positions, *block, *blocks, *speed, *length, *name, *number, *memory, *title, *scope;
 	Object *quality, *tempoMode, *filter, *stSlides, *effectKeys[4];
 	bool effects[4];
@@ -52,7 +52,7 @@ struct ClassicUI {
 	char backgrounds[8][16];
 	int selected;
 	bool includeInfo;
-	Binding bindings[544];
+	Binding bindings[640];
 	unsigned count;
 	View last;
 	int page;
@@ -300,6 +300,7 @@ static void textField(Object *obj,const char *s);
 #include "MUIFiles.inc"
 #include "MUISampleList.inc"
 #include "MUINotation.inc"
+#include "MUILiveSynth.inc"
 #include "MUIInstrument.inc"
 #include "MUIBlock.inc"
 #include "MUIEdit.inc"
@@ -382,7 +383,7 @@ static Object *classicRoot()
 		{ui.pages,8,17,452,47},{strip,2,64,636,12},
 		{key(FilePage,"FILES"),462,15,58,10},{key(MiscPage,"MISC"),520,15,58,10},{ui.patternKey=key(PatternPage,"===="),578,15,58,10},
 		{key(PlayPage,"PLAY"),462,25,58,10},{key(VolumePage,"VOL"),520,25,58,10},{ui.notationKey=notationPanel.keyButton(),578,25,58,10},
-		{key(InstrumentPage,"INSTR"),462,35,58,10},{key(Settings,"CONFIG"),520,35,58,10},{key(SynthEditor,"SYNTH"),578,35,58,10},
+		{key(InstrumentPage,"INSTR"),462,35,58,10},{key(Settings,"CONFIG"),520,35,58,10},{ui.synthKey=key(LiveSynthPage,"SYNTH"),578,35,58,10},
 		{key(BlockPage,"BLOCK"),462,45,58,10},{key(TransposePage,"TRANS"),520,45,58,10},{key(Samples,"SMPED"),578,45,58,10},
 		{key(EditPage,"EDIT"),462,55,58,10},{key(RangePage,"RANGE"),520,55,58,10},{ui.slistKey=key(SampleList,"SLIST"),578,55,58,10}
 	},Raised);
@@ -390,7 +391,7 @@ static Object *classicRoot()
 	// on Workbench. Both the grid and the history supply their own backgrounds.
 	pattern=bindControl((Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_FillArea,FALSE,MUIA_InputMode,MUIV_InputMode_RelVerify,
 		MUIA_ShowSelState,FALSE,MUIA_Background,MUII_SHADOW,MUIA_FixHeight,ClassicGrid::Height,TAG_DONE),GridSelect);
-	ui.body=group(Pages,{pattern,browser.body(),sampleList.body(),notationPanel.body()},ClassicGrid::Width,ClassicGrid::Height);
+	ui.body=group(Pages,{pattern,browser.body(),sampleList.body(),notationPanel.body(),livePanel.body()},ClassicGrid::Width,ClassicGrid::Height);
 	Object *bottom=info.make(0,197,640,11,{
 		{ui.memory=field("",0,true,true),0,197,176,11},{ui.warning=banner("",0,true),176,197,228,11},
 		{ui.title=banner("",0,true),404,197,202,11},{field("NRM"),606,197,34,11}
@@ -599,6 +600,7 @@ static void updateColors(bool apply)
 			DoMethod(ui.rgb[j],MUIM_NoNotifySet,MUIA_Numeric_Value,n);
 		}
 	}
+	if (windowed && apply) livePanel.remap();
 }
 
 static Action classicAction(Action action,Action fileAction=Open)
@@ -637,7 +639,10 @@ static Action classicAction(Action action,Action fileAction=Open)
 	// lower panels are independent, with ==== selecting the pattern.
 	if (action>=StaffClick && action<=ScoreLast)
 		return ui.visible==ClassicUI::Notation ? notationPanel.handle(action) : None;
-	if (action==SampleList || action==PatternPage || action==NotationPage) {
+	if (action>=SynthRow && action<=WaveDrawRight)
+		return ui.visible==ClassicUI::LiveSynth ? livePanel.handle(action) : None;
+	if (action==LiveSynthPage && (shiftClick || !traceMasks)) return SynthEditor;
+	if (action==SampleList || action==PatternPage || action==NotationPage || action==LiveSynthPage) {
 		const bool files=ui.page==FilePage-PlayPage;
 		if (ui.welcome || files) {
 			ui.welcome=false;
@@ -645,7 +650,8 @@ static Action classicAction(Action action,Action fileAction=Open)
 			SetAttrs(ui.pages,MUIA_Group_ActivePage,ui.page,TAG_DONE);
 		}
 		const auto next=action==SampleList ? ClassicUI::Library :
-			action==NotationPage ? ClassicUI::Notation : ClassicUI::Grid;
+			action==NotationPage ? ClassicUI::Notation :
+			action==LiveSynthPage ? ClassicUI::LiveSynth : ClassicUI::Grid;
 		if (ui.visible==next) return None;
 		ui.visible=next;
 		SetAttrs(ui.body,MUIA_Group_ActivePage,ui.visible,TAG_DONE);
@@ -815,6 +821,7 @@ static void syncControls(const View &v,bool all)
 	if (all) {
 		highlight(ui.info,ui.includeInfo);
 		highlight(ui.slistKey,ui.visible==ClassicUI::Library);
+		highlight(ui.synthKey,ui.visible==ClassicUI::LiveSynth);
 		highlight(ui.notationKey,ui.visible==ClassicUI::Notation);
 		highlight(ui.patternKey,ui.visible==ClassicUI::Grid);
 	}
@@ -1063,6 +1070,7 @@ static void paintClassic(const View &v,bool all)
 	if (!w) return;
 	syncControls(v,all);
 	ULONG flags=all ? MADF_DRAWOBJECT : MADF_DRAWUPDATE;
+	if (ui.visible==ClassicUI::LiveSynth) livePanel.update(v,ui.last,all);
 	if (ui.visible==ClassicUI::Notation) notationPanel.update(v,ui.last,all);
 	if (ui.visible==ClassicUI::Grid && (!ui.welcome || all))
 		MUI_Redraw(pattern,flags);

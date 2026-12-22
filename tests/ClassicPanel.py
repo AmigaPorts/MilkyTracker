@@ -54,7 +54,7 @@ def volume_letters():
             x += w + 2
 
 
-def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False, ranges=False, slist=False, notation=False):
+def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False, ranges=False, slist=False, notation=False, synth=False):
     # Keep these independent of the MUI layout. Text, switch state and
     # dynamic values inside a control can change without moving its frame.
     expected = dict.fromkeys(rectangle(0, 13, 640, 64), 3)
@@ -293,6 +293,37 @@ def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=
             row(290, y, 11, [30, 30])
         for y in (134, 145, 156):
             row(290, y, 11, [60])
+    if synth:
+        # Hunk 9+$10fc hit records omit two horizontal pixels and one
+        # vertical pixel per side. The two COPY bevels meet at x=321.
+        bevel(0, 77, 640, 120)
+        for x in (12, 370):
+            bevel(x, 78, 260, 66, recessed=True)
+        for y, widths in ((78, [49, 49]), (89, [98]), (100, [48, 50]),
+                          (111, [48, 50]), (122, [98]), (133, [98]),
+                          (144, [44, 38, 34])):
+            row(272, y, 11, widths)
+        for x, y, w, h in ((31, 144, 32, 11), (63, 144, 24, 11),
+                           (139, 144, 28, 11), (198, 144, 32, 11),
+                           (394, 146, 28, 50), (423, 146, 20, 50),
+                           (444, 146, 36, 50), (481, 146, 36, 50),
+                           (539, 167, 32, 11), (539, 185, 32, 11)):
+            bevel(x, y, w, h, recessed=True)
+        for x in (87, 230):
+            row(x, 144, 11, [20, 20])
+        for y in (155, 166):
+            row(38, y, 11, [42, 42])
+        row(152, 155, 11, [32, 40, 46, 30, 30, 30, 14, 14])
+        row(194, 166, 11, [50, 56])
+        row(108, 177, 20, [14, 14, 14])
+        for y in (177, 187):
+            row(69, y, 10, [39])
+            row(150, y, 10, [40] * 4)
+        for y in (174, 185):
+            row(346, y, 11, [20, 20])
+        row(530, 146, 11, [32, 32, 36])
+        for y in (167, 185):
+            row(571, y, 11, [20, 20])
     if notation:
         # The staff is dynamic. The control image begins independently
         # at y=153. Each duration bank has one continuous black frame.
@@ -324,7 +355,7 @@ def panel(files=False, instr=False, block=False, edit=False, misc=False, volume=
     return expected
 
 
-def check(path, files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False, ranges=False, slist=False, notation=False, window_score=False):
+def check(path, files=False, instr=False, block=False, edit=False, misc=False, volume=False, trans=False, ranges=False, slist=False, notation=False, window_score=False, synth=False):
     data = path.read_bytes()
     size = 80 * 256
     if len(data) not in (2 * size, 4 * size):
@@ -347,7 +378,7 @@ def check(path, files=False, instr=False, block=False, edit=False, misc=False, v
                     for (x, y), value in panel(notation=True).items()
                     if 62 <= x < 638 and 153 <= y < 195}
     else:
-        expected = panel(files, instr, block, edit, misc, volume, trans, ranges, slist, notation)
+        expected = panel(files, instr, block, edit, misc, volume, trans, ranges, slist, notation, synth)
     errors = [(x, y, value, pen(x, y)) for (x, y), value in expected.items()
               if value != pen(x, y)]
     if errors:
@@ -435,6 +466,7 @@ def check(path, files=False, instr=False, block=False, edit=False, misc=False, v
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     page = parser.add_mutually_exclusive_group()
+    page.add_argument("--synth", action="store_true", help="check the live synth panel below PLAY")
     page.add_argument("--window-score", action="store_true", help="check notation on 640x256 four-colour Workbench scrolled fully right")
     page.add_argument("--notation", action="store_true", help="check the notation panel below PLAY")
     page.add_argument("--slist", action="store_true", help="check SLIST below PLAY")
@@ -450,6 +482,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     for path in args.planes:
         try:
-            check(path, args.files, args.instr, args.block, args.edit, args.misc, args.volume, args.trans, args.ranges, args.slist, args.notation, args.window_score)
+            check(path, args.files, args.instr, args.block, args.edit, args.misc, args.volume, args.trans, args.ranges, args.slist, args.notation, args.window_score, args.synth)
         except ValueError as error:
             sys.exit(str(error))

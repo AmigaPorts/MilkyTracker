@@ -198,7 +198,7 @@ first or last page.
 | INSTR → VOL | Set sample volume from 0 to 64. The display shows decimal and hexadecimal values |
 | INSTR → SAMPLE | Open the sample editor for the selected slot |
 | INSTR → SYNTH, HYBRID | Edit a live MED program. SYNTH requires a fully looped even-length 8-bit waveform. HYBRID accepts PCM as wave zero. Apply commits the change |
-| SYNTH in the right menu | Open the shared MilkySynth and MED editor |
+| SYNTH in the right menu | Show the live MED waveform and command tables below the tools. Shift-click opens the shared MilkySynth and MED editor |
 
 The classic pattern shows 15 rows with the cursor on the eighth. On the
 private planar screen the text scrolls underneath the fixed channel labels.
@@ -571,8 +571,38 @@ This also applies to the first four tracks in Paula + AHI mode.
 The synth editor has separate modes for MilkySynth and the MED player.
 MilkySynth generates a PCM sample on Apply. MED mode edits live volume
 and waveform tables in pages of six hexadecimal bytes, plus length, speed,
-hold and decay. Use the first mapped sample as wave zero. Existing extra
-waves are preserved. Editing those extra waveforms is still pending.
+hold and decay. Use the first mapped sample as wave zero.
+
+In the classic MUI layout, click **SYNTH** to edit the live program in
+place. For a sample instrument, the left pane offers the shared editor
+and the SYNTH and HYBRID conversion commands. Shift-click **SYNTH** to
+open the shared editor directly. Click **====** to return to the pattern.
+
+* The six-row table shows decimal and hexadecimal addresses, volume
+  commands and waveform commands. Select a row by clicking its entry.
+  Use the arrow keys to change row or table. Enable **E** and enter two
+  hex digits per byte. Named commands such as JMP and WAI appear in place
+  of their byte values. Edits take effect immediately.
+* With **E** enabled, INS (Return) and DEL move bytes and adjust jump
+  targets. The table holds at most 128 bytes. DEL preserves the last
+  entry. G.TRN inserts intermediate waveform numbers between the current
+  entry and the preceding one when there is space. Select the VOL or WF
+  speed field and use its arrows to adjust the initial rate from 1 to F.
+* WF selects an existing wave by decimal number. The left pane edits its
+  signed 8-bit samples. The right pane is a temporary work buffer. COPY
+  transfers a wave in the indicated direction. Copying back and exchanging
+  waves require equal lengths. MIX averages the two signals and ADD clips
+  their sum. UNDO swaps the last edited wave with its previous contents.
+* PIXEL sets a point. LINE connects successive clicks. Use the range
+  endpoints for clearing, doubling, reversing or rotating a region.
+  Range COPY and CUT transfer the left selection to the work buffer.
+  CUT silences the selected region and PASTE starts at the range start.
+  The shape buttons generate a whole cycle in the selected pane.
+
+This page edits existing waves up to 128 bytes. Hybrid wave zero remains
+PCM and must be edited as a sample. Wave allocation, deletion, resizing,
+stretching, volume scaling, multi-wave transforms and clearing the entire
+bank are pending. The corresponding controls are disabled.
 
 Save to MED to keep the live programs. Export to XM renders one C-4 at
 the initial tempo into a 16-bit sample, up to eight seconds long. The
@@ -624,6 +654,7 @@ path fields, lists and scrollbar frames. For SLIST below PLAY, use
 the status line, command bank and scrollbars. Use
 `python3 tests/ClassicPanel.py --notation SCORE.planes` with the notation
 panel below PLAY for the staff, duration selectors and preset frames.
+Use `--synth` for the two waveform panes, command columns and button bank.
 For a four-colour 640×256 Workbench capture, leave the window at its
 initial position, scroll fully right and use `--window-score` to check
 both staves and the visible controls during playback.
