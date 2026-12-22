@@ -425,6 +425,8 @@ struct TXMPattern
 //////////////////////////////////////////////////////////////////////////
 // This is the class which handles a MilkyPlay module					//
 //////////////////////////////////////////////////////////////////////////
+class MEDCollection;
+
 class XModule
 {
 public:
@@ -794,7 +796,8 @@ public:
 	///////////////////////////////////////////////////
 	// Module exporters								 //
 	///////////////////////////////////////////////////
-	mp_sint32		saveMEDModule(const SYSCHAR* fileName, bool includeInfo=true, bool stripPaths=false);
+	mp_sint32		saveMEDModule(const SYSCHAR* fileName, bool includeInfo=true, bool stripPaths=false,
+								  const MEDCollection* collection=NULL);
 	enum class XMUsage { Export, EditorTransfer };
 	mp_sint32		saveExtendedModule(const SYSCHAR* fileName, bool isMagic = false, const char* trackerString = NULL, XMUsage usage = XMUsage::Export);	// FT2 (.XM)
 	mp_sint32		saveProtrackerModule(const SYSCHAR* fileName, bool isMagic = false); 									// Protracker compatible (.MOD)

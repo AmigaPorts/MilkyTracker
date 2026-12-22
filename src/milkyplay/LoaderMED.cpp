@@ -64,7 +64,7 @@ void walkSongs(const Byte *first, Offset size, Read read, Visit visit)
 		const Offset song=dword(header+8), expansion=dword(header+32);
 		if (!song || song>size || size-song<788) return;
 		if (expansion && (expansion>size || size-expansion<52 || !read(expansion,exp,52))) return;
-		if (!visit(i,offset,expansion ? exp : NULL) || !expansion || i==first[51]) return;
+		if (!visit(i,offset,header,expansion ? exp : NULL) || !expansion || i==first[51]) return;
 
 		const Offset next=dword(exp);
 		if (next<offset+52 || next>size || size-next<52 || !read(next,continuation,52)) return;
@@ -733,6 +733,188 @@ struct MED
 };
 }
 
+// Keep the other songs independent of the source file (which can be a
+// decompressor's temporary file). Collect only reachable song data, never
+// another copy of the PCM/synth bank. Offsets are relative to each record
+// until the writer knows the final positions in the new module.
+struct MEDCollection::Reader
+{
+	XMFile &file;
+	Offset size, remaining;
+	Record &record;
+
+	bool read(Offset pos,void *out,Offset count)
+	{
+		if (!pos || pos>size || count>size-pos) return false;
+		file.seekWithBaseOffset(pos);
+		return file.read(out,1,count)==mp_sint32(count);
+	}
+
+	Offset source(unsigned field) const { return dword(record.bytes.data()+field); }
+	unsigned number(unsigned field) const { return word(record.bytes.data()+field); }
+
+	bool append(Offset pos,Offset count)
+	{
+		const Offset length=count+(count&1);
+		if (!count || length<count || length>remaining || pos>size || count>size-pos) return false;
+		remaining-=length;
+		unsigned start=record.bytes.size();
+		record.bytes.resize(start+length);
+		return read(pos,record.bytes.data()+start,count);
+	}
+
+	bool follow(unsigned field,Offset count)
+	{
+		const unsigned start=record.bytes.size();
+		if (!append(source(field),count)) return false;
+		record.links.push_back({field,start});
+		return true;
+	}
+
+	bool sequences()
+	{
+		const unsigned tracks=number(520), count=number(522), sections=number(506);
+		if (!tracks || tracks>64 || !count || !sections) return false;
+		if (!follow(512,2*sections) || (source(516) && !follow(516,tracks)) ||
+		    (source(524) && !follow(524,tracks))) return false;
+		const unsigned table=record.bytes.size();
+		if (!follow(508,4*count)) return false;
+		for (unsigned i=0; i<count; ++i) {
+			const unsigned seq=record.bytes.size();
+			if (!follow(table+4*i,42)) return false;
+			const unsigned length=number(seq+40);
+			if (length && !append(source(table+4*i)+42,length*2)) return false;
+			Offset cmd=source(seq+32);
+			if (!cmd) continue;
+			record.links.push_back({seq+32,unsigned(record.bytes.size())});
+			// Commands are variable length, with a final $ffff position.
+			// Do not insert alignment padding between them.
+			const Offset begin=cmd;
+			for (;;) {
+				Byte head[4];
+				if (!read(cmd,head,2)) return false;
+				if (word(head)==0xffff) { cmd+=2; break; }
+				if (!read(cmd,head,4) || cmd-begin>remaining) return false;
+				cmd+=4+head[3];
+			}
+			if (!append(begin,cmd-begin)) return false;
+		}
+		return true;
+	}
+
+	bool block(unsigned field,bool mmd0)
+	{
+		const unsigned start=record.bytes.size();
+		if (mmd0) {
+			Byte head[2];
+			if (!read(source(field),head,2) || !head[0] || head[0]>64) return false;
+			unsigned cells=head[0]*(head[1]+1);
+			if (8+4*cells>remaining) return false;
+			remaining-=8+4*cells;
+			record.bytes.resize(start+8+4*cells);
+			record.links.push_back({field,start});
+			Byte *out=record.bytes.data()+start;
+			out[1]=head[0];
+			out[3]=head[1];
+			// Expand backwards in the final buffer. Keep original MED
+			// effects, including commands the editor cannot represent.
+			out+=8;
+			if (!read(source(field)+2,out,3*cells)) return false;
+			while (cells--) {
+				const Byte *in=out+3*cells;
+				Byte *dest=out+4*cells;
+				dest[3]=in[2];
+				dest[2]=in[1]&15;
+				dest[1]=(in[1]>>4) | ((in[0]&128)>>3) | ((in[0]&64)>>1);
+				dest[0]=in[0]&63;
+			}
+			return true;
+		}
+		if (!follow(field,8)) return false;
+		unsigned tracks=number(start), rows=number(start+2)+1;
+		if (!tracks || tracks>64 || rows>3200) return false;
+		unsigned cells=tracks*rows;
+		if (!append(source(field)+8,4*cells)) return false;
+		if (!source(start+4)) return true;
+		const unsigned info=record.bytes.size();
+		if (!follow(start+4,36)) return false;
+		if (source(info) && !follow(info,4*((rows+31)/32))) return false;
+		if (source(info+4) && !follow(info+4,source(info+8))) return false;
+		unsigned pages=0;
+		if (source(info+12)) {
+			const unsigned table=record.bytes.size();
+			if (!follow(info+12,4)) return false;
+			pages=number(table);
+			if (pages && !append(source(info+12)+4,4*pages)) return false;
+			for (unsigned i=0; i<pages; ++i)
+				if (!follow(table+4+4*i,2*cells)) return false;
+		}
+		if (source(info+16)) {
+			const unsigned table=record.bytes.size();
+			if (!follow(info+16,4)) return false;
+			if (source(table) && (cells>remaining/(1+pages) || !follow(table,cells*(1+pages)))) return false;
+		}
+		return true;
+	}
+
+	bool capture(const Byte *header,const Byte *exp,unsigned version)
+	{
+		if (!append(dword(header+8),788)) return false;
+		const unsigned count=number(504);
+		if (!count || !append(dword(header+16),4*count)) return false;
+		if (version>=2 && !sequences()) return false;
+		for (unsigned i=0; i<count; ++i)
+			if (!block(788+4*i,version==0)) return false;
+		if (exp && dword(exp+44) && dword(exp+48)) {
+			const Offset length=dword(exp+48);
+			if (length>remaining || length>size || dword(exp+44)>size-length) return false;
+			remaining-=length;
+			record.title.resize(length);
+			if (!read(dword(exp+44),record.title.data(),length)) return false;
+		}
+		// Followed pointers can be nested. Write them in field order so
+		// export never has to seek backwards or copy a whole pattern bank.
+		std::sort(record.links.begin(),record.links.end(),[](const Link &a,const Link &b) {
+			return a.field<b.field;
+		});
+		return true;
+	}
+};
+
+bool MEDCollection::capture(const SYSCHAR *path,unsigned selected)
+{
+	clear();
+	linked=true;
+	XMFile file(path);
+	Byte first[52];
+	if (!file.isOpen() || file.read(first,1,52)!=52 || !first[51] || selected>first[51]) return false;
+	const Offset size=dword(first+4);
+	if (size<52 || size>0x7fffffff || size>file.sizeWithBaseOffset()) return false;
+	// Bound duplicate references even if many songs alias the same blocks.
+	Offset remaining=std::min<Offset>(size,0x3fffffff)*2;
+	unsigned count=0;
+	version=first[3]-'0';
+	current=selected;
+	songs.resize(first[51]+1);
+	auto read=[&](Offset pos,void *out,Offset bytes) {
+		file.seekWithBaseOffset(pos);
+		return file.read(out,1,bytes)==mp_sint32(bytes);
+	};
+	walkSongs(first,size,read,[&](unsigned i,Offset,const Byte *header,const Byte *exp) {
+		if (header[3]!=first[3] && !(version==0 && header[3]=='T')) return false;
+		if (!i && exp) memcpy(channelSplit,exp+36,sizeof(channelSplit));
+		if (i!=current) {
+			Reader reader={file,size,remaining,songs[i]};
+			if (!reader.capture(header,exp,version)) return false;
+			remaining=reader.remaining;
+		}
+		++count;
+		return true;
+	});
+	if (count!=songs.size()) songs.clear();
+	return available();
+}
+
 MEDSongList::MEDSongList(const SYSCHAR *path)
 {
 	XMFile file(path);
@@ -744,7 +926,7 @@ MEDSongList::MEDSongList(const SYSCHAR *path)
 		file.seekWithBaseOffset(pos);
 		return file.read(out,1,count)==mp_sint32(count);
 	};
-	walkSongs(first,size,read,[&](unsigned i,Offset,const Byte *exp) {
+	walkSongs(first,size,read,[&](unsigned i,Offset,const Byte *,const Byte *exp) {
 		char prefix[8], title[MP_MAXTEXT]={};
 		std::snprintf(prefix,sizeof(prefix),"%u. ",i+1);
 		if (exp) {
@@ -782,7 +964,7 @@ mp_sint32 LoaderMED::load(XMFileBase &file, XModule *module)
 		walkSongs(header,size,[&](Offset pos,void *out,Offset count) {
 			memcpy(out,bytes.get()+pos,count);
 			return true;
-		},[&](unsigned i,Offset pos,const Byte *) {
+		},[&](unsigned i,Offset pos,const Byte *,const Byte *) {
 			if (i!=songIndex) return true;
 			offset=pos;
 			return false;

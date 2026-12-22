@@ -12,6 +12,7 @@
 
 class ModuleEditor;
 struct MEDSongList;
+enum class MEDSaveScope;
 class PlayerMaster;
 enum class TrackerSection;
 
@@ -172,6 +173,7 @@ namespace MUIInterface
 	void workbench(bool open);
 	bool isClassic();
 	bool selectMEDSong(const MEDSongList &songs,int &index);
+	MEDSaveScope chooseMEDSaveScope(bool all);
 	bool confirm(const char *message);
 	void message(const char *message);
 	const char *fileName(Action action);

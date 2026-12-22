@@ -120,6 +120,10 @@ void testMEDCollection(unsigned v)
 	memcpy(b.data()+1460,b.data()+64,788);
 	b.word(1460+764,140);
 	b[1460+769]=4;
+	if (v<2) {
+		b[1460+767]|=64;
+		b[1280+38]=b[1280+39]=1;
+	}
 	// Deliberately omit the duplicate instrument table and smplarr.
 	memset(b.data()+1460,0,504);
 	b[1460+787]=0;
@@ -136,7 +140,105 @@ void testMEDCollection(unsigned v)
 	MEDSongList songs(file);
 	CHECK(songs.multiple() && songs.labels.size()==2);
 	CHECK(songs.labels[0]=="1. First" && songs.labels[1]=="2. Second");
+	MEDCollection collection[2];
+	for (unsigned i=0; i<2; ++i) CHECK(collection[i].capture(file,i));
 	std::remove(file);
+
+	// Siblings must survive the removal of a decompressor's temporary
+	// file. Exercise both directions and changes to the shared bank.
+	for (unsigned index=0; index<2; ++index) {
+		XModule edit,check;
+		CHECK(b.load(edit,index)==MP_OK);
+		strcpy(edit.header.name,"Edited");
+		edit.header.tempo=9;
+		edit.phead[0].patternData[0]+=5;
+		edit.smp[0].sample[0]=71;
+		reserveOutput(file);
+		CHECK(edit.saveMEDModule(file,true,false,&collection[index])==MP_OK);
+		MEDSongList result(file);
+		CHECK(result.labels.size()==2);
+		CHECK(result.labels[0]==(index?"1. First":"1. Edited"));
+		CHECK(result.labels[1]==(index?"2. Edited":"2. Second"));
+		for (unsigned i=0; i<2; ++i) {
+			CHECK(check.loadModule(file,false,i)==MP_OK);
+			CHECK(check.header.tempo==(i==index?9:i?4:7));
+			CHECK(check.header.speed==(i?140:125));
+			if (v<2) CHECK(check.header.med.channels==(i?6:4));
+			CHECK(check.phead[0].patternData[0]==(v==3?13:37)+2*i+(index==i?5:0));
+			CHECK(check.smp[0].sample[0]==71 && check.smp[0].relnote==-1);
+			CHECK(check.message && !strcmp(check.message,"Notes"));
+		}
+		MEDCollection again;
+		CHECK(again.capture(file,1-index));
+		std::remove(file);
+	}
+
+	if (v==3) {
+		// Select the middle song. Preserve a named block, highlights,
+		// extra effects, command extension and play sequence in both
+		// adjacent songs, including shared input offsets.
+		Fixture three=b;
+		three.resize(4096);
+		three.dword(4,three.size());
+		three[51]=2;
+		three.dword(2300,2600);
+		memcpy(three.data()+2600,three.data(),52);
+		memcpy(three.data()+2600,"MCN3",4);
+		three.dword(2600+32,2700);
+		three.dword(964,2800);
+		three.dword(2800,2840); three.dword(2840,1);
+		three.dword(2804,2850); three.dword(2808,5);
+		memcpy(three.data()+2850,"Bass",5);
+		three.dword(2812,2860); three.word(2860,1); three.dword(2864,2870);
+		three[2870]=9; three[2871]=8;
+		three.dword(2816,2880); three.dword(2880,2890);
+		three[2890]=77;
+		three.dword(928,2900); three.word(2900,0xffff);
+		auto capture=[&](MEDCollection &result) {
+			FILE *out=std::fopen(file,"wbx");
+			CHECK(out && std::fwrite(three.data(),1,three.size(),out)==three.size() && !std::fclose(out));
+			bool ok=result.capture(file,1);
+			std::remove(file);
+			return ok;
+		};
+		MEDCollection linked;
+		CHECK(capture(linked));
+		XModule middle,other;
+		CHECK(three.load(middle,1)==MP_OK);
+		reserveOutput(file);
+		CHECK(middle.saveMEDModule(file,true,false,&linked)==MP_OK);
+		CHECK(MEDSongList(file).labels.size()==3);
+		for (unsigned i : {0u,2u}) {
+			CHECK(other.loadModule(file,false,i)==MP_OK);
+			CHECK(other.medHighlights[0][0]==1 && other.phead[0].effnum==2);
+			CHECK(other.phead[0].patternData[4]==0x1c && other.phead[0].patternData[5]==8);
+		}
+		{
+			XMFile saved(file);
+			auto d=[&](unsigned off) {
+				mp_ubyte p[4];
+				saved.seek(off);
+				CHECK(saved.read(p,1,4)==4);
+				return (unsigned(p[0])<<24)|(p[1]<<16)|(p[2]<<8)|p[3];
+			};
+			unsigned second=d(d(32)), third=d(d(second+32));
+			CHECK(second && third>second && d(d(third+32))==0);
+			CHECK(d(24)==d(second+24) && d(24)==d(third+24));
+			for (unsigned head : {0u,third}) {
+				unsigned block=d(d(head+16));
+				unsigned info=d(block+4);
+				CHECK(d(d(info+4))==0x42617373 && d(info+8)==5);
+				CHECK(d(d(d(info+16)))==0x4d000000);
+				unsigned table=d(d(head+8)+508);
+				unsigned commands=d(d(table)+32);
+				CHECK(d(commands)>>16==0xffff);
+			}
+		}
+		std::remove(file);
+		three.dword(2864,4093);
+		CHECK(!capture(linked) && linked.isLinked() && !linked.available());
+		CHECK(middle.saveMEDModule(file,true,false,&linked)==MP_UNSUPPORTED && !XMFile::exists(file));
+	}
 
 	XModule m;
 	CHECK(b.load(m)==MP_OK && m.header.speed==125 && !strcmp(m.header.name,"First"));

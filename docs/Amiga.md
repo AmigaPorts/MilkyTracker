@@ -852,11 +852,23 @@ When you open a linked multi-song MED, choose a song by number and
 title in **Import one MED song**. Both native MUI layouts and PPUI
 offer the same choices. The editor loads that song's blocks, order,
 tempo and mix settings with the collection's shared instruments and
-annotation. Open the collection again to import a different song.
+annotation. The editor adds a suffix such as `-song-2` to the suggested
+filename. Use a new filename for each collection export. The editor
+protects existing linked MED files from replacement.
 
-The editor adds a suffix such as `-song-2` to the suggested filename.
-Saving writes only the imported song. Choose a separate file because
-the editor refuses to replace a linked collection with one song.
+Choose MED as the output format. **Current** writes the song you are
+editing. **All** puts it back in its original position alongside the
+other songs. Instrument edits affect every song because they share
+one sample table. **Cancel** leaves the destination untouched. To edit
+another song, open the newly saved collection and select that song.
+Separate editor tabs do not merge changes.
+
+The editor keeps the other songs' pattern and sequence data in memory
+without duplicating the samples. It writes these records directly,
+preserving their original commands and adjusting file offsets. MMD0
+patterns expand to MMD1. MMD1, MMD2 and MMD3 collections retain their
+format. In classic MUI, leave **INFO** enabled to keep song titles,
+instrument names, annotations and colours.
 
 For WAV export, `milkycli` defaults to the first song. Numbering starts
 at 1, just as in the chooser.
@@ -993,8 +1005,11 @@ The following limitations still apply.
 * Hold extensions, unusual table commands,
   timing and pitch can still differ from the original player. The XM
   conversion can drop extra command pages and trailing unused blocks.
-* Linked songs can be imported individually. Editing and saving the
-  whole collection together is still unsupported.
+* **All** requires readable song records in one format. If the editor
+  cannot preserve a linked song, it offers only **Current** and **Cancel**.
+  If a classic song edit needs SoundStudio features such as 16-bit samples,
+  export **Current** separately. The editor cannot upgrade an entire
+  classic collection to SoundStudio.
 * The loader does not implement SoundStudio echo or all extended
   effects. MED export cannot reconstruct stereo sample pairs.
 
@@ -1006,6 +1021,11 @@ Commands supplied with OctaMED Professional 4, the later
 and the OpenMPT [MED loader](https://github.com/OpenMPT/openmpt/blob/84ca94216d4bca48b8a59fc856c8e63681cb17ea/soundlib/Load_med.cpp)
 and [synth player](https://github.com/OpenMPT/openmpt/blob/84ca94216d4bca48b8a59fc856c8e63681cb17ea/soundlib/InstrumentSynth.cpp).
 See [OpenMPT-LICENSE.txt](OpenMPT-LICENSE.txt) for attribution and redistribution terms.
+
+A two-song MMD1 saved in OctaMED Professional 4 was edited in MilkyTracker
+under FS-UAE. After saving **All** and reopening and saving both songs
+in the original program, the output differed from the initial file in
+exactly the edited byte, the second song's ticks per row.
 
 For MED Packer, the additional references are the
 [libxmp MMDC reader](https://github.com/libxmp/libxmp/blob/5c63c2f7809dc6f17342df738a3dde5ca65221c9/src/loaders/mmd1_load.c#L427-L452)

@@ -419,7 +419,16 @@ class Session
 				refreshLists(*editor);
 			}
 		} else {
-			ok=editor->saveSong(name,songFormat.type,saveInfo(),options.removePaths);
+			MEDSaveScope scope=MEDSaveScope::CurrentSong;
+			if (songFormat.type==ModuleEditor::ModSaveTypeMED && editor->hasMEDCollection()) {
+				scope=chooseMEDSaveScope(editor->canSaveAllMEDSongs());
+				if (scope==MEDSaveScope::Cancel) return;
+			}
+			ok=editor->saveSong(name,songFormat.type,saveInfo(),options.removePaths,scope);
+			if (!ok && scope==MEDSaveScope::AllSongs) {
+				message("Cannot save all songs.\nTry Current for this edit.");
+				return;
+			}
 		}
 		if (!ok) message(save ? "Could not save in this format." : "Could not load this file.");
 		else if (save) refreshFiles();

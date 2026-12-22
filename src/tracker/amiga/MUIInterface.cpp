@@ -377,6 +377,14 @@ bool selectMEDSong(const MEDSongList &songs,int &index)
 	return index>=0;
 }
 
+MEDSaveScope chooseMEDSaveScope(bool all)
+{
+	LONG choice=MUI_RequestA(application,window,0,"MilkyTracker",
+		all ? "_Current|_All|_Cancel" : "_Current|_Cancel",
+		all ? "Which MED songs to save?\nInstruments are shared." : "Can't preserve all MED songs.",NULL);
+	return choice==1 ? MEDSaveScope::CurrentSong : choice==2 ? MEDSaveScope::AllSongs : MEDSaveScope::Cancel;
+}
+
 bool confirm(const char *message)
 {
 	return MUI_RequestA(application,window,0,"MilkyTracker","_Yes|_No",(STRPTR)message,NULL)==1;

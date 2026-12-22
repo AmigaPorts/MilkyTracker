@@ -3051,6 +3051,39 @@ bool Tracker::prepareSavingWithDialog(FileTypes eSaveType)
 	return true;
 }
 
+class Tracker::MEDSaveDialog : public PPDialogBase, private DialogResponder
+{
+	Tracker &tracker;
+	EventListenerInterface *listener;
+
+	pp_int32 save(MEDSaveScope scope)
+	{
+		show(false);
+		tracker.runSavePanel(FileTypes::FileTypeSongMED,listener,scope);
+		return 1;
+	}
+
+public:
+	MEDSaveDialog(Tracker &owner, EventListenerInterface *listener) : tracker(owner), listener(listener)
+	{
+		const bool all=owner.moduleEditor->canSaveAllMEDSongs();
+		if (all)
+			initDialog(owner.screen,this,PP_DEFAULT_ID,"Save MED songs",290,74,26,"Current","All","Cancel");
+		else
+			initDialog(owner.screen,this,PP_DEFAULT_ID,"Save MED song",290,74,26,"Current","Cancel");
+		PPPoint pos=getMessageBoxContainer()->getLocation();
+		messageBoxContainerGeneric->addControl(new PPStaticText(MESSAGEBOX_STATICTEXT_USER1,owner.screen,
+			this,PPPoint(pos.x+25,pos.y+27),all ? "Songs share their instruments." : "Can't preserve all MED songs."));
+	}
+	pp_int32 ActionOkay(PPObject*) override { return save(MEDSaveScope::CurrentSong); }
+	pp_int32 ActionNo(PPObject*) override { return save(MEDSaveScope::AllSongs); }
+	pp_int32 ActionCancel(PPObject*) override
+	{
+		tracker.handleSaveCancel();
+		return 0;
+	}
+};
+
 // Save different things
 bool Tracker::saveTypeWithDialog(FileTypes eSaveType, EventListenerInterface* fileSystemChangedListener/* = NULL*/)
 {
@@ -3066,6 +3099,17 @@ bool Tracker::saveTypeWithDialog(FileTypes eSaveType, EventListenerInterface* fi
 			return true;
 	}
 
+	if (eSaveType==FileTypes::FileTypeSongMED && moduleEditor->hasMEDCollection()) {
+		delete dialog;
+		dialog=new MEDSaveDialog(*this,fileSystemChangedListener);
+		dialog->show();
+		return true;
+	}
+	return runSavePanel(eSaveType,fileSystemChangedListener,MEDSaveScope::CurrentSong);
+}
+
+bool Tracker::runSavePanel(FileTypes eSaveType, EventListenerInterface *fileSystemChangedListener, MEDSaveScope scope)
+{
 	bool res = true;
 
 	if (savePanel->runModal() == PPModalDialog::ReturnCodeOK)
@@ -3092,8 +3136,9 @@ bool Tracker::saveTypeWithDialog(FileTypes eSaveType, EventListenerInterface* fi
 
 				case FileTypes::FileTypeSongMED:
 					commitListBoxChanges();
-					res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeMED);
-					if (!res) loadingParameters.lastError = "MED export failed. Check the path, effects and instrument mappings.";
+					res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeMED,true,false,scope);
+					if (!res) loadingParameters.lastError = scope==MEDSaveScope::AllSongs ?
+						"Cannot save all. Try Current." : "MED export failed. Check the path, effects and instrument mappings.";
 					break;
 
 				case FileTypes::FileTypeSongTMM:
@@ -3227,7 +3272,10 @@ void Tracker::save()
 				return;
 			}
 		}
-		saveCurrentModuleAsSelectedType();
+		if (moduleEditor->getSaveType()==ModuleEditor::ModSaveTypeMED && moduleEditor->hasMEDCollection())
+			saveAs();
+		else
+			saveCurrentModuleAsSelectedType();
 	}
 }
 

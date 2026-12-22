@@ -30,6 +30,7 @@
 #include "PlayerController.h"
 #include "DialogSynth.h"
 #include "MEDInputMap.h"
+#include "MEDSongList.h"
 
 class XIInstrument;
 class PatternEditor;
@@ -111,6 +112,7 @@ private:
 
 	bool changed;
 
+	MEDCollection medCollection;
 	PPSystemString moduleFileName;
 	PPSystemString sampleFileName;
 	PPSystemString instrumentFileName;
@@ -274,7 +276,10 @@ public:
 
 	// A nonnegative index imports one song from a linked MED collection.
 	bool openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFileName = NULL, int medSong = -1);
-	bool saveSong(const SYSCHAR* fileName, ModSaveTypes saveType = ModSaveTypeXM, bool includeInfo=true, bool stripPaths=false);
+	bool hasMEDCollection() const { return medCollection.isLinked(); }
+	bool canSaveAllMEDSongs() const { return medCollection.available(); }
+	bool saveSong(const SYSCHAR* fileName, ModSaveTypes saveType = ModSaveTypeXM, bool includeInfo=true,
+	              bool stripPaths=false, MEDSaveScope scope=MEDSaveScope::CurrentSong);
 	mp_sint32 saveBackup(const SYSCHAR* fileName);
 
 	void increaseSongLength();

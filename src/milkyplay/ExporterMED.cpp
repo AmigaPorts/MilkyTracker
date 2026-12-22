@@ -1,6 +1,7 @@
 // MED sample, synth and hybrid export. Use the OctaMED Pro 4 layout for classic songs and the
 // SoundStudio layout when mixing, wider samples or command pages are needed.
 #include "XModule.h"
+#include "MEDSongList.h"
 #include "MEDPatternEffect.h"
 #include <algorithm>
 #include <vector>
@@ -87,9 +88,38 @@ unsigned synthHeader(Image &image, const MEDProgram &prog, const TXMSample &base
 }
 }
 
-mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool stripPaths)
+// Stream the unchanged spans directly from the snapshot. Only the song
+// header needs scratch space for the common instrument table and count.
+bool MEDCollection::Record::write(XMFile &file,unsigned base,const Byte *shared) const
+{
+	Byte song[788];
+	memcpy(song,shared,504);
+	memcpy(song+504,bytes.data()+504,283);
+	song[787]=shared[787];
+	auto put=[](Byte *out,unsigned n) {
+		out[0]=n>>24; out[1]=n>>16; out[2]=n>>8; out[3]=n;
+	};
+	auto link=links.begin();
+	for (; link!=links.end() && link->field<sizeof(song); ++link)
+		put(song+link->field,base+link->target);
+	if (file.write(song,1,sizeof(song))!=sizeof(song)) return false;
+	unsigned pos=sizeof(song);
+	for (; link!=links.end(); ++link) {
+		const unsigned span=link->field-pos;
+		if (span && file.write(bytes.data()+pos,1,span)!=mp_sint32(span)) return false;
+		Byte pointer[4];
+		put(pointer,base+link->target);
+		if (file.write(pointer,1,4)!=4) return false;
+		pos=link->field+4;
+	}
+	return file.write(bytes.data()+pos,1,bytes.size()-pos)==mp_sint32(bytes.size()-pos);
+}
+
+mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool stripPaths,
+                                 const MEDCollection *collection)
 {
 	const TXMHeader &h = header;
+	if (collection && !collection->available()) return MP_UNSUPPORTED;
 	if (!h.channum || h.channum>64 || !h.patnum || h.patnum>256 ||
 	    !h.ordnum || h.ordnum>256 || h.insnum>63 || h.smpnum>MP_MAXSAMPLES || h.restart ||
 	    !h.tempo || h.tempo>32 || !h.speed) return MP_UNSUPPORTED;
@@ -171,14 +201,23 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 		}
 	}
 	if (lowest<=36) studio=true;
+	// All songs must agree about the record layout and note base. A
+	// classic collection can upgrade MMD0 to MMD1 losslessly. Reject
+	// edits requiring a change to SoundStudio instead of mixing formats.
+	if (collection) {
+		if (studio && collection->version<2) return MP_UNSUPPORTED;
+		studio=collection->version>=2;
+	}
+	const unsigned version=collection && collection->version==2 ? 2 : studio ? 3 : 1;
 	// MMD3 mixed mode gives the low SPD values different meanings.
 	if (studio && spd && !split) return MP_UNSUPPORTED;
 	if (studio && !spd && h.speed<7) return MP_UNSUPPORTED;
-	const int base=studio ? 12 : 36;
+	const int base=version==3 ? 12 : 36;
 	const int transpose=std::min(0,lowest-base-1);
 	Image b;
 	b.reserveBytes(52);
-	memcpy(b.data(),studio ? "MMD3" : "MMD1",4);
+	memcpy(b.data(),"MMD",3);
+	b[3]='0'+version;
 	b.word(48,0xffff);
 	unsigned song=b.pointer(8,788);
 	b.word(song+504,h.patnum);
@@ -236,7 +275,10 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 			}
 		}
 	}
-	if (split) for (unsigned i=h.med.channels-4;i<4;++i) b[exp+36+i]=1;
+	// A four-voice song can share this expansion with split-mode songs.
+	if (split) {
+		for (unsigned i=h.med.channels-4;i<4;++i) b[exp+36+i]=1;
+	} else if (collection) memcpy(b.data()+exp+36,collection->channelSplit,4);
 	if (includeInfo && h.med.hasPalette) {
 		unsigned rgb=b.pointer(exp+32,16);
 		for (unsigned i=0;i<8;++i) b.word(rgb+2*i,h.med.colors[i]&0xfff);
@@ -248,7 +290,7 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 	unsigned extSize=studio ? 18 : 10;
 	unsigned ext=b.pointer(exp+4,h.insnum*extSize);
 	b.word(exp+8,h.insnum); b.word(exp+10,extSize);
-	unsigned names=0;
+	unsigned names=0, title=0, titleLength=0;
 	if (includeInfo) {
 		if (message && *message) {
 			const unsigned bytes=strlen(message)+1;
@@ -258,11 +300,12 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 		}
 		names=b.pointer(exp+20,h.insnum*42);
 		b.word(exp+24,h.insnum); b.word(exp+26,42);
-		unsigned title=b.pointer(exp+44,MP_MAXTEXT);
+		title=b.pointer(exp+44,MP_MAXTEXT);
 		unsigned len=0;
 		while (len<MP_MAXTEXT-1 && h.name[len]) ++len;
 		memcpy(b.data()+title,h.name,len);
-		b.dword(exp+48,len+1);
+		titleLength=len+1;
+		b.dword(exp+48,titleLength);
 	}
 
 	for (unsigned i=0; i<h.patnum; ++i)
@@ -331,8 +374,55 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 		}
 	}
 
+	// Retain the logical order even when the edited song is not first.
+	// Only the primary expansion owns the shared information. Each
+	// continuation needs just its title and link to the following header.
+	std::vector<unsigned> headers;
+	if (collection) {
+		b[51]=collection->songs.size()-1;
+		unsigned previous=0;
+		for (unsigned i=0; i<collection->songs.size(); ++i) {
+			const auto &record=collection->songs[i];
+			const unsigned limit=0x7fffffff;
+			if (b.size()>limit-140 || record.title.size()>limit-140-b.size()) return MP_UNSUPPORTED;
+			const unsigned head=i ? b.reserveBytes(52) : 0;
+			headers.push_back(head);
+			const unsigned expansion=i ? b.pointer(head+32,84) : exp;
+			if (i) {
+				b.dword(previous,head);
+				memcpy(b.data()+head,"MCN",3);
+				b[head+3]='0'+version;
+				b.word(head+48,0xffff);
+				b.dword(head+24,instruments);
+			}
+			previous=expansion;
+			if (i==collection->current) {
+				b.dword(head+8,song);
+				b.dword(head+16,blocks);
+				b.dword(expansion+44,title);
+				b.dword(expansion+48,titleLength);
+				continue;
+			}
+			b.dword(expansion+44,0);
+			b.dword(expansion+48,0);
+			if (includeInfo && !record.title.empty()) {
+				const unsigned name=b.pointer(expansion+44,record.title.size());
+				memcpy(b.data()+name,record.title.data(),record.title.size());
+				b.dword(expansion+48,record.title.size());
+			}
+		}
+	}
+
 	Image synths[63];
 	unsigned length=b.size();
+	for (unsigned i=0; i<headers.size(); ++i) {
+		if (i==collection->current) continue;
+		const auto &record=collection->songs[i];
+		if (record.bytes.size()>0x7fffffffu-length) return MP_UNSUPPORTED;
+		b.dword(headers[i]+8,length);
+		b.dword(headers[i]+16,length+788);
+		length+=record.bytes.size();
+	}
 	for (unsigned i=0; i<h.insnum; ++i)
 	{
 		if (includeInfo) {
@@ -357,7 +447,7 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 		b[meta+6]=volume(s.vol);
 		const MEDProgram *prog=programs[i];
 		const bool synthetic=prog && !prog->hybrid;
-		int transpose=s.relnote+(synthetic && !studio ? 24 : 0);
+		int transpose=s.relnote+(synthetic && version<3 ? 24 : 0);
 		if (transpose>127) return MP_UNSUPPORTED;
 		b[meta+7]=transpose;
 		b[settings+3]=(s.finetune/16)&15;
@@ -384,6 +474,13 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 	b.dword(4,length);
 	XMFile f(fileName,true);
 	if (!f.isOpenForWriting() || f.write(b.data(),1,b.size())!=mp_sint32(b.size())) return MP_DEVICE_ERROR;
+	unsigned position=b.size();
+	for (unsigned i=0; i<headers.size(); ++i) {
+		if (i==collection->current) continue;
+		const auto &record=collection->songs[i];
+		if (!record.write(f,position,b.data()+song)) return MP_DEVICE_ERROR;
+		position+=record.bytes.size();
+	}
 	for (unsigned i=0; i<h.insnum; ++i)
 	{
 		if (!samples[i]) continue;

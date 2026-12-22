@@ -23,7 +23,6 @@
 #include <new>
 #include <math.h>
 #include "ModuleEditor.h"
-#include "MEDSongList.h"
 #include <cstdio>
 #include "MEDMessageEditor.h"
 #include "MEDWaveEditor.h"
@@ -728,6 +727,7 @@ void ModuleEditor::createEmptySong(bool clearPatterns/* = true*/, bool clearInst
 
 		if (clearPatterns && clearInstruments)
 		{
+			medCollection.clear();
 			changed = false;
 
 			eSaveType = ModSaveTypeXM;
@@ -752,6 +752,7 @@ void ModuleEditor::createEmptySong(bool clearPatterns/* = true*/, bool clearInst
 
 bool ModuleEditor::createNewSong(mp_uword numChannels, ModSaveTypes format)
 {
+	medCollection.clear();
 	module->createEmptySong(true, true, numChannels);
 	if (format == ModSaveTypeMED)
 	{
@@ -822,6 +823,7 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 	if (!XMFile::exists(fileName))
 		return false;
 
+	medCollection.clear();
 	mp_sint32 nRes = module->loadModule(fileName,false,medSong<0 ? 0 : medSong);
 
 	// unknown format
@@ -916,6 +918,7 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 		moduleFileName = strFileName.stripExtension();
 		if (medSong>=0)
 		{
+			medCollection.capture(fileName,medSong);
 			char suffix[20];
 			std::snprintf(suffix,sizeof(suffix),"-song-%u",unsigned(medSong)+1);
 			moduleFileName.append(suffix);
@@ -941,10 +944,11 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 	return res;
 }
 
-bool ModuleEditor::saveSong(const SYSCHAR* fileName, ModSaveTypes saveType, bool includeInfo, bool stripPaths)
+bool ModuleEditor::saveSong(const SYSCHAR* fileName, ModSaveTypes saveType, bool includeInfo, bool stripPaths,
+                            MEDSaveScope scope)
 {
-	// All current writers emit a single song. Do not lose sibling songs
-	// even if the original path was entered manually in a save requester.
+	if (scope==MEDSaveScope::Cancel || (scope==MEDSaveScope::AllSongs && saveType!=ModSaveTypeMED)) return false;
+	// Never overwrite a linked source, including another tab's collection.
 	if (XMFile::exists(fileName) && MEDSongList(fileName).multiple()) return false;
 	bool res = false;
 
@@ -960,7 +964,8 @@ bool ModuleEditor::saveSong(const SYSCHAR* fileName, ModSaveTypes saveType, bool
 			break;
 
 		case ModSaveTypeMED:
-			res = module->saveMEDModule(fileName,includeInfo,stripPaths) == MP_OK;
+			res = module->saveMEDModule(fileName,includeInfo,stripPaths,
+				scope==MEDSaveScope::AllSongs ? &medCollection : NULL) == MP_OK;
 			break;
 
 		case ModSaveTypeTMM:

@@ -13,4 +13,29 @@ struct MEDSongList
 	bool multiple() const { return labels.size()>1; }
 };
 
+enum class MEDSaveScope { CurrentSong, AllSongs, Cancel };
+
+// Unedited songs share the live editor's instruments. A failed capture
+// leaves single-song import available but disables collection export.
+class MEDCollection
+{
+	struct Link { unsigned field, target; };
+	struct Record {
+		std::vector<mp_ubyte> bytes, title;
+		std::vector<Link> links;
+		bool write(XMFile &file,unsigned base,const mp_ubyte *shared) const;
+	};
+	struct Reader;
+	std::vector<Record> songs;
+	unsigned current=0, version=0;
+	mp_ubyte channelSplit[4]={};
+	bool linked=false;
+	friend class XModule;
+public:
+	bool capture(const SYSCHAR *path,unsigned selected);
+	bool isLinked() const { return linked; }
+	bool available() const { return songs.size()>1; }
+	void clear() { songs.clear(); linked=false; }
+};
+
 #endif

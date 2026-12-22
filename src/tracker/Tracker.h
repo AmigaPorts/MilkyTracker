@@ -37,6 +37,7 @@
 template<class Type>
 class PPSimpleVector;
 
+enum class MEDSaveScope;
 class PPScreen;
 class ModuleEditor;
 class PatternEditor;
@@ -421,6 +422,8 @@ private:
 						saveCheck);
 
 	class MEDSongDialog;
+	class MEDSaveDialog;
+	bool runSavePanel(FileTypes type, EventListenerInterface *listener, MEDSaveScope scope);
 	bool loadSelectedSong(int index, bool autoplay);
 	bool finishLoading();
 
