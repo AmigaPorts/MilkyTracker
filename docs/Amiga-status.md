@@ -36,7 +36,12 @@ The [shared layout](../src/tracker/TrackerLayout.cpp) supplies the main
 editor's geometry and control IDs through [TrackerUI](../src/tracker/TrackerUI.h).
 [PPUI](../src/tracker/PPUIBackend.cpp) and [standard MUI](../src/tracker/amiga/MUIStandard.inc)
 create their own widgets. Selecting MUI bypasses PPUI widgets, SDL video
-and RTG display initialization. The classic interface uses its own native layout.
+and RTG display initialization. The [classic PLAY panel](../src/tracker/MEDPlayLayout.cpp)
+now defines its geometry, control IDs, slider ranges, order selection and
+highlights in tracker code. Native MUI uses this definition in the app.
+A [PPUI test](../tests/PPUIPlay.cpp) builds the same panel and clicks its
+controls. The rest of the classic interface still needs migration before
+Linux and macOS can offer a complete selectable OctaMED-style editor.
 
 **The shared interface is incomplete.** Many dialogs still construct PPUI
 controls directly. Some tools are available only in the classic layout.
@@ -95,7 +100,7 @@ XM export rejects MED blocks over 256 rows when included in the output.
 ## MIDI and Link
 
 These features are optional on **AmigaOS 3.x** and accessible from PPUI
-and both MUI layouts. PPC support remains outstanding.
+and both MUI layouts. PPC support and full desktop integration remain outstanding.
 
 - [CAMD](Amiga.md#camd-midi-on-amigaos-3x) handles notes and clock in both
   directions, transport, output division from 1 to 24, controllers, pitch
@@ -140,7 +145,7 @@ checkouts, including the prototype that created MUI objects inside PPUI.
 
 | Check | Result at the tested revision |
 | --- | --- |
-| Host and sanitizer suites | All three passed in each configuration. [MED and mixer](../tests/MEDAndMixer.cpp), [layout](../tests/TrackerLayout.cpp) and [Link clock](../tests/LinkClock.cpp) |
+| Host and sanitizer suites | Four tests passed in each configuration, including [PPUI PLAY](../tests/PPUIPlay.cpp). [MED and mixer](../tests/MEDAndMixer.cpp), [layout](../tests/TrackerLayout.cpp) and [Link clock](../tests/LinkClock.cpp) |
 | Local builds | Eight 68k configurations compiled. Clean 68020, 68040, OS4, MorphOS and Linux packages passed archive checks |
 | MED round trips | Fairlight, Fugue, Hybrid, TTUNE and a generated four-column song produced byte-identical MilkyPlay WAVs at 22,050 Hz before and after an editor load and save |
 | FS-UAE | All three interfaces preserved four command columns and an unused 37-row block with a line mark. A two-song collection saved unchanged byte-for-byte |
@@ -161,7 +166,7 @@ OS3, OS4 and MorphOS use CMakeAmigaCommon. CAMD bindings use SFD.
 ## Remaining work
 
 1. Identify the first failing Jenkins stage from the authenticated log and restore a green pipeline.
-2. Finish CAMD MIDI input and output, MIDI sync in both directions and Ableton Link. Address remaining clock jitter, polyphonic MUI audition and Continue within a row. Check clock division with physical gear and Link with a DAW on a LAN.
+2. Finish MIDI input and output, MIDI sync in both directions and Ableton Link across platforms. Keep CAMD specific to Amiga and expose the same controls on Linux and macOS. Address remaining clock jitter, polyphonic MUI audition and Continue within a row. Check clock division with physical gear and Link with a DAW on a LAN.
 3. Put layout and actions in tracker code. Route every control through the shared UI interface to the selected backend. Close the gaps between layouts.
 4. Offer the OctaMED-style layout through PPUI on Linux and macOS using the same definitions as native MUI.
 5. Preserve more SoundStudio data and complete command-page editing, effects and synth playback.

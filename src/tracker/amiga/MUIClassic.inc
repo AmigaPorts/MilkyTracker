@@ -39,14 +39,12 @@ static ULONG narrowLoc[96];
 #include "ClassicFont.inc"
 #include "ClassicLogo.inc"
 struct Binding { Object *object; ULONG attr, trigger; Action action; };
-struct ClassicUI {
+struct ClassicUI : MEDPlayOptions {
 	enum Body { Grid, Files, Library, Notation, LiveSynth } visible, previousBody;
 	int previousPage;
-	Object *synthKey, *notationKey, *patternKey, *slistKey, *body, *pages, *orders[5], *entry, *space, *chord, *octave, *bpm, *ticks, *clock, *playSong, *playBlock, *hex, *dec;
-	Object *position, *positions, *block, *blocks, *speed, *length, *name, *number, *memory, *title, *scope;
-	Object *quality, *tempoMode, *filter, *stSlides, *effectKeys[4];
-	bool effects[4];
-	Object *switches[16], *pageKeys[RangePage-PlayPage+1], *trackKeys[5];
+	Object *synthKey, *notationKey, *patternKey, *slistKey, *body, *pages, *entry, *space, *chord, *octave, *clock;
+	Object *position, *positions, *block, *blocks, *name, *number, *memory, *title, *scope;
+	Object *switches[16], *pageKeys[RangePage-PlayPage+1];
 	Object *info, *warning, *colorValues[3], *widths[4], *swatches[8], *rgb[3];
 	UWORD colors[8], original[8];
 	char backgrounds[8][16];
@@ -96,31 +94,21 @@ static Object *bindControl(Object *obj, Action action, ULONG attr=MUIA_Pressed, 
 
 // MUI's KeyButton construction with a compact font and no mnemonic decoration.
 // The user's ButtonFrame, selection feedback and focus handling remain native.
-static Object *key(Action action,const char *label,int width=0,int height=0,TextFont *custom=NULL,bool repeat=false)
+static Object *key(Action action,const char *label,int width=0,int height=0,TextFont *custom=NULL,bool repeat=false,bool bold=false)
 {
-	const bool compact=action==Play || action==PlayBlock || action==ContinueSong || action==ContinueBlock ||
-		action==Hex || action==Decimal || action==SampleFilter || action==InsertOrder ||
-		action==DeleteOrder || action==InsertAdvance || action==ToggleSTSlides || action==ToggleTempoMode ||
-		action==Open || action==Save || action==SaveInstrument || action==LoadInstrument ||
-		action==Settings || action==Advanced || (action>=FormatMED && action<=FormatMOD) ||
-		(action>=History && action<=Trace);
+	const bool compact=action==Open || action==Save || action==SaveInstrument || action==LoadInstrument ||
+		action==Settings || action==Advanced || (action>=FormatMED && action<=FormatMOD);
 	const bool shortKey=action==FileInfo || action==ToggleChord || action==Rescan ||
 		action==LoadSample || action==SaveSample || action==SampleWAV || action==SampleIFF;
 	TextFont *face=custom ? custom : shortKey ? &captionFont : compact ? &small : font;
 	Object *obj=(Object *)NewObject(frameTextClass->mcc_Class,NULL,NoFrame,InnerSpacing(2,1),
 		MUIA_InputMode,MUIV_InputMode_RelVerify,MUIA_Background,MUII_ButtonBack,
-		MUIA_Font,(ULONG)face,MUIA_Text_PreParse,(ULONG)(action==Stop?"\33c\33b":"\33c"),
+		MUIA_Font,(ULONG)face,MUIA_Text_PreParse,(ULONG)(bold?"\33c\33b":"\33c"),
 		MUIA_Text_SetVMax,FALSE,MUIA_Text_SetMax,FALSE,height ? MUIA_FixHeight : TAG_IGNORE,height,
 		MUIA_Text_Contents,(ULONG)label,MUIA_Text_SetMin,FALSE,
 		MUIA_CycleChain,TRUE,width ? MUIA_FixWidth : TAG_IGNORE,width,TAG_DONE);
-	if (action>=History && action<=FromRow) ui.effectKeys[action-History]=obj;
-	if (action==Play) ui.playSong=obj;
-	if (action==PlayBlock) ui.playBlock=obj;
-	if (action==Hex) ui.hex=obj;
-	if (action==Decimal) ui.dec=obj;
 	if (action>=PlayPage && action<=RangePage) ui.pageKeys[action-PlayPage]=obj;
 	if (action>=Width4 && action<=Width16) ui.widths[action-Width4]=obj;
-	if (action>=Channels4 && action<=Channels8) ui.trackKeys[action-Channels4]=obj;
 	return repeat ? bindControl(obj,action,MUIA_Timer,MUIV_EveryTime) : bindControl(obj,action);
 }
 
@@ -210,6 +198,12 @@ struct ClassicPanel {
 	// The origin is the inner edge of the native frame in screen coordinates.
 	Object *make(int x,int y,int w,int h,std::initializer_list<ClassicSlot> children,Relief frame=Flat)
 	{
+		return makeGroup(x,y,w,h,children,frame);
+	}
+
+	template<class Children>
+	Object *makeGroup(int x,int y,int w,int h,const Children &children,Relief frame)
+	{
 		width=w;
 		height=h;
 		count=0;
@@ -239,64 +233,107 @@ struct ClassicPanel {
 	}
 };
 
-static Object *orderRow(int index)
-{
-	// The edit position stays in the middle even at either end of the list.
-	Object *row=MUI_NewObject(MUIC_Text,InnerSpacing(0,0),MUIA_Font,(ULONG)font,
-		MUIA_Text_PreParse,(ULONG)"\33r\338",MUIA_Text_Contents,(ULONG)"",
-		MUIA_Text_SetMin,FALSE,MUIA_Text_SetVMax,FALSE,
-		MUIA_Background,index==2?MUII_SHADOW:MUII_BACKGROUND,
-		MUIA_InputMode,MUIV_InputMode_RelVerify,TAG_DONE);
-	return ui.orders[index]=bindControl(row,Action(OrderAbove2+index));
-}
-
-static Object *playPage()
-{
-	static ClassicPanel<48> panel;
-	static ClassicPanel<5> sequence;
-	static ClassicPanel<3> tempo;
-	Object *readout=tempo.make(395,34,61,9,{
-		{ui.speed=field("",0,false),398,35,24,8},
-		{field("/",0,false,false,font),426,35,8,8},
-		{ui.length=field("",0,false),437,35,16,8}
-	},Raised);
-	// Right-aligned order numbers start at x=30 with baselines 27..59.
-	Object *orders=sequence.make(14,20,32,41,{
-		{orderRow(0),14,21,32,8},{orderRow(1),14,29,32,8},{orderRow(2),14,37,32,8},
-		{orderRow(3),14,45,32,8},{orderRow(4),14,53,32,8}
-	},Raised);
-	return panel.make(10,18,448,45,{
-		{orders,12,19,36,43},
-		{arrow(FirstOrder,MUII_TapeUp),48,19,20,11},
-		{arrow(PrevOrder,MUII_ArrowUp),48,30,20,10},
-		{MUI_NewObject(MUIC_Rectangle,NoFrame,InnerSpacing(0,0),MUIA_Background,MUII_FILL,TAG_DONE),48,40,20,1},
-		{arrow(NextOrder,MUII_ArrowDown),48,41,20,10},
-		{arrow(LastOrder,MUII_TapeDown),48,51,20,11},
-		{key(IncBlock,"+"),68,19,18,10},{key(DecBlock,"-"),86,19,18,10},
-		{key(InsertOrder,"INS"),68,29,36,11},{key(DeleteOrder,"DEL"),68,40,36,11},
-		{key(InsertAdvance,"INSv"),68,51,36,11},
-		{ui.bpm=slider(SetBPM,1,240,125,"Tempo in BPM or MED speed units"),104,18,190,15},
-		{arrow(Slower,MUII_ArrowLeft),294,18,18,15},{arrow(Faster,MUII_ArrowRight),312,18,18,15},
-		{ui.ticks=slider(SetTicks,1,32,6,"Lines per beat in MED BPM mode, otherwise ticks per line"),330,18,92,15},
-		{arrow(FewerTicks,MUII_ArrowLeft),422,18,18,15},{arrow(MoreTicks,MUII_ArrowRight),440,18,18,15},
-		{field("VOL",0,false),105,33,27,11},{key(Hex,"HEX"),132,33,30,11},
-		{key(Decimal,"DEC"),162,33,30,11},{ui.filter=key(SampleFilter,"FILTER"),192,33,51,11},
-		{key(History,"E1"),243,33,26,11},{key(Meters,"E2"),269,33,26,11},
-		{key(Trace,"E3"),295,33,26,11},{ui.stSlides=key(ToggleSTSlides,"STS"),321,33,30,11},
-		{ui.tempoMode=key(ToggleTempoMode,"BPM"),357,33,36,11},{readout,393,33,65,11},
-		{field("CH.MODE:",0,false,false,&captionFont),105,44,50,9},{ui.quality=key(SplitHQ,"HQ"),155,44,26,9},
-		{key(Channels4,"4"),106,53,15,9},{key(Channels5,"5"),121,53,15,9},
-		{key(Channels6,"6"),136,53,15,9},{key(Channels7,"7"),151,53,15,9},
-		{key(Channels8,"8"),166,53,15,9},{key(Stop,"STOP"),183,44,48,18},
-		{key(Play,"PLAY SONG"),231,44,113,9},{key(ContinueSong,"CONT. SONG"),344,44,114,9},
-		{key(PlayBlock,"PLAY BLOCK"),231,53,95,9},{key(FromRow,"D"),326,53,18,9},
-		{key(ContinueBlock,"CONT. BLOCK"),344,53,114,9}
-	},Recessed);
-}
-
 static void highlight(Object *obj,bool active);
 static void quiet(Object *obj,ULONG attr,ULONG n);
 static void textField(Object *obj,const char *s);
+
+// Native panel adapter. Each group owns a stable layout hook for the
+// window lifetime. The construction stack is needed only during build.
+class MUIControlPanel : public TrackerUI, public TrackerUIUpdates
+{
+	struct Group {
+		ClassicPanel<48> panel;
+		Item bounds;
+		std::vector<ClassicSlot> children;
+	};
+	std::vector<std::unique_ptr<Group>> groups;
+	std::vector<Group *> parents;
+	Object *controls[ActionCount];
+	Object *root;
+
+	static Object *control(const Item &item)
+	{
+		Action action=Action(item.id);
+		TextFont *face=item.style&Caption ? &captionFont : item.style&Compact ? &small : font;
+		switch (item.kind) {
+		case Label:
+			return field(item.text,0,false,false,face);
+		case Divider:
+			return MUI_NewObject(MUIC_Rectangle,NoFrame,InnerSpacing(0,0),MUIA_Background,MUII_FILL,TAG_DONE);
+		case Slider: {
+			const auto &range=*item.range;
+			return slider(action,range.min,range.max,range.initial,item.text);
+		}
+		case Button:
+			switch (item.style&ArrowMask) {
+			case First: return arrow(action,MUII_TapeUp);
+			case Up: return arrow(action,MUII_ArrowUp);
+			case Down: return arrow(action,MUII_ArrowDown);
+			case Last: return arrow(action,MUII_TapeDown);
+			case Left: return arrow(action,MUII_ArrowLeft);
+			case Right: return arrow(action,MUII_ArrowRight);
+			}
+			if (item.style&Flat) {
+				Object *row=MUI_NewObject(MUIC_Text,InnerSpacing(0,0),MUIA_Font,(ULONG)face,
+					MUIA_Text_PreParse,(ULONG)(item.style&AlignRight?"\33r\338":"\33c"),
+					MUIA_Text_Contents,(ULONG)item.text,MUIA_Text_SetMin,FALSE,MUIA_Text_SetVMax,FALSE,
+					MUIA_Background,item.style&Selected?MUII_SHADOW:MUII_BACKGROUND,
+					MUIA_InputMode,MUIV_InputMode_RelVerify,TAG_DONE);
+				return bindControl(row,action);
+			}
+			return key(action,item.text,0,0,face,false,item.style&Bold);
+		default: return nullptr;
+		}
+	}
+
+	void add(const Item &item,Object *obj)
+	{
+		if (item.id) controls[item.id]=obj;
+		if (parents.empty()) root=obj;
+		else parents.back()->children.push_back({obj,WORD(item.x),WORD(item.y),WORD(item.width),WORD(item.height)});
+	}
+
+public:
+	Object *build(void (*layout)(TrackerUI &))
+	{
+		groups.clear();
+		std::fill_n(controls,ActionCount,nullptr);
+		root=nullptr;
+		layout(*this);
+		return root;
+	}
+	void create(const Item &item) override
+	{
+		if (item.kind!=Panel) {
+			add(item,control(item));
+			return;
+		}
+		groups.emplace_back(new Group);
+		Group *group=groups.back().get();
+		group->bounds=item;
+		parents.push_back(group);
+	}
+	void endPanel() override
+	{
+		Group &group=*parents.back();
+		parents.pop_back();
+		const auto &r=group.bounds;
+		const Relief frame=r.style&InsetFrame ? Recessed : Raised;
+		add(r,group.panel.makeGroup(r.x+2,r.y+1,r.width-4,r.height-2,group.children,frame));
+		std::vector<ClassicSlot>().swap(group.children);
+	}
+	void setLabel(int id,const char *text) override { textField(controls[id],text); }
+	void select(int id,bool on) override { highlight(controls[id],on); }
+	void setValue(int id,int n,int maximum) override
+	{
+		if (value(controls[id],MUIA_Numeric_Max)!=ULONG(maximum))
+			quiet(controls[id],MUIA_Numeric_Max,maximum);
+		quiet(controls[id],MUIA_Numeric_Value,n);
+	}
+	int readValue(int id) const { return value(controls[id],MUIA_Numeric_Value); }
+};
+static MUIControlPanel playControls;
+
 #include "MUIFiles.inc"
 #include "MUISampleList.inc"
 #include "MUINotation.inc"
@@ -321,7 +358,7 @@ static Object *toolPages()
 		field(MILKYTRACKER_VERSION_STRING,0,false),
 		field("The MilkyTracker team",0,false),
 		key(PlayPage,"CLICK TO CONTINUE")});
-	return group(Pages,{playPage(),files,blocks,edit,instruments,misc,volumePanel.make(),transposePanel.make(),rangePanel.make(),welcome});
+	return group(Pages,{playControls.build(buildMEDPlayLayout),files,blocks,edit,instruments,misc,volumePanel.make(),transposePanel.make(),rangePanel.make(),welcome});
 }
 
 static Object *banner(const char *text,int width=0,bool inset=false,bool logo=false)
@@ -697,19 +734,9 @@ static Action classicAction(Action action,Action fileAction=Open)
 		SetAttrs(ui.pages,MUIA_Group_ActivePage,ui.page,TAG_DONE);
 		return ui.last.trans.picking ? CancelNotePick : None;
 	}
-	if (action>=History && action<=FromRow) {
-		bool &enabled=ui.effects[action-History];
-		enabled=!enabled;
-		return None;
-	}
-	if (action>=OrderAbove2 && action<=OrderBelow2) {
-		input=ui.last.order+int(action-OrderCenter);
-		return input>=0 && input<=ui.last.orderCount ? SetOrder : None;
-	}
+	action=ui.resolve(action,input,ui.last);
 	switch (action) {
-	case PlayBlock: return ui.effects[FromRow-History] ? ContinueBlock : PlayBlock;
-	case SetBPM: input=value(ui.bpm,MUIA_Numeric_Value); break;
-	case SetTicks: input=value(ui.ticks,MUIA_Numeric_Value); break;
+	case SetBPM: case SetTicks: input=playControls.readValue(action); break;
 	case GridSelect: {
 		struct Window *w=nativeWindow();
 		int x=w->MouseX-int(WORD(value(pattern,MUIA_LeftEdge)));
@@ -755,18 +782,7 @@ static void syncControls(const View &v,bool all)
 		snprintf(buf,sizeof(buf),"Mem %lu/%lu",(unsigned long)AvailMem(MEMF_CHIP),(unsigned long)AvailMem(MEMF_FAST));
 		textField(ui.memory,buf);
 	}
-	if (all || v.playing!=old.playing || v.patternPlay!=old.patternPlay) {
-		highlight(ui.playSong,v.playing && !v.patternPlay);
-		highlight(ui.playBlock,v.playing && v.patternPlay);
-	}
-	if (all || v.filter!=old.filter) {
-		highlight(ui.filter,v.filter);
-	}
-	if (all || v.stSlides!=old.stSlides) highlight(ui.stSlides,v.stSlides);
-	if (all || v.decimal!=old.decimal) {
-		highlight(ui.hex,!v.decimal);
-		highlight(ui.dec,v.decimal);
-	}
+	updateMEDPlayLayout(playControls,ui,v,all ? nullptr : &old);
 	if (all || strcmp(v.title,old.title)) textField(ui.title,v.title);
 	if (all || strcmp(v.instrument,old.instrument)) textField(ui.name,v.instrument);
 	if (all || v.ins!=old.ins) {
@@ -784,14 +800,6 @@ static void syncControls(const View &v,bool all)
 	number(ui.blocks,v.blockCount-1,old.blockCount-1,"%03d");
 	number(ui.position,v.order+1,old.order+1,"%04d");
 	number(ui.positions,v.orderCount,old.orderCount,"%04d");
-	if (all || v.orderCount!=old.orderCount || v.order!=old.order || memcmp(v.orders,old.orders,sizeof(v.orders))) {
-		for (int i=0;i<5;++i) {
-			int pos=v.order+i-2;
-			buf[0]=0;
-			if (pos>=0 && pos<v.orderCount) snprintf(buf,sizeof(buf),"%02d",v.orders[pos]);
-			textField(ui.orders[i],buf);
-		}
-	}
 	if (all || v.octave!=old.octave) {
 		snprintf(buf,sizeof(buf),"%d%c",v.octave,ClassicGrid::instrumentDigit(v.octave+1));
 		textField(ui.octave,buf);
@@ -799,14 +807,6 @@ static void syncControls(const View &v,bool all)
 	if (all || v.entry!=old.entry) highlight(ui.entry,v.entry);
 	if (all || v.step!=old.step) highlight(ui.space,v.step!=0);
 	if (all || v.chord!=old.chord) highlight(ui.chord,v.chord);
-	if (all || v.spd!=old.spd) textField(ui.tempoMode,v.spd?"SPD":"BPM");
-	if (all || (v.bpm>240)!=(old.bpm>240)) quiet(ui.bpm,MUIA_Numeric_Max,v.bpm>240?624:240);
-	if (all || v.spd!=old.spd || v.bpm!=old.bpm || v.ticks!=old.ticks) {
-		number(ui.speed,v.bpm,old.bpm,"%03d");
-		number(ui.length,v.ticks,v.spd!=old.spd?-1:old.ticks,v.spd?"%02X":"%02d");
-		quiet(ui.bpm,MUIA_Numeric_Value,v.bpm);
-		quiet(ui.ticks,MUIA_Numeric_Value,v.ticks);
-	}
 	blockPanel.update(v,old,all);
 	if (ui.page==VolumePage-PlayPage) volumePanel.update(v,old,all);
 	if (ui.page==TransposePage-PlayPage) transposePanel.update(v,old,all);
@@ -827,12 +827,8 @@ static void syncControls(const View &v,bool all)
 	}
 	if (all || v.tracks!=old.tracks)
 		for (int i=0;i<4;++i) highlight(ui.widths[i],v.tracks==4*(i+1));
-	if (all || v.soundMode!=old.soundMode)
-		for (int i=0;i<5;++i) highlight(ui.trackKeys[i],i+4==v.soundMode);
-	if (all || v.splitHQ!=old.splitHQ) highlight(ui.quality,v.splitHQ);
 	if (all) {
 		for (int i=0;i<=RangePage-PlayPage;++i) highlight(ui.pageKeys[i],i==ui.page);
-		for (int i=0;i<4;++i) highlight(ui.effectKeys[i],ui.effects[i]);
 	}
 }
 

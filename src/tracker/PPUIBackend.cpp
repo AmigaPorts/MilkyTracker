@@ -1,4 +1,4 @@
-#include "TrackerUI.h"
+#include "PPUIControlPanel.h"
 #include "Tracker.h"
 #include "TrackerConfig.h"
 #include "ControlIDs.h"
@@ -19,11 +19,9 @@
 #include "InputControlListener.h"
 #include "PianoControl.h"
 
-class PPUIBackend : public TrackerUI
+class PPUIBackend : public PPUIControlPanel
 {
 	Tracker &tracker;
-	PPScreen *screen;
-	PPContainer *panel;
 
 	PPButton *button(const Item &item)
 	{
@@ -108,7 +106,7 @@ class PPUIBackend : public TrackerUI
 		return l;
 	}
 public:
-	explicit PPUIBackend(Tracker &t):tracker(t),screen(t.screen),panel(NULL) {}
+	explicit PPUIBackend(Tracker &t):PPUIControlPanel(t.screen,&t),tracker(t) {}
 	void create(const Item &item) override
 	{
 		const PPPoint p(item.x,item.y);
@@ -116,9 +114,10 @@ public:
 		PPControl *control=NULL;
 		switch (item.kind) {
 		case Panel:
-			panel=new PPContainer(item.id,screen,&tracker,p,size,false);
+			PPUIControlPanel::create(item);
 			panel->setColor(TrackerConfig::colorThemeMain);
 			return;
+		case Slider: case Divider: PPUIControlPanel::create(item); return;
 		case Label: {
 			auto *t=new PPStaticText(item.id,screen,item.id==STATICTEXT_ABOUT_TIME?&tracker:NULL,
 				p,item.text,(item.style&Caption)!=0);
@@ -173,9 +172,9 @@ public:
 	}
 	void endPanel() override
 	{
-		screen->addControl(panel);
-		if (panel->getID()==CONTAINER_ORDERLIST) tracker.expandOrderlist(false);
-		panel=NULL;
+		const int id=panel->getID();
+		PPUIControlPanel::endPanel();
+		if (id==CONTAINER_ORDERLIST) tracker.expandOrderlist(false);
 	}
 };
 

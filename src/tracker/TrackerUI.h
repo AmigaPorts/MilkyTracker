@@ -11,22 +11,42 @@ TrackerSection trackerSectionFor(int control);
 class TrackerUI
 {
 public:
-	enum Kind { Panel, Button, Label, List, Peak, Scopes, Tabs, Pattern, Piano, InputPanel };
+	enum Kind { Panel, Button, Label, List, Peak, Scopes, Tabs, Pattern, Piano, InputPanel, Slider, Divider };
 	enum Style {
 		Tiny=1, Flat=2, Toggle=4, Selected=8, Hidden=16, Caption=32,
-		Accent=64, Vertical=128, Compact=256, Highlight=512
+		Accent=64, Vertical=128, Compact=256, Highlight=512,
+		RaisedFrame=1024, InsetFrame=2048, Bold=4096, AlignRight=8192,
+		First=16384, Up=32768, Down=49152, Last=65536, Left=81920, Right=98304,
+		ArrowMask=114688
 	};
+	struct Range { int min,max,initial; };
 	struct Item {
 		Kind kind;
 		int id, x, y, width, height;
 		const char *text;
 		unsigned style;
+		const Range *range;
+		Item()=default;
+		constexpr Item(Kind k,int id,int x,int y,int w,int h,const char *label,unsigned flags,
+		               const Range *values=nullptr)
+			:kind(k),id(id),x(x),y(y),width(w),height(h),text(label),style(flags),range(values) {}
 	};
 	virtual ~TrackerUI() {}
 	// Each panel is followed by its children, in drawing order. Coordinates
 	// are absolute so a backend can also implement the layout with gadgets.
 	virtual void create(const Item &item)=0;
 	virtual void endPanel()=0;
+};
+
+// Incremental updates are silent. Only user input generates commands.
+class TrackerUIUpdates
+{
+public:
+	virtual ~TrackerUIUpdates() {}
+	virtual void setLabel(int id,const char *text)=0;
+	virtual void setButtonText(int id,const char *text) { setLabel(id,text); }
+	virtual void select(int id,bool on)=0;
+	virtual void setValue(int id,int value,int maximum)=0;
 };
 
 void buildTrackerLayout(TrackerUI &ui, int width, int height, bool classic, int scopeHeight);

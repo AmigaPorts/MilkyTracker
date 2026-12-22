@@ -141,7 +141,9 @@ add_executable(tracker
     TrackerConfig.cpp
     TrackerInit.cpp
     TrackerLayout.cpp
+    MEDPlayLayout.cpp
     PPUIBackend.cpp
+    PPUIControlPanel.cpp
     TrackerKeyboard.cpp
     TrackerSettings.cpp
     TrackerSettingsDatabase.cpp

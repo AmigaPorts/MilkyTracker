@@ -13,6 +13,7 @@ extern unsigned int milkytracker_help_len;
 #include "SynthEditorModel.h"
 #endif
 #include <vector>
+#include <memory>
 #include <algorithm>
 #include <string>
 #if defined(__amigaos4__) && !defined(__USE_INLINE__)

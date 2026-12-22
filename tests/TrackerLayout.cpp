@@ -1,5 +1,6 @@
 // The shared layout must be usable without linking either UI toolkit.
 #include "TrackerUI.h"
+#include "MEDPlayLayout.h"
 #include "ControlIDs.h"
 #include "amiga/ClassicGrid.h"
 #include <cstdio>
@@ -124,9 +125,53 @@ static bool checkClassicGrid()
 	return ClassicGrid::instrumentDigit(31)=='V' && ClassicGrid::instrumentDigit(32)=='0';
 }
 
+// A backend with no toolkit must be able to consume the same hierarchy.
+static bool checkPlayLayout()
+{
+	using namespace TrackerActions;
+	struct Page : TrackerUI {
+		std::vector<Item> stack;
+		bool seen[ActionCount]={};
+		bool valid=true;
+		int panels=0,sliders=0;
+		void create(const Item &item) override
+		{
+			if (item.id<0 || item.id>=ActionCount || (item.id && seen[item.id])) {
+				valid=false;
+				return;
+			}
+			seen[item.id]=true;
+			if (!stack.empty()) {
+				const Item &parent=stack.back();
+				if (item.x<parent.x || item.y<parent.y ||
+				    item.x+item.width>parent.x+parent.width ||
+				    item.y+item.height>parent.y+parent.height) valid=false;
+			} else if (item.id!=PlayPanel) valid=false;
+			if (item.kind==Panel) {
+				stack.push_back(item);
+				++panels;
+			}
+			if (item.kind==Slider) {
+				++sliders;
+				if (!item.range || item.range->min!=1 ||
+				    item.range->max!=(item.id==SetBPM?240:32)) valid=false;
+			}
+			if (item.id==Stop && (item.width!=48 || item.height!=18 || !(item.style&Bold))) valid=false;
+		}
+		void endPanel() override
+		{
+			if (stack.empty()) valid=false;
+			else stack.pop_back();
+		}
+	} page;
+	buildMEDPlayLayout(page);
+	return page.valid && page.stack.empty() && page.panels==3 && page.sliders==2 &&
+	       page.seen[Stop] && page.seen[Play] && page.seen[ContinueBlock] && page.seen[OrderBelow2];
+}
+
 int main()
 {
-	if (!checkClassicGrid()) {
+	if (!checkPlayLayout() || !checkClassicGrid()) {
 		std::fprintf(stderr,"Invalid classic grid geometry or hit testing\n");
 		return 1;
 	}
