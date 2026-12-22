@@ -19,42 +19,10 @@ static void preparePanelFont()
 	panelFont.tf_CharKern=kern;
 	for (int c=0;c<96;++c) {
 		const int ch=c+32;
-		int width=6;
-		if (ch=='N' || ch=='M' || ch=='W') width=7;
-		if (ch=='C' || ch=='E' || ch=='L' || ch=='F') width=5;
-		if (ch=='0' || ch=='5') width=5;
-		if (ch=='=' || ch=='1') width=4;
-		if (ch=='I' || ch==':' || ch=='.' || ch==' ') width=2;
-		locations[c]=(ULONG(c*16)<<16)|width;
-		advances[c]=ch==' '?2:width+(ch=='S'?1:2);
-		keyAdvances[c]=ch==' '?2:width+1;
-		for (int y=0;y<5;++y) {
-			unsigned src=narrow[y][c]>>9;
-			unsigned ink=width==7?src:width==5?((src>>2)&24)|(src&7):((src>>1)&56)|(src&7);
-			switch (ch) {
-			case 'M': ink=y==1?0x77:y==2?0x6b:0x63; break;
-			case '0': ink=y==0 || y==4?14:27; break;
-			case '1': ink=y==1?14:y==4?15:6; break;
-			case '5': ink=y==0?31:y==1?24:y==3?3:30; break;
-			case '-': ink=y==2?63:0; break;
-			case 'S': ink=y==0 || y==2?30:y==1?48:y==3?3:62; break;
-			case 'W': ink=0x63 | (y==2?8:y==3?20:0); break;
-			case '>': ink=y==2?63:y&1?60:48; break;
-			case 'N': ink=0x63 | (0x20>>y); break;
-			case '/': ink=3u<<y; break;
-			case '=': ink=y&1?15:0; break;
-			case 'T': ink=y?12:63; break;
-			case 'V': ink=y<3?51:y==3?30:12; break;
-			case 'R': ink=y==0 || y==2?62:51; break;
-			case 'D': ink=y==0 || y==4?62:51; break;
-			case 'K': ink=y==2?60:y==1 || y==3?54:51; break;
-			case 'Y': ink=y<2?51:y==2?30:12; break;
-			case 'I': ink=3; break;
-			case ':': ink=y&1?3:0; break;
-			case '.': ink=y==4?3:0; break;
-			}
-			face[y][c]=ink<<(16-width);
-		}
+		locations[c]=(ULONG(c*16)<<16)|ClassicGlyphs::panelWidth(ch);
+		advances[c]=ClassicGlyphs::panelAdvance(ch,false);
+		keyAdvances[c]=ClassicGlyphs::panelAdvance(ch,true);
+		for (int y=0;y<5;++y) face[y][c]=ClassicGlyphs::panelRow(ch,y);
 	}
 	panelKeyFont=panelFont;
 	panelKeyFont.tf_CharSpace=keyAdvances;

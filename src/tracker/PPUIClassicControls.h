@@ -11,6 +11,7 @@
 #include "Slider.h"
 #include "Screen.h"
 #include "StaticText.h"
+#include "ListBox.h"
 #include "PPUIConfig.h"
 #include <algorithm>
 
@@ -147,17 +148,30 @@ inline char capital(char c) { return c>='a' && c<='z' ? c-'a'+'A' : c; }
 
 inline void caption(PPGraphicsAbstract &g,const PPString &text,PPPoint p,PPSize size,unsigned style)
 {
-	const int advance=style&U::Caption ? 6 : 8;
-	int left=p.x+std::max(style&U::ClassicBevel ? 2 : 0,(size.width-int(text.length())*advance)/2);
-	const int top=p.y+((style&U::AlignTop) ? 1 : (size.height-5)/2);
+	const bool button=style&U::ClassicBevel;
+	const bool proportional=style&U::Proportional;
+	const bool vertical=style&U::Vertical;
+	const int advance=(style&U::Tiny) ? 5 : style&U::Caption ? 6 : 8;
 	const char *label=text;
-	for (int k=0;label[k];++k,left+=advance) {
+	int width=0;
+	for (int k=0;label[k];++k)
+		width+=proportional ? ClassicGlyphs::panelAdvance(capital(label[k]),button) : advance;
+	if (vertical) width=advance;
+	// Narrow modifier labels advance five pixels with a six-pixel strike.
+	if (style&U::Tiny) ++width;
+	int left=p.x+(proportional && !button ? 0 : std::max(button ? 2 : 0,(size.width-width)/2));
+	int top=p.y+((style&U::AlignTop) ? 1 : (size.height-(vertical ? 5*int(text.length()) : 5))/2);
+	for (int k=0;label[k];++k) {
 		const char ch=(style&U::ClassicCaption) && label[k]=='v' ? 'v' : capital(label[k]);
+		const int ink=proportional ? ClassicGlyphs::panelWidth(ch) : advance;
 		for (int j=0;j<5;++j) {
-			const auto bits=advance==6 ? ClassicGlyphs::narrowRow(ch,j) : ClassicGlyphs::captionRow(ch,j)<<9;
-			for (int i=0;i<advance;++i)
+			const auto bits=proportional ? ClassicGlyphs::panelRow(ch,j) :
+			                advance<=6 ? ClassicGlyphs::narrowRow(ch,j) : ClassicGlyphs::captionRow(ch,j)<<9;
+			for (int i=0;i<ink;++i)
 				if (bits&(0x8000>>i)) g.setPixel(left+i,top+j);
 		}
+		if (vertical) top+=5;
+		else left+=proportional ? ClassicGlyphs::panelAdvance(ch,button) : advance;
 	}
 }
 
@@ -173,23 +187,46 @@ public:
 	{
 		if (!isVisible()) return;
 		g->setRect(location.x,location.y,location.x+bounds.width,location.y+bounds.height);
+		if (style&U::RaisedFrame) bevel(*g,location,bounds,false);
 		g->setColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
 		if (style&U::CenterText) {
 			auto *face=PPFont::getFixedFace8x8("IDC-Topaz2.0");
 			if (!face || int(face->getStrWidth(getText()))>bounds.width) face=PPFont::getFont(PPFont::FONT_TINY);
 			g->setFont(face);
 			g->drawString(getText(),location.x+(bounds.width-int(face->getStrWidth(getText())))/2,
-			              location.y+(bounds.height-int(face->getCharHeight()))/2);
+			              location.y+((style&U::RaisedFrame) ? 1 : (bounds.height-int(face->getCharHeight()))/2));
 		} else caption(*g,getText(),location,bounds,style);
+	}
+};
+
+// Keep the normal editable field and its caret while typing.
+class Entry final : public PPListBox
+{
+public:
+	Entry(int id,PPScreen *screen,EventListenerInterface *events,const U::Item &item)
+		:PPListBox(id,screen,events,PPPoint(item.x,item.y),PPSize(item.width,item.height),false,true,false) {}
+	void paint(PPGraphicsAbstract *g) override
+	{
+		if (!isVisible()) return;
+		if (isEditing()) return PPListBox::paint(g);
+		g->setRect(location.x,location.y,location.x+size.width,location.y+size.height);
+		g->setColor(TrackerConfig::colorThemeMain);
+		g->fill();
+		bevel(*g,location,size,false);
+		g->setColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
+		g->setFont(getFont());
+		if (getNumItems()) g->drawString(getItem(0),location.x+2,location.y+size.height-1-getFont()->getCharHeight());
 	}
 };
 
 class Button final : public PPButton
 {
 	unsigned style;
+	int symbol;
 public:
 	Button(int id,PPScreen *screen,EventListenerInterface *events,const U::Item &item)
-		:PPButton(id,screen,events,PPPoint(item.x,item.y),PPSize(item.width,item.height),false),style(item.style) {}
+		:PPButton(id,screen,events,PPPoint(item.x,item.y),PPSize(item.width,item.height),false),style(item.style),
+		 symbol(item.id-TrackerActions::AuditionRow) {}
 
 	void paint(PPGraphicsAbstract *g) override
 	{
@@ -200,11 +237,27 @@ public:
 		g->setRect(x,y,x+w,y+h);
 		const auto &shadow=TrackerConfig::colorPatternEditorCursorLine;
 		const auto &face=row ? TrackerConfig::colorThemeMain : *getColor();
-		g->setColor(!isEnabled() || (row && active) ? shadow : active ? TrackerConfig::colorPatternEditorBackground : face);
+		// Absent tracks retain their number under the disabled pattern.
+		const bool stippled=!isEnabled() && (style&U::ClassicDigits);
+		if (style&U::Padded) {
+			g->setColor(TrackerConfig::colorPatternEditorBackground);
+			g->fill();
+			g->setRect(x+2,y+1,x+w-2,y+h-1);
+		}
+		if (stippled) g->setColor(face);
+		else if (!isEnabled() || (row && active)) g->setColor(shadow);
+		else g->setColor(active ? TrackerConfig::colorPatternEditorBackground : face);
 		g->fill();
-		if (!row) bevel(*g,location,size,false);
+		if (style&U::Padded) bevel(*g,PPPoint(x+2,y+1),PPSize(w-4,h-2),false);
+		else if (!row) bevel(*g,location,size,style&U::InsetFrame);
 		g->setColor(row || active ? TrackerConfig::colorPatternEditorNote : *getTextColor());
-		if (style&U::MusicIcon) {
+		if (style&U::AdvanceIcon) {
+			for (int j=0;j<7;++j) {
+				const auto bits=ClassicGlyphs::advanceRow(symbol,j);
+				for (int i=0;i<18;++i)
+					if (bits&(0x80000000UL>>i)) g->setPixel(x+(w-18)/2+i,y+(h-7)/2+j);
+			}
+		} else if (style&U::MusicIcon) {
 			for (int k=0;k<4;++k)
 				for (int j=0;j<7;++j)
 					for (int i=0;i<10;++i)
@@ -221,13 +274,19 @@ public:
 		} else if (getText().length()) {
 			int width=getFont()->getStrWidth(getText());
 			int left=x+((style&U::AlignRight) ? w-width : (w-width)/2);
-			int top=y+std::max(row ? 0 : 1,(h-int(getFont()->getCharHeight()))/2);
+			int top=y+((style&U::InsetFrame) ? 1 : std::max(row ? 0 : 1,(h-int(getFont()->getCharHeight()))/2));
 			g->setFont(getFont());
 			const char *label=getText();
 			for (int i=0;label[i];++i,left+=getFont()->getCharWidth()) {
 				g->drawChar(capital(label[i]),left,top);
 				if (style&U::Bold) g->drawChar(capital(label[i]),left+1,top);
 			}
+		}
+		if (stippled) {
+			g->setColor(shadow);
+			for (int j=y+1;j<y+h-1;++j)
+				for (int i=x+2;i<x+w-2;++i)
+					if ((i&3)==1+2*(j&1)) g->setPixel(i,j);
 		}
 	}
 };

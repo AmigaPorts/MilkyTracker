@@ -25,38 +25,8 @@ class EditPanel
 		symbols.tf_CharLoc=locations;
 		symbols.tf_Modulo=sizeof(bits[0]);
 		for (int i=0;i<8;++i) locations[i]=(ULONG(i*32)<<16)|18;
-		for (int y=0;y<7;++y) {
-			int d=y<4?3-y:y-3;
-			unsigned horn=d==3?7:d==2?27:51;
-			unsigned box=d==0?51:d==1?63:0;
-			unsigned waves=y%3==1?25:y%3==2?6:0;
-			bits[y][0]=(box<<24) | (horn<<20) | (waves<<14);
-			if (y>=2 && y<=5) {
-				UWORD triangle=((1<<(2+4*(y-2)))-1)<<(7-2*(y-2));
-				bits[y][1]=ULONG(triangle)<<14;
-				bits[7-y][2]=bits[y][1];
-			}
-			unsigned left=255>>(2*d), right=(255<<(2*d))&255;
-			bits[y][3]=(right*257)<<14;
-			bits[y][4]=(left*257)<<15;
-			bits[y][5]=right<<18;
-			bits[y][6]=left<<19;
-		}
-	}
-
-	Object *track(int i)
-	{
-		static const char *names[]={"0","1","2","3","4","5","6","7",
-		                            "8","9","A","B","C","D","E","F"};
-		tracks[i]=key(Action(Mute0+i),names[i]);
-		return tracks[i];
-	}
-
-	Object *octave(int i)
-	{
-		static const char *names[]={"1","2","3","4","5","6","7","8","9"};
-		octaves[i]=key(Action(EditOctave1+i),names[i],0,0,&small);
-		return octaves[i];
+		for (int y=0;y<7;++y)
+			for (int i=0;i<7;++i) bits[y][i]=ClassicGlyphs::advanceRow(i,y);
 	}
 
 	Object *direction(int i)
@@ -89,11 +59,11 @@ public:
 			MUIA_Background,MUII_FILL,Child,(ULONG)editingKey,TAG_DONE);
 		return nativeMEDPage(panel,EditPage,[&](const TrackerUI::Item &item)->Object * {
 			const auto action=Action(item.id);
-			if (action==None) return item.style==TrackerUI::Compact ? field(item.text,0,false,false,&captionFont) : caption(item.text);
+			if (action==None) return item.style&TrackerUI::Proportional ? caption(item.text) : field(item.text,0,false,false,&captionFont);
 			if (action==ClearProgram) return key(action,"C\nL\nR",0,0,&small);
-			if (action>=Mute0 && action<Mute0+16) return track(action-Mute0);
-			if (action>=EditOctave1 && action<EditOctave1+9) return octave(action-EditOctave1);
-			if (action>=AuditionRow && action<AuditionRow+7) return direction(action-AuditionRow);
+			if (action>=Mute0 && action<Mute0+16) return tracks[action-Mute0]=key(action,item.text);
+			if (action>=EditOctave1 && action<=EditOctave9) return octaves[action-EditOctave1]=key(action,item.text,0,0,&small);
+			if (item.style&TrackerUI::AdvanceIcon) return direction(action-AuditionRow);
 			switch (action) {
 			case TracksOn: return key(action,item.text,0,0,&captionFont);
 			case TracksOff: return key(action,item.text,0,0,&captionFont);

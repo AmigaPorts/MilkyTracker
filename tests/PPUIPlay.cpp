@@ -269,6 +269,25 @@ int main()
 		commands.base=0x20000+(i-PlayPage)*0x1000;
 		PPUIMEDPage page(&screen,host,&commands,Action(i),commands.base);
 		screen.paint();
+		if (i==EditPage) {
+			// The nine touching octave buttons each own a 17 x 12 bevel.
+			for (int k=0;k<9;++k) {
+				const int x=68+17*k;
+				CHECK(display.pixel(x,40)==shadow && display.pixel(x+1,40)==light);
+				CHECK(display.pixel(x+15,51)==shadow && display.pixel(x+16,51)==light);
+				click(x+8,46);
+				CHECK(commands.action==EditOctave1+k);
+			}
+			CHECK(display.pixel(276,29)==light && display.pixel(277,29)==shadow);
+			CHECK(display.pixel(378,39)==TrackerConfig::colorPatternEditorBackground);
+			CHECK(display.pixel(380,40)==shadow && display.pixel(381,40)==light);
+			CHECK(display.pixel(422,51)==shadow && display.pixel(423,51)==light);
+			// The up and down arrows share the same 14-pixel base.
+			for (int x=73;x<87;++x) {
+				CHECK(display.pixel(x,59)==arrowInk);
+				CHECK(display.pixel(x+23,56)==arrowInk);
+			}
+		}
 		for (const auto &hit:hits) if (hit.page==i) {
 			commands.action=None;
 			click(hit.x,hit.y);

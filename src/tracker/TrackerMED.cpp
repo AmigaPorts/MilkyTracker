@@ -549,7 +549,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private DialogResponder
 			for (int i=0;i<7;++i) p.select(AuditionRow+i,advance.selected(i));
 			for (int i=0;i<16;++i) {
 				p.find(Mute0+i)->enable(bank+i<h.channum);
-				p.select(Mute0+i,!(muted&(1u<<i)));
+				p.select(Mute0+i,bank+i<h.channum && !(muted&(1u<<i)));
 			}
 			for (int i=0;i<9;++i) p.select(EditOctave1+i,view.octave==i+1);
 			p.select(ToggleEntry,view.entry);
@@ -969,7 +969,6 @@ public:
 	}
 	explicit MEDPanel(Tracker &t):tracker(t),ui(t.screen,this,base,&TrackerConfig::colorThemeMain),browser(t.screen,this)
 	{
-		advance.map2=true;
 		preferences(false);
 		buildMEDEditorLayout(ui,t.screen->getWidth(),MILKYTRACKER_VERSION_STRING);
 		root=t.screen->getControlByID(base+EditorPanel);

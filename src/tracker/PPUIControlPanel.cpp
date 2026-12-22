@@ -9,6 +9,7 @@
 #include "Seperator.h"
 #include "PPUIConfig.h"
 #include "Font.h"
+#include <algorithm>
 #include <cassert>
 
 PPUIControlPanel::PPUIControlPanel(PPScreen *s,EventListenerInterface *events,int base,const PPColor *color)
@@ -22,7 +23,8 @@ void PPUIControlPanel::create(const Item &item)
 	const PPPoint p(item.x,item.y);
 	const PPSize size(item.width,item.height);
 	PPFont *font=nullptr;
-	if (item.style&ClassicDigits || (item.kind==Button && (item.style&ClassicBevel))) font=PPFont::getFixedFace8x8("IDC-Topaz2.0");
+	if (item.style&ClassicDigits || ((item.kind==Button || item.kind==Entry) && (item.style&ClassicBevel)))
+		font=PPFont::getFixedFace8x8("IDC-Topaz2.0");
 	else if (item.style&(Compact|Caption|Tiny)) font=PPFont::getFont(PPFont::FONT_TINY);
 	PPControl *control=nullptr;
 	switch (item.kind) {
@@ -36,11 +38,14 @@ void PPUIControlPanel::create(const Item &item)
 		return;
 	}
 	case Entry: {
-		auto *field=new PPListBox(id,screen,listener,p,size,false,true,false);
-		field->setFont(PPFont::getFont(PPFont::FONT_TINY));
+		PPListBox *field=item.style&ClassicBevel ? new PPUIClassic::Entry(id,screen,listener,item) :
+			new PPListBox(id,screen,listener,p,size,false,true,false);
+		field->setFont(font ? font : PPFont::getFont(PPFont::FONT_TINY));
 		field->showSelection(false);
 		field->setSingleButtonClickEdit(true);
-		field->setMaxEditSize(item.width/4);
+		// Leave room for the caret inside the classic field's two-pixel borders.
+		const int columns=(item.width-4)/int(field->getFont()->getCharWidth());
+		field->setMaxEditSize(item.style&ClassicBevel ? std::max(1,columns-1) : item.width/4);
 		field->addItem(item.text);
 		control=field;
 		break;

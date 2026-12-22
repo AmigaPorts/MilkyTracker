@@ -42,8 +42,12 @@ highlights in tracker code. Native MUI and desktop PPUI share the
 [sequence commands](../src/tracker/MEDPageState.cpp) and the status strip.
 The Fairlight test compared the 640×64 PLAY toolbar in Linux PPUI and
 68040 MUI in FS-UAE. With matching octave and spacing, all pixels matched
-by colour role in 49 states, including all 32 tick settings. The test
-used native bitplanes and the PPUI framebuffer. It covers the toolbar
+by colour role in 49 states, including all 32 tick settings. EDIT matched
+in 41 comparisons covering octave pairs, advance directions, keypad
+modes, program keys, track switches, entry and spacing. Both backends
+use the [same octave rules](../src/tracker/MEDShortcuts.h) for samples
+and MIDI instruments. The tests compared native bitplanes with the
+PPUI framebuffer. They cover the toolbar
 below the title, excluding the desktop shortcut rows. The [desktop preview](Amiga.md#octamed-controls-in-desktop-ppui)
 is available under **Config → Layout → Global → OctaMED layout**. At 640 pixels
 wide, click the right arrow next to Layout to show Global. A [PPUI test](../tests/PPUIPlay.cpp)

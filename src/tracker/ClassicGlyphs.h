@@ -57,5 +57,79 @@ inline unsigned short narrowRow(char ch,int y)
 	unsigned bits=captionRow(ch,y)<<9;
 	return (bits&0xc000)|((bits&0x1000)<<1)|((bits&0x600)<<2);
 }
+
+// EDIT uses proportional captions and slightly tighter button labels.
+// Keep the strike and spacing identical in the MUI TextFont and PPUI.
+inline int panelWidth(char ch)
+{
+	int width=6;
+	if (ch=='N' || ch=='M' || ch=='W') width=7;
+	if (ch=='C' || ch=='E' || ch=='L' || ch=='F') width=5;
+	if (ch=='0' || ch=='5') width=5;
+	if (ch=='=' || ch=='1') width=4;
+	if (ch=='I' || ch==':' || ch=='.' || ch==' ') width=2;
+	return width;
+}
+
+inline int panelAdvance(char ch,bool button)
+{
+	return ch==' ' ? 2 : panelWidth(ch)+(button || ch=='S' ? 1:2);
+}
+
+inline unsigned short panelRow(char ch,int y)
+{
+	const int width=panelWidth(ch);
+	const unsigned src=captionRow(ch,y);
+	unsigned ink=width==7?src:width==5?((src>>2)&24)|(src&7):((src>>1)&56)|(src&7);
+	switch (ch) {
+	case 'M': ink=y==1?0x77:y==2?0x6b:0x63; break;
+	case '0': ink=y==0 || y==4?14:27; break;
+	case '1': ink=y==1?14:y==4?15:6; break;
+	case '5': ink=y==0?31:y==1?24:y==3?3:30; break;
+	case '-': ink=y==2?63:0; break;
+	case 'S': ink=y==0 || y==2?30:y==1?48:y==3?3:62; break;
+	case 'W': ink=0x63 | (y==2?8:y==3?20:0); break;
+	case '>': ink=y==2?63:y&1?60:48; break;
+	case 'N': ink=0x63 | (0x20>>y); break;
+	case '/': ink=3u<<y; break;
+	case '=': ink=y&1?15:0; break;
+	case 'T': ink=y?12:63; break;
+	case 'V': ink=y<3?51:y==3?30:12; break;
+	case 'R': ink=y==0 || y==2?62:51; break;
+	case 'D': ink=y==0 || y==4?62:51; break;
+	case 'K': ink=y==2?60:y==1 || y==3?54:51; break;
+	case 'Y': ink=y<2?51:y==2?30:12; break;
+	case 'I': ink=3; break;
+	case ':': ink=y&1?3:0; break;
+	case '.': ink=y==4?3:0; break;
+	}
+	return ink<<(16-width);
+}
+
+// Native glyph positions are left-aligned in 32-bit words. Each of the
+// seven EDIT icons uses the top 18 bits and has a seven-line baseline.
+inline unsigned long advanceRow(int symbol,int y)
+{
+	const int d=y<4?3-y:y-3;
+	const unsigned left=255>>(2*d), right=(255<<(2*d))&255;
+	switch (symbol) {
+	case 0: {
+		const unsigned horn=d==3?7:d==2?27:51;
+		const unsigned box=d==0?51:d==1?63:0;
+		const unsigned waves=y%3==1?25:y%3==2?6:0;
+		return (box<<24) | (horn<<20) | (waves<<14);
+	}
+	case 1: case 2: {
+		const int row=(symbol==1 ? y : 7-y)-2;
+		if (row<0 || row>3) return 0;
+		return ((1UL<<(2+4*row))-1)<<(21-2*row);
+	}
+	case 3: return (right*257)<<14;
+	case 4: return (left*257)<<15;
+	case 5: return right<<18;
+	case 6: return left<<19;
+	default: return 0;
+	}
+}
 }
 #endif
