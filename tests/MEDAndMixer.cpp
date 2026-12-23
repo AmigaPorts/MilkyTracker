@@ -772,12 +772,22 @@ void testBlockEditor()
 	auto &p=m.phead[0];
 	CHECK(changeRows(p,Resize,0,64));
 	m.clearHighlights(0);
+	// Toggling the only mark in one word must preserve the next word.
+	for (unsigned r:{31u,32u,31u}) highlight(m,0,r,64);
+	CHECK(!m.highlighted(0,31) && m.highlighted(0,32));
+	highlight(m,0,32,64);
+	CHECK(m.medHighlights[0].empty());
+	const char *out="milkyplay-block.med";
+	reserveOutput(out);
+	CHECK(m.saveMEDModule(out)==MP_OK);
+	XModule unmarked;
+	CHECK(unmarked.loadModule(out)==MP_OK && unmarked.medHighlights.empty());
+	std::remove(out);
 	highlight(m,0,0,4);
 	highlight(m,0,0,8);
 	highlight(m,0,31,64);
 	highlight(m,0,63,64);
 	CHECK(!m.highlighted(0,0) && m.highlighted(0,4) && !m.highlighted(0,32));
-	const char *out="milkyplay-block.med";
 	reserveOutput(out);
 	CHECK(m.saveMEDModule(out)==MP_OK);
 	XModule copy;
@@ -3734,7 +3744,7 @@ static void checkMEDShortcuts()
 	CHECK(MEDKeys::spaceKey(false,false,1)==Stop && MEDKeys::spaceKey(true,true,1)==Stop);
 	CHECK(lookup(0x46,0,true)==EraseNote && lookup(0x46,1,true)==EraseCell);
 	CHECK(lookup(0x41,0,true)==DeleteCell && lookup(0x41,2,true)==InsertCell);
-	CHECK(lookup(0x42,0,true)==MarkRow && lookup(0x42,0,false)==None);
+	CHECK(lookup(0x42,0,true)==MarkRow && lookup(0x42,0,false)==MarkRow);
 	CHECK(lookup(0x41,16,true)==DeleteTrack && lookup(0x41,17,true)==InsertTrack);
 	CHECK(lookup(0x40,0,true)==Stop);
 	CHECK(lookup(0x40,2,true)==ContinueSong);

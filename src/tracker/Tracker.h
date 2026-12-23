@@ -302,6 +302,7 @@ private:
 	std::unique_ptr<MEDPageState> medCommands;
 	MEDPageState &medState();
 	unsigned medCommandHeld=0x7f;
+	bool medMarkHeld=false;
 	bool editingMEDField() const;
 	int chordTrack(int source,bool pressed);
 	void setChordMode(bool enabled);

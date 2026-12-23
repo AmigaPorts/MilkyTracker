@@ -630,6 +630,15 @@ void PatternEditorControl::paint(PPGraphicsAbstract* g)
 		else
 			PatternTools::convertToDec(name, myMod(row, pattern->rows), properties.prospective ? 3 : PatternTools::getDecNumDigits(pattern->rows-1));
 		
+		// A prospective row belongs to its own block, even when the
+		// same pattern occurs more than once in the order list.
+		if (module && !module->medHighlights.empty() && module->highlighted(pattern-module->phead,row))
+		{
+			const pp_int32 right=px+getRowCountWidth();
+			for (pp_int32 k=0;k<(pp_int32)font->getCharHeight();++k)
+				g->drawHLine(px,right,py+k);
+			g->setColor(bgColor);
+		}
 		g->drawString(name, px, py);
 
 		for (j = startPos; j < numVisibleChannels; j++)

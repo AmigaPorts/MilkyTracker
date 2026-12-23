@@ -594,7 +594,7 @@ before cutting or pasting.
 | Del, Shift-Del | Clear the note and instrument or erase the entire cell, including all effects |
 | Backspace, Shift-Backspace | Shift the current track up or down one row from the cursor. The cursor stays in place |
 | Alt-Backspace, Shift-Alt-Backspace | Delete or insert a track at the cursor |
-| Tab | Toggle the current row highlight in the classic layout |
+| Tab | Toggle the current row mark in either pattern layout. The standard grid inverts the row number. MED files preserve these marks |
 | Amiga-I | Focus the current name on INSTR or in the standard instrument editor |
 | Shift-Amiga-I | Clear the name immediately and focus it for typing. The sample and loop settings stay intact |
 | Amiga-R | Focus loop start (REP) while INSTR or the standard instrument fields are open. Shift-Amiga-R does the same |

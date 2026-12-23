@@ -1058,6 +1058,10 @@ int main()
 	CHECK(medRawKey(VK_DECIMAL,SC_KP_ENTER)==0x43 && medRawKey(VK_UNDEFINED,SC_KP_DECIMAL)==0x3c);
 	CHECK(medRawKey(0,SC_KP_LEFTPAREN)==0x5a && medRawKey(0,SC_KP_RIGHTPAREN)==0x5b);
 	CHECK(medRawKey(VK_RETURN,0)==0x44 && medRawKey('Q',SC_A)==0x20);
+	for (bool classic:{false,true}) {
+		CHECK(MEDKeys::lookup(medRawKey(VK_TAB,0),0,classic)==MarkRow);
+		CHECK(MEDKeys::lookup(medRawKey(VK_TAB,0),1,classic)==None);
+	}
 	CHECK(MEDKeys::lookup(medRawKey(VK_RETURN,0),1,true)==HoldChord);
 	CHECK(MEDKeys::lookup(medRawKey(VK_RETURN,0),1,false)==HoldChord);
 	CHECK(MEDKeys::lookup(medRawKey('A',SC_A),0,false)==HoldNote);

@@ -46,7 +46,7 @@ namespace MUIInterface
 		EditView editing;
 		InstrumentView details;
 		char title[24], rows[ClassicGrid::Rows][16][10];
-		bool highlighted[ClassicGrid::Rows];
+		bool highlighted[GridRows];
 		int factor;
 		ClassicMeters meters;
 		int firstTrack, tracks, row, levels[16], rowCount, instruments, cursor;

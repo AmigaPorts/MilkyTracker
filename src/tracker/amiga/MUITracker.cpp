@@ -1119,10 +1119,6 @@ class Session : private MEDPageState
 			} else strcpy(e.contents,program.key().empty()?"--- 00000":"  Range  ");
 			if (e.alpha) strcpy(e.contents," A - V  ");
 		}
-		if (classic) for (int i=0;i<ClassicGrid::Rows;++i) {
-			int r=view.row+i-ClassicGrid::Center;
-			view.highlighted[i]=r>=0 && r<p.rows && m.highlighted(view.block,r);
-		}
 		if (isClassic()) {
 			for (int i=0;i<16;++i) {
 				const int c=(firstTrack&~15)+i;
@@ -1177,8 +1173,14 @@ class Session : private MEDPageState
 		if (classic) view.details=instrumentDetails(editor.get());
 		for (char *name : {view.title,view.instrument})
 			for (; *name; ++name) if ((unsigned char)*name<32) *name=' ';
+		const int firstRow=view.row-(classic ? ClassicGrid::Center : visibleRows/2);
+		// Marks can change independently of the cached note strings.
+		if (gridVisible) for (int i=0;i<visibleRows;++i) {
+			const int r=firstRow+i;
+			view.highlighted[i]=r>=0 && r<p.rows && m.highlighted(view.block,r);
+		}
 		for (int i=retained;gridVisible && i<visibleRows;++i) {
-			int r=view.row+i-(classic?ClassicGrid::Center:gridRows()/2);
+			int r=firstRow+i;
 			char *line=view.lines[i];
 			if (!classic) memset(line,' ',80);
 			if (r<0 || r>=p.rows || !p.patternData) continue;

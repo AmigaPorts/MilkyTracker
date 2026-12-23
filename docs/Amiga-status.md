@@ -186,8 +186,12 @@ in PPUI and native MUI with OctaMED shortcuts. Delete in the note field
 clears the instrument too, preventing a stray hold. Shift-Delete clears
 every effect column. The Linux PPUI and 68040 FS-UAE checks covered
 SPACE=DEL, shifting cells and tracks with Backspace combinations, and
-toggling highlights with Tab. PPUI also saved and reopened a MED with
-a highlight on row 33.
+toggling highlights with Tab. Standard PPUI and native MUI show marked
+row numbers in reverse video, including marks loaded from MED files.
+PPUI saved and reopened a MED with a mark on row 33. Native MUI kept
+the mark on the same row while scrolling in 320×240, 640×480 and a
+two-plane Workbench window. Toggling the last mark off removes the
+optional mask from MED export.
 
 **Pattern fields** in the classic layout with OctaMED shortcuts use
 [shared navigation](../src/tracker/MEDKeyEditor.h) and

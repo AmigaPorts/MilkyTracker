@@ -843,7 +843,7 @@ void draw(const View &view)
 		// In MED mode Tab marks a line. MUI processes gadget traversal
 		// independently of the raw-key handler and would also move focus.
 		ULONG disabled=medKeys ? MUIKEYF_WINDOW_CLOSE : 0;
-		if (classic && medKeys) disabled|=MUIKEYF_GADGET_NEXT;
+		if (medKeys) disabled|=MUIKEYF_GADGET_NEXT;
 		if (classic && ptKeys) disabled|=MUIKEYF_GADGET_NEXT|MUIKEYF_GADGET_PREV;
 		SetAttrs(window,MUIA_Window_DisableKeys,disabled,TAG_DONE);
 	}

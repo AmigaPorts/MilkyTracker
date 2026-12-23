@@ -198,6 +198,8 @@ void Tracker::processShortcuts(PPEvent* event)
 	const bool physical=moduleEditor && !forwardingMidi && event->getDataSize()>=4 &&
 	                    (event->getID()==eKeyDown || event->getID()==eKeyUp);
 	const unsigned scan=physical ? static_cast<const pp_uint16 *>(event->getDataPtr())[1] : 256;
+	if (medMarkHeld && !forwardingMidi && event->getID()==eKeyUp && event->getDataSize()>=2 &&
+	    *static_cast<const pp_uint16 *>(event->getDataPtr())==VK_TAB) medMarkHeld=false;
 	if (medCommandHeld!=0x7f && !forwardingMidi && event->getID()==eKeyUp && event->getDataSize()>=2) {
 		const auto key=*static_cast<const pp_uint16 *>(event->getDataPtr());
 		if (key==VK_CONTROL || medTypingKey(key,scan)==medCommandHeld) medCommandHeld=0x7f;
@@ -1057,7 +1059,15 @@ bool Tracker::processMEDShortcut(PPEvent *event)
 		return medAction(command);
 	}
 	const unsigned raw=medRawKey(key,scan);
-	if (raw==0x7f || (key==VK_TAB && (!medLayout || mod || !getPatternEditorControl()->isVisible()))) return false;
+	if (raw==0x7f) return false;
+	if (key==VK_TAB) {
+		auto *grid=getPatternEditorControl();
+		if (mod || !grid->isVisible() || (!medLayout && !grid->gotFocus())) return false;
+		// Native MUI filters repeat events. Desktop keydown repeats until
+		// release, which would otherwise keep toggling the same mark.
+		if (medMarkHeld) return true;
+		medMarkHeld=true;
+	}
 	// In the data fields A is a digit. Keep it out of the note handler.
 	if (raw==0x20 || raw==0x44) {
 		auto *grid=getPatternEditorControl();

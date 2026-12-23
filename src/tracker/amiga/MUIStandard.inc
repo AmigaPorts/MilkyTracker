@@ -632,7 +632,8 @@ static void paintNormal(const View &v,bool all)
 		    memcmp(v.trace[c],last.trace[c],sizeof(v.trace[c])))
 			MUI_Redraw(normal.find(ScopeButton+c),all?MADF_DRAWOBJECT:MADF_DRAWUPDATE);
 	if (all || v.entry!=last.entry || v.firstTrack!=last.firstTrack || v.tracks!=last.tracks ||
-	    v.cursor!=last.cursor || v.row!=last.row || memcmp(v.lines,last.lines,sizeof(v.lines)))
+	    v.cursor!=last.cursor || v.row!=last.row || memcmp(v.highlighted,last.highlighted,sizeof(v.highlighted)) ||
+	    memcmp(v.lines,last.lines,sizeof(v.lines)))
 		MUI_Redraw(normal.find(PATTERN_EDITOR),all?MADF_DRAWOBJECT:MADF_DRAWUPDATE);
 	last=v;
 }
@@ -676,11 +677,14 @@ static void paintPattern(RastPort &rp,const View &v,const View &last,bool all)
 			int y=base+r*8;
 			if (y+8<=0 || y>=bottom) continue;
 			bool selection=r==center && (v.cursor!=last.cursor || v.entry!=last.entry);
-			if (!rebuild && !selection && !memcmp(v.lines[r],last.lines[r],80)) continue;
+			if (!rebuild && !selection && v.highlighted[r]==last.highlighted[r] &&
+			    !memcmp(v.lines[r],last.lines[r],80)) continue;
 			SetAPen(&rp,pen(r==center?1:2));
 			SetBPen(&rp,pen(r==center?2:1));
 			Move(&rp,left,y+baseline);
+			if (v.highlighted[r]) SetDrMd(&rp,JAM2|INVERSVID);
 			Text(&rp,v.lines[r],GridLeft);
+			if (v.highlighted[r]) SetDrMd(&rp,JAM2);
 			for (int c=0;c<gridTracks() && v.firstTrack+c<v.tracks;++c) {
 				int x=GridLeft+1+c*GridStride;
 				if (!rebuild && !selection &&
@@ -728,16 +732,24 @@ static void paintPattern(RastPort &rp,const View &v,const View &last,bool all)
 	if (!rebuild && delta && delta>-gridRows() && delta<gridRows()) {
 		int from=std::max(delta,0),to=std::max(-delta,0);
 		int rows=gridRows()-from-to;
-		if (!memcmp(v.lines+to,last.lines+from,rows*sizeof(v.lines[0]))) {
+		if (!memcmp(v.highlighted+to,last.highlighted+from,rows*sizeof(bool)) &&
+		    !memcmp(v.lines+to,last.lines+from,rows*sizeof(v.lines[0]))) {
 			ClipBlit(&rp,0,gridStart()+from*8,&rp,0,gridStart()+to*8,width,rows*8,0xc0);
 			if (delta>0) first=rows;
 			else end=to;
 		}
 	}
 	for (int r=first;r<end;++r) {
-		if (!rebuild && !memcmp(v.lines[r],last.lines[r],80)) continue;
+		if (!rebuild && v.highlighted[r]==last.highlighted[r] && !memcmp(v.lines[r],last.lines[r],80)) continue;
 		Move(&rp,0,gridStart()+8*r+baseline);
-		Text(&rp,v.lines[r],chars);
+		if (v.highlighted[r]) {
+			// Invert just the number in the scrolling glyph plane. Keep
+			// the cursor stripe and dividers in the lower planes intact.
+			SetDrMd(&rp,JAM2|INVERSVID);
+			Text(&rp,v.lines[r],GridLeft);
+			SetDrMd(&rp,JAM2);
+			Text(&rp,v.lines[r]+GridLeft,chars-GridLeft);
+		} else Text(&rp,v.lines[r],chars);
 	}
 }
 }

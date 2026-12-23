@@ -32,6 +32,10 @@ inline void highlight(XModule &m,unsigned index,unsigned start,unsigned interval
 	auto &mask=m.medHighlights[index];
 	mask.resize((rows+31)/32);
 	for (unsigned r=start;r<rows;r+=interval) mask[r/32]^=mp_uint32(1)<<(r%32);
+	// V4 hunk 6+$293a calls +$28a6 when a word becomes zero. Drop
+	// the optional BlockInfo mask only if the other words are empty too.
+	if (!mask[start/32] && std::none_of(mask.begin(),mask.end(),[](mp_uint32 word) { return word!=0; }))
+		XModule::MEDMask().swap(mask);
 }
 
 class Clipboard

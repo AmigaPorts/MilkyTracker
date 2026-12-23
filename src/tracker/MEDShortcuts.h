@@ -213,7 +213,8 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 		switch (code) {
 		case 0x00: return AutoSpace;
 		case 0x41: return DeleteCell;
-		case 0x42: return classic ? MarkRow : None;
+		// Hunk 16+$125a passes the current block and row to 6+$28f6.
+		case 0x42: return MarkRow;
 		case 0x45: return ToggleEntry;
 		case 0x46: return EraseNote;
 		case 0x4c: return CursorUp;
