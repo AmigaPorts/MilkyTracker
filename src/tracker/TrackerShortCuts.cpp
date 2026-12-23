@@ -1030,8 +1030,9 @@ bool Tracker::processMEDShortcut(PPEvent *event)
 	if (!(mod&KeyModifierCTRL)) medCommandHeld=0x7f;
 	if (medCommandHeld!=0x7f && medCommandHeld==letter) return true;
 	const auto command=medCommandKey(letter,mod,medLayout);
-	if (command!=TrackerActions::None && (MEDNavigation::instrumentShortcut(command) ||
-	    (getPatternEditorControl()->isVisible() && (medLayout || getPatternEditorControl()->gotFocus())))) {
+	const bool global=command==TrackerActions::ResetMidiEffects || MEDNavigation::instrumentShortcut(command);
+	if (command!=TrackerActions::None && (global || (getPatternEditorControl()->isVisible() &&
+	    (medLayout || getPatternEditorControl()->gotFocus())))) {
 		// A repeated Cut would replace the buffer with an empty track.
 		medCommandHeld=letter;
 		return medAction(command);

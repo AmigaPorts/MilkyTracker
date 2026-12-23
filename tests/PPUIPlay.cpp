@@ -1080,6 +1080,10 @@ int main()
 	CHECK(medCommandKey(medTypingKey('O',0),KeyModifierCTRL|KeyModifierSHIFT)==RangeSlideVolume);
 	CHECK(medCommandKey(medTypingKey('T',0),KeyModifierCTRL)==RangeSlide1);
 	CHECK(medCommandKey(medTypingKey('T',0),KeyModifierCTRL|KeyModifierSHIFT)==RangeSlide2);
+	for (bool classic:{false,true}) {
+		CHECK(medCommandKey(medTypingKey(VK_SPACE,0),KeyModifierCTRL,classic)==PlayBlock);
+		CHECK(medCommandKey(medTypingKey(VK_SPACE,0),KeyModifierCTRL|KeyModifierSHIFT,classic)==ResetMidiEffects);
+	}
 	CHECK(medCommandKey(medTypingKey('P',0),KeyModifierCTRL)==Play);
 	CHECK(medCommandKey(medTypingKey('I',SC_I),KeyModifierCTRL,true)==FocusInstrumentName);
 	CHECK(medCommandKey(medTypingKey('I',0),KeyModifierCTRL|KeyModifierSHIFT,true)==ClearInstrumentName);

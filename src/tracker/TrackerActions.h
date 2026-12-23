@@ -105,7 +105,7 @@ namespace TrackerActions
 		PCMClear, PCMDelete, PCMCut, PCMCopy, PCMPaste, PCMReverse, PCMMix, PCMEcho, PCMVolume, PCMFilter, PCMBoost, PCMNoise,
 		PCMLoop, PCMLoopStart, PCMLoopEnd, PCMLoopDec, PCMLoopInc, PCMPrevZero, PCMNextZero, PCMLoopRange, PCMFromLoop,
 		PCMRetain, PCMBlank, PCMStartTake, PCMCancel, PCMFinish, PCMInputError, ArmTrack,
-		FocusInstrumentName, ClearInstrumentName, FocusLoopStart, Quit, Run,
+		FocusInstrumentName, ClearInstrumentName, FocusLoopStart, ResetMidiEffects, Quit, Run,
 		PlayPanel, SequencePanel, TempoPanel, TempoValue, LengthValue, EditorPanel, EditorTitle, EditorTempo, InstrumentValue,
 		OrderValue, BlockValue, EditorHelp, SongTitleValue,
 		TrackBank, MasterArrow, SelectedTrack, VolumeDivider, VolumeLogo,

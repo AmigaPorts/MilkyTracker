@@ -1439,6 +1439,7 @@ bool Tracker::medAction(Action action,int value)
 	case ClearInstrument: sectionInstruments->handleZapInstrument(); break;
 	case LoadInstrument: loadType(FileTypes::FileTypeSongAllInstruments); break;
 	case LoadSample: loadType(FileTypes::FileTypeSongAllSamples); break;
+	case ResetMidiEffects: medState().execute(doc,*playerController,action,0,false); break;
 	case Play: playerLogic->playSong(0,0); break;
 	case Stop: eventKeyDownBinding_Stop(); break;
 	case RecordBlock:

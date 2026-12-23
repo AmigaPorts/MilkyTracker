@@ -203,6 +203,7 @@ Two independent choices work in either desktop layout.
 * **Config → Misc. → Edit mode → OctaMED v4** selects the MED keyboard.
   Space stops, Shift+Space continues the song, Alt+Space continues the block,
   Shift+Alt+Space starts the song and Ctrl+Space plays the block.
+  Ctrl+Shift+Space [resets MIDI effects](#reset-midi-effects).
   Escape toggles entry. F1–F5 select octave pairs, F6–F10 jump to positions
   in the block. Shift+Up/Down selects blocks and Shift+Left/Right changes
   instruments. Unassigned keys retain the FastTracker editing bindings.
@@ -575,6 +576,7 @@ before cutting or pasting.
 | --- | --- |
 | Space, Shift-Space, Alt-Space | Stop, continue song, continue block |
 | Amiga-P or Shift-Alt-Space, Amiga-Space | Play song, play block |
+| Ctrl-Space in MUI, Ctrl-Shift-Space in PPUI | [Reset MIDI effects](#reset-midi-effects) on all 16 output channels |
 | Escape, key left of 1 | Toggle note entry, toggle row step between zero and the previous step |
 | F1–F5 | Select octave pairs 12 through 56 |
 | F6–F10 | Go to the start, quarter, middle, three quarters or final row of the block |
@@ -864,6 +866,19 @@ effect column uses W for 0E, J for 13, N for 17, S for 1C and Y for 10.
 the preset for the next note using that instrument, including on another
 track. Stop restores the saved preset for subsequent playback, releases
 held pedals and centers bends on affected channels.
+
+#### Reset MIDI effects
+
+With OctaMED shortcuts enabled, press **Ctrl-Space** in native MUI,
+**Ctrl-Shift-Space** in Linux PPUI or **left Command-Shift-Space** in
+macOS PPUI. Both layouts support this command. In PPUI, Ctrl-Space
+or left Command-Space still plays the block.
+
+The command centers pitch bend and sets modulation (CC 1) to zero on
+**all 16 channels of the selected output**, including channels shared
+with other applications. It leaves held notes, sustain and transport
+alone. The next note with a preset sends its program again, including
+any current 1Cxx override. The command needs an enabled MIDI output.
 
 #### Keyboard and MIDI input maps
 

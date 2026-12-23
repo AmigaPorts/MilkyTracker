@@ -168,6 +168,8 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 		}
 	}
 	if (code==0x40) {
+		// v4 hunk 16+$6ba checks Control before the transport modifiers.
+		if (mod&Control) return ResetMidiEffects;
 		switch (mod) {
 		case 0: return Stop;
 		case Shift: return ContinueSong;

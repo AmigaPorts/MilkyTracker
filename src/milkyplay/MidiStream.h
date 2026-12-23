@@ -31,7 +31,9 @@ class MidiStream
 	unsigned outputRate=0,frameRemainder=0;
 	bool projecting=false;
 	std::atomic<unsigned> cancelBefore{0};
-	enum { TimedEvent=3 };
+	enum { TimedEvent=3, ResetEffects=4 };
+	std::atomic<unsigned> resetRequested{0};
+	unsigned resetMessage=0,afterReset=0; // output consumer only
 	unsigned announced=0;
 	std::atomic<unsigned> writePos{0},readPos{0},pulses{0},lost{0};
 	void (*const wakeOutput)();
@@ -105,6 +107,19 @@ class MidiStream
 		// The consumer may have drained the previous batch meanwhile.
 		if (wakeOutput && readPos.load(std::memory_order_acquire)==w) wakeOutput();
 	}
+	// Hunk 41+$13c8 sends hunk 21+$6f0 on all 16 channels.
+	// Expand one slot on the output thread. Keep it occupied until
+	// the last message so pendingOutput and the wakeup stay accurate.
+	bool popReset(unsigned &msg)
+	{
+		const unsigned ch=resetMessage/2;
+		msg=(resetMessage&1) ? ((0xb0u+ch)<<24)|(1u<<16) : ((0xe0u+ch)<<24)|(64u<<8);
+		if (++resetMessage==32) {
+			resetMessage=0;
+			readPos.store(afterReset,std::memory_order_release);
+		}
+		return true;
+	}
 	void control(unsigned ch,unsigned number,unsigned value)
 	{
 		if (value>127) return;
@@ -155,6 +170,23 @@ public:
 	MidiStream(bool external,bool out,unsigned divide,void (*wake)()=nullptr,uint32_t (*now)()=nullptr) :
 		outputMicros(now),wakeOutput(wake),clockIn(external),output(out),divisor(out?divide:0) {}
 
+	// The UI never writes to the audio producer's queue. Service the
+	// request even when paused or waiting for the first external clock.
+	void requestEffectReset()
+	{
+		if (output) resetRequested.store(1);
+	}
+	void serviceEffectReset()
+	{
+		if (!resetRequested.load(std::memory_order_relaxed)) return;
+		// Leave the request pending if the output device is behind.
+		if (writePos.load(std::memory_order_relaxed)-readPos.load(std::memory_order_acquire)>=Capacity) return;
+		if (!resetRequested.exchange(0) || !output) return;
+		std::memset(bend,0,sizeof bend);
+		// Invalidate the sent programs. Keep the song's 1C overrides.
+		std::memset(preset,0,sizeof preset);
+		enqueue(ResetEffects);
+	}
 	void notifyOutput() const { if (wakeOutput) wakeOutput(); }
 	bool pendingOutput() const
 	{
@@ -163,11 +195,16 @@ public:
 	bool pop(unsigned &msg,bool allowDump=true,unsigned *waitUs=nullptr)
 	{
 		if (waitUs) *waitUs=0;
+		if (resetMessage) return popReset(msg);
 		unsigned r=readPos.load(std::memory_order_relaxed);
 		while (r!=writePos.load(std::memory_order_acquire)) {
 			msg=messages[r%Capacity];
 			// Only the application can dereference a song's message bank.
 			if (!allowDump && (msg>>24)==DumpRequest) return false;
+			if ((msg>>24)==ResetEffects) {
+				afterReset=r+1;
+				return popReset(msg);
+			}
 			if ((msg>>24)==TimedEvent) {
 				const uint32_t deadline=deadlines[r%Capacity];
 				const unsigned status=(msg>>16)&255;
@@ -179,10 +216,19 @@ public:
 				if (distance && distance<=Capacity) {
 					// A second take can finish before the first is drained.
 					unsigned stop=r;
-					while (stop!=end && messages[stop%Capacity]!=0xfc000000u) ++stop;
+					bool reset=false;
+					while (stop!=end && messages[stop%Capacity]!=0xfc000000u) {
+						if ((messages[stop%Capacity]>>24)==ResetEffects) reset=true;
+						++stop;
+					}
 					if (stop==end || int32_t(deadline-deadlines[stop%Capacity])>0) {
 						r=stop;
 						if (r!=end && (status==0xfa || status==0xfb)) ++r;
+						// Only the song events belong to the cancelled take.
+						if (reset) {
+							afterReset=r;
+							return popReset(msg);
+						}
 						readPos.store(r,std::memory_order_release);
 						continue;
 					}
@@ -450,6 +496,7 @@ public:
 	}
 	void configure(bool input,unsigned divide)
 	{
+		resetRequested=0;
 		clockIn=input;
 		inputPeriod=clockCount=0;
 		divisor=output ? divide : 0;

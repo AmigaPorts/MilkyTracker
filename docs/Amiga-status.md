@@ -352,6 +352,12 @@ CoreMIDI on macOS. CAMD and desktop ports share the note and transport
 handler, output queue handling and MED message dispatch. PPC support
 remains outstanding.
 
+- [Reset MIDI effects](Amiga.md#reset-midi-effects) works with OctaMED
+  shortcuts in both layouts. The emulated 68040 CAMD loopback captured
+  all 32 messages per reset in classic MUI with Paula and standard MUI
+  with AHI. Linux PPUI passed the same checks in both layouts. Queue
+  tests cover clock division, held notes, preset changes and a Stop
+  that cancels a future MIDI clock.
 - [CAMD](Amiga.md#camd-midi-on-amigaos-3x) handles notes and clock in both
   directions, transport, output division from 1 to 24, controllers, pitch
   bend, presets, SysEx capture, message banks and keyboard/MIDI maps.

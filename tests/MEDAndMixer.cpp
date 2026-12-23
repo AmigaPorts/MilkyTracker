@@ -2281,6 +2281,92 @@ void testMEDMidiEffects()
 	CHECK(!stream.pop(msg));
 }
 
+void testMidiEffectReset()
+{
+	MidiRoute routes[63]={};
+	routes[0]={3,8,0,0,false};
+	MidiStream stream(true,true,2);
+	unsigned msg;
+	auto expect=[&](unsigned word) { CHECK(stream.pop(msg,false) && msg==word); };
+	auto reset=[&]() {
+		for (unsigned ch=0;ch<16;++ch) {
+			expect(0xe0004000u+(ch<<24));
+			expect(0xb0010000u+(ch<<24));
+		}
+	};
+	stream.start();
+	stream.tick();
+	stream.changePreset(0,1,13);
+	stream.note(0,routes,1,49,255,false);
+	stream.medEffect(0,routes,3,1,true);
+	stream.medEffect(0,routes,4,50,true);
+	stream.medEffect(0,routes,0x0f,0xfa,true);
+	expect(0xfa000000);
+	expect(0xf8000000);
+	expect(0xc20c0000);
+	expect(0x923c7f00);
+	expect(0xe2404000);
+	expect(0xb2013200);
+	expect(0xb2407f00);
+	stream.requestEffectReset();
+	stream.requestEffectReset();
+	CHECK(!stream.pendingOutput());
+	stream.serviceEffectReset();
+	stream.serviceEffectReset();
+	stream.tick(); // divided clock phase survives
+	CHECK(stream.activeClock());
+	reset();
+	CHECK(!stream.pendingOutput());
+	stream.tick();
+	expect(0xf8000000);
+	// A relative bend starts at centre. Preset 13 is resent on the
+	// next note even though track 0 keeps sounding on that channel.
+	stream.medEffect(0,routes,1,1,false);
+	expect(0xe2084000);
+	stream.note(1,routes,1,50,255,false);
+	expect(0xc20c0000);
+	expect(0x923d7f00);
+	stream.stop();
+	expect(0xfc000000);
+	expect(0x823c0000);
+	expect(0x823d0000);
+	expect(0xb2400000);
+	expect(0xe2004000);
+	CHECK(!stream.pendingOutput());
+
+	// Queue pressure must neither split the reset nor force a Stop.
+	stream.start();
+	for (int i=0;i<510;++i) stream.tick();
+	stream.requestEffectReset();
+	stream.serviceEffectReset();
+	expect(0xfa000000);
+	stream.serviceEffectReset();
+	for (int i=0;i<255;++i) expect(0xf8000000);
+	reset();
+	CHECK(!stream.overflowed() && !stream.pendingOutput());
+	MidiStream disabled(false,false,0);
+	disabled.requestEffectReset();
+	disabled.output=true;
+	disabled.serviceEffectReset();
+	CHECK(!disabled.pendingOutput());
+
+	// Stop cancels future clock events but must preserve an explicit
+	// controller reset, even if it was queued behind a future pulse.
+	MidiStream timed(false,true,1,nullptr,[]() -> uint32_t { return 100; });
+	timed.start();
+	CHECK(timed.pop(msg) && msg==0xfa000000);
+	timed.tick(true,5000);
+	timed.requestEffectReset();
+	timed.serviceEffectReset();
+	timed.tick(true,6000);
+	timed.stop();
+	for (unsigned ch=0;ch<16;++ch) {
+		CHECK(timed.pop(msg) && msg==0xe0004000u+(ch<<24));
+		CHECK(timed.pop(msg) && msg==0xb0010000u+(ch<<24));
+	}
+	CHECK(timed.pop(msg) && msg==0xfc000000 && !timed.pendingOutput());
+}
+
 void testMEDChordEntry()
 {
 	MEDChordEntry chord;
@@ -3640,6 +3726,8 @@ static void checkMEDShortcuts()
 	CHECK(lookup(0x40,32,false)==ContinueBlock);
 	CHECK(lookup(0x40,17,false)==Play);
 	CHECK(lookup(0x40,64,true)==PlayBlock);
+	CHECK(lookup(0x40,8,true)==ResetMidiEffects && lookup(0x40,8,false)==ResetMidiEffects);
+	CHECK(lookup(0x40,9,true)==ResetMidiEffects && lookup(0xc0,8,true)==None);
 	CHECK(lookup(0x19,128,true)==Play);
 	CHECK(lookup(0x17,128,true)==FocusInstrumentName && lookup(0x17,65,true)==ClearInstrumentName);
 	CHECK(lookup(0x13,64,true)==FocusLoopStart && lookup(0x13,130,true)==FocusLoopStart);
@@ -3986,6 +4074,7 @@ int main(int argc, char **argv)
 	testExternalRowLoop();
 	testMEDMidiEffects();
 	testMEDInputMap();
+	testMidiEffectReset();
 	testMEDChordEntry();
 	testMEDMessageFile();
 	testMEDMidiCapture();

@@ -454,6 +454,7 @@ unsigned PlayerSTD::seekMidiRow(unsigned ticks,unsigned quarter)
 
 void PlayerSTD::mix(MixerProxy *proxy)
 {
+	if (midi) midi->serviceEffectReset();
 	if (midi && midi->timedOutput()) {
 		const bool hardware=proxy->getProcessingType()==MixerProxy::HardwareOut;
 		midi->beginOutputBuffer(proxy->outputTimeUs,getMixBufferSize(),hardware ? 0 : getMixFrequency(),

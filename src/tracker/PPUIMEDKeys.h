@@ -53,6 +53,7 @@ inline unsigned medRawKey(unsigned key,unsigned scan)
 // supply a virtual key, so fall back to the corresponding raw code.
 inline unsigned medTypingKey(unsigned key,unsigned scan)
 {
+	if (key==VK_SPACE) return 0x40;
 	if (scan>=SC_1 && scan<=SC_TICK) return 1+scan-SC_1;
 	if (scan>=SC_Q && scan<=SC_PLUS) return 0x10+scan-SC_Q;
 	if (scan>=SC_A && scan<=SC_AE) return 0x20+scan-SC_A;
@@ -63,11 +64,15 @@ inline unsigned medTypingKey(unsigned key,unsigned scan)
 }
 
 // PPUI supplies Control on Linux and Command on macOS. Translate
-// letters only, leaving Ctrl-A, F-keys and the keypad on their own maps.
+// letter commands and Space, leaving Ctrl-A, F-keys and the keypad on their own maps.
 inline TrackerActions::Action medCommandKey(unsigned raw,unsigned mod,bool classic=true)
 {
 	using namespace TrackerActions;
-	if (!(mod&KeyModifierCTRL) || (mod&KeyModifierALT) || raw<0x10 || raw>0x3a) return None;
+	if (!(mod&KeyModifierCTRL) || (mod&KeyModifierALT)) return None;
+	// PPUI has one modifier for Control and Amiga. Keep Ctrl-Space
+	// for Play Block and use Ctrl-Shift-Space for the MIDI reset.
+	if (raw==0x40) return MEDKeys::lookup(raw,mod&KeyModifierSHIFT ? 9 : 64,classic);
+	if (raw<0x10 || raw>0x3a) return None;
 	// Keep the desktop Open shortcut. Shift-O remains the volume slide.
 	if (raw==0x18 && !(mod&KeyModifierSHIFT)) return None;
 	return MEDKeys::lookup(raw,64 | (mod&KeyModifierSHIFT ? 1:0),classic);

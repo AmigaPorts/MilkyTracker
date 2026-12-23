@@ -13,6 +13,7 @@
 #include "SampleLoaderGeneric.h"
 #include "XMFile.h"
 #include "PlayerController.h"
+#include "MidiStream.h"
 #include "MEDTranspose.h"
 #include <algorithm>
 #include <cstring>
@@ -748,7 +749,7 @@ struct Command
 
 bool MEDPageState::handles(Action a,bool classic,bool shortcuts)
 {
-	return a==SampleFilter || a==WriteFilter || (a>=RangeTrack0 && a<=ChordReset) || a==ToggleChord ||
+	return a==ResetMidiEffects || a==SampleFilter || a==WriteFilter || (a>=RangeTrack0 && a<=ChordReset) || a==ToggleChord ||
 		(a>=AffectSong && a<=CancelNotePick) || (a>=VolumeTrack0 && a<=MasterUp10) ||
 		a==ClearInstrumentName || (a>=InstrumentName && a<=LevelUp) || (a>=SwapTrack && a<=JoinBlock) ||
 		(a>=Width4 && a<=Width16) || ((classic || shortcuts) && a>=CutTrack && a<=PasteBlock) ||
@@ -758,6 +759,10 @@ bool MEDPageState::handles(Action a,bool classic,bool shortcuts)
 MEDPageState::Result MEDPageState::execute(ModuleEditor &doc,PlayerController &player,Action a,
                                           int value,bool entry,const char *text,bool approved)
 {
+	if (a==ResetMidiEffects) {
+		if (auto *stream=player.midiStream()) stream->requestEffectReset();
+		return {};
+	}
 	if (a==ClearInstrumentName) {
 		trans.picking=0;
 		a=InstrumentName;
