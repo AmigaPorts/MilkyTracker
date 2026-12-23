@@ -43,6 +43,11 @@ class PPUIMEDGrid
 		// Four-track mode doubles the system font horizontally.
 		for (;length>0 && *s;--length,++s,left+=width) {
 			if (*s==' ') continue;
+			const auto mark=Grid::noteMark(*s,width);
+			if (mark.w) {
+				rect(left+mark.x,top+mark.y,mark.w,mark.h);
+				continue;
+			}
 			for (int j=0;j<8;++j) {
 				const int cols=width==4?4:8;
 				const int scale=width/cols;

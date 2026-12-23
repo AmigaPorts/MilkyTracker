@@ -887,6 +887,22 @@ int main()
 	unsigned short rgb[8];
 	colors->getMEDColors(rgb);
 	CHECK(rgb[MEDPalette::Face]==0x222);
+	// The dash and hold strokes use the full cell, including scanline 7.
+	for (int tracks : {4,12,16}) {
+		PPUIMEDGrid grid(*display.open(),PPPoint(0,0),PPSize(640,168));
+		ClassicGrid layout(tracks);
+		grid.cell(layout,8,0,false,false,"-|- 10000");
+		for (int y=0;y<8;++y) for (int x=0;x<3*layout.cell;++x) {
+			const int bit=x%layout.cell;
+			const bool vertical=x/layout.cell==1;
+			const bool expected=vertical ? (tracks==4 ? bit>=6 && bit<=8 : bit==2)
+			                             : y==3 && (tracks==4 ? bit>=3 && bit<=12 : bit>=1);
+			const auto mark=ClassicGrid::noteMark(vertical?'|':'-',layout.cell);
+			CHECK(bool(mark.bits(layout.cell,y)&(1u<<(layout.cell-1-bit)))==expected);
+			CHECK((display.pixel(layout.left(0)+x,64+y)==PPColor(255,255,255))==expected);
+		}
+		display.close();
+	}
 	auto checkGrid=[&](PPColor face,PPColor cursor,PPColor line,PPColor instrument) {
 		PPUIMEDGrid grid(*display.open(),PPPoint(0,0),PPSize(640,168));
 		ClassicGrid layout(8);
@@ -965,7 +981,9 @@ int main()
 	CHECK(medRawKey(VK_ADD,SC_KP_MINUS)==0x4a && medRawKey(VK_SEPARATOR,SC_KP_PLUS)==0x5e);
 	CHECK(medRawKey(VK_DECIMAL,SC_KP_ENTER)==0x43 && medRawKey(VK_UNDEFINED,SC_KP_DECIMAL)==0x3c);
 	CHECK(medRawKey(0,SC_KP_LEFTPAREN)==0x5a && medRawKey(0,SC_KP_RIGHTPAREN)==0x5b);
-	CHECK(medRawKey(VK_RETURN,0)==0x7f);
+	CHECK(medRawKey(VK_RETURN,0)==0x44 && medRawKey('Q',SC_A)==0x20);
+	CHECK(MEDKeys::lookup(medRawKey(VK_RETURN,0),1,true)==HoldChord);
+	CHECK(MEDKeys::lookup(medRawKey('A',SC_A),8,true)==ToggleAdvance);
 	CHECK(medAlphaKey('Q',SC_A)==FieldDigit0+10 && medAlphaKey('A',SC_Q)==FieldDigit0+26);
 	CHECK(medAlphaKey('V',SC_V)==FieldDigit31 && medAlphaKey('W',SC_W)==FieldDigit0);
 	CHECK(medAlphaKey('1',SC_1)==FieldDigit0+1 && medAlphaKey('0',SC_0)==FieldDigit0);

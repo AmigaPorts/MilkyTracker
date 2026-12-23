@@ -293,7 +293,10 @@ class Session : private MEDPageState
 	void selectBlock(int index)
 	{
 		if (index<0 || index>=ModuleEditor::MAX_PATTERNS) return;
-		if (index!=editor->getCurrentPatternIndex()) editor->getPatternEditor()->resetSelection();
+		if (index!=editor->getCurrentPatternIndex()) {
+			chordEntry.cancel();
+			editor->getPatternEditor()->resetSelection();
+		}
 		editor->setCurrentPatternIndex(index);
 		editor->reloadCurrentPattern();
 		PatternEditor &edit=*editor->getPatternEditor();
@@ -508,7 +511,6 @@ class Session : private MEDPageState
 		auto &e=editState;
 		auto &pos=edit.getCursor();
 		const int track=pos.channel, row=pos.row;
-		const int ins=editor->getCurrentInstrumentIndex();
 		auto &p=*edit.getPattern();
 		if (e.toggle(action)) return;
 		switch (action) {
@@ -560,15 +562,7 @@ class Session : private MEDPageState
 				}
 				return true;
 			})) advanceEdit();
-		} else if (action==HoldNote || action==EraseNoteInstrument) {
-			if (edit.editPattern([&](TXMPattern &pat) {
-				return MEDMappedCell::clearNote(pat,track,row,action==HoldNote ? ins+1 : 0);
-			})) advanceEdit();
-		} else if (action>=WriteKey0 && action<=WriteKey9) {
-			if (edit.editPattern([&](TXMPattern &pat) {
-				return program.apply(pat,action-WriteKey0,track,row,view.tracks);
-			})) advanceEdit();
-		}
+		} else if (writeEntry(*editor,action,view.tracks,chordEntry)) advanceEdit();
 		estimate=-1;
 	}
 

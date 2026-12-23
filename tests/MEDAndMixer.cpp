@@ -2216,14 +2216,39 @@ void testMEDChordEntry()
 	CHECK(page.finishChordTrack(chord,61,3,4)==-1);
 	CHECK(page.finishChordTrack(chord,60,3,4)==0);
 	CHECK(page.finishChordTrack(chord,midi+60,0,4)==-1);
+	// A released chord remembers only tracks that received notes. Later
+	// selection changes must not extend it to tracks 1 or 3.
+	CHECK(chord.heldTracks().count()==2 && chord.heldTracks()[0] && chord.heldTracks()[2]);
+	page.selectedTracks.set();
+	TXMPattern pattern={};
+	pattern.channum=4;
+	pattern.rows=3;
+	pattern.effnum=3;
+	mp_ubyte data[3][4][8];
+	memset(data,0x55,sizeof(data));
+	pattern.patternData=&data[0][0][0];
+	CHECK(!MEDMappedCell::holdChord(pattern,3,7,4,chord.heldTracks()));
+	CHECK(!MEDMappedCell::holdChord(pattern,1,0,4,chord.heldTracks()));
+	CHECK(MEDMappedCell::holdChord(pattern,1,7,4,chord.heldTracks()));
+	CHECK(MEDMappedCell::holdChord(pattern,2,63,2,chord.heldTracks()));
+	for (int row=0;row<3;++row) for (int c=0;c<4;++c) {
+		const bool hold=(row==1 && (c==0 || c==2)) || (row==2 && c==0);
+		CHECK(data[row][c][0]==(hold ? 0 : 0x55));
+		CHECK(data[row][c][1]==(hold ? (row==1 ? 7 : 63) : 0x55));
+		for (int j=2;j<8;++j) CHECK(data[row][c][j]==0x55);
+	}
+	page.selectedTracks.reset(1);
 	page.chordReset=false;
 	CHECK(page.nextChordTrack(chord,midi+60,3,4)==0);
+	CHECK(chord.heldTracks().count()==1 && chord.heldTracks()[3]);
 	CHECK(page.nextChordTrack(chord,60,0,4)==2);
 	CHECK(page.finishChordTrack(chord,midi+60,2,4)==2);
 	CHECK(page.finishChordTrack(chord,60,2,4)==-1);
 	page.selectedTracks.reset();
 	CHECK(page.nextChordTrack(chord,60,3,4)==3);
 	CHECK(page.finishChordTrack(chord,60,0,2)==-1);
+	chord.cancel();
+	CHECK(!MEDMappedCell::holdChord(pattern,0,1,4,chord.heldTracks()));
 }
 
 void testMEDInputMap()
@@ -3435,6 +3460,9 @@ static void checkMEDShortcuts()
 	data[3]=0;
 	CHECK(!ClassicPreferences::decode(data,o,prefs,edit,spacing,effects) && o.ptKeys);
 	CHECK(lookup(0x20,8,true)==ToggleAdvance && lookup(0x44,0,true)==HoldNote);
+	CHECK(lookup(0x20,0,true)==HoldNote && lookup(0x20,1,true)==HoldChord);
+	CHECK(lookup(0x44,2,true)==HoldChord && lookup(0x44,0,false)==None);
+	CHECK(lookup(0x44,0x80,true)==None && lookup(0xc4,1,true)==None);
 	CHECK(lookup(0x4e,0,true)==FieldRight && lookup(0x4e,0,false)==CursorRight);
 	CHECK(lookup(0x4e,16,true)==CursorRight);
 	CHECK(lookup(10,9,true)==PickKey0 && lookup(9,2,true)==WriteKey9);

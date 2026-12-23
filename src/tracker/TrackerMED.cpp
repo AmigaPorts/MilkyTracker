@@ -622,12 +622,11 @@ public:
 		if (advance.toggle(action)) { update(true); return true; }
 		if (action==SpaceDelete) advance.spaceDelete=!advance.spaceDelete;
 		else if (action==LevelDown || action==LevelUp) { run(action,0); return true; }
-		else if (action>=WriteKey0 && action<=WriteKey9) {
-			if (!tracker.recorderLogic->getRecordMode() || tracker.playerController->isPlaying()) return true;
-			const auto pos=edit.getCursor();
-			if (edit.editPattern([&](TXMPattern &p) {
-				return state.program.apply(p,action-WriteKey0,pos.channel,pos.row,p.channum);
-			})) tracker.getPatternEditorControl()->advanceRow(true);
+		else if (action==HoldNote || action==HoldChord || (action>=WriteKey0 && action<=WriteKey9)) {
+			auto *grid=tracker.getPatternEditorControl();
+			if (!grid->isVisible() || !tracker.recorderLogic->getRecordMode() || tracker.playerController->isPlaying()) return true;
+			if (state.writeEntry(*tracker.moduleEditor,action,tracks(),tracker.mapEntry))
+				grid->advanceRow(true);
 		} else if (!state.programCommand(edit,action)) return false;
 		update(true);
 		return true;
@@ -1319,7 +1318,7 @@ bool Tracker::medAction(Action action,int value)
 	}
 	if (medPanel && medLayout && (action==SpaceDelete || action==LevelDown || action==LevelUp ||
 	    (action>=ClearProgram && action<=PickBuffer) || (action>=PadInstrument0 && action<=WriteKey9) ||
-	    action==ToggleAdvance || (action>=AuditionRow && action<=AdvanceFieldLeft)))
+	    action==HoldNote || action==HoldChord || action==ToggleAdvance || (action>=AuditionRow && action<=AdvanceFieldLeft)))
 		return medPanel->editKey(action);
 	switch (action) {
 	case TracksOn: case TracksOff:

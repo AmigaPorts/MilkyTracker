@@ -1,6 +1,7 @@
 #include "MEDPageState.h"
 #include "MEDPlayLayout.h"
 #include "MEDShortcuts.h"
+#include "MEDMappedCell.h"
 #include "MEDPreferences.h"
 #include "PatternTools.h"
 #include "MEDEffect.h"
@@ -198,6 +199,24 @@ void MEDPageState::cell(char *out, const mp_ubyte *slot, unsigned effects, bool 
 	if (!slot[0] && number) note[1]='|';
 	snprintf(out,10,"%.3s%c%c%02X%02X",note,number<32?' ':instrumentDigit(number>>5),
 	         instrumentDigit(number),command&255,param&255);
+}
+
+// One pattern edit per key, including a hold across multiple tracks.
+// Both backends advance the cursor once after a successful operation.
+bool MEDPageState::writeEntry(ModuleEditor &doc,Action action,int tracks,const MEDChordEntry &chordKeys)
+{
+	auto &edit=*doc.getPatternEditor();
+	const auto pos=edit.getCursor();
+	const int instrument=doc.getCurrentInstrumentIndex()+1;
+	if (pos.channel<0 || pos.channel>=tracks || (action==HoldChord && chordKeys.heldTracks().none())) return false;
+	return edit.editPattern([&](TXMPattern &p) {
+		if (action==HoldChord)
+			return MEDMappedCell::holdChord(p,pos.row,instrument,tracks,chordKeys.heldTracks());
+		if (action==HoldNote || action==EraseNoteInstrument)
+			return MEDMappedCell::clearNote(p,pos.channel,pos.row,action==HoldNote ? instrument : 0);
+		return action>=WriteKey0 && action<=WriteKey9 &&
+		       program.apply(p,action-WriteKey0,pos.channel,pos.row,tracks);
+	});
 }
 
 bool MEDPageState::programCommand(PatternEditor &edit,Action action)

@@ -2,6 +2,7 @@
 #define MILKYTRACKER_MED_MAPPED_CELL_H
 
 #include "MEDInputMap.h"
+#include "MEDTrackMask.h"
 #include "MEDPatternEffect.h"
 
 // Resolve an input-map row once, in MED coordinates. Only the main effect
@@ -36,6 +37,21 @@ inline bool clearNote(TXMPattern &p,int channel,int row,int instrument)
 	slot[0]=0;
 	slot[1]=instrument;
 	return true;
+}
+
+// Hunk 6+$af8 uses the current instrument on the tracks that actually
+// participated, even if the user's track selection has changed since.
+inline bool holdChord(TXMPattern &p,int row,int instrument,int width,const MEDTrackMask &tracks)
+{
+	if (instrument<1 || instrument>255 || !p.patternData || row<0 || row>=p.rows) return false;
+	const int count=std::min(width,std::min(int(p.channum),int(tracks.size())));
+	bool written=false;
+	for (int channel=0;channel<count;++channel) {
+		if (!tracks[channel]) continue;
+		clearNote(p,channel,row,instrument);
+		written=true;
+	}
+	return written;
 }
 
 inline bool write(const TXMHeader &h,TXMPattern &p,int channel,int row,

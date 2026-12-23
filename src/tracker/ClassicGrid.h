@@ -19,6 +19,26 @@ struct ClassicGrid {
 		return TrackerActions::instrumentDigit(value);
 	}
 
+	// Hunk 18+$b0c/$b2c and +$d06/$d16. Narrow marks use the
+	// low bits of a nibble. Eight tracks use the system font.
+	struct Stroke {
+		int x,y,w,h;
+		unsigned bits(int width,int row) const {
+			return row>=y && row<y+h ? ((1u<<w)-1)<<(width-x-w) : 0;
+		}
+	};
+	static Stroke noteMark(unsigned char ch,int width)
+	{
+		if (width==16) {
+			if (ch=='|') return {6,0,3,8};
+			if (ch=='-') return {3,3,10,1};
+		} else if (width==4) {
+			if (ch=='|') return {2,0,1,8};
+			if (ch=='-') return {1,3,3,1};
+		}
+		return {};
+	}
+
 	static unsigned thin(unsigned char ch,int row)
 	{
 		static const unsigned glyphs[]={

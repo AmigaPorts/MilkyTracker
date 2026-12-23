@@ -16,6 +16,7 @@ inline unsigned medRawKey(unsigned key,unsigned scan)
 	case SC_KP_PLUS: return 0x5e;
 	case SC_KP_ENTER: return 0x43;
 	case SC_KP_DECIMAL: return 0x3c;
+	case SC_A: return 0x20;
 	case SC_RSHIFT: return 0x61;
 	case SC_RALT: return 0x65;
 	case SC_RGUI: return 0x67;
@@ -26,6 +27,7 @@ inline unsigned medRawKey(unsigned key,unsigned scan)
 		static const unsigned pad[]={0x0f,0x1d,0x1e,0x1f,0x2d,0x2e,0x2f,0x3d,0x3e,0x3f};
 		raw=pad[key-VK_NUMPAD0];
 	} else switch (key) {
+		case VK_RETURN: raw=0x44; break;
 		case VK_SPACE: raw=0x40; break;
 		case VK_ESCAPE: raw=0x45; break;
 		case VK_OEM_3: raw=0; break;

@@ -477,9 +477,13 @@ static void prepareThinFont()
 	compactGridFont.tf_CharSpace=compactGridFont.tf_CharKern=NULL;
 	compactGridFont.tf_Modulo=sizeof(thinStrike[0]);
 	for (int c=0;c<96;++c) thinLoc[c]=(ULONG(c*4)<<16)|4;
-	for (int c=0;c<96;++c)
-		for (int row=0;row<7;++row)
-			thinStrike[row][c/4]|=ClassicGrid::thin(c+32,row)<<(13-(c%4)*4);
+	for (int c=0;c<96;++c) {
+		const auto mark=ClassicGrid::noteMark(c+32,4);
+		for (int row=0;row<8;++row) {
+			const unsigned bits=mark.w ? mark.bits(4,row) : ClassicGrid::thin(c+32,row)<<1;
+			thinStrike[row][c/4]|=bits<<(12-(c%4)*4);
+		}
+	}
 }
 
 static UWORD strike[8][96];
@@ -528,7 +532,8 @@ static void prepareFont()
 		unsigned short rows[8];
 		for (int r=0;r<8;++r) rows[r]=strike[r][c];
 		ClassicGlyphs::centerWide(c+32,rows);
-		for (int r=0;r<8;++r) strike[r][c]=rows[r];
+		const auto mark=ClassicGrid::noteMark(c+32,16);
+		for (int r=0;r<8;++r) strike[r][c]=mark.w ? mark.bits(16,r) : rows[r];
 	}
 }
 

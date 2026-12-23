@@ -1010,6 +1010,9 @@ bool Tracker::processMEDShortcut(PPEvent *event)
 	const unsigned scan=event->getDataSize()>=4 ? static_cast<const pp_uint16 *>(event->getDataPtr())[1] : 0;
 	const unsigned raw=medRawKey(key,scan);
 	if (raw==0x7f || key==VK_TAB) return false;
+	// In the data fields A is a digit. Keep it out of the note handler.
+	if ((raw==0x20 || raw==0x44) && (!medLayout || !getPatternEditorControl()->isVisible() ||
+	    (raw==0x20 && mod!=KeyModifierCTRL && getPatternEditorControl()->getCursorPosInner()))) return false;
 	const unsigned qualifier=(mod&KeyModifierSHIFT ? 1:0) | (mod&KeyModifierALT ? 16:0) |
 		(mod&KeyModifierCTRL ? (key==VK_SPACE ? 64:8):0);
 	auto action=TrackerActions::MEDKeys::lookup(raw,qualifier,medLayout);

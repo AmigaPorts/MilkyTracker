@@ -157,6 +157,15 @@ original waveform. Successful capture on a real Amiga, macOS and PPC
 still needs verification. MONITOR is visual only. The v4 parallel-port
 sampler and direct Paula input monitoring are not implemented.
 
+**Chord holds** use [shared pattern editing](../src/tracker/MEDPageState.cpp)
+in PPUI and native MUI. With OctaMED shortcuts, A or Return enters a
+single hold. Shift-Return and Shift-A extend the tracks used by the last
+chord. Linux PPUI tests covered instrument changes, single-step undo and
+redo, and preserving adjacent tracks and commands. The 68040 guest
+handled two simultaneous notes, their releases, and repeated holds.
+Checks against the v4 font tables covered the hold and dash strokes in
+the 4-, 12- and 16-track grids.
+
 **EDIT keypad** selection now uses the [same commands](../src/tracker/MEDPageState.cpp)
 in PPUI and native MUI. The v4 executable resolves two ambiguities in the
 shortcut sheet. Shift+Left decrements and Shift+Right increments. Keypad
