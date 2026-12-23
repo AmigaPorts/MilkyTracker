@@ -934,7 +934,14 @@ For internal playback the tracker schedules each output clock at its
 position in the musical beat. A beat can contain more or fewer than
 24 tracker ticks. The output task spaces clocks within a tick and within
 each audio buffer, including the linked writes used by AHI. Stop cancels
-future clocks. Incoming MIDI and Link use their own timing.
+future clocks. Incoming MIDI follows the received pulses.
+
+With Link and MIDI clock output enabled, the tracker schedules MIDI
+Start or Continue and the first clock at the Link launch time. Changing
+the Link rate changes the pulse spacing before `CLOCKDIV` is applied.
+Stopping before launch cancels the queued transport and clocks. With
+direct Paula or Arne output the CAMD task sends clocks between hardware
+interrupts, while the audio registers keep their usual update rate.
 
 With MIDI output enabled, a priority 5 Exec task sends queued notes,
 controllers, transport and clocks independently of screen updates. It
@@ -1067,8 +1074,9 @@ while the display stalls, bounded by the lifetime of the measurement and
 peer announcement. Tempo edits and new transport commands take effect
 when polling resumes. Audio checks the clock between polls,
 respects scheduled stops and accounts for ticks already played when the
-next measurement arrives. Long stalls and audio buffer boundaries can
-still bunch ticks together.
+next measurement arrives. AHI uses the sample count to space consecutive
+buffers rendered in one pass. Stalls beyond the projection window or
+late measurements can still cause clocks to arrive together.
 
 For FS-UAE builds that cannot join multicast, set
 `bsdsocket_library = 1` in the emulator configuration. Run

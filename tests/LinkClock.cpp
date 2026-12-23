@@ -250,6 +250,87 @@ void delayedFrames()
 uint32_t audioNow;
 uint32_t readTime() { return audioNow; }
 
+void midiOutputDeadlines()
+{
+	// Render 80 ms ahead across a 32-bit timer wrap. Exercise a stamped
+	// desktop buffer and four consecutive AHI buffers without a timestamp.
+	for (bool desktop : {false,true})
+	for (unsigned resolution : {12u,24u,48u})
+	for (unsigned divisor : {1u,2u}) {
+		MidiStream stream(false,true,divisor,nullptr,readTime);
+		stream.linkIn=true;
+		if (desktop) stream.useLinkQueue(readTime);
+		stream.start();
+		audioNow=0xfffff000u;
+		LinkPulseWindow w={};
+		w.origin=audioNow;
+		w.resolution=resolution;
+		w.period=480000;
+		w.deadline=resolution*5000;
+		w.end=resolution*125000;
+		if (desktop) stream.publishLink(0,w);
+		else stream.scheduleLink(0,w,readTime);
+		const unsigned block=desktop ? 3840 : 960;
+		for (unsigned rendered=0;rendered<3840;rendered+=block) {
+			stream.beginLinkBuffer(desktop ? uint64_t(audioNow)+5000 : 0,0,48000,block);
+			for (unsigned left=block;left;) {
+				unsigned frames=left;
+				stream.externalTick(24,48000,frames);
+				CHECK(frames && frames<=left);
+				left-=frames;
+			}
+		}
+		unsigned msg,wait;
+		for (unsigned i=0;i<80000;i+=480000/resolution*divisor) {
+			CHECK(!stream.pop(msg,false,&wait) && wait==w.origin+5000+i-audioNow);
+			audioNow+=wait;
+			if (!i) CHECK(stream.pop(msg) && msg==0xfa000000);
+			CHECK(stream.pop(msg) && msg==0xf8000000);
+		}
+		CHECK(!stream.pendingOutput());
+		stream.stop();
+		CHECK(stream.pop(msg) && msg==0xfc000000 && !stream.pop(msg));
+	}
+
+	MidiStream stream(false,true,1,nullptr,readTime);
+	stream.linkIn=true;
+	LinkPulseWindow w={};
+	w.resolution=48;
+	w.period=480000;
+	w.deadline=48*10000;
+	w.end=48*30000-1; // scheduled stop excludes the third clock
+	// Cancel two launches before the output worker wakes, including
+	// one that would have sounded before the second Stop arrived.
+	for (bool resume : {false,true}) {
+		w.origin=audioNow;
+		stream.start(resume);
+		stream.scheduleLink(0,w,readTime);
+		stream.scheduleHardwareClock(50);
+		CHECK(stream.pendingOutput());
+		stream.stop();
+		audioNow+=40000;
+	}
+	unsigned msg,wait;
+	CHECK(!stream.pop(msg) && !stream.pendingOutput());
+	w.origin=audioNow;
+	stream.start();
+	stream.scheduleLink(0,w,readTime);
+	stream.scheduleHardwareClock(50);
+	stream.scheduleHardwareClock(50);
+	for (unsigned i=0;i<2;++i) {
+		CHECK(!stream.pop(msg,false,&wait) && wait==10000);
+		audioNow+=wait;
+		if (!i) CHECK(stream.pop(msg) && msg==0xfa000000);
+		CHECK(stream.pop(msg) && msg==0xf8000000);
+		unsigned frames=96;
+		CHECK(stream.externalTick(24,24000,frames));
+		stream.scheduleHardwareClock(50);
+	}
+	CHECK(!stream.pendingOutput());
+	stream.stop();
+	CHECK(stream.pop(msg) && msg==0xfc000000 && !stream.pop(msg));
+}
+
 void preroll()
 {
 	for (unsigned resolution : {12u,24u,48u}) {
@@ -718,6 +799,7 @@ int main()
 	launchGrid();
 	scaledTempo();
 	delayedFrames();
+	midiOutputDeadlines();
 	preroll();
 	desktopStall();
 	audioDeadlines();

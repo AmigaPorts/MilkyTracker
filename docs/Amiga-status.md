@@ -369,11 +369,25 @@ buffers and between tracker ticks. Results vary between runs. In a
 separate MinSizeRel run on AHI one interval dropped below 2 ms and the
 longest reached 29.57 ms.
 
-External sync still needs separate checks. In an earlier local Link
-test at 125 BPM the 95th percentile was 20.93 ms and the longest
-interval was 40.83 ms. In standard MUI, 72 incoming MIDI pulses
-produced 36 at half rate with Start, Stop, Continue and Stop in order.
-These measurements exclude physical MIDI interfaces and network latency.
+The same receiver measured 384 MIDI clocks per run with Butterfly
+following a local Link timeline. These runs used MinSizeRel builds.
+At 125 BPM, one clock is due every 20 ms. At 250 BPM, two clocks
+fall in each 20 ms Paula update.
+
+| Link to CAMD | Mean interval | 95th percentile | Longest | Intervals below 2 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Paula, 125 BPM before (7335268a) | 20.02 ms | 20.54 ms | 40.38 ms | 3 |
+| Paula, 125 BPM scheduled | 20.00 ms | 20.10 ms | 20.23 ms | 0 |
+| AHI, 125 BPM before (7335268a) | 19.98 ms | 56.19 ms | 61.95 ms | 79 |
+| AHI, 125 BPM scheduled | 20.00 ms | 20.09 ms | 20.23 ms | 0 |
+| Paula, 250 BPM scheduled | 10.00 ms | 10.11 ms | 10.24 ms | 0 |
+
+On Linux, an ALSA loopback test received Start 171 µs after the Link
+deadline and all 64 clocks within 435 µs of their deadlines. Canceling
+a launch sent no transport messages. Stop canceled four queued clocks.
+In standard MUI, 72 incoming MIDI pulses produced 36 at half rate with
+Start, Stop, Continue and Stop in order. These local measurements
+exclude DAW launch latency, physical MIDI interfaces and network latency.
 
 ## Verification
 

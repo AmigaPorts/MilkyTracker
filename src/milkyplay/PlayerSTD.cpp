@@ -35,6 +35,7 @@
  */
 #include "PlayerSTD.h"
 #include "MidiStream.h"
+#include "ProxyProcessor.h"
 #include "MEDEffect.h"
 #include "NoteEvents.h"
 
@@ -459,8 +460,11 @@ void PlayerSTD::mix(MixerProxy *proxy)
 		                        getBufferedFrames());
 	}
 	if (midi && midi->linkIn && midi->activeClock() && proxy->getProcessingType()==MixerProxy::MixDown)
-		midi->beginLinkBuffer(proxy->outputTimeUs,getBufferedFrames(),getMixFrequency());
+		midi->beginLinkBuffer(proxy->outputTimeUs,getBufferedFrames(),getMixFrequency(),getMixBufferSize());
 	PlayerBase::mix(proxy);
+	if (midi && midi->linkIn && midi->divisor && !idle && adder && !paused &&
+	    proxy->getProcessingType()==MixerProxy::HardwareOut)
+		midi->scheduleHardwareClock(proxy->getProcessor()->getOperationFrequency());
 }
 
 mp_uint32 PlayerSTD::mixTick(mp_uint32 index, mp_uint32 frames)
