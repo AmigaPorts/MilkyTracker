@@ -314,9 +314,22 @@ accepts a filename ending in .8svx.
 Existing files require confirmation. UP opens the parent directory and SCAN
 refreshes the file and volume lists. Hold a scrollbar arrow to repeat.
 
-The music-symbol button below ==== opens the notation editor. Click ====
-to return to the tracker grid. Both views edit the same pattern and use
-the same undo history.
+#### Editing the score
+
+In the standard layout, click **Score** beside **CHRD** in the pattern
+panel. At 320×240, open **Song** first. The adjacent **\*** and **/**
+buttons expand and shrink the pattern. Opening Score stops playback.
+
+With **Edit** off, click a staff column to move the pattern cursor.
+Use **<** and **>** to move by a bar, or by four rows on a narrow screen.
+To enter notes, choose a **Track**, turn on **Edit**, choose a length
+under **Note** or **Rest** and click the staff. Shift-click lengths to
+combine them. **Close** applies the numeric fields. Escape closes without
+applying pending field changes. Edits already made stay in the pattern.
+
+In the OctaMED layout, the music-symbol button below ==== opens the
+notation editor. Click ==== to return to the tracker grid. Both layouts
+use the same pattern, notation settings and undo history.
 
 * Select a PSET (1–5). SHOW and GHOST control the parts visible on the
   staff. SEL. TRACK selects the part to edit and ghosts the other visible
@@ -349,8 +362,10 @@ the same undo history.
 
 #### Printing from the staff
 
-1. In FILES, choose a drawer and type an output name. Click PLAY to
-   leave FILES without opening the file. Open NOTES if needed.
+1. In the standard layout, open **Score**. Choose the output file when
+   prompted after clicking **Print**. In the OctaMED layout, choose a
+   drawer and type an output name in FILES. Click PLAY to leave FILES
+   without opening the file. Open NOTES if needed.
 2. Select **NOTES** for printable staff notation or **TEXT** for pattern
    rows. **HEADER** adds the song title, instruments, tempo, levels and
    sequence. You can also print the header by itself.

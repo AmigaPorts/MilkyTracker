@@ -35,19 +35,22 @@ private:
 		}
 	};
 	static const Symbols &symbols() { static const Symbols s; return s; }
+public:
 	class StaffView : public PPControl {
+		bool dialog,compact;
 	public:
 		Palette palette;
 		MEDScore::Settings settings={};
 		MEDScore::Bar bar={};
 		int row=-1;
-		StaffView(int id,PPScreen *screen,EventListenerInterface *owner,PPPoint pos,PPSize size,Palette colors)
-			:PPControl(id,screen,owner,pos,size),palette(colors) {}
+		StaffView(int id,PPScreen *screen,EventListenerInterface *owner,PPPoint pos,PPSize size,Palette colors,bool standard=false,bool small=false)
+			:PPControl(id,screen,owner,pos,size),dialog(standard),compact(small),palette(colors) {}
 		pp_int32 dispatchEvent(PPEvent *event) override
 		{
-			if (event->getID()!=eLMouseDown) return 0;
+			if (event->getID()!=(dialog ? eLMouseUp : eLMouseDown)) return 0;
 			const auto &p=*static_cast<const PPPoint *>(event->getDataPtr());
-			int point=(p.x-location.x)+((p.y-location.y+77)<<10);
+			const MEDScore::Window view={settings.notation.rows(),row,compact};
+			int point=dialog ? view.point(p.x-location.x,p.y-location.y) : (p.x-location.x)+((p.y-location.y+77)<<10);
 			PPEvent click(eCommand,&point,sizeof(point));
 			return eventListener->handleEvent(this,&click);
 		}
@@ -56,8 +59,9 @@ private:
 			if (!isVisible() || row<0) return;
 			const int x=location.x,y=location.y-77;
 			const int rows=settings.notation.rows();
-			const int cursor=x+(rows==12 ? 144 : 112)+32*(row%rows);
-			g->setRect(x,y+77,x+640,y+153);
+			const MEDScore::Window view={rows,row,compact};
+			const int cursor=x+(dialog ? view.cursor() : (rows==12 ? 144 : 112)+32*(row%rows));
+			g->setRect(x,y+77,x+size.width,y+153);
 			g->setColor(palette.paper);
 			g->fill();
 			g->setColor(palette.cursor);
@@ -80,9 +84,11 @@ private:
 			};
 			auto fill=[&](int a,int b,int c,int d) { g->fill(PPRect(x+a,y+b,x+c+1,y+d+1)); };
 			g->setColor(palette.ink);
-			MEDScore::drawBar(settings,bar,line,type,fill,[&](bool on) { shaded=on; });
+			auto ghost=[&](bool on) { shaded=on; };
+			MEDScore::drawBar(settings,bar,line,type,fill,ghost,dialog ? &view : nullptr);
 		}
 	};
+private:
 	StaffView *staff=nullptr;
 	PPListBox *entries[3]={};
 	Palette palette;

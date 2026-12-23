@@ -1,6 +1,6 @@
 // The score is a signal area like the tracker grid. Everything below the
 // staff is a native gadget, including the ten note-length selectors.
-class NotationPanel : private TrackerUIUpdates
+class NotationPanel : private TrackerUIUpdates, private NotationFonts
 {
 	ClassicPanel<64> panel;
 	ClassicPanel<16> parts[3];
@@ -9,12 +9,6 @@ class NotationPanel : private TrackerUIUpdates
 	TextFont labels, letters;
 	WORD labelWidths[96],letterWidths[96];
 	Object *objects[ScoreLast-ScoreInsert+1], *entries[3],*signs,*length,*note;
-	TextFont symbols, ghostSymbols, music;
-	ULONG locations[MEDScore::GlyphCount+1], musicLoc[5];
-	WORD advances[MEDScore::GlyphCount+1], kern[MEDScore::GlyphCount+1];
-	MEDScore::SymbolBits bits,ghostBits;
-	UWORD musicBits[7][5];
-
 	void prepareSymbols()
 	{
 		// Native font strikes for notes, rests and the panel selector.
@@ -31,39 +25,7 @@ class NotationPanel : private TrackerUIUpdates
 		letterWidths['G'-32]=8;
 		letterWidths['T'-32]=8;
 		letters.tf_CharSpace=letterWidths;
-		music=*font;
-		music.tf_LoChar='A';
-		music.tf_HiChar='D';
-		music.tf_YSize=7;
-		music.tf_XSize=12;
-		music.tf_Baseline=6;
-		music.tf_CharData=musicBits;
-		music.tf_Modulo=sizeof(musicBits[0]);
-		music.tf_CharLoc=musicLoc;
-		music.tf_CharSpace=music.tf_CharKern=NULL;
-		for (int c=0;c<4;++c) {
-			musicLoc[c]=(ULONG(c*16)<<16)|12;
-			for (int y=0;y<7;++y) musicBits[y][c]=MEDScore::icon[c][y]<<6;
-		}
-		symbols=music;
-		symbols.tf_Flags|=FPF_PROPORTIONAL;
-		symbols.tf_HiChar='A'+MEDScore::GlyphCount-1;
-		symbols.tf_YSize=14;
-		symbols.tf_Baseline=13;
-		symbols.tf_CharData=bits;
-		symbols.tf_Modulo=sizeof(bits[0]);
-		symbols.tf_CharLoc=locations;
-		symbols.tf_CharSpace=advances;
-		symbols.tf_CharKern=kern;
-		for (int c=0;c<MEDScore::GlyphCount;++c) {
-			const int width=MEDScore::symbolWidth(c);
-			locations[c]=(ULONG(c*16)<<16)|width;
-			advances[c]=width;
-		}
-		MEDScore::makeSymbols(bits);
-		MEDScore::makeGhostSymbols(ghostBits,bits);
-		ghostSymbols=symbols;
-		ghostSymbols.tf_CharData=ghostBits;
+		prepareFonts();
 	}
 	// The panel's 16-pixel selectors align the narrow figures at x+6.
 	Object *selector(Action action,int value)
@@ -188,26 +150,7 @@ public:
 	// the grid's spare bitmap. Between bars only move the two cursor strips.
 	void drawBar(RastPort &rp,const View &v)
 	{
-		TextFont *strike=&symbols;
-		auto line=[&](int x,int y,int x2,int y2) {
-			Move(&rp,x,y-77);
-			Draw(&rp,x2,y2-77);
-		};
-		auto type=[&](MEDScore::Face face,int x,int y,const char *label) {
-			SetFont(&rp,face==MEDScore::Music ? &music : face==MEDScore::Symbol ? strike : font);
-			Move(&rp,x,y-77);
-			Text(&rp,(STRPTR)label,strlen(label));
-		};
-		SetDrMd(&rp,JAM1);
-		SetAPen(&rp,pen(White));
-		RectFill(&rp,0,0,639,75);
-		SetAPen(&rp,pen(Ink));
-		MEDScore::drawBar(v.score,v.bar,line,type,
-			[&](int x,int y,int r,int b) { RectFill(&rp,x,y-77,r,b-77); },
-			[&](bool ghost) {
-				strike=ghost ? &ghostSymbols : &symbols;
-				SetDrPt(&rp,ghost ? 0xaaaa : 0xffff);
-			});
+		drawStaff(rp,v.score,v.bar,0,-77,640,pen(White),pen(Ink),0,nullptr);
 	}
 	void paint(RastPort &screen,const View &v,const View &old,bool all)
 	{

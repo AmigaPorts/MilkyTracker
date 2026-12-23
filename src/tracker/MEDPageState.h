@@ -23,6 +23,8 @@ struct MEDPageState
 {
 	MEDLibrary library;
 	MEDScore::Settings score={};
+	ModuleEditor *scoreOwner=nullptr;
+	bool bindScore(ModuleEditor &doc);
 	void resetScore(const MEDNotation &n);
 	const char *scoreCommand(ModuleEditor &editor,TrackerActions::Action action,int value,
 	                         const MEDScore::Bar &bar,int tracks,bool playing,bool entry);

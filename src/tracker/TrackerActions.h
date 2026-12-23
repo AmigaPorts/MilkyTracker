@@ -117,7 +117,8 @@ namespace TrackerActions
 		SynthCell, SynthCellLast=SynthCell+23,
 		StatusPanel, PositionFrame, BlockFrame, InstrumentFrame, NameFrame, SongFrame,
 		OrderCountValue, BlockCountValue, InstrumentNameValue, SongNumberValue, ToolbarPanel, ChordPanel, MessageTools, MapTools,
-		BlockRowsValue, BlockFactorValue, ApplyBlockEdit, ActionCount
+		BlockRowsValue, BlockFactorValue, ApplyBlockEdit,
+		ScoreBack, ScoreForward, ScoreEdit, ScorePosition, ScoreStatus, ActionCount
 	};
 
 	// Standard pattern panel, including the small editor's Song page.

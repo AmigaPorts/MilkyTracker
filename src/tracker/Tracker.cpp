@@ -629,6 +629,7 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 		case TrackerSection::Instrument: eventKeyDownBinding_InvokeSectionInstruments(); return 0;
 		case TrackerSection::Sample: eventKeyDownBinding_InvokeSectionSamples(); return 0;
 		case TrackerSection::Block: openBlockMenu(); return 0;
+		case TrackerSection::Score: openScore(); return 0;
 		case TrackerSection::Library: openSampleList(); return 0;
 		case TrackerSection::Advanced: eventKeyDownBinding_InvokeSectionAdvancedEdit(); return 0;
 		case TrackerSection::Transpose: eventKeyDownBinding_InvokeSectionTranspose(); return 0;

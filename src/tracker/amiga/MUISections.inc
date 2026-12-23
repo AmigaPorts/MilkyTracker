@@ -55,9 +55,10 @@ public:
 class NativeSections : private TrackerUI, private TrackerUIEntries
 {
 	enum { Done=0x40000, Cancel, Synth, Load, Save, Routing, PanelKey=0x50000 };
-	static_assert(int(MEDLibraryDialog::RowCount)<=MEDBlockMenu::RowCount &&
-	              int(MEDLibraryDialog::MaxItems)<=MEDBlockMenu::MaxItems,"Native row storage is too small");
-	TagItem panelRows[MEDBlockMenu::RowCount+2],panelItems[MEDBlockMenu::MaxItems+3];
+	static constexpr int maxRows=MEDScoreDialog::RowCount, maxItems=MEDScoreDialog::MaxItems;
+	static_assert(MEDLibraryDialog::RowCount<=maxRows && MEDLibraryDialog::MaxItems<=maxItems &&
+	              MEDBlockMenu::RowCount<=maxRows && MEDBlockMenu::MaxItems<=maxItems,"Native row storage is too small");
+	TagItem panelRows[maxRows+2],panelItems[maxItems+3];
 	int rowCount,itemCount;
 	Object *lines,*scale;
 	void rowControl(const Item &item)
@@ -66,10 +67,11 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 		if (item.kind==Panel) {
 			itemCount=0;
 			panelItems[itemCount++]={MUIA_Group_Horiz,TRUE};
-			panelItems[itemCount++]={MUIA_Group_Spacing,2};
+			panelItems[itemCount++]={MUIA_Group_Spacing,section==TrackerSection::Score ? 1UL : 2UL};
 			return;
 		}
-		if (section==TrackerSection::Library) {
+		if (section==TrackerSection::Score) obj=score->gadget(item,PanelKey+item.id);
+		else if (section==TrackerSection::Library) {
 			if (item.kind==List) obj=library.listView(item,PanelKey+item.id);
 			else if (item.kind==Label) obj=library.statusField();
 			else {
@@ -91,7 +93,7 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 		}
 		panelItems[itemCount++]={Child,(ULONG)obj};
 	}
-	MUI_EventHandlerNode libraryKeys={};
+	MUI_EventHandlerNode dialogKeys={};
 	Object *dialog=NULL,*name,*list,*loop,*fields[MidiPage::MaxFields];
 	std::unique_ptr<MidiPage> midiPage;
 	std::unique_ptr<MEDInstrumentFields> instrumentPage;
@@ -134,7 +136,7 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 	TagItem midiItems[MidiPage::MaxFields+3];
 	void create(const Item &item) override
 	{
-		if (section==TrackerSection::Block || section==TrackerSection::Library) { rowControl(item); return; }
+		if (hasRows()) { rowControl(item); return; }
 		if (item.kind==Entry) {
 			const bool numeric=item.id!=InstrumentName;
 			auto *field=MUI_NewObject(MUIC_String,StringFrame,MUIA_String_EditHook,(ULONG)&entryHook,
@@ -160,7 +162,7 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 	}
 	void endPanel() override
 	{
-		if (section!=TrackerSection::Block && section!=TrackerSection::Library) return;
+		if (!hasRows()) return;
 		panelItems[itemCount]={TAG_DONE,0};
 		panelRows[rowCount++]={Child,(ULONG)MUI_NewObjectA(MUIC_Group,panelItems)};
 	}
@@ -393,7 +395,10 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 		}
 	}
 public:
-	void closeLibraryPanel() { DoMethod(application,MUIM_Application_ReturnID,Cancel); }
+	void closePanel() { DoMethod(application,MUIM_Application_ReturnID,Cancel); }
+	bool hasRows() const { return section==TrackerSection::Block || section==TrackerSection::Library || section==TrackerSection::Score; }
+	std::unique_ptr<StandardScore> score;
+	bool scoreActive() const { return dialog && section==TrackerSection::Score; }
 	StandardLibrary library;
 	bool libraryActive() const { return dialog && section==TrackerSection::Library; }
 	Object *nativeWindow() const { return dialog; }
@@ -464,12 +469,14 @@ public:
 			title="Optimize";
 			body=optimizer();
 			break;
+		case TrackerSection::Score:
 		case TrackerSection::Library:
 		case TrackerSection::Block:
-			title=section==TrackerSection::Library ? "SLIST" : "Block";
+			title=section==TrackerSection::Score ? "Score" : section==TrackerSection::Library ? "SLIST" : "Block";
 			rowCount=0;
 			panelRows[rowCount++]={MUIA_Group_Spacing,1};
 			if (section==TrackerSection::Library) MEDLibraryDialog::build(*this,true);
+			else if (section==TrackerSection::Score) { MEDScoreDialog::build(*this,smallLayout); score->update(); }
 			else block.build(*this);
 			panelRows[rowCount]={TAG_DONE,0};
 			body=MUI_NewObjectA(MUIC_Group,panelRows);
@@ -509,7 +516,8 @@ public:
 			break;
 		default: return;
 		}
-		Object *footer=(section==TrackerSection::Help || section==TrackerSection::Library || section==TrackerSection::Block) ? action("_Close",Cancel) :
+		Object *footer=section==TrackerSection::Score ? action("_Close",Done) :
+			(section==TrackerSection::Help || hasRows()) ? action("_Close",Cancel) :
 			MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,Child,(ULONG)action("_Apply",Done),
 				Child,(ULONG)action("_Cancel",Cancel),TAG_DONE);
 		Object *root=MUI_NewObject(MUIC_Group,Child,(ULONG)body,Child,(ULONG)footer,TAG_DONE);
@@ -524,31 +532,37 @@ public:
 		SetAttrs(window,MUIA_Window_Sleep,TRUE,TAG_DONE);
 		SetAttrs(dialog,MUIA_Window_Open,TRUE,TAG_DONE);
 		if (!value(dialog,MUIA_Window_Open)) { close(); message("Could not open section."); return; }
-		if (libraryActive()) {
-			library.begin();
-			libraryKeys=keyboard;
-			libraryKeys.ehn_Events=IDCMP_RAWKEY;
-			DoMethod(dialog,MUIM_Window_AddEventHandler,&libraryKeys);
+		if (libraryActive() || scoreActive()) {
+			if (libraryActive()) library.begin();
+			dialogKeys=keyboard;
+			dialogKeys.ehn_Events=IDCMP_RAWKEY | (scoreActive() ? IDCMP_MOUSEBUTTONS : 0);
+			DoMethod(dialog,MUIM_Window_AddEventHandler,&dialogKeys);
 		}
 		if (instrumentPage) instrumentPage->focus(*this,FocusInstrumentName);
 	}
 	void close()
 	{
 		if (!dialog) return;
-		if (libraryKeys.ehn_Object) {
-			DoMethod(dialog,MUIM_Window_RemEventHandler,&libraryKeys);
-			libraryKeys={};
+		if (dialogKeys.ehn_Object) {
+			DoMethod(dialog,MUIM_Window_RemEventHandler,&dialogKeys);
+			dialogKeys={};
 		}
 		SetAttrs(dialog,MUIA_Window_Open,FALSE,TAG_DONE);
 		DoMethod(application,OM_REMMEMBER,(ULONG)dialog);
 		MUI_DisposeObject(dialog);
 		dialog=NULL;
 		instrumentPage.reset();
+		score.reset();
 		SetAttrs(window,MUIA_Window_Sleep,FALSE,MUIA_Window_Activate,TRUE,TAG_DONE);
 		redraw=true;
 	}
 	Action handle(ULONG id)
 	{
+		if (scoreActive()) {
+			if (id==Cancel || (id==Done && score->handle(None))) { close(); return None; }
+			if (id>=PanelKey && id<PanelKey+ActionCount) score->handle(Action(id-PanelKey));
+			return None;
+		}
 		if (libraryActive()) {
 			if (id==Cancel) { close(); return None; }
 			if (id<PanelKey+SelectName || id>PanelKey+SavePathsSystem) return None;

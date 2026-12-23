@@ -142,7 +142,6 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 	static constexpr int scoreBase=0x30000,libraryBase=0x40000;
 	std::unique_ptr<PPUIMEDLibrary> library;
 	std::unique_ptr<PPUIMEDScore> score;
-	ModuleEditor *scoreOwner=nullptr;
 	static constexpr int sampleBase=0x70000;
 	std::unique_ptr<PPUIMEDSample> samples;
 	MEDSampleEditor pcm;
@@ -678,7 +677,6 @@ public:
 		state.volumeTrack=0;
 		state.trans={};
 		meterOwner=nullptr;
-		scoreOwner=nullptr;
 		synthOwner=nullptr;
 		pcm.reset();
 		refreshSample=true;
@@ -1109,11 +1107,7 @@ public:
 		}
 		if (shows(NotationPage) && score) {
 			auto &edit=*doc.getPatternEditor();
-			if (scoreOwner!=&doc) {
-				state.resetScore(h.med.notation);
-				scoreOwner=&doc;
-				force=true;
-			}
+			if (state.bindScore(doc)) force=true;
 			if (edit.getPattern())
 				score->update(state.score,*edit.getPattern(),tracks(),module,
 				              instrument+1,edit.getCursor().row,force || view.ins!=next.ins || view.block!=next.block);
@@ -1299,7 +1293,11 @@ Action Tracker::medPad(unsigned raw) const
 	return MEDKeys::keypad(raw,medPanel->advance.instrumentPad,medPanel->advance.map2);
 }
 
-void Tracker::resetMEDDocument() { if (medPanel) medPanel->resetDocument(); }
+void Tracker::resetMEDDocument()
+{
+	if (medCommands) medCommands->scoreOwner=nullptr;
+	if (medPanel) medPanel->resetDocument();
+}
 bool Tracker::editingMEDField() const { return medPanel && medPanel->editing(); }
 bool Tracker::handleMEDPanelInput(PPEvent *event) { return medPanel && medPanel->handleInput(event); }
 

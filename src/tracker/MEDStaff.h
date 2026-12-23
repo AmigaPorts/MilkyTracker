@@ -122,26 +122,46 @@ void visitVoices(const Settings &s,const Bar &bar,Emit emit)
 	}
 }
 
+// Map the standard editor staff back to the original 640-wide score.
+// The v4 hit area starts eight pixels after the cursor strip.
+struct Window {
+	int rows,row;
+	bool compact;
+	int first() const { return compact ? (row%rows)/4*4 : 0; }
+	int columns() const { return compact ? 4 : rows; }
+	int origin() const { return rows==12 ? 144 : 112; }
+	int left() const { return compact ? 140 : origin()-10; }
+	int cursor() const { return left()+32*(row%rows-first()); }
+	int point(int x,int y) const
+	{
+		int cell=x-left();
+		if (cell<0 || cell>=columns()*32 || y<0 || y>=76) return -1;
+		return origin()+8+32*first()+cell+((y+77)<<10);
+	}
+};
+
 // Both drawing surfaces receive the same bar in 640x256 editor coordinates.
 // The backend supplies line, glyph and rectangle primitives and the cursor.
 template<class Line,class Type,class Fill,class Ghost>
-void drawBar(const Settings &s,const Bar &bar,Line line,Type type,Fill fill,Ghost ghost)
+void drawBar(const Settings &s,const Bar &bar,Line line,Type type,Fill fill,Ghost ghost,const Window *view=nullptr)
 {
 	const auto &n=s.notation;
-	for (int x:{12,13,626,627}) line(x,95,x,135);
+	const int offset=view ? -10 : 0;
+	const int edge=view ? (view->compact ? 274 : 616) : 626;
+	for (int x:{12+offset,13+offset,edge,edge+1}) line(x,95,x,135);
 	for (int i=0;i<5;++i) {
-		line(13,95+4*i,626,95+4*i);
-		line(13,119+4*i,626,119+4*i);
+		line(13+offset,95+4*i,edge,95+4*i);
+		line(13+offset,119+4*i,edge,119+4*i);
 	}
 	char label[12];
 	snprintf(label,sizeof(label),"%03d",bar.first);
-	type(TextFace,16,85,label);
-	type(Music,20,131,"B");
+	type(TextFace,16+offset,85,label);
+	type(Music,20+offset,131,"B");
 	// Treble clef with its loop centred on the G line.
 	const short clef[]={27,116,29,116,32,113,26,97,26,94,29,90,31,93,30,96,21,104,20,108,
 	                  23,111,31,111,34,109,34,106,32,104,27,104,24,106,25,108,27,109};
 	for (unsigned i=2;i<sizeof(clef)/sizeof(short);i+=2)
-		line(clef[i-2],clef[i-1],clef[i],clef[i+1]);
+		line(clef[i-2]+offset,clef[i-1],clef[i]+offset,clef[i+1]);
 	const bool flats=n.flag(MEDNotation::Flats);
 	// Hunk 36+$838 and the four signature rows at A4+15487.
 	static const int sy[2][2][6]={
@@ -153,21 +173,33 @@ void drawBar(const Settings &s,const Bar &bar,Line line,Type type,Fill fill,Ghos
 		type(Symbol,x,y+8,mark);
 	};
 	for (int i=0;i<n.signature();++i)
-		for (int j=0;j<2;++j) sign(flats?FlatGlyph:SharpGlyph,32+11*i,sy[flats][j][i]);
-	const int origin=n.rows()==12?144:112;
+		for (int j=0;j<2;++j) sign(flats?FlatGlyph:SharpGlyph,32+offset+11*i,sy[flats][j][i]);
+	const int origin=view ? view->left() : (n.rows()==12 ? 144 : 112);
+	const int first=view ? view->first() : 0;
+	const int limit=first+(view ? view->columns() : n.rows());
 	for (int y:{101,125}) {
 		type(TextFace,origin-15,y,n.rows()==12?"3":"4");
 		type(TextFace,origin-15,y+8,"4");
 	}
-	if (bar.count<n.rows()) line(origin+32*bar.count+2,95,origin+32*bar.count+2,135);
+	if (bar.count>=first && bar.count<limit) {
+		const int stop=origin+32*(bar.count-first)+2;
+		line(stop,95,stop,135);
+	}
+	// Process earlier cells for accidental state and ties even when the
+	// four-column window starts partway through the bar.
+	auto tie=[&](int a,int y,int b) {
+		if (view) { a=std::max(origin,a); b=std::min(edge-2,b); }
+		if (a<=b) line(a,y,b,y);
+	};
 	MEDScore::Accidentals accidentals(n);
 	int lastInstrument=0;
 	visitVoices(s,bar,[&](int j,int ch,const Event &event,bool shaded) {
 		ghost(shaded);
-		const int column=origin+32*j;
+		if (j>=limit) return;
+		const int column=origin+32*(j-first);
 		if (s.numbers && ch==n.selected(s.preset) && event.instrument!=lastInstrument) {
 			snprintf(label,sizeof(label),"%02d",event.instrument);
-			type(TextFace,column+8,85,label);
+			if (j>=first) type(TextFace,column+8,85,label);
 			lastInstrument=event.instrument;
 		}
 		const bool rest=!event.note || event.note==XModule::NOTE_CUT;
@@ -176,11 +208,22 @@ void drawBar(const Settings &s,const Bar &bar,Line line,Type type,Fill fill,Ghos
 		const bool down=downwardStem(event.note);
 		// +$508..$5cc draws horizontal ties, including the fixed
 		// staff endpoints shared by 3/4 and 4/4.
-		if (event.ties&Event::TieIn) line(112,y+3,column+20,y+3);
+		if (event.ties&Event::TieIn) tie(view ? origin : 112,y+3,column+20);
 		int left=column;
 		for (int remaining=event.length;remaining>0;) {
 			const Figure f=figure(remaining);
 			const int x=left+16;
+			if (view && left>=origin+32*view->columns()) break;
+			if (!rest) {
+				if (remaining>f.rows) tie(left+22,y+3,left+32*f.rows+20);
+				else if (event.ties&Event::TieOut) tie(left+22,y+3,edge-2);
+			}
+			if (left<origin) {
+				if (!rest) accidentals.apply(event.note);
+				remaining-=f.rows;
+				left+=32*f.rows;
+				continue;
+			}
 			int center=y;
 			if (rest) {
 				static const int restY[]={100,102,106,105,105};
@@ -202,8 +245,6 @@ void drawBar(const Settings &s,const Bar &bar,Line line,Type type,Fill fill,Ghos
 				label[0]='A'+f.glyph+(stemDown?9:0);
 				label[1]=0;
 				type(Symbol,x,y+(stemDown?11:2),label);
-				if (remaining>f.rows) line(left+22,y+3,left+32*f.rows+20,y+3);
-				else if (event.ties&Event::TieOut) line(left+22,y+3,624,y+3);
 			}
 			for (int d=0;d<f.dots;++d) {
 				const int dot=x+11+3*d;
@@ -217,5 +258,6 @@ void drawBar(const Settings &s,const Bar &bar,Line line,Type type,Fill fill,Ghos
 		}
 	});
 }
+
 }
 #endif

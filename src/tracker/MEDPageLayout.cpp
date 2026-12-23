@@ -505,6 +505,93 @@ void buildMEDBrowserLayout(TrackerUI &ui,int x,int y,int width,int height)
 	ui.create({U::Slider,ScrollRoots,split+164,y+10,20,height-12,"",U::Vertical});
 }
 
+void MEDScoreDialog::build(TrackerUI &ui,bool compact)
+{
+	using U=TrackerUI;
+	// Each row is a horizontal native group. On desktop keep the
+	// controls centred underneath the whole bar.
+	const int left=compact ? 8 : (WideWidth-292)/2;
+	int y=17;
+	auto row=[&](int h=12) {
+		ui.create({U::Panel,None,8,y,(compact ? Width : WideWidth)-16,h,"",0});
+	};
+	auto end=[&](int h=12) { ui.endPanel(); y+=h; };
+	auto key=[&](int id,int x,int w,const char *label) {
+		ui.create({U::Button,id,left+x,y,w,12,label,U::Tiny});
+	};
+	auto text=[&](int id,int x,int w,const char *label) {
+		ui.create({U::Label,id,left+x,y,w,12,label,U::Tiny});
+	};
+	auto number=[&](int id,int x) { ui.create({U::Entry,id,left+x,y,34,12,"0",0}); };
+	row(76);
+	ui.create({U::Staff,StaffClick,8,y,compact ? 292 : 620,76,"",0});
+	end(76);
+	row();
+	key(ScoreBack,0,20,"<");
+	text(ScorePosition,22,47,"Row 000");
+	key(ScoreForward,70,20,">");
+	key(ScoreEdit,91,36,"Edit");
+	key(ScoreInsert,128,31,"Ins");
+	key(ScoreDelete,160,31,"Del");
+	text(ScoreNote,195,30,"---");
+	text(None,229,32,"Len");
+	text(ScoreLength,262,30,"1");
+	end();
+	row();
+	static const char *lengths[]={"16","8","4","2","1"};
+	for (int i=0;i<2;++i) {
+		const int x=i*147;
+		text(None,x,34,i ? "Rest" : "Note");
+		for (int j=0;j<5;++j) key(ScoreValue+i*5+j,x+35+22*j,21,lengths[j]);
+	}
+	end();
+	row();
+	key(ScoreHide,0,33,"Hide");
+	key(ScoreNumbers,34,30,"Num");
+	text(None,67,16,"Tr");
+	number(ScoreTranspose,84);
+	key(FewerSigns,120,18,"-");
+	text(ScoreSigns,140,12,"0");
+	key(MoreSigns,154,18,"+");
+	key(Sharps,174,20,"#");
+	key(Flats,195,20,"b");
+	key(ThreeFour,216,37,"3/4");
+	key(FourFour,254,38,"4/4");
+	end();
+	static const char *banks[]={"Show","Ghost","Track"};
+	static const char *hex[]={"0","1","2","3","4","5","6","7","8","9","A","B","C","D","E","F"};
+	for (int i=0;i<3;++i) {
+		row();
+		text(None,0,36,banks[i]);
+		for (int j=0;j<16;++j) key(ScoreShow+i*16+j,37+16*j,15,hex[j]);
+		end();
+	}
+	row();
+	text(None,0,41,"Preset");
+	for (int i=0;i<5;++i) key(ScorePreset+i,42+25*i,24,hex[i+1]);
+	key(ScoreClear,168,62,"Clear");
+	key(ScoreSave,231,61,"Save");
+	end();
+	row();
+	key(ScoreHeader,0,50,"Header");
+	key(ScoreNotesOut,51,48,"Notes");
+	key(ScoreTextOut,100,44,"Text");
+	key(ScoreToFile,145,48,">File");
+	key(ScoreFeed,194,44,"Feed");
+	key(ScorePrint,239,53,"Print");
+	end();
+	row();
+	text(None,0,43,"Blocks");
+	number(ScoreFirst,44);
+	text(None,81,18,"to");
+	number(ScoreEnd,101);
+	key(ScoreAll,136,38,"All");
+	end();
+	row();
+	text(ScoreStatus,0,292,"");
+	end();
+}
+
 void MEDLibraryDialog::build(TrackerUI &ui,bool amigaPaths)
 {
 	using U=TrackerUI;

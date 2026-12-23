@@ -151,6 +151,11 @@ void buildMEDWelcomeLayout(TrackerUI &ui);
 void buildMEDSynthEmpty(TrackerUI &ui);
 void buildMEDSampleLayout(TrackerUI &ui);
 void buildMEDSynthLayout(TrackerUI &ui);
+struct MEDScoreDialog {
+	enum { Width=308, WideWidth=636, Height=232, RowCount=11, MaxItems=17 };
+	static void build(TrackerUI &ui,bool compact);
+};
+
 struct MEDLibraryDialog {
 	enum { Width=308, Height=206, RowCount=4, MaxItems=5 };
 	static void build(TrackerUI &ui,bool amigaPaths);

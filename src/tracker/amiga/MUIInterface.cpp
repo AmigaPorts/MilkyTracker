@@ -10,6 +10,7 @@
 #include "ControlIDs.h"
 #include "ModuleEditor.h"
 #include "MEDInstrumentFields.h"
+#include "MEDScoreEditor.h"
 #include "MEDSongList.h"
 #include "SampleEditor.h"
 extern unsigned char milkytracker_help[];
@@ -437,6 +438,7 @@ static const char *requestPath(Object *owner,const char *title,bool save,bool dr
 }
 
 #include "MUILibrary.inc"
+#include "MUIScore.inc"
 #ifdef MILKY_MUI_OCTAMED
 #include "MUIClassic.inc"
 #endif
@@ -445,7 +447,7 @@ static const char *requestPath(Object *owner,const char *title,bool save,bool dr
 #endif
 
 #include "MUISections.inc"
-static Object *requestWindow() { return sections.libraryActive() ? sections.nativeWindow() : window; }
+static Object *requestWindow() { return (sections.libraryActive() || sections.scoreActive()) ? sections.nativeWindow() : window; }
 static NativeLibrary &activeLibrary()
 {
 #ifdef MILKY_MUI_OCTAMED
@@ -455,6 +457,12 @@ static NativeLibrary &activeLibrary()
 }
 const PatternEdit &patternEdit() { return sections.edit; }
 const MEDBlockMenu &blockSelection() { return sections.block; }
+void openScore(ModuleEditor &module,Preferences &prefs,MEDPageState &state,bool entry)
+{
+	if (sections.active()) return;
+	sections.score.reset(new StandardScore(state,module,entry));
+	sections.open(TrackerSection::Score,module,prefs,nullptr);
+}
 void openBlockMenu(ModuleEditor &module,Preferences &prefs,const MEDBlockMenu &menu)
 {
 	if (sections.active()) return;
@@ -533,12 +541,12 @@ bool acceptsNotes()
 static bool handleKey(const IntuiMessage *event)
 {
 	static MEDKeys::PTKeyboard pt;
-	if (sections.libraryActive() && event && event->Class==IDCMP_RAWKEY) {
+	if ((sections.libraryActive() || sections.scoreActive()) && event && event->Class==IDCMP_RAWKEY) {
 		if (event->Code==0x45) {
-			sections.closeLibraryPanel();
+			sections.closePanel();
 			return true;
 		}
-		return activeView && activeView->medKeys && (event->Qualifier & 48) &&
+		return sections.libraryActive() && activeView && activeView->medKeys && (event->Qualifier & 48) &&
 		       !(event->Qualifier & (3|8|192)) && sections.library.shortcut(event->Code);
 	}
 	if (event && event->Class==IDCMP_MOUSEBUTTONS && event->Code==SELECTDOWN) {
@@ -831,6 +839,7 @@ static void renderArea(Object *obj,const View &v,bool all)
 	struct RastPort rp=*_rp(obj);
 	SetFont(&rp,font);
 	SetDrMd(&rp,JAM2);
+	if (sections.scoreActive() && obj==sections.score->staff()) { sections.score->draw(rp); return; }
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) {
 		if (obj==ui.scope) paintScope(rp,v,all);

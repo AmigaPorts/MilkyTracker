@@ -1,4 +1,5 @@
 #include "MEDPageState.h"
+#include "MEDScoreEditor.h"
 #include "MEDInstrumentFields.h"
 #include "MEDPlayLayout.h"
 #include "MEDShortcuts.h"
@@ -866,6 +867,84 @@ MEDPageState::Result MEDPageState::execute(ModuleEditor &doc,PlayerController &p
 	else if (a>=Width4 && a<=Width16) cmd.widthCommand(a);
 	else if (handles(a)) cmd.blockCommand(a);
 	return cmd.result;
+}
+
+bool MEDPageState::bindScore(ModuleEditor &doc)
+{
+	if (scoreOwner==&doc) return false;
+	resetScore(doc.getModule()->header.med.notation);
+	scoreOwner=&doc;
+	return true;
+}
+
+MEDScoreEditor::MEDScoreEditor(MEDPageState &s,ModuleEditor &d,bool small,bool entry)
+	:state(s),doc(d),compact(small),editing(entry)
+{
+	state.bindScore(doc);
+	refresh();
+}
+
+void MEDScoreEditor::refresh()
+{
+	auto &edit=*doc.getPatternEditor();
+	const auto &pattern=*edit.getPattern();
+	tracks=BlockEditor::trackCount(pattern,doc.getNumChannels());
+	row=edit.getCursor().row;
+	MEDScore::read(bar,settings(),pattern,row,tracks,*doc.getModule());
+}
+
+void MEDScoreEditor::update(TrackerUIUpdates &ui,const char *error) const
+{
+	MEDScore::update(ui,settings(),bar,doc.getCurrentInstrumentIndex()+1,row,true,true);
+	ui.select(ScoreEdit,editing);
+	char position[20];
+	std::snprintf(position,sizeof(position),"Row %03d",row);
+	ui.setLabel(ScorePosition,position);
+	const int track=settings().notation.selected(settings().preset);
+	ui.setLabel(ScoreStatus,error ? error : !editing ? "Click the staff to move the cursor." :
+	            track<0 ? "Select a track before editing." : track>=tracks ? "Selected track does not exist." :
+	            "Shift-click to combine lengths.");
+}
+
+const char *MEDScoreEditor::command(Action a,int value)
+{
+	if (a==ScoreEdit) editing=!editing;
+	else if (a==ScoreBack || a==ScoreForward) {
+		auto &edit=*doc.getPatternEditor();
+		const int step=window().columns();
+		const int next=(row/step+(a==ScoreBack ? -1 : 1))*step;
+		if (next>=0 && next<edit.getNumRows()) edit.getCursor().row=next;
+	} else if (a>=StaffClick && a<=ScoreLast) {
+		if (a==StaffClick && value<0) return nullptr;
+		if (auto *error=state.scoreCommand(doc,a,value,bar,tracks,false,editing)) return error;
+	}
+	refresh();
+	return nullptr;
+}
+
+const char *MEDScoreEditor::fields(const char *transpose,const char *first,const char *end)
+{
+	const char *text[]={transpose,first,end};
+	int values[3]={};
+	for (int i=0;i<3;++i) {
+		const char *s=text[i];
+		const bool negative=i==0 && *s=='-';
+		if (negative) ++s;
+		if (!*s) return "Enter a number.";
+		for (;*s;++s) {
+			if (*s<'0' || *s>'9' || values[i]>99) return "Invalid score value.";
+			values[i]=10*values[i]+*s-'0';
+		}
+		if (negative) values[i]=-values[i];
+	}
+	if (values[0]<-24 || values[0]>24) return "Transpose range is -24 to 24.";
+	if (values[1]>255 || values[2]>255) return "Block range is 0 to 255.";
+	const auto &s=settings();
+	const int before[]={s.notation.transpose(doc.getCurrentInstrumentIndex()+1),s.print.first,s.print.last};
+	for (int i=0;i<3;++i) if (values[i]!=before[i]) {
+		if (auto *error=command(Action(ScoreTranspose+i),values[i])) return error;
+	}
+	return nullptr;
 }
 
 void MEDPageState::resetScore(const MEDNotation &n)

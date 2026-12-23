@@ -20,6 +20,7 @@ TrackerActions::Action TrackerActions::patternAction(int control)
 TrackerSection trackerSectionFor(int control)
 {
 	switch (control) {
+	case BUTTON_PATTERN_SCORE: return TrackerSection::Score;
 	case BUTTON_SAMPLE_LIST: return TrackerSection::Library;
 	case BUTTON_PATTERN_TOOLS: return TrackerSection::Block;
 	case MAINMENU_ADVEDIT: return TrackerSection::Advanced;
@@ -136,9 +137,10 @@ class EditorLayout
 		text(STATICTEXT_PATTERN_LENGTH,44,16,28);
 		pair(BUTTON_PATTERN_PLUS,BUTTON_PATTERN_MINUS,72,2,16,17);
 		pair(BUTTON_PATTERN_SIZE_PLUS,BUTTON_PATTERN_SIZE_MINUS,72,14,16,17);
-		key(BUTTON_PATTERN_CHORD,3,26,classic?29:67,11,"CHRD",U::Toggle|U::Tiny);
-		key(BUTTON_PATTERN_EXPAND,classic?33:72,26,classic?36:16,11,classic?"Expand":"*",classic?U::Tiny:0);
-		key(BUTTON_PATTERN_SHRINK,classic?70:89,26,classic?36:17,11,classic?"Shrink":"/",classic?U::Tiny:0);
+		key(BUTTON_PATTERN_CHORD,3,26,29,11,"CHRD",U::Toggle|U::Tiny);
+		key(BUTTON_PATTERN_SCORE,33,26,38,11,"Score",U::Tiny);
+		key(BUTTON_PATTERN_EXPAND,72,26,16,11,"*");
+		key(BUTTON_PATTERN_SHRINK,89,26,17,11,"/");
 		ui.endPanel();
 	}
 

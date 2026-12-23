@@ -213,7 +213,7 @@ expansion and shrinking.
 
 **Chord entry and holds** work in both layouts with PPUI and native MUI.
 The [standard pattern panel](../src/tracker/TrackerLayout.cpp) shares all
-eight button bindings, including **CHRD**, across both backends. On the
+nine button bindings, including **CHRD** and **Score**, across both backends. On the
 320×240 editor this panel is on **Song**. With OctaMED shortcuts, A or Return enters a
 single hold. Shift-Return and Shift-A extend the tracks used by the last
 chord. Linux PPUI tests covered instrument changes, single-step undo and
@@ -248,6 +248,18 @@ canceling and retrying deletion, and switching layouts with unsaved index
 changes. On 320×240 the native MUI window measured 302×147. After scrolling
 five entries, selecting the first visible MIDI patch and adding it to a
 second directory, the saved index contained `Patch06::M7/6`.
+The native ASL drawer chooser also passed a scan of a test directory.
+The saved index included the XI and WAV files and excluded a subdirectory
+and a Workbench icon.
+
+**[Score](Amiga.md#editing-the-score)** opens the staff editor in standard
+PPUI and native MUI. It uses the [shared layout](../src/tracker/MEDPageLayout.cpp)
+and [notation commands](../src/tracker/MEDPageState.cpp). The compact view
+shows four rows at a time and retains accidentals and ties from earlier
+rows in the bar. Tests check every column in 3/4 and 4/4. Linux PPUI and
+the 68040 guest at 320×240 and 640×480 advanced from row 1 to 5 to 7
+after a four-row note and a two-row rest. The guest retained row 7 on
+reopening. Linux PPUI also retained the time signature across a layout change.
 
 The v4 keypad step table
 in hunk 17 specifies five names for fast scrolling. Linux PPUI and

@@ -1214,6 +1214,42 @@ void testScoreVoices()
 		}
 }
 
+void testScoreWindow()
+{
+	using namespace MEDScore;
+	Settings settings={};
+	auto &n=settings.notation;
+	n.reset();
+	n.setSignature(6);
+	Bar bar={};
+	for (bool compact:{true,false}) for (bool triple:{true,false}) {
+		n.setFlag(MEDNotation::ThreeFour,triple);
+		bar.count=n.rows();
+		for (int i=0;i<bar.count;++i) {
+			auto &event=bar.notes[0][i];
+			event.note=25+i;
+			event.length=1;
+			event.instrument=1;
+		}
+		for (int i=0;i<bar.count;++i) {
+			const MEDScore::Window view={n.rows(),bar.count+i,compact};
+			CHECK(view.point(view.left()-1,38)==-1 && view.point(view.left()+32*view.columns(),38)==-1);
+			for (int k:{0,16,31}) {
+				const int hit=view.point(view.cursor()+k,38);
+				CHECK(column(n.rows(),hit&1023)==i && (hit>>10)==115);
+			}
+			const int width=compact ? 292 : 620;
+			int notes=0;
+			auto bounds=[&](int x,int,int r,int) { CHECK(x>=0 && r>=0 && x<width && r<width); };
+			drawBar(settings,bar,bounds,[&](Face face,int x,int y,const char *label) {
+				if (face==Symbol && *label-'A'<NaturalGlyph && x>=view.left() && (x-view.left())%32==16) ++notes;
+				bounds(x,y,x+(face==Symbol ? symbolWidth(*label-'A') : 8)-1,y);
+			},bounds,[](bool){},&view);
+			CHECK(notes==view.columns());
+		}
+	}
+}
+
 void testScoreTies()
 {
 	using namespace MEDScore;
@@ -4121,6 +4157,7 @@ int main(int argc, char **argv)
 	testSplitClock(true);
 	testSynthEditor();
 	testScore();
+	testScoreWindow();
 	testScoreTies();
 	testScoreVoices();
 	testScorePrinting();

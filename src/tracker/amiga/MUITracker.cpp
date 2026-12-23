@@ -260,6 +260,7 @@ class Session : private MEDPageState
 		player->resetMainVolume();
 		for (int i=0;i<TrackerConfig::numPlayerChannels;++i) player->muteChannel(i,false);
 		editor->attachPlayerCriticalSection(player->getCriticalSection());
+		scoreOwner=nullptr;
 		auto &med=editor->getModule()->header.med;
 		loadColors(med.hasPalette ? med.colors : NULL);
 		if (isClassic()) {
@@ -619,6 +620,12 @@ class Session : private MEDPageState
 		if (action>=ListAddName && action<=SavePathsSystem) { sampleListCommand(action); return; }
 		if (action==ChordReleased) { finishChord(inputValue()); return; }
 		if (action==ChordMode || action==ToggleChord) chordEntry.cancel();
+		if (!isClassic() && action==OpenSection && TrackerSection(inputValue())==TrackerSection::Score) {
+			if (!edit.getPattern()) return;
+			if (player->isPlaying()) player->stop();
+			openScore(doc,prefs,*this,entry);
+			return;
+		}
 		if (!isClassic() && (action==BlockPage ||
 		    (action==OpenSection && TrackerSection(inputValue())==TrackerSection::Block))) {
 			openBlockMenu(doc,prefs,blockMenu(doc));

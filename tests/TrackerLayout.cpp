@@ -57,10 +57,11 @@ public:
 	{
 		if (!find(BUTTON_SAMPLE_LIST,Button) || !find(BUTTON_MIDI_PAGE,Button)) return false;
 		const auto *chord=find(BUTTON_PATTERN_CHORD,Button);
+		const auto *score=find(BUTTON_PATTERN_SCORE,Button);
 		const auto *expand=find(BUTTON_PATTERN_EXPAND,Button);
 		const auto *shrink=find(BUTTON_PATTERN_SHRINK,Button);
 		if (!find(BUTTON_PATTERN_TOOLS,Button) || !chord || !(chord->style&Toggle) || !expand || !shrink ||
-		    chord->x+chord->width>expand->x || expand->x+expand->width>shrink->x) return false;
+		    !score || chord->x+chord->width>score->x || score->x+score->width>expand->x || expand->x+expand->width>shrink->x) return false;
 		const auto *orders=find(LISTBOX_ORDERLIST,List);
 		const auto *repeat=find(BUTTON_ORDERLIST_REPEAT_PLUS,Button);
 		const auto *speed=find(BUTTON_BPM_PLUS,Button);
@@ -221,11 +222,14 @@ struct DialogControls : TrackerUI {
 	bool seen[TrackerActions::ActionCount]={};
 	bool valid=true;
 	int bottom=0,right=0,rows=0,count=0;
+	int width=Layout::Width,footer=30;
+	bool classicPanel=false,blockEntries=false;
 	void create(const Item &item) override
 	{
 		using namespace TrackerActions;
 		if (item.kind==Panel) {
-			if (item.y<bottom || item.y+item.height>Layout::Height-30) valid=false;
+			if (classicPanel) { buildMEDPageLayout(*this,Action(item.id)); return; }
+			if (item.y<bottom || item.y+item.height>Layout::Height-footer) valid=false;
 			bottom=item.y+item.height;
 			++rows;
 			right=count=0;
@@ -233,17 +237,36 @@ struct DialogControls : TrackerUI {
 		}
 		if (rows) {
 			if (++count>Layout::MaxItems || item.x<right ||
-			    item.x+item.width>Layout::Width || item.y+item.height>bottom) valid=false;
+			    item.x+item.width>width || item.y+item.height>bottom) valid=false;
 			right=item.x+item.width;
 		}
-		if (item.kind!=List && item.kind!=Button && item.kind!=Entry) return;
+		if (item.kind!=List && item.kind!=Button && item.kind!=Entry && item.kind!=Staff) return;
 		// In the compact BLOCK dialog a field and its Set button share a command.
-		const int id=item.kind==Entry && rows ? int(MEDBlockMenu::entryAction(item.id)) : item.id;
+		const int id=item.kind==Entry && blockEntries ? int(MEDBlockMenu::entryAction(item.id)) : item.id;
 		if (id<=None || id>=ActionCount) { valid=false; return; }
 		seen[id]=true;
 	}
 	void endPanel() override {}
 };
+
+static bool checkMEDScoreDialog()
+{
+	using namespace TrackerActions;
+	DialogControls<MEDScoreDialog> classic;
+	classic.classicPanel=true;
+	buildMEDPageLayout(classic,NotationPage);
+	for (bool small:{true,false}) {
+		DialogControls<MEDScoreDialog> standard;
+		if (!small) standard.width=MEDScoreDialog::WideWidth;
+		standard.footer=19;
+		MEDScoreDialog::build(standard,small);
+		if (!classic.valid || !standard.valid || standard.rows!=MEDScoreDialog::RowCount ||
+		    !standard.seen[ScoreEdit] || !standard.seen[ScoreBack] || !standard.seen[ScoreForward]) return false;
+		for (int i=StaffClick;i<=ScoreLast;++i)
+			if (!classic.seen[i] || !standard.seen[i]) return false;
+	}
+	return true;
+}
 
 static bool checkMEDLibraryDialog()
 {
@@ -264,6 +287,7 @@ static bool checkMEDBlockMenu()
 	using namespace TrackerActions;
 	DialogControls<MEDBlockMenu> classic,standard;
 	buildMEDPageLayout(classic,BlockPage);
+	standard.blockEntries=true;
 	MEDBlockMenu menu(0,64,4,2);
 	menu.build(standard);
 	if (!classic.valid || !standard.valid || standard.rows!=MEDBlockMenu::RowCount ||
@@ -369,6 +393,10 @@ int main()
 		    recordingAction(SelectRange,true,input)!=SelectRange) return 1;
 	}
 	if (!checkMEDSamplePage()) return 1;
+	if (!checkMEDScoreDialog()) {
+		std::fprintf(stderr,"Invalid shared score controls\n");
+		return 1;
+	}
 	if (!checkMEDLibraryDialog()) {
 		std::fprintf(stderr,"SLIST layouts have different commands or invalid geometry\n");
 		return 1;
@@ -397,6 +425,7 @@ int main()
 	    trackerSectionFor(MAINMENU_INSEDIT)!=TrackerSection::Instrument ||
 	    trackerSectionFor(MAINMENU_SMPEDIT)!=TrackerSection::Sample ||
 	    trackerSectionFor(BUTTON_PATTERN_TOOLS)!=TrackerSection::Block ||
+	    trackerSectionFor(BUTTON_PATTERN_SCORE)!=TrackerSection::Score ||
 	    trackerSectionFor(BUTTON_SAMPLE_LIST)!=TrackerSection::Library ||
 	    trackerSectionFor(MAINMENU_ADVEDIT)!=TrackerSection::Advanced ||
 	    trackerSectionFor(MAINMENU_TRANSPOSE)!=TrackerSection::Transpose ||

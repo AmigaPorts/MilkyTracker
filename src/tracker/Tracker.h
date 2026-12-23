@@ -294,6 +294,8 @@ private:
 
 	class MEDPanel;
 	class BlockDialog;
+	class ScoreDialog;
+	void openScore();
 	class LibraryDialog;
 	class LibraryCommand;
 	void openSampleList();

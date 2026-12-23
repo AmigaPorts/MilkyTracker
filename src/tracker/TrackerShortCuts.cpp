@@ -210,6 +210,7 @@ void Tracker::processShortcuts(PPEvent* event)
 	}
 	if (screen->getModalControl() && screen->getModalControl()->getID()==MESSAGEBOX_MEDFILES) return;
 	if (screen->getModalControl() && (screen->getModalControl()->getID()==MESSAGEBOX_MEDBLOCK ||
+	    screen->getModalControl()->getID()==MESSAGEBOX_MEDSCORE ||
 	    screen->getModalControl()->getID()==MESSAGEBOX_MEDLIBRARY)) {
 		if (forwardingMidi) event->cancel();
 		return;
