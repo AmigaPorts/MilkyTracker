@@ -3667,7 +3667,9 @@ static void checkMEDShortcuts()
 	CHECK(!ClassicPreferences::decode(data,o,prefs,edit,spacing,effects) && o.ptKeys);
 	CHECK(lookup(0x20,8,true)==ToggleAdvance && lookup(0x44,0,true)==HoldNote);
 	CHECK(lookup(0x20,0,true)==HoldNote && lookup(0x20,1,true)==HoldChord);
-	CHECK(lookup(0x44,2,true)==HoldChord && lookup(0x44,0,false)==None);
+	CHECK(lookup(0x44,2,true)==HoldChord && lookup(0x44,0,false)==HoldNote);
+	CHECK(lookup(0x20,0,false)==HoldNote && lookup(0x20,1,false)==HoldChord);
+	CHECK(lookup(0x44,2,false)==HoldChord && lookup(0x44,8,false)==None);
 	CHECK(lookup(0x44,0x80,true)==None && lookup(0xc4,1,true)==None);
 	CHECK(lookup(0x4e,0,true)==FieldRight && lookup(0x4e,0,false)==CursorRight);
 	CHECK(lookup(0x4e,16,true)==CursorRight);

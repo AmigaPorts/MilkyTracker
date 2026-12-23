@@ -890,11 +890,9 @@ class Session : private MEDPageState
 			}
 			return;
 		}
-		case MoreRows: case FewerRows: {
-			int n=edit.getNumRows()+(action==MoreRows?1:-1);
-			if (n>=1 && n<=256) { edit.resizePattern(n); estimate=-1; }
+		case MoreRows: case FewerRows: case Expand: case Shrink:
+			if (resizePattern(edit,action)) estimate=-1;
 			return;
-		}
 		case NextOctave: if (prefs.octave<7) ++prefs.octave; return;
 		case PrevOctave: if (prefs.octave>0) --prefs.octave; return;
 		case MoreStep: if (prefs.step<16) ++prefs.step; return;
@@ -922,8 +920,6 @@ class Session : private MEDPageState
 		}
 		case InsertLine: edit.insertLine(edit.getCursor().row); return;
 		case DeleteLine: edit.deleteLine(edit.getCursor().row); return;
-		case Expand: edit.expandPattern(); estimate=-1; return;
-		case Shrink: edit.shrinkPattern(); estimate=-1; return;
 		case ApplyPatternEdit: applyPatternEdit(patternEdit()); return;
 		case Advanced: case Transpose: case Optimize:
 		case Volume: case OpenSection: case Instruments: case Samples: case Settings: case Quick: {

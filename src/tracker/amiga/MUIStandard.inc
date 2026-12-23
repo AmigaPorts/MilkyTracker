@@ -408,6 +408,8 @@ static void showList(int id,const char *entries,int count,int stride,int active)
 
 static Action standardAction(ULONG id)
 {
+	const Action pattern=patternAction(id);
+	if (pattern!=None) return pattern;
 	auto section=trackerSectionFor(id);
 	if (section!=TrackerSection::None) {
 		input=int(section);
@@ -480,12 +482,6 @@ static Action standardAction(ULONG id)
 	case BUTTON_OCTAVE_MINUS: return PrevOctave;
 	case BUTTON_ADD_PLUS: return MoreStep;
 	case BUTTON_ADD_MINUS: return LessStep;
-	case BUTTON_PATTERN_PLUS: return NextBlock;
-	case BUTTON_PATTERN_MINUS: return PrevBlock;
-	case BUTTON_PATTERN_SIZE_PLUS: return MoreRows;
-	case BUTTON_PATTERN_SIZE_MINUS: return FewerRows;
-	case BUTTON_PATTERN_EXPAND: return Expand;
-	case BUTTON_PATTERN_SHRINK: return Shrink;
 	case BUTTON_MENU_ITEM_ADDCHANNELS: return MoreChannels;
 	case BUTTON_MENU_ITEM_SUBCHANNELS: return FewerChannels;
 	case BUTTON_INSTRUMENTS_PLUS: return AddInstrument;
@@ -609,6 +605,8 @@ static void paintNormal(const View &v,bool all)
 	} else if (v.order!=last.order)
 		DoMethod(normal.find(LISTBOX_ORDERLIST),MUIM_NoNotifySet,MUIA_List_Active,v.order);
 	if (all || last.entry!=v.entry) normal.recordState(v.entry);
+	if (all || last.chord!=v.chord)
+		SetAttrs(normal.find(BUTTON_PATTERN_CHORD),MUIA_Selected,v.chord,TAG_DONE);
 	if (all || last.instrumentEnabled!=v.instrumentEnabled)
 		SetAttrs(normal.find(BUTTON_INSTRUMENT),MUIA_Selected,v.instrumentEnabled,TAG_DONE);
 	if (all || last.follow!=v.follow)

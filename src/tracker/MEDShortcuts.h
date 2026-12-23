@@ -164,10 +164,12 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 		if (mod==Control && code==0x20) return ToggleAdvance;
 		if (mod==Alt && noteOffset(code)>=0)
 			return Action(((qualifier&16)?LeftAltNote:RightAltNote)+noteOffset(code));
-		if (code==0x44 || code==0x20) {
-			if (!mod) return HoldNote;
-			if (mod==Shift) return HoldChord;
-		}
+	}
+	// Hunk 6+$aea accepts Return and A. Shift uses the last chord's
+	// participating tracks instead of the cursor track.
+	if (code==0x44 || code==0x20) {
+		if (!mod) return HoldNote;
+		if (mod==Shift) return HoldChord;
 	}
 	if (code==0x40) {
 		// v4 hunk 16+$6ba checks Control before the transport modifiers.

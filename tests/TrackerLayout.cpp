@@ -55,6 +55,11 @@ public:
 	}
 	bool checkPanels() const
 	{
+		const auto *chord=find(BUTTON_PATTERN_CHORD,Button);
+		const auto *expand=find(BUTTON_PATTERN_EXPAND,Button);
+		const auto *shrink=find(BUTTON_PATTERN_SHRINK,Button);
+		if (!chord || !(chord->style&Toggle) || !expand || !shrink ||
+		    chord->x+chord->width>expand->x || expand->x+expand->width>shrink->x) return false;
 		const auto *orders=find(LISTBOX_ORDERLIST,List);
 		const auto *repeat=find(BUTTON_ORDERLIST_REPEAT_PLUS,Button);
 		const auto *speed=find(BUTTON_BPM_PLUS,Button);
@@ -75,7 +80,7 @@ public:
 	{
 		if (!valid || panel || (classic && !checkPanels())) return false;
 		for (int id:{MAINMENU_PLAY_SONG,MAINMENU_PLAY_PATTERN,MAINMENU_STOP,MAINMENU_EDIT,
-		             MAINMENU_LOAD,MAINMENU_CONFIG,MAINMENU_INSEDIT,MAINMENU_SMPEDIT,
+		             MAINMENU_LOAD,MAINMENU_CONFIG,MAINMENU_INSEDIT,MAINMENU_SMPEDIT,BUTTON_PATTERN_CHORD,
 		             BUTTON_SAMPLE_LOAD,BUTTON_SAMPLE_SAVE,BUTTON_SAMPLE_EDIT_CLEAR})
 			if (!find(id,Button)) return false;
 		if (!classic && !find(MAINMENU_HELP,Button)) return false;
@@ -281,6 +286,13 @@ int main()
 	if (!checkPlayLayout() || !checkClassicGrid()) {
 		std::fprintf(stderr,"Invalid classic grid geometry or hit testing\n");
 		return 1;
+	}
+	{
+		using namespace TrackerActions;
+		if (patternAction(BUTTON_PATTERN_PLUS)!=NextBlock || patternAction(BUTTON_PATTERN_MINUS)!=PrevBlock ||
+		    patternAction(BUTTON_PATTERN_SIZE_PLUS)!=MoreRows || patternAction(BUTTON_PATTERN_SIZE_MINUS)!=FewerRows ||
+		    patternAction(BUTTON_PATTERN_CHORD)!=ToggleChord || patternAction(BUTTON_PATTERN_EXPAND)!=Expand ||
+		    patternAction(BUTTON_PATTERN_SHRINK)!=Shrink || patternAction(MAINMENU_CONFIG)!=None) return 1;
 	}
 	if (trackerSectionFor(MAINMENU_CONFIG)!=TrackerSection::Configuration ||
 	    trackerSectionFor(MAINMENU_HELP)!=TrackerSection::Help ||

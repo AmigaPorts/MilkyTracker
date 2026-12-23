@@ -302,6 +302,7 @@ private:
 	unsigned medCommandHeld=0x7f;
 	bool editingMEDField() const;
 	int chordTrack(int source,bool pressed);
+	void setChordMode(bool enabled);
 	void resetMEDDocument();
 	bool handleMEDPanelInput(PPEvent *event);
 	TrackerActions::Action medPad(unsigned raw) const;

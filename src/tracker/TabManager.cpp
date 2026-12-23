@@ -275,7 +275,7 @@ void TabManager::selectModuleEditor(Document* document)
 
 			// switch
 			tracker.mapEntry.cancel();
-			tracker.mapChord=false;
+			tracker.setChordMode(false);
 			tracker.moduleEditor = document->moduleEditor;
 			tracker.playerController = document->playerController;
 

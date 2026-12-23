@@ -119,6 +119,9 @@ namespace TrackerActions
 		OrderCountValue, BlockCountValue, InstrumentNameValue, SongNumberValue, ToolbarPanel, ChordPanel, MessageTools, MapTools, ActionCount
 	};
 
+	// Standard pattern panel, including the small editor's Song page.
+	Action patternAction(int control);
+
 	struct ClassicOptions {
 		bool includeInfo=true,addPaths=false,removePaths=false,noteB=true,ptKeys=false;
 		bool eightColumns=false,mouseCursor=true,depthTwo=false;

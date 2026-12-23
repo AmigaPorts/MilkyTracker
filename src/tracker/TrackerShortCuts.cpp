@@ -94,7 +94,7 @@ bool Tracker::releaseMappedKey(int source)
 	if (held!=255) recorderLogic->sendNoteUpToPatternEditor(nullptr,held,control,source);
 	held=0;
 	const int next=chordTrack(source,false);
-	if (next>=0 && control && control->isVisible() && (moduleEditor->inputMap.active || medLayout) &&
+	if (next>=0 && mapChord && control && control->isVisible() &&
 	    !screen->getModalControl() && !editingMEDField() && !playerController->isPlaying() &&
 	    (editMode==EditModeMilkyTracker ? screen->hasFocus(control) : recorderLogic->getRecordMode())) {
 		control->setChannel(next,0);
@@ -115,10 +115,9 @@ bool Tracker::pressMappedKey(int source,int key,int pitch,int volume)
 	auto *binding=map.lookup(key);
 	const bool recording=editMode==EditModeMilkyTracker ? screen->hasFocus(control) : recorderLogic->getRecordMode();
 	const bool write=recording && !playerController->isPlaying();
-	if (!binding && !medLayout && map.active && mapChord && key>=0 && key<int(map.keys.size())) binding=&map.keys[key];
 	// CHORD is an entry mode. Unmapped notes use ordinary pitch and undo,
 	// leaving playback, effect columns and other editors to their own handlers.
-	if (!binding && !(medLayout && mapChord && write && control->isVisible() &&
+	if (!binding && !(mapChord && write && control->isVisible() &&
 	                  control->getCursorPosInner()==0 && pitch>0 && pitch<=ModuleEditor::MAX_NOTE)) return false;
 	// Transport keys remain available in the sample and instrument editors.
 	// Keep pattern edits local to the visible grid.
@@ -169,7 +168,7 @@ bool Tracker::pressMappedKey(int source,int key,int pitch,int volume)
 		break;
 	case Map::PreviousInstrument: selectPreviousInstrument(); break;
 	case Map::NextInstrument: selectNextInstrument(); break;
-	case Map::Chord: mapChord=!mapChord; break;
+	case Map::Chord: setChordMode(!mapChord); break;
 	case Map::FirstRow: control->setRow(0); break;
 	case Map::LastRow: control->setRow(rows-1); break;
 	case Map::Note: {
@@ -244,7 +243,7 @@ void Tracker::processShortcuts(PPEvent* event)
 		}
 	}
 	if (scan<256 && event->getID()==eKeyDown &&
-	    (mapHeld[scan] || ((moduleEditor->inputMap.active || (medLayout && mapChord)) && !::getKeyModifier()))) {
+	    (mapHeld[scan] || ((moduleEditor->inputMap.active || mapChord) && !::getKeyModifier()))) {
 		const int pitch=getPatternEditorControl()->ScanCodeToNote(scan);
 		if ((mapHeld[scan] || (pitch>0 && pitch<PatternTools::getNoteOffNote())) &&
 		    pressMappedKey(scan,MEDMappedCell::keyboardKey(moduleEditor->getModule()->header,pitch),pitch,-1)) {
@@ -1055,8 +1054,12 @@ bool Tracker::processMEDShortcut(PPEvent *event)
 	const unsigned raw=medRawKey(key,scan);
 	if (raw==0x7f || (key==VK_TAB && (!medLayout || mod || !getPatternEditorControl()->isVisible()))) return false;
 	// In the data fields A is a digit. Keep it out of the note handler.
-	if ((raw==0x20 || raw==0x44) && (!medLayout || !getPatternEditorControl()->isVisible() ||
-	    (raw==0x20 && mod!=KeyModifierCTRL && getPatternEditorControl()->getCursorPosInner()))) return false;
+	if (raw==0x20 || raw==0x44) {
+		auto *grid=getPatternEditorControl();
+		if (!grid->isVisible()) return false;
+		if (!medLayout && (!grid->gotFocus() || grid->getCursorPosInner())) return false;
+		if (raw==0x20 && mod!=KeyModifierCTRL && grid->getCursorPosInner()) return false;
+	}
 	const unsigned qualifier=medQualifier(*event,mod,key==VK_SPACE);
 	auto action=TrackerActions::MEDKeys::lookup(raw,qualifier,medLayout);
 	if (!mod && (action==TrackerActions::None || raw==0x40)) {

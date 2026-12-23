@@ -224,6 +224,17 @@ void MEDPageState::cell(char *out, const mp_ubyte *slot, unsigned effects, bool 
 	         instrumentDigit(number),command&255,param&255);
 }
 
+bool MEDPageState::resizePattern(PatternEditor &edit,Action action)
+{
+	switch (action) {
+	case Expand: return edit.expandPattern();
+	case Shrink: return edit.shrinkPattern();
+	case MoreRows: return edit.resizePattern(edit.getNumRows()+1);
+	case FewerRows: return edit.resizePattern(edit.getNumRows()-1);
+	default: return false;
+	}
+}
+
 MEDPageState::CellEdit MEDPageState::editCell(PatternEditor &edit,Action action,int tracks,bool writable)
 {
 	if (action!=EraseNote && action!=EraseCell && action!=InsertCell && action!=DeleteCell)

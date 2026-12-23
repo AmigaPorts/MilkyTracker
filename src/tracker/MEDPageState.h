@@ -48,6 +48,7 @@ struct MEDPageState
 	BlockEditor::Clipboard blockBuffer;
 	MEDKeyEditor program;
 	bool programCommand(PatternEditor &edit,TrackerActions::Action action);
+	static bool resizePattern(PatternEditor &edit,TrackerActions::Action action);
 	enum class CellEdit { Unhandled, Ignored, Stay, Advance };
 	static CellEdit editCell(PatternEditor &edit,TrackerActions::Action action,int tracks,bool writable);
 	bool writeField(ModuleEditor &doc,TrackerActions::Action action,int column,int tracks);

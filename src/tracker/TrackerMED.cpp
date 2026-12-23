@@ -423,8 +423,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 		state.chord=tracker.mapChord;
 		const auto result=state.execute(doc,*tracker.playerController,action,value,
 			tracker.recorderLogic->getRecordMode(),text,approved);
-		if (tracker.mapChord!=state.chord) tracker.mapEntry.cancel();
-		tracker.mapChord=state.chord;
+		tracker.setChordMode(state.chord);
 		if (result.question || result.notice) {
 			if (tracker.screen->getModalControl()) return;
 			pending=result.question ? action : None;
@@ -924,11 +923,6 @@ public:
 		update(true);
 		if (active==FilePage || old==FilePage || oldBody!=lower) tracker.screen->paint();
 	}
-	int chordTrack(int source,int current,bool pressed) const
-	{
-		return pressed ? state.nextChordTrack(tracker.mapEntry,source,current,tracks()) :
-		                 state.finishChordTrack(tracker.mapEntry,source,current,tracks());
-	}
 	int tracks() const
 	{
 		const auto *pattern=tracker.moduleEditor->getPatternEditor()->getPattern();
@@ -1298,14 +1292,25 @@ void Tracker::resetMEDDocument() { if (medPanel) medPanel->resetDocument(); }
 bool Tracker::editingMEDField() const { return medPanel && medPanel->editing(); }
 bool Tracker::handleMEDPanelInput(PPEvent *event) { return medPanel && medPanel->handleInput(event); }
 
+void Tracker::setChordMode(bool enabled)
+{
+	if (mapChord==enabled) return;
+	mapEntry.cancel();
+	mapChord=enabled;
+	auto *panel=static_cast<PPContainer *>(screen->getControlByID(CONTAINER_PATTERN));
+	auto *button=static_cast<PPButton *>(panel->getControlByID(BUTTON_PATTERN_CHORD));
+	button->setPressed(enabled);
+	if (panel->isVisible()) screen->paintControl(button);
+}
+
 int Tracker::chordTrack(int source,bool pressed)
 {
+	if (!mapChord) return -1;
 	auto &edit=*moduleEditor->getPatternEditor();
 	const int current=edit.getCursor().channel;
-	if (medLayout && medPanel) return medPanel->chordTrack(source,current,pressed);
-	if (!pressed) return mapEntry.release(source);
-	mapEntry.press(source,current);
-	return (current+1)%edit.getNumChannels();
+	const int tracks=medLayout && medPanel ? medPanel->tracks() : edit.getNumChannels();
+	return pressed ? medState().nextChordTrack(mapEntry,source,current,tracks) :
+	                 medState().finishChordTrack(mapEntry,source,current,tracks);
 }
 
 // The keyboard, PTKEY and BLOCK/RANGE buttons all operate on one
@@ -1410,9 +1415,9 @@ bool Tracker::medAction(Action action,int value)
 		updateWindowTitle();
 		return true;
 	}
-	if (!medLayout && action>=PickKey0 && action<=WriteKey9) {
+	if (!medLayout && (action==HoldNote || action==HoldChord || (action>=PickKey0 && action<=WriteKey9))) {
 		auto &state=medState();
-		if (!state.programCommand(edit,action) && stopped && recorderLogic->getRecordMode() &&
+		if (!state.programCommand(edit,action) && grid->isVisible() && stopped && recorderLogic->getRecordMode() &&
 		    state.writeEntry(doc,action,width,mapEntry)) grid->advanceRow(true);
 		return true;
 	}
@@ -1467,7 +1472,7 @@ bool Tracker::medAction(Action action,int value)
 		else eventKeyDownBinding_ToggleFT2Edit();
 		break;
 	case CycleOctave: setOctave(edit.getCurrentOctave()>=8 ? 1 : edit.getCurrentOctave()+1); break;
-	case ToggleChord: mapEntry.cancel(); mapChord=!mapChord; break;
+	case ToggleChord: setChordMode(!mapChord); break;
 	case AutoSpace:
 		if (grid->getRowInsertAdd()) {
 			mapSpacing=grid->getRowInsertAdd();
@@ -1488,6 +1493,9 @@ bool Tracker::medAction(Action action,int value)
 			setOrderListIndex(doc.getCurrentOrderIndex());
 		break;
 	case PrevBlock: eventKeyDownBinding_PreviousPattern(); break;
+	case MoreRows: case FewerRows: case Expand: case Shrink:
+		if (MEDPageState::resizePattern(edit,action)) updatePatternLength();
+		break;
 	case NextBlock:
 		if (!medLayout || doc.getCurrentPatternIndex()+1<doc.getModule()->header.patnum)
 			eventKeyDownBinding_NextPattern();

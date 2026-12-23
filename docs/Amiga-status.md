@@ -196,12 +196,15 @@ tempo, saving and reloading, and editing a command without changing a
 separate volume. The 68040 MUI test checked cursor positions in native
 screen memory, including track boundaries and Alt-arrow navigation.
 
-**Chord holds** use [shared pattern editing](../src/tracker/MEDPageState.cpp)
-in PPUI and native MUI. With OctaMED shortcuts, A or Return enters a
+**Chord entry and holds** work in both layouts with PPUI and native MUI.
+The [standard pattern panel](../src/tracker/TrackerLayout.cpp) shares all
+seven button bindings, including **CHRD**, across both backends. On the
+320×240 editor this panel is on **Song**. With OctaMED shortcuts, A or Return enters a
 single hold. Shift-Return and Shift-A extend the tracks used by the last
 chord. Linux PPUI tests covered instrument changes, single-step undo and
-redo, and preserving adjacent tracks and commands. The 68040 guest
-handled two simultaneous notes, their releases, and repeated holds.
+redo, MIDI input, saving and reopening a MED, and preserving adjacent
+tracks and commands. The 68040 guest handled two simultaneous notes,
+their releases, and repeated holds at 320×240 and 640×480.
 Checks against the v4 font tables covered the hold and dash strokes in
 the 4-, 12- and 16-track grids.
 

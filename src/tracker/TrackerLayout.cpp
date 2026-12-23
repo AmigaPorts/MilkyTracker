@@ -1,5 +1,20 @@
 #include "TrackerUI.h"
+#include "TrackerActions.h"
 #include "ControlIDs.h"
+
+TrackerActions::Action TrackerActions::patternAction(int control)
+{
+	switch (control) {
+	case BUTTON_PATTERN_PLUS: return NextBlock;
+	case BUTTON_PATTERN_MINUS: return PrevBlock;
+	case BUTTON_PATTERN_SIZE_PLUS: return MoreRows;
+	case BUTTON_PATTERN_SIZE_MINUS: return FewerRows;
+	case BUTTON_PATTERN_CHORD: return ToggleChord;
+	case BUTTON_PATTERN_EXPAND: return Expand;
+	case BUTTON_PATTERN_SHRINK: return Shrink;
+	default: return None;
+	}
+}
 
 TrackerSection trackerSectionFor(int control)
 {
@@ -118,8 +133,9 @@ class EditorLayout
 		text(STATICTEXT_PATTERN_LENGTH,44,16,28);
 		pair(BUTTON_PATTERN_PLUS,BUTTON_PATTERN_MINUS,72,2,16,17);
 		pair(BUTTON_PATTERN_SIZE_PLUS,BUTTON_PATTERN_SIZE_MINUS,72,14,16,17);
-		key(BUTTON_PATTERN_EXPAND,classic?3:72,26,classic?51:16,11,classic?"Expand":"*");
-		key(BUTTON_PATTERN_SHRINK,classic?55:89,26,classic?51:17,11,classic?"Shrink":"/");
+		key(BUTTON_PATTERN_CHORD,3,26,classic?29:67,11,"CHRD",U::Toggle|U::Tiny);
+		key(BUTTON_PATTERN_EXPAND,classic?33:72,26,classic?36:16,11,classic?"Expand":"*",classic?U::Tiny:0);
+		key(BUTTON_PATTERN_SHRINK,classic?70:89,26,classic?36:17,11,classic?"Shrink":"/",classic?U::Tiny:0);
 		ui.endPanel();
 	}
 

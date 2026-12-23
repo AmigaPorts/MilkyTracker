@@ -514,14 +514,17 @@ SLIDE 2 (Shift-Amiga-T) uses up or down commands from the cursor to the
 row before the next note. VOL (Shift-Amiga-O) interpolates between volume
 commands. These shortcuts require MEDKEYS.
 
-In either OctaMED layout, turn on editing, stop playback and enable
-**CHORD** on RANGE or **CHRD** on the status strip. Enter notes with
-the computer keyboard or MIDI. No input map is required. Each note
-moves to the next selected track on the same row. The RANGE switches
-are independent of channel mutes. The first release advances the row
-by the current spacing. **RST** returns to the starting track. With
-**RST** off, the cursor stays on the next track. Releasing the remaining
-notes does not advance the row again.
+To enter a chord, stop playback, enable editing and turn on **CHRD**.
+In the standard layout, look beside the pattern size controls. At
+320×240, open the **Song** page first. In the OctaMED layout, use
+**CHRD** on the status strip or **CHORD** on RANGE.
+
+Enter notes with the computer keyboard or MIDI. No input map is required.
+Each note moves to the next track on the same row. The first release
+advances the row by the current spacing and returns to the starting
+track. Releasing the remaining notes leaves the cursor in place.
+In the OctaMED layout, RANGE selects the participating tracks independently
+of channel mutes. Turn **RST** off there to stay on the next track.
 
 The sequence cursor can move one step past the last order. At this blank
 entry, + appends a zero and − removes the last order. Ctrl with numeric
@@ -618,9 +621,10 @@ entire cell from any field. With **SPACE=DEL** enabled on EDIT, Space
 acts like Delete while stopped and still stops playback while playing.
 Ctrl-A toggles downward advance.
 
-With playback stopped and edit mode enabled, press A
-in the note field or Return to enter a hold (`-|-`) using the selected
-instrument. To extend a chord, enable CHRD, play the notes together and
+With OctaMED shortcuts enabled in either layout, stop playback, enable
+editing and focus the note field. Press A or Return to enter a hold
+(`-|-`) using the selected instrument. To extend a chord, enable CHRD,
+play the notes together and
 release them. Shift-Return or Shift-A puts holds on just the tracks that
 received those notes. Repeat for more rows. This preserves the effects
 and volume on each track. Undo reverses the entire row of holds at once.

@@ -615,6 +615,12 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 	else if (event->getID() == eCommand)
 	{
 		const int control=reinterpret_cast<PPControl*>(sender)->getID();
+		const auto pattern=TrackerActions::patternAction(control);
+		if (pattern!=TrackerActions::None) {
+			medAction(pattern);
+			updateWindowTitle();
+			return 0;
+		}
 		switch (trackerSectionFor(control)) {
 		case TrackerSection::Midi: showMidiPage(false); return 0;
 		case TrackerSection::InstrumentMidi: showMidiPage(true); return 0;
@@ -1086,44 +1092,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				updateSpeed();
 				break;
 			}
-
-			// go to next pattern
-			case BUTTON_PATTERN_PLUS:
-				eventKeyDownBinding_NextPattern();
-				break;
-
-			// go to previous pattern
-			case BUTTON_PATTERN_MINUS:
-				eventKeyDownBinding_PreviousPattern();
-				break;
-
-			// expand current pattern
-			case BUTTON_PATTERN_EXPAND:
-				getPatternEditor()->expandPattern();
-				updatePatternLength(false);
-				screen->update();
-				break;
-
-			// shrink current pattern
-			case BUTTON_PATTERN_SHRINK:
-				getPatternEditor()->shrinkPattern();
-				updatePatternLength(false);
-				screen->update();
-				break;
-
-			// grow length
-			case BUTTON_PATTERN_SIZE_PLUS:
-				getPatternEditor()->resizePattern(moduleEditor->getPattern(moduleEditor->getCurrentPatternIndex())->rows + 1);
-				updatePatternLength(false);
-				screen->update();
-				break;
-
-			// decrease length
-			case BUTTON_PATTERN_SIZE_MINUS:
-				getPatternEditor()->resizePattern(moduleEditor->getPattern(moduleEditor->getCurrentPatternIndex())->rows - 1);
-				updatePatternLength(false);
-				screen->update();
-				break;
 
 			case BUTTON_PATTERN_CAPTURE:
 				eventKeyDownBinding_InvokePatternCapture();

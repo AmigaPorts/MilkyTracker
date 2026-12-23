@@ -1059,6 +1059,9 @@ int main()
 	CHECK(medRawKey(0,SC_KP_LEFTPAREN)==0x5a && medRawKey(0,SC_KP_RIGHTPAREN)==0x5b);
 	CHECK(medRawKey(VK_RETURN,0)==0x44 && medRawKey('Q',SC_A)==0x20);
 	CHECK(MEDKeys::lookup(medRawKey(VK_RETURN,0),1,true)==HoldChord);
+	CHECK(MEDKeys::lookup(medRawKey(VK_RETURN,0),1,false)==HoldChord);
+	CHECK(MEDKeys::lookup(medRawKey('A',SC_A),0,false)==HoldNote);
+	CHECK(MEDKeys::lookup(medRawKey('A',SC_A),8,false)==None);
 	CHECK(MEDKeys::lookup(medRawKey('A',SC_A),8,true)==ToggleAdvance);
 	for (unsigned key='A';key<='V';++key)
 		CHECK(MEDKeys::fieldKey(medTypingKey(key,0),0)==FieldDigit0+10+key-'A');
