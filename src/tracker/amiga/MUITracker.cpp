@@ -722,13 +722,6 @@ class Session : private MEDPageState
 			player->playPatternFromUI(block,order,action==PlayBlock ? 0 : row,muted);
 			return;
 		case Stop: player->stopFromUI(); return;
-		case WriteFilter: {
-			const TXMPattern *pattern=edit.getPattern();
-			if (!player->isPlaying() && pattern && pattern->patternData && pattern->effnum &&
-			    edit.getCursor().channel<pattern->channum && row>=0 && row<pattern->rows)
-				edit.writeEffect(pattern->effnum-1,0x30,player->getAmigaFilter() ? 0 : 1,true);
-			return;
-		}
 		case SetTitle: doc.setTitle(songTitle(),20); return;
 		case EstimateTime:
 			estimate=SongLengthEstimator(doc.getModule()).estimateSongLengthInSeconds();
@@ -884,7 +877,7 @@ class Session : private MEDPageState
 		case ToggleTempoMode:
 		case SetBPM: case SetTicks: case Slower: case Faster: case FewerTicks: case MoreTicks:
 		case Channels4: case Channels5: case Channels6: case Channels7: case Channels8:
-		case SplitHQ: case Hex: case Decimal: case ToggleSTSlides: case SampleFilter:
+		case SplitHQ: case Hex: case Decimal: case ToggleSTSlides:
 			estimate=-1;
 			if (!applyMEDPlayAction(doc,player,view,action,inputValue(),isClassic()))
 				message("SPD needs a tempo from 1 to 240.");

@@ -3646,7 +3646,8 @@ static void checkMEDShortcuts()
 	CHECK(lookup(0xc5,0,true)==None);
 	CHECK(lookup(0x59,8,true)==RangePage && lookup(0x59,8,false)==Advanced);
 	CHECK(lookup(0x14,64,true)==RangeSlide1 && lookup(0x14,65,true)==RangeSlide2);
-	CHECK(lookup(0x18,65,true)==RangeSlideVolume && lookup(0x18,65,false)==None);
+	CHECK(lookup(0x18,65,true)==RangeSlideVolume && lookup(0x18,65,false)==RangeSlideVolume);
+	CHECK(lookup(0x18,128,true)==RangeSlideVolume && lookup(0x14,128,false)==RangeSlide1);
 	CHECK(lookup(0x57,8,true)==MidiSettings && lookup(0x57,8,false)==MidiSettings);
 	CHECK(lookup(0x58,8,true)==TransposePage && lookup(0x58,8,false)==Transpose);
 	CHECK(lookup(0x56,8,true)==VolumePage && lookup(0x56,8,false)==Volume);

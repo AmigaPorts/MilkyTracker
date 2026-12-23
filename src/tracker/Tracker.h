@@ -23,6 +23,7 @@
 #ifndef TRACKER__H
 #define TRACKER__H
 
+#include <memory>
 #include "BasicTypes.h"
 #include "Event.h"
 #include "EditModes.h"
@@ -39,6 +40,7 @@ template<class Type>
 class PPSimpleVector;
 
 enum class MEDSaveScope;
+struct MEDPageState;
 class PPScreen;
 class ModuleEditor;
 class PatternEditor;
@@ -295,6 +297,9 @@ private:
 	void configureSynthBrowser(class DialogInstrumentSynth &editor);
 #endif
 	MEDPanel *medPanel = nullptr;
+	std::unique_ptr<MEDPageState> medCommands;
+	MEDPageState &medState();
+	unsigned medCommandHeld=0x7f;
 	bool editingMEDField() const;
 	int chordTrack(int source,bool pressed);
 	void resetMEDDocument();

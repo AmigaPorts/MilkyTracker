@@ -62,6 +62,17 @@ inline unsigned medTypingKey(unsigned key,unsigned scan)
 	return 0x7f;
 }
 
+// PPUI supplies Control on Linux and Command on macOS. Translate
+// letters only, leaving Ctrl-A, F-keys and the keypad on their own maps.
+inline TrackerActions::Action medCommandKey(unsigned raw,unsigned mod)
+{
+	using namespace TrackerActions;
+	if (!(mod&KeyModifierCTRL) || (mod&KeyModifierALT) || raw<0x10 || raw>0x3a) return None;
+	// Keep the desktop Open shortcut. Shift-O remains the volume slide.
+	if (raw==0x18 && !(mod&KeyModifierSHIFT)) return None;
+	return MEDKeys::lookup(raw,64 | (mod&KeyModifierSHIFT ? 1:0),true);
+}
+
 inline TrackerActions::Action medAlphaKey(unsigned key,unsigned scan)
 {
 	return TrackerActions::MEDKeys::alphaKey(medTypingKey(key,scan));

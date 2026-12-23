@@ -394,6 +394,30 @@ struct Command
 	}
 	void message(const char *notice) { result.notice=notice; }
 
+	// Hunk 16+$1ad4 reads the song flag. FF8/FF9 during playback
+	// can change the audible filter independently of that saved flag.
+	void filterCommand(Action action)
+	{
+		const auto &h=editor->getModule()->header;
+		if (action==SampleFilter) {
+			player->setAmigaFilter(!h.med.filterOn);
+			editor->setChanged();
+			return;
+		}
+		if (!entry || player->isPlaying()) return;
+		auto &edit=*editor->getPatternEditor();
+		const auto pos=edit.getCursor();
+		edit.editPattern([&](TXMPattern &p) {
+			auto *slot=MEDMappedCell::slotAt(p,pos.channel,pos.row);
+			if (!slot || !p.effnum || unsigned(pos.channel)>=BlockEditor::trackCount(p,h.channum)) return false;
+			// Write the displayed command page, preserving a separate volume.
+			int offset=effectOffset(slot,p.effnum);
+			if (offset==2 && p.effnum>1 && slot[2]==12) offset=4;
+			MEDPatternEffect::decode(slot,slot+offset,15,h.med.filterOn ? 0xf9 : 0xf8,h,true,false,0);
+			return true;
+		});
+	}
+
 	void editInstrument(Action action)
 	{
 		const int index=editor->getCurrentInstrumentIndex();
@@ -474,6 +498,14 @@ struct Command
 			editor->setChanged();
 			return;
 		}
+		// Copy only reads the pattern, just like RANGE copy. All writes
+		// below still require stopped transport.
+		if (action==CopyTrack || action==CopyBlock) {
+			const bool track=action==CopyTrack;
+			if (!track || channel<width)
+				state.blockBuffer.transfer(p,track?channel:0,track?1:width,Clipboard::Copy);
+			return;
+		}
 		if (player->isPlaying()) return;
 		if (action>=AppendBlock && action<=JoinBlock) {
 			static const Structure operations[]={Structure::Append,Structure::Append,
@@ -496,10 +528,7 @@ struct Command
 		} else if ((action>=CutTrack && action<=PasteBlock) || action==SwapTrack || action==SwapBlock) {
 			bool track=action==SwapTrack || (action>=CutTrack && action<=PasteTrack);
 			unsigned first=track?channel:0, count=track?1:width;
-			if (action==CopyTrack || action==CopyBlock) {
-				state.blockBuffer.transfer(p,first,count,Clipboard::Copy);
-				return;
-			}
+			if (track && first>=width) return;
 			auto mode=action==CutTrack || action==CutBlock ? Clipboard::Cut :
 			          action==SwapTrack || action==SwapBlock ? Clipboard::Swap : Clipboard::Paste;
 			if (!edit.editPattern([&](TXMPattern &pat) { return state.blockBuffer.transfer(pat,first,count,mode); })) return;
@@ -719,7 +748,7 @@ struct Command
 
 bool MEDPageState::handles(Action a,bool classic,bool shortcuts)
 {
-	return (a>=RangeTrack0 && a<=ChordReset) || a==ToggleChord ||
+	return a==SampleFilter || a==WriteFilter || (a>=RangeTrack0 && a<=ChordReset) || a==ToggleChord ||
 		(a>=AffectSong && a<=CancelNotePick) || (a>=VolumeTrack0 && a<=MasterUp10) ||
 		(a>=InstrumentName && a<=LevelUp) || (a>=SwapTrack && a<=JoinBlock) ||
 		(a>=Width4 && a<=Width16) || ((classic || shortcuts) && a>=CutTrack && a<=PasteBlock) ||
@@ -731,7 +760,8 @@ MEDPageState::Result MEDPageState::execute(ModuleEditor &doc,PlayerController &p
 {
 	Command cmd={*this,&doc,&player,value,entry,text,approved,{}};
 	if (a==ToggleChord) a=ChordMode;
-	if (a>=RangeTrack0 && a<=ChordReset) cmd.rangeCommand(a);
+	if (a==SampleFilter || a==WriteFilter) cmd.filterCommand(a);
+	else if (a>=RangeTrack0 && a<=ChordReset) cmd.rangeCommand(a);
 	else if (a>=AffectSong && a<=CancelNotePick) cmd.transposeCommand(a);
 	else if (a>=VolumeTrack0 && a<=MasterUp10) cmd.changeVolume(a);
 	else if (a>=InstrumentName && a<=LevelUp) cmd.editInstrument(a);

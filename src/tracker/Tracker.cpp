@@ -21,6 +21,7 @@
  */
 
 #include "Tracker.h"
+#include "MEDPageState.h"
 #include "TrackerUI.h"
 #ifdef MILKY_DESKTOP_MIDI
 #include "DesktopMIDI.h"

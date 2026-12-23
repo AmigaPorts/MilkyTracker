@@ -124,12 +124,6 @@ inline bool applyMEDPlayAction(ModuleEditor &doc,PlayerController *player,const 
 			doc.setChanged();
 			return true;
 		}
-		case SampleFilter: {
-			const bool enabled=!player->getAmigaFilter();
-			if (doc.getModule()->header.med.filterOn!=enabled) doc.setChanged();
-			player->setAmigaFilter(enabled);
-			return true;
-		}
 		default: return true;
 	}
 }

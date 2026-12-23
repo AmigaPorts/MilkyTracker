@@ -86,7 +86,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 	SynthView live={};
 	ModuleEditor *synthOwner=nullptr;
 	bool refreshSynth=false;
-	MEDPageState state;
+	MEDPageState &state;
 	PPUIProTrackerKeys pt;
 	ClassicMeters meters;
 	unsigned lastDecay=0,lastPaint=0;
@@ -974,7 +974,7 @@ public:
 		}
 		update(true);
 	}
-	explicit MEDPanel(Tracker &t):tracker(t),ui(t.screen,this,base,&TrackerConfig::colorThemeMain),browser(t.screen,this)
+	explicit MEDPanel(Tracker &t):tracker(t),ui(t.screen,this,base,&TrackerConfig::colorThemeMain),state(t.medState()),browser(t.screen,this)
 	{
 		preferences(false);
 		buildMEDEditorLayout(ui,t.screen->getWidth(),MILKYTRACKER_VERSION_STRING);
@@ -1219,6 +1219,7 @@ public:
 		const int local=child ? id-pageBase-stride*(active-PlayPage) : id-base;
 		if (local<=None || local>=ActionCount) return 0;
 		auto action=Action(local);
+		if (action==SampleFilter && (getKeyModifier()&KeyModifierSHIFT)) action=WriteFilter;
 		std::string text;
 		if (event->getID()==eValueChanged) {
 			if (action==SetBPM || action==SetTicks || action==SetPlayTranspose || action==SampleLevel ||
@@ -1296,6 +1297,14 @@ int Tracker::chordTrack(int source,bool pressed)
 	if (!pressed) return mapEntry.release(source);
 	mapEntry.press(source,current);
 	return (current+1)%edit.getNumChannels();
+}
+
+// The keyboard, PTKEY and BLOCK/RANGE buttons all operate on one
+// buffer. Switching layouts does not create or discard a clipboard.
+MEDPageState &Tracker::medState()
+{
+	if (!medCommands) medCommands.reset(new MEDPageState);
+	return *medCommands;
 }
 
 void Tracker::showMEDPanel(bool show)
@@ -1382,8 +1391,14 @@ bool Tracker::medAction(Action action,int value)
 		if (medLayout && medPanel) medPanel->update(true);
 		return true;
 	}
-	if (medPanel && medLayout && (action==MarkRow || action==InsertTrack || action==DeleteTrack)) {
-		if (grid->isVisible()) medPanel->editKey(action);
+	if (action==MarkRow || action==InsertTrack || action==DeleteTrack ||
+	    (action>=CutTrack && action<=PasteBlock) || (action>=RangeSlide1 && action<=RangeSlideVolume) ||
+	    action==SampleFilter || action==WriteFilter) {
+		if (!grid->isVisible() && action!=SampleFilter) return true;
+		if (medLayout && medPanel) return medPanel->editKey(action);
+		medState().execute(doc,*playerController,action,value,recorderLogic->getRecordMode());
+		screen->paintControl(grid);
+		updateWindowTitle();
 		return true;
 	}
 	if (medPanel && medLayout && (action==SpaceDelete || action==LevelDown || action==LevelUp ||
@@ -1475,7 +1490,7 @@ bool Tracker::medAction(Action action,int value)
 		break;
 	case ToggleTempoMode: case SetBPM: case SetTicks: case Slower: case Faster: case FewerTicks: case MoreTicks:
 	case Channels4: case Channels5: case Channels6: case Channels7: case Channels8:
-	case SplitHQ: case Hex: case Decimal: case ToggleSTSlides: case SampleFilter:
+	case SplitHQ: case Hex: case Decimal: case ToggleSTSlides:
 		if (!medPanel) return false;
 		applyMEDPlayAction(doc,playerController,medPanel->current(),action,value,true);
 		updateSpeed();

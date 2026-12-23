@@ -253,8 +253,9 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 	case Amiga:
 	case Amiga|Shift:
 		switch (code) {
-		case 0x18: return classic && mod==(Amiga|Shift) ? RangeSlideVolume : None;
-		case 0x14: return classic ? (mod==Amiga ? RangeSlide1 : RangeSlide2) : None;
+		// Hunk 16+$a9c checks Shift for T. +$ac0 accepts either O.
+		case 0x18: return RangeSlideVolume;
+		case 0x14: return mod==Amiga ? RangeSlide1 : RangeSlide2;
 		case 0x19: return mod==Amiga ? Play : None;
 		case 0x23: return mod==Amiga ? SampleFilter : WriteFilter;
 		case 0x32: return mod==Amiga ? CutTrack : CutBlock;

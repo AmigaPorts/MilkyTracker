@@ -1055,6 +1055,24 @@ int main()
 	CHECK(medAlphaKey('V',SC_V)==FieldDigit31 && medAlphaKey('W',SC_W)==FieldDigit0);
 	CHECK(medAlphaKey('1',SC_1)==FieldDigit0+1 && medAlphaKey('0',SC_0)==FieldDigit0);
 	CHECK(medAlphaKey(VK_NUMPAD1,0)==None && medAlphaKey(VK_DECIMAL,SC_KP_ENTER)==None);
+	// The desktop command modifier follows the Amiga action table.
+	const struct { unsigned scan; Action track,block; } commandsByKey[]={
+		{SC_X,CutTrack,CutBlock},{SC_C,CopyTrack,CopyBlock},{SC_V,PasteTrack,PasteBlock}
+	};
+	for (const auto &key:commandsByKey) {
+		const auto raw=medTypingKey(0,key.scan);
+		CHECK(medCommandKey(raw,KeyModifierCTRL)==key.track);
+		CHECK(medCommandKey(raw,KeyModifierCTRL|KeyModifierSHIFT)==key.block);
+		CHECK(medCommandKey(raw,KeyModifierSHIFT)==None && medCommandKey(raw,KeyModifierCTRL|KeyModifierALT)==None);
+	}
+	CHECK(medCommandKey(medTypingKey('F',0),KeyModifierCTRL)==SampleFilter);
+	CHECK(medCommandKey(medTypingKey('F',0),KeyModifierCTRL|KeyModifierSHIFT)==WriteFilter);
+	CHECK(medCommandKey(medTypingKey('O',0),KeyModifierCTRL)==None);
+	CHECK(medCommandKey(medTypingKey('O',0),KeyModifierCTRL|KeyModifierSHIFT)==RangeSlideVolume);
+	CHECK(medCommandKey(medTypingKey('T',0),KeyModifierCTRL)==RangeSlide1);
+	CHECK(medCommandKey(medTypingKey('T',0),KeyModifierCTRL|KeyModifierSHIFT)==RangeSlide2);
+	CHECK(medCommandKey(medTypingKey('P',0),KeyModifierCTRL)==Play);
+	CHECK(medCommandKey(medTypingKey('A',0),KeyModifierCTRL)==None);
 	PPUIProTrackerKeys pt;
 	Action result=None;
 	CHECK(pt.handle(VK_SHIFT,SC_RSHIFT,KeyModifierSHIFT,false,false,result) && result==None);

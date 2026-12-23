@@ -198,6 +198,10 @@ void Tracker::processShortcuts(PPEvent* event)
 	const bool physical=moduleEditor && !forwardingMidi && event->getDataSize()>=4 &&
 	                    (event->getID()==eKeyDown || event->getID()==eKeyUp);
 	const unsigned scan=physical ? static_cast<const pp_uint16 *>(event->getDataPtr())[1] : 256;
+	if (medCommandHeld!=0x7f && !forwardingMidi && event->getID()==eKeyUp && event->getDataSize()>=2) {
+		const auto key=*static_cast<const pp_uint16 *>(event->getDataPtr());
+		if (key==VK_CONTROL || medTypingKey(key,scan)==medCommandHeld) medCommandHeld=0x7f;
+	}
 	if (scan<256 && event->getID()==eKeyUp && releaseMappedKey(scan)) {
 		event->cancel();
 		return;
@@ -1010,6 +1014,17 @@ bool Tracker::processMEDShortcut(PPEvent *event)
 		return medAction(TrackerActions::Action(first+key-'0'));
 	}
 	const unsigned scan=event->getDataSize()>=4 ? static_cast<const pp_uint16 *>(event->getDataPtr())[1] : 0;
+	const auto letter=medTypingKey(key,scan);
+	if (!(mod&KeyModifierCTRL)) medCommandHeld=0x7f;
+	if (medCommandHeld!=0x7f && medCommandHeld==letter) return true;
+	if (getPatternEditorControl()->isVisible() && (medLayout || getPatternEditorControl()->gotFocus())) {
+		const auto command=medCommandKey(letter,mod);
+		if (command!=TrackerActions::None) {
+			// A repeated Cut would replace the buffer with an empty track.
+			medCommandHeld=letter;
+			return medAction(command);
+		}
+	}
 	const unsigned raw=medRawKey(key,scan);
 	if (raw==0x7f || (key==VK_TAB && (!medLayout || mod || !getPatternEditorControl()->isVisible()))) return false;
 	// In the data fields A is a digit. Keep it out of the note handler.

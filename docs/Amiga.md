@@ -420,7 +420,7 @@ to jump to the top/bottom. Scrolling leaves the current instrument alone.
 | MISC → WB | Open or close Workbench from a private screen. CLOSE asks first |
 | MISC → CLEAR SONG ONLY | Select this and then CONFIRM to clear the sequence and patterns while keeping the instruments. CLEAR ALL starts a blank four-track MED document. QUIT checks for unsaved work |
 | FILES → INFO | Include the palette, title and instrument names on MED export. Off omits them and preserves playback data |
-| FILTER | Switch the Paula low-pass filter. Shift-click to write FF8 (off) or FF9 (on) for the current state at the cursor while stopped |
+| FILTER | Switch the song's initial low-pass filter setting. With edit mode enabled and playback stopped, Shift-click to write that setting at the cursor as FF8 (off) or FF9 (on) |
 | STS | Use Soundtracker slide timing. Turn it off to begin slides on the first tick of each row |
 | HEX, DEC | Display and save MED Cxx volume commands in hexadecimal or packed decimal |
 | BLOCK → TRK, BLK | Cut, copy, paste or swap an entire track or block starting at row zero. Both use the same buffer. FREE BUF releases it |
@@ -562,6 +562,14 @@ To start in this mode use `MilkyTracker OCTAMED MEDKEYS`
 or `MilkyTracker MUI MEDKEYS` on 68k. On PPC add `-medkeys` to `-mui`
 or `-octamed`. PPUI has a separate [edit mode](#octamed-controls-in-desktop-ppui).
 
+In the desktop pattern editor, use **Ctrl** on Linux or **left Command**
+on macOS for the Amiga letter shortcuts below. These work with OctaMED
+shortcuts in either layout. **Cut and copy take the entire track** from
+row zero, even when the cursor is partway down the pattern. Add Shift
+for the whole block. The keyboard, PTKEY and BLOCK buttons share one
+clipboard across layout changes. You can copy during playback. Stop
+before cutting or pasting.
+
 | Keys | Action |
 | --- | --- |
 | Space, Shift-Space, Alt-Space | Stop, continue song, continue block |
@@ -579,6 +587,8 @@ or `-octamed`. PPUI has a separate [edit mode](#octamed-controls-in-desktop-ppui
 | Tab | Toggle the current row highlight in the classic layout |
 | Amiga-F, Shift-Amiga-F | Toggle the filter or write its current state to the pattern |
 | Amiga-X/C/V, add Shift for a block | Cut, copy or paste a track or block |
+| Amiga-T, Shift-Amiga-T | Create a tone slide or pitch slide in edit mode |
+| Shift-Amiga-O | Create a volume slide in edit mode. Native MUI also accepts Amiga-O. Desktop Ctrl-O or Command-O still opens files |
 
 Classic panel and sequence shortcuts above remain available. Ctrl-F7 opens
 VOL in the classic layout and sample controls in the standard layout.
