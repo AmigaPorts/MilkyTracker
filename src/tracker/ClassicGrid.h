@@ -9,11 +9,11 @@ namespace TrackerActions
 struct ClassicGrid {
 	enum { Top=77, Rows=15, Center=7, RowHeight=8, Width=640, Height=Rows*RowHeight,
 	       CursorTop=Center*RowHeight-2, CursorBottom=(Center+1)*RowHeight };
-	const int columns, cell, origin, stride;
+	const int columns, cell, origin, stride, rows;
 
-	explicit ClassicGrid(int tracks,bool eightColumns=false) :
+	explicit ClassicGrid(int tracks,bool eightColumns=false,int visibleRows=Rows) :
 		columns(tracks<=4 ? 4 : eightColumns || tracks<=8 ? 8 : 16),
-		cell(64/columns), origin(4*cell), stride(9*cell) {}
+		cell(64/columns), origin(4*cell), stride(9*cell), rows(visibleRows) {}
 
 	static char instrumentDigit(unsigned value) {
 		return TrackerActions::instrumentDigit(value);
@@ -76,7 +76,7 @@ struct ClassicGrid {
 		return (columns==4 ? 150 : columns==8 ? 67 : 33)+stride*channel;
 	}
 	int hit(int x,int y,int visible) const {
-		if (x<origin || x>=Width || y<0 || y>=Height) return -1;
+		if (x<origin || x>=Width || y<0 || y>=rows*RowHeight) return -1;
 		int track=(x-origin)/stride;
 		return track<visible && track<columns ? (y/RowHeight)*columns+track : -1;
 	}

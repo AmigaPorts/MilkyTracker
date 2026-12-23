@@ -861,17 +861,23 @@ int main()
 	samples.show(&grid,false);
 	CHECK(!samples.find(PCMGraph)->isVisible());
 
-	// The scaled pattern and history band share one control. Verify the
-	// same cell is hit at each boundary regardless of the viewport size.
-	for (const PPSize size:{PPSize(640,120),PPSize(640,314),PPSize(975,438)}) {
-		int height=size.height==120 ? 120 : size.height-48;
+	// The PPUI grid grows in whole rows. Clicks in the header or
+	// history band must never land in a neighbouring row.
+	for (const PPSize size:{PPSize(640,120),PPSize(640,168),PPSize(640,314),PPSize(975,438)}) {
+		const PPUIMEDGrid::Viewport view(size);
+		CHECK(view.rows==(size.height<=168 ? 15 : size.height==314 ? 31 : 46));
+		CHECK(view.line(view.rows)==view.height);
+		CHECK(view.width==640 && PPUIMEDGrid::local(PPPoint(640,64),size).x<0);
 		for (int n:{4,8,12,16}) {
-			ClassicGrid grid(n);
-			for (int c=0;c<n;++c) for (int r=0;r<15;++r) {
-				auto p=PPUIMEDGrid::local(PPPoint(grid.left(c)*size.width/640,r*8*height/120),size);
-				CHECK(grid.hit(p.x,p.y,n)==r*grid.columns+c);
+			ClassicGrid grid(n,false,view.rows);
+			for (int c=0;c<n;++c) for (int r=0;r<grid.rows;++r) {
+				for (int dy:{0,7}) {
+					auto p=PPUIMEDGrid::local(PPPoint(grid.left(c)*view.width/640,view.line(r)+dy),size);
+					CHECK(grid.hit(p.x,p.y,n)==r*grid.columns+c);
+				}
 			}
-			CHECK(PPUIMEDGrid::local(PPPoint(100,height),size).y<0);
+			CHECK(PPUIMEDGrid::local(PPPoint(100,view.top-1),size).y<0);
+			CHECK(PPUIMEDGrid::local(PPPoint(100,view.height),size).y<0);
 		}
 	}
 	// The panel, grid, MISC swatches and history band must all follow
@@ -936,6 +942,28 @@ int main()
 	colors->setSongPalette(nullptr);
 	CHECK(TrackerConfig::colorPatternEditorBackground==PPColor(0,0,0));
 	checkGrid(dark,cursor,line,PPColor(114,125,236));
+
+	// A tall panel must keep the original eight-pixel strike and a
+	// 63-pixel peak. The next silent paint must restore the background.
+	{
+		ClassicGrid layout(4);
+		auto *graphics=display.open();
+		PPUIMEDGrid grid(*graphics,PPPoint(0,0),PPSize(640,256));
+		const int bottom=grid.view.height;
+		const int x=layout.meter(0)+10;
+		const auto background=display.pixel(x,bottom-1);
+		grid.signal(layout,0,63,nullptr);
+		CHECK(display.pixel(x,bottom-64)==background);
+		CHECK(display.pixel(x,bottom-63)!=background && display.pixel(x,bottom-1)!=background);
+		PPUIMEDGrid silent(*graphics,PPPoint(0,0),PPSize(640,256));
+		silent.signal(layout,0,0,nullptr);
+		CHECK(display.pixel(x,bottom-63)==background && display.pixel(x,bottom-1)==background);
+		bool muted[4]={};
+		silent.overlay(layout,4,0,4,muted,0,0);
+		const int y=silent.view.line(silent.view.center());
+		CHECK(display.pixel(layout.left(0),y-2)==cursor && display.pixel(layout.left(0),y+8)==cursor);
+		display.close();
+	}
 
 	PPUIMEDGrid displayGrid(*display.open(),PPPoint(0,0),PPSize(640,168));
 	ClassicMeters meters;

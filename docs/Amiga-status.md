@@ -157,6 +157,11 @@ original waveform. Successful capture on a real Amiga, macOS and PPC
 still needs verification. MONITOR is visual only. The v4 parallel-port
 sampler and direct Paula input monitoring are not implemented.
 
+**Desktop pattern size** follows the 640-pixel classic toolbar. PPUI
+fits complete eight-pixel rows above the history band. A 640×314
+pattern area shows 31 rows. The Linux timer test checked meter decay
+and clearing on Stop. Silent tracks no longer draw a flat trace.
+
 **Pattern fields** in the classic layout with OctaMED shortcuts use
 [shared navigation](../src/tracker/MEDKeyEditor.h) and
 [shared editing](../src/tracker/MEDPageState.cpp). The six cursor stops

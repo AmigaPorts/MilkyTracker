@@ -2787,7 +2787,8 @@ void testClassicMeters()
 	CHECK(last==100 && bars.channels[1]==63 && bars.instruments[1]==32 && bars.pitches[11]==32);
 	CHECK(bars.advance(events,141,last,36,8,false,true,true));
 	CHECK(last==140 && bars.channels[1]==59 && bars.instruments[1]==30);
-	bars.advance(events,150,last,36,0,true,false,true);
+	CHECK(bars.advance(events,150,last,36,0,true,false,true));
+	CHECK(!bars.advance(events,150,last,36,0,true,false,true));
 	CHECK(!bars.channels[1] && !bars.instruments[1] && !bars.pitches[11]);
 	for (int y=0;y<64;++y) {
 		ClassicMeters::Ramp ramp(y);

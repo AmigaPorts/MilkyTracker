@@ -61,14 +61,17 @@ struct ClassicMeters
 	bool advance(NoteEvents &notes,unsigned now,unsigned &lastDecay,int offset,int bank,
 	             bool bankChanged,bool history,bool bars)
 	{
-		if (!history) {
-			std::memset(instruments,0,sizeof(instruments));
-			std::memset(pitches,0,sizeof(pitches));
-		}
-		if (!bars || bankChanged) std::memset(channels,0,sizeof(channels));
 		unsigned frames=(now-lastDecay)/20;
 		lastDecay+=frames*20;
 		bool changed=decay(frames);
+		// Clearing a visible bank is a frame change even when no new
+		// note arrives and less than one PAL frame has elapsed.
+		if (!history) {
+			for (auto &level:instruments) changed|=lower(level,Height);
+			for (auto &level:pitches) changed|=lower(level,Height);
+		}
+		if (!bars || bankChanged)
+			for (auto &level:channels) changed|=lower(level,Peak);
 		NoteEvents::Start event;
 		while (notes.pop(event)) {
 			trigger(history ? event.instrument : 0,event.note-offset,
