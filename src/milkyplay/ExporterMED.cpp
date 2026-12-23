@@ -3,6 +3,7 @@
 #include "XModule.h"
 #include "MEDSongList.h"
 #include "MEDPatternEffect.h"
+#include "MEDMidiTags.h"
 #include <algorithm>
 #include <vector>
 
@@ -260,7 +261,19 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 		b[tracks+c]=h.trackVolume(c);
 	unsigned blocks=b.pointer(16,h.patnum*4);
 	unsigned instruments=b.pointer(24,h.insnum*4);
-	unsigned exp=b.pointer(32,84);
+	unsigned masks[2]={};
+	for (unsigned i=0;i<h.insnum;++i)
+		if (samples[i] && h.med.midi[i].externalOnly()) masks[i/32]|=1u<<(i%32);
+	const bool routing=masks[0] || masks[1];
+	unsigned exp=b.pointer(32,84+(routing ? 16 : 0));
+	if (routing) {
+		const unsigned tag=exp+MEDMidiTags::Offset;
+		b.dword(tag,MEDMidiTags::Low);
+		b.dword(tag+4,masks[0]);
+		b.dword(tag+8,MEDMidiTags::High);
+		b.dword(tag+12,masks[1]);
+		// The zero-filled end tag follows the two masks.
+	}
 	// The message bank is part of playback even when song info is omitted.
 	if (!medDumps.empty()) {
 		if (medDumps.size()>65535) return MP_UNSUPPORTED;

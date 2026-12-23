@@ -1666,7 +1666,7 @@ void testMidiBytes()
 void testMidi()
 {
 	XIInstrument slot;
-	slot.midi={16,128,1,0};
+	slot.midi={16,128,1,0,false};
 	XIInstrument copied(slot);
 	slot=XIInstrument();
 	CHECK(!slot.midi.channel && copied.midi.channel==16);
@@ -1675,7 +1675,7 @@ void testMidi()
 
 	unsigned msg;
 	MidiRoute route[63]={};
-	route[0]={16,128,0,0};
+	route[0]={16,128,0,0,false};
 	// One signal per batch. A background consumer may deliver clocks and
 	// notes up to a dump, but must never bypass the document-owned request.
 	static unsigned signals;
@@ -1733,7 +1733,7 @@ void testMidi()
 	CHECK(!stream.pop(msg));
 
 	// With note-off suppression, ending the song still silences every key.
-	route[0]={1,0,1,0};
+	route[0]={1,0,1,0,false};
 	stream.note(0,route,1,49,255,false);
 	stream.note(0,route,0,50,255,false);
 	expect(0x903c7f00);
@@ -1756,13 +1756,18 @@ void testMidi()
 	inputOnly.tick();
 	CHECK(!inputOnly.pop(msg));
 
-	for (bool externalOnly : {false,true}) {
+	// A MIDI-only instrument can keep its PCM. Exercise a legacy
+	// hybrid, a MIDI slot with no PCM, and a routed sample with PCM off.
+	for (int mode : {0,1,2}) {
+		const bool externalOnly=mode==1;
 		Fixture b(1);
 		b[68]=3; b[69]=8;
 		if (externalOnly) b.dword(868,0);
 		XModule m;
 		CHECK(b.load(m)==MP_OK);
 		CHECK(m.header.med.midi[0].channel==3 && m.header.med.midi[0].preset==8);
+		CHECK(m.header.med.midiOnly(1)==externalOnly);
+		if (mode==2) m.header.med.midi[0].midiOnly=true;
 		m.header.med.midi[0].suppressOff=1;
 		CHECK(m.prepareMEDEditor(m.header.channum));
 		const char *out="milkyplay-midi.med";
@@ -1773,6 +1778,8 @@ void testMidi()
 		auto &r=m.header.med.midi[0];
 		CHECK(r.channel==3 && r.preset==8 && r.suppressOff==1);
 		CHECK((m.header.smpnum==0)==externalOnly);
+		CHECK(r.externalOnly()==(mode!=0));
+		if (!externalOnly) CHECK(m.smp[0].getSampleValue(0)==42);
 		r.suppressOff=0;
 		struct Output : Paula {
 			BlockTiming beginBlock(const TXMHeader *,unsigned,mp_uint32 &) override { return {1,true}; }
@@ -1796,10 +1803,64 @@ void testMidi()
 		CHECK(midi.pop(msg) && msg==0xf8000000);
 		CHECK(midi.pop(msg) && msg==0xc2070000);
 		CHECK(midi.pop(msg) && (msg>>16)==0x9230);
+		CHECK(bool(output.voices&1)==(mode==0));
 		mix();
 		CHECK(!midi.pop(msg));
+		// Keyboard auditions use the same route as the pattern.
+		player.playNote(1,49,1,255);
+		CHECK(midi.pop(msg) && msg==0x923c7f00);
+		CHECK(player.isChannelPlaying(1)==(mode==0));
+		player.playNote(1,XModule::NOTE_OFF,1);
+		CHECK(midi.pop(msg) && msg==0x823c0000 && !midi.pop(msg));
+		if (mode==2) {
+			r.midiOnly=false;
+			player.playNote(1,50,1,255);
+			CHECK(player.isChannelPlaying(1) && midi.pop(msg) && msg==0x923d7f00);
+			r.midiOnly=true;
+			player.playNote(1,51,1,255);
+			mix(); // Consume the mixer fade-off on the reused voice.
+			CHECK(!player.isChannelPlaying(1));
+			CHECK(midi.pop(msg) && msg==0x823d0000);
+			CHECK(midi.pop(msg) && msg==0x923e7f00);
+			player.playNote(1,XModule::NOTE_OFF,1);
+			CHECK(midi.pop(msg) && msg==0x823e0000);
+			player.setMidiStream(nullptr);
+			player.playNote(1,49,1,255);
+			CHECK(!player.isChannelPlaying(1));
+			r.channel=0;
+			player.playNote(1,49,1,255);
+			CHECK(player.isChannelPlaying(1));
+		}
 		player.stopPlaying();
 	}
+
+	// Exercise both masks, including the boundary between slots 32
+	// and 33. Saving without song info still preserves playback.
+	Fixture many(1);
+	many.resize(1600,0);
+	many.dword(4,many.size());
+	many.dword(24,1280);
+	many[64+787]=63;
+	for (unsigned i=0;i<63;++i) {
+		many.dword(1280+4*i,1200);
+		many[64+8*i+4]=3;
+		many[64+8*i+6]=64;
+	}
+	XModule bank;
+	CHECK(many.load(bank)==MP_OK);
+	CHECK(bank.prepareMEDEditor(bank.header.channum));
+	for (int i:{0,31,32,62}) bank.header.med.midi[i].midiOnly=true;
+	const char *file="milkyplay-midi-bank.med";
+	reserveOutput(file);
+	CHECK(bank.saveMEDModule(file,false)==MP_OK);
+	CHECK(bank.loadModule(file)==MP_OK);
+	std::remove(file);
+	CHECK(bank.header.insnum==63);
+	for (int i=1;i<=63;++i) {
+		CHECK(bank.header.med.midiOnly(i)==(i==1 || i==32 || i==33 || i==63));
+		CHECK(bank.instr[i-1].samp);
+	}
+	CHECK(!bank.header.med.midiOnly(0) && !bank.header.med.midiOnly(64));
 }
 
 void testExternalRowLoop()
@@ -2184,8 +2245,8 @@ void testMEDMidiEffects()
 	CHECK(cell[4]==MEDEffect::Base && cell[5]==0x80);
 
 	MidiRoute routes[63]={};
-	routes[0]={1,0,0,0};
-	routes[1]={16,0,0,0};
+	routes[0]={1,0,0,0,false};
+	routes[1]={16,0,0,0,false};
 	MidiStream stream(false,true,0);
 	unsigned msg;
 	auto expect=[&](unsigned word) { CHECK(stream.pop(msg) && msg==word); };
@@ -3263,12 +3324,33 @@ void testSynth()
 		CHECK(m.medBank->find(1,m.smp[0]) && m.smp[0].sample[0]==42);
 		const char *out="milkyplay-synth.med";
 		reserveOutput(out);
+		m.header.med.midi[0].channel=3;
+		m.header.med.midi[0].midiOnly=true;
 		CHECK(m.saveMEDModule(out)==MP_OK);
 		m.venvs[0].env[0][1]--;
 		CHECK(m.saveMEDModule(out)==MP_UNSUPPORTED);
 		CHECK(m.loadModule(out)==MP_OK);
 		std::remove(out);
 		CHECK(m.medBank && m.medBank->find(1,m.smp[0]));
+		CHECK(m.header.med.midiOnly(1));
+		{
+			MidiStream stream(false,true,0);
+			PlayerSTD preview(22050);
+			preview.setMidiStream(&stream);
+			preview.setBufferSize(512);
+			CHECK(preview.startPlaying(&m)==MP_OK);
+			unsigned msg;
+			preview.playNote(1,49,1);
+			CHECK(stream.pop(msg) && (msg>>16)==0x923c);
+			CHECK(!preview.isChannelPlaying(1));
+			m.header.med.midi[0].midiOnly=false;
+			preview.playNote(1,50,1);
+			CHECK(stream.pop(msg) && msg==0x823c0000);
+			CHECK(stream.pop(msg) && (msg>>16)==0x923d);
+			CHECK(preview.isChannelPlaying(1));
+			preview.stopPlaying();
+		}
+		m.header.med.midi[0]={};
 		const MEDProgram &copy=*m.medBank->programs[0];
 		CHECK(copy.hybrid==hybrid && copy.count==2 && m.smp[0].sample[0]==42);
 		CHECK(!memcmp(copy.waveform.bytes,b.data()+1350,128));

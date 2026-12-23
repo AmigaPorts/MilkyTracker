@@ -790,11 +790,24 @@ Input 0 accepts all channels, 1–16 selects one and 17 disables input.
 This input filter belongs to the editor tab. It does not change the MED
 file or filter clock messages. Note releases follow the channel that
 started each note. MED stores the output channel and preset for the
-first 63 instruments. A local sample or synth can play alongside MIDI.
+first 63 instruments.
 
-In the shared synth dialog, choose **MIDI routing** and apply a channel
-from 1 to 16. Use an empty instrument for MIDI alone or a sample or MED
-synth to play both. Channel 0 disables output. Presets 1 through 128 send
+Set **Out channel** to 1–16 and choose **When routed**. These settings
+also appear under **MIDI routing** in the shared synth dialog.
+
+- **MIDI only** sends notes without starting the attached sample or live
+  synth. The sound stays in the instrument, even if the output port is
+  disconnected. New output assignments default to this setting.
+- **Hybrid** sends the same notes to MIDI and plays the local sound.
+- **Out channel 0** plays the local sound alone.
+
+The selection applies to keyboard previews and song playback. Earlier
+MED files with both PCM and a MIDI channel open as Hybrid. Select MIDI
+only and save as MED to keep the sound attached but silent in MilkyTracker.
+The writer uses two optional MilkyTracker expansion tags for this choice.
+Other readers may ignore them and play the local sound too.
+
+Presets 1 through 128 send
 programs 0 through 127. Preset 0 leaves the current program alone.
 **Suppress off** defers normal note releases until transport stop.
 For a MIDI-only slot, **MIDI volume** sets the default level from 0 to 64.

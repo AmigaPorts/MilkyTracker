@@ -8,6 +8,7 @@
 #include "MEDSongList.h"
 #include <cstdio>
 #include "MEDPatternEffect.h"
+#include "MEDMidiTags.h"
 #include <algorithm>
 #include <memory>
 #include <new>
@@ -509,7 +510,7 @@ struct MED
 		const Byte *name = entry(20,index,1);
 		if (name) memcpy(ins.name,name,std::min<unsigned>(MP_MAXTEXT-1,word(expansion+26)));
 		const Byte *ext=entry(4,index,3);
-		h.med.midi[index]={meta[4],meta[5],Byte(ext ? ext[2] : 0),0};
+		h.med.midi[index]={meta[4],meta[5],Byte(ext ? ext[2] : 0),0,!offset && meta[4]!=0};
 		if (!offset) {
 			if (meta[4]) h.med.midi[index].volumePlusOne=1+std::min<unsigned>(64,meta[6]);
 			return MP_OK;
@@ -727,6 +728,15 @@ struct MED
 		{
 			mp_sint32 result = instrument(i,dword(samples+4*i));
 			if (result != MP_OK) return result;
+		}
+		// Only interpret our own complete tag pair. Older expansion
+		// structures may end before the tag list starts.
+		if (expansion && at(dword(data+32),MEDMidiTags::Offset+16)) {
+			const auto *tag=expansion+MEDMidiTags::Offset;
+			if (dword(tag)==MEDMidiTags::Low && dword(tag+8)==MEDMidiTags::High) {
+				for (unsigned i=0;i<h.insnum;++i)
+					if (dword(tag+4+8*(i/32)) & (1u<<(i%32))) h.med.midi[i].midiOnly=true;
+			}
 		}
 		mod.postLoadAnalyser();
 		mod.postProcessSamples();

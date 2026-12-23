@@ -885,8 +885,10 @@ void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRe
 	// processes MIDI and commands on those tracks without starting DMA.
 	// Keep the editor's separate audition channels available.
 	const TXMHeader &h=module->header;
-	if (classicMED() && h.med.channels && chn>=h.med.channels && chn<h.channum)
+	if (h.med.midiOnly(chnInf->ins) ||
+	    (classicMED() && h.med.channels && chn>=h.med.channels && chn<h.channum))
 	{
+		chnInf->med.instrument=0;
 		stopSample(chn);
 		return;
 	}
@@ -3563,7 +3565,18 @@ void PlayerSTD::playNote(mp_ubyte chn, mp_sint32 note, mp_sint32 i, mp_sint32 vo
 	if (!i)
 		return;
 
-	if (midi) midi->note(chn,module->header.med.midi,i,note,vol<0 ? 255 : vol,isChannelMuted(chn));
+	const auto &h=module->header;
+	if (midi) {
+		const unsigned level=vol<0 ? MidiStream::InstrumentLevel : unsigned(vol);
+		midi->note(chn,h.med.midi,i,note,level,isChannelMuted(chn),h.flags & XModule::MODULE_MEDTIMING);
+	}
+	// A keyboard preview can reuse a voice that was playing PCM or a
+	// live synth. Silence it before sample lookup, even with no MIDI port.
+	if (h.med.midiOnly(i)) {
+		chninfo[chn].med.instrument=0;
+		stopSample(chn);
+		return;
+	}
 
 	smpoffs[chn] = 0;
 

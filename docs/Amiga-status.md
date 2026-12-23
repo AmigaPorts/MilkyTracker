@@ -330,7 +330,12 @@ remains outstanding.
 - [CAMD](Amiga.md#camd-midi-on-amigaos-3x) handles notes and clock in both
   directions, transport, output division from 1 to 24, controllers, pitch
   bend, presets, SysEx capture, message banks and keyboard/MIDI maps.
-  Instruments can use MIDI alone or alongside a sample or live synth.
+  **INSTR → MIDI → When routed** selects MIDI only or Hybrid for keyboard
+  previews and song playback. A Linux PPUI keyboard test captured the
+  outgoing Note On and Off messages and detected a local sample start
+  only in Hybrid. MED round trips covered both routing masks, PCM,
+  live synths and synths with PCM wave zero. The optional MilkyTracker
+  tags are not guaranteed to affect playback in other MED readers.
   Both MUI layouts support polyphonic MIDI preview through the channel
   picker shared with PPUI. In FS-UAE a CAMD sender drove four Paula voices,
   six split voices and five simultaneous notes on both AHI and Paula + AHI.

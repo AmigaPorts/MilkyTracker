@@ -36,6 +36,7 @@ MidiPage::MidiPage(ModuleEditor &editor,Kind page)
 		if (instrument<63) {
 			const auto &route=doc.getModule()->header.med.midi[instrument];
 			add(OutChannel,"Out channel (0 off)",16,route.channel);
+			add(OutputMode,"When routed",1,route.channel && !route.midiOnly);
 			add(Preset,"Preset (0 none)",128,route.preset);
 			add(Suppress,"Suppress note off",1,route.suppressOff!=0);
 			auto *sample=doc.getSampleEditor()->getSample();
@@ -155,12 +156,14 @@ bool MidiPage::changed(Parameter p) const
 const char *const *MidiPage::choices(int row) const
 {
 	static const char *const sources[]={"MIDI clock","Ableton Link",nullptr};
+	static const char *const outputs[]={"MIDI only","Hybrid",nullptr};
 	static const char *const switches[]={"Off","On",nullptr};
 	static const char *const launches[]={"1 beat","2 beats","3 beats","4 beats","6 beats","8 beats","16 beats",nullptr};
 	static const char *const modes[]={"Off","In","Out",nullptr};
 	static const char *const rates[]={"1/2","1x","2x",nullptr};
 	switch (field(row).parameter) {
 	case Source: return sources;
+	case OutputMode: return outputs;
 	case Launch: return launches;
 	case Ports: case Follow: case Transport: case Dumps: return switches;
 	case Link: return modes;
@@ -191,7 +194,7 @@ void MidiPage::describe(char *text,unsigned size)
 		if (!rows) std::snprintf(text,size,"Select an instrument first.");
 		else if (instrument>=63) std::snprintf(text,size,"MED output uses slots 1 to 63.");
 		else std::snprintf(text,size,"Instrument %02X    In %s    Out %s",instrument+1,
-			!get(InChannel)?"all":get(InChannel)==17?"off":"filtered",get(OutChannel)?"on":"off");
+			!get(InChannel)?"all":get(InChannel)==17?"off":"filtered",!get(OutChannel)?"off":get(OutputMode)?"hybrid":"MIDI");
 		return;
 	}
 	displayedSong=songPeriod();
@@ -240,9 +243,10 @@ const char *MidiPage::apply()
 	if (kind==Instrument) {
 		if (!rows || instrument!=doc.getCurrentInstrumentIndex() || instrument>=doc.getNumInstruments())
 			return "Select an instrument first.";
-		if (changed(OutChannel) || changed(Preset) || changed(Suppress) || changed(Volume)) {
+		if (changed(OutChannel) || changed(OutputMode) || changed(Preset) || changed(Suppress) || changed(Volume)) {
 			auto route=doc.getModule()->header.med.midi[instrument];
 			route.channel=get(OutChannel);
+			route.midiOnly=route.channel && !get(OutputMode);
 			route.preset=get(Preset);
 			route.suppressOff=get(Suppress);
 			if (changed(Volume)) route.volumePlusOne=get(Volume)+1;
