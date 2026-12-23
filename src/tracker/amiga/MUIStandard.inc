@@ -305,6 +305,7 @@ public:
 			obj=MUI_NewObject(MUIC_Listview,MUIA_Listview_List,(ULONG)obj,
 				id==LISTBOX_ORDERLIST ? MUIA_Listview_ScrollerPos:TAG_IGNORE,MUIV_Listview_ScrollerPos_None,TAG_DONE);
 		if (!obj) { failed=true; return; }
+		if (item.kind==Button) transportHelp(obj,playButtonAction(id,false));
 		panels[count]=currentPanel;
 		slots[count++]={item,obj};
 		if ((currentItem(count-1).style&Hidden) && id!=LISTBOX_SAMPLES)
@@ -448,8 +449,7 @@ static Action standardAction(ULONG id)
 	case INPUT_BUTTON_BACKLINE: return DeleteLine;
 	case INPUT_BUTTON_KEYOFF: return NoteOff;
 	case MAINMENU_QUICKOPTIONS: return Quick;
-	case MAINMENU_PLAY_SONG: return Play;
-	case MAINMENU_PLAY_PATTERN: return recordingAction(PlayBlock,shiftClick,input);
+	case MAINMENU_PLAY_SONG: case MAINMENU_PLAY_PATTERN: return playButtonAction(id,shiftClick);
 	case MAINMENU_PLAY_POSITION: return ContinueSong;
 	case MAINMENU_STOP: return Stop;
 	case MAINMENU_LOAD: case MAINMENU_DISKMENU: return Open;

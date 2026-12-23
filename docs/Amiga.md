@@ -826,20 +826,28 @@ another one. You can play chords in either MUI layout with **CHRD** off.
 **CHRD** controls how notes enter the pattern. It does not limit how many
 keys you can hear.
 
-### Record MIDI into a block
+### Record MIDI into a song or block
 
 1. Shift-click the scopes in the regular layout or the channel switches
    in the OctaMED layout to arm tracks. In the compact layout you can also
    choose **Scopes → Rec** and click each scope. An **R** marks armed
    tracks. An ordinary mute click leaves the recording selection alone.
-2. Shift-click the pattern play button (**Pat**, **>|** or **PLAY BLOCK**)
-   to record from the start of the current block. In the compact layout
-   return to **Main** for **Pat**.
+2. Shift-click **Play Song** (**Play Sng**, **Play** or the play triangle)
+   to record from the first row of the first order. Recording follows
+   the song through block changes. For a single block, Shift-click
+   **Pat**, **>|** or **PLAY BLOCK**. In the compact layout return to
+   **Main** for **Pat**.
 3. Play the MIDI keyboard. Notes start on the cursor track if armed,
    then rotate through free armed tracks in this block. If all are busy,
    the next note replaces one in rotation. With no armed tracks in the
    block, or multichannel recording disabled, input stays at the cursor.
-4. Press **Stop** to end the take. Shift-click again to disarm a track.
+4. Press **Stop** to end the take. Shift-click a scope or channel switch
+   again to disarm that track.
+
+Recording changes the pattern itself. If two orders use the same
+pattern, edits appear in both. Clone the pattern first if you want
+the second occurrence to differ. Holding a key into another pattern
+writes the release in that pattern, even if the row number is the same.
 
 PPUI and native MUI use the playback row and tick for live MIDI input.
 Both honour the recording options for key-off, delay and row rounding.

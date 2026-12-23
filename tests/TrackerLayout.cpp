@@ -384,7 +384,15 @@ int main()
 	{
 		using namespace TrackerActions;
 		int input=7;
-		if (recordingAction(PlayBlock,true,input)!=RecordBlock ||
+		if (playButtonAction(MAINMENU_PLAY_SONG,true)!=RecordSong ||
+		    playButtonAction(MAINMENU_PLAY_SONG,false)!=Play ||
+		    playButtonAction(MAINMENU_PLAY_PATTERN,true)!=RecordBlock ||
+		    playButtonAction(MAINMENU_PLAY_PATTERN,false)!=PlayBlock ||
+		    playButtonAction(MAINMENU_STOP,true)!=None ||
+		    recordingAction(Play,true,input)!=RecordSong ||
+		    recordingAction(Play,false,input)!=Play ||
+		    recordingAction(ContinueSong,true,input)!=ContinueSong ||
+		    recordingAction(PlayBlock,true,input)!=RecordBlock ||
 		    recordingAction(PlayBlock,false,input)!=PlayBlock ||
 		    recordingAction(MuteVisible,true,input)!=ArmTrack || input!=7 ||
 		    recordingAction(Mute15,false,input)!=Mute15 || input!=7 ||

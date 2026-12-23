@@ -63,7 +63,7 @@ namespace TrackerActions
 		FieldAlt0, FieldAlt15=FieldAlt0+15, FieldLeft, FieldRight, ToggleAdvance, EraseNoteInstrument, HoldChord, HoldNote,
 		ArmAll, ArmSong, ArmQuit, ConfirmMisc, ClearAllConfirmed, ClearSequence,
 		AddPaths, RemovePaths, NoteB, PTKeys, EightColumns, MouseCursor, DepthTwo,
-		SaveClassicPrefs, WorkbenchOpen, WorkbenchClose, RecordBlock,
+		SaveClassicPrefs, WorkbenchOpen, WorkbenchClose, RecordBlock, RecordSong,
 		VolumeTrack0, VolumeTrack15=VolumeTrack0+15,
 		TrackDown10, TrackDown1, SetTrackVolume, TrackUp1, TrackUp10,
 		MasterDown10, MasterDown1, SetMasterVolume, MasterUp1, MasterUp10,
@@ -123,6 +123,7 @@ namespace TrackerActions
 
 	// Standard pattern panel, including the small editor's Song page.
 	Action patternAction(int control);
+	Action playButtonAction(int control,bool shift);
 
 	struct ClassicOptions {
 		bool includeInfo=true,addPaths=false,removePaths=false,noteB=true,ptKeys=false;
@@ -146,16 +147,21 @@ namespace TrackerActions
 
 	// Modified clicks are MilkyTracker extensions. Leave the v4 grid
 	// gestures (including Shift for range selection) alone.
+	inline Action recordTransport(Action action,bool shift)
+	{
+		if (shift && action==Play) return RecordSong;
+		if (shift && action==PlayBlock) return RecordBlock;
+		return action;
+	}
 	inline Action recordingAction(Action action,bool shift,int &input)
 	{
 		if (!shift) return action;
-		if (action==PlayBlock) return RecordBlock;
 		if (action>=Mute0 && action<=Mute15) {
 			input=action-Mute0;
 			return ArmTrack;
 		}
 		if (action==MuteVisible || action==SoloVisible) return ArmTrack;
-		return action;
+		return recordTransport(action,shift);
 	}
 
 	// Only the next confirmation can execute an armed MISC command.

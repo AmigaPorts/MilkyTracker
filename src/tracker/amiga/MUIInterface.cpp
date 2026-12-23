@@ -437,6 +437,13 @@ static const char *requestPath(Object *owner,const char *title,bool save,bool dr
 	return path;
 }
 
+static void transportHelp(Object *obj,Action action)
+{
+	if (!obj) return;
+	if (action==Play) SetAttrs(obj,MUIA_ShortHelp,(ULONG)"Shift-click to record from the start of the song",TAG_DONE);
+	if (action==PlayBlock) SetAttrs(obj,MUIA_ShortHelp,(ULONG)"Shift-click to record the current block",TAG_DONE);
+}
+
 #include "MUILibrary.inc"
 #include "MUIScore.inc"
 #ifdef MILKY_MUI_OCTAMED

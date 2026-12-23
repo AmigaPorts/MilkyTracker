@@ -17,6 +17,15 @@ TrackerActions::Action TrackerActions::patternAction(int control)
 	}
 }
 
+TrackerActions::Action TrackerActions::playButtonAction(int control,bool shift)
+{
+	switch (control) {
+	case MAINMENU_PLAY_SONG: return recordTransport(Play,shift);
+	case MAINMENU_PLAY_PATTERN: return recordTransport(PlayBlock,shift);
+	default: return None;
+	}
+}
+
 TrackerSection trackerSectionFor(int control)
 {
 	switch (control) {

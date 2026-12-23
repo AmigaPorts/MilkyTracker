@@ -49,7 +49,7 @@ void RecorderLogic::reset()
 
 RecorderLogic::RecorderLogic(Tracker& tracker) :
 	tracker(tracker),
-	recordMode(false), recordKeyOff(true), recordNoteDelay(false)
+	recordMode(false), recordKeyOff(true), recordNoteDelay(false), roundToClosestRow(false)
 {
 	keys = new TKeyInfo[TrackerConfig::MAXNOTES];
 	
@@ -100,6 +100,7 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 		// Key repeat suppression is enabled when we are looking at a note column (wider suppression than previously done with isLiveRecording)
 		releasePlay = patternEditorControl->getCursorPosInner() == 0;
 
+		const auto generation=playerController->auditionGeneration();
 		AuditionChannels::Held held;
 		if (releasePlay)
 		{
@@ -112,6 +113,12 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 			bool isPressed = false;
 			for (i = 0; i < TrackerConfig::MAXNOTES; i++)
 			{
+				// A transport restart has already silenced the old notes. Keep
+				// other tabs' held voices intact when reusing this player.
+				if (keys[i].playerController==playerController && keys[i].generation!=generation) {
+					keys[i].note=0;
+					keys[i].channel=-1;
+				}
 				if (keys[i].note && keys[i].playerController==playerController &&
 					unsigned(keys[i].channel)<held.size())
 					held[keys[i].channel]=true;
@@ -191,7 +198,7 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 				if (!voice && !keys[i].note) voice = &keys[i];
 			}
 			if (!voice) return;
-			*voice = {note, ins, source, chn, pos, row, playerController};
+			*voice = {note, ins, source, chn, pos, row, playerController, generation};
 
 			// play it
 			tracker.playerLogic->playNote(*playerController, (mp_ubyte)chn, note, 
@@ -242,6 +249,13 @@ void RecorderLogic::sendNoteUpToPatternEditor(PPEvent* event, pp_int32 note, Pat
 				PlayerController* playerController = tracker.playerController;
 				if (keys[i].playerController)
 					playerController = keys[i].playerController;
+				// Releasing a key held across a restart must neither silence the
+				// new take nor replace its first row with a key-off.
+				if (keys[i].generation!=playerController->auditionGeneration()) {
+					keys[i].note=0;
+					keys[i].channel=-1;
+					continue;
+				}
 			
 				bool isLiveRecording = playerController->isPlaying() && 
 									   !playerController->isPlayingRowOnly() &&

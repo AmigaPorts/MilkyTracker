@@ -23,9 +23,9 @@
 #pragma once
 #include "BasicTypes.h"
 #include "MEDInputMap.h"
+#include "XModule.h"
 
-struct TXMPattern;
- 
+
 class RecPosProvider
 {
 private:
@@ -33,9 +33,22 @@ private:
 	
 	bool roundToClosestRow;
 	
-	TXMPattern *patternAt(int order) const;
 public:
-	struct Position { pp_int32 order, row, tick; bool rounded; };
+	TXMPattern *patternAt(int order) const;
+	struct Position {
+		pp_int32 order, row, tick;
+		bool rounded;
+
+		// Song positions can reuse a pattern. A release must never replace
+		// its own note even if playback has moved to another order.
+		bool sameCell(const TXMHeader &song,int previousOrder,int previousRow) const
+		{
+			if (row!=previousRow) return false;
+			if (order==-1) return previousOrder==-1;
+			return order>=0 && order<song.ordnum && previousOrder>=0 && previousOrder<song.ordnum &&
+			       song.ord[order]==song.ord[previousOrder];
+		}
+	};
 	Position position();
 	int tracks(int order) const;
 	bool writeNote(const Position &pos,int channel,int note,int instrument,int volume,

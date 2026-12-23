@@ -61,25 +61,11 @@ bool RecPosProvider::getPosition(pp_int32& order, pp_int32& row, pp_int32& ticke
 
 void RecPosProvider::incrementRow(pp_int32& order, pp_int32& row)
 {
-    ModuleEditor* moduleEditor = playerController.getModuleEditor();
-    row++;
-    if (order != -1)
-    {
-        pp_int32 patIndex = moduleEditor->getOrderPosition(order);
-        if (row >= moduleEditor->getPattern(patIndex)->rows)
-        {
-            row = 0;
-            order++;
-            if (order >= moduleEditor->getNumOrders())
-                order = 0;
-        }
-    }
-    else
-    {
-        pp_int32 patIndex = moduleEditor->getCurrentPatternIndex();
-        if (row >= moduleEditor->getPattern(patIndex)->rows)
-            row = 0;
-    }
+	const auto *pattern=patternAt(order);
+	if (!pattern || row<0 || row>=pattern->rows) return;
+	if (++row<pattern->rows) return;
+	row=0;
+	if (order!=-1 && ++order>=playerController.getModuleEditor()->getNumOrders()) order=0;
 }
 
 RecPosProvider::Position RecPosProvider::position()
@@ -140,11 +126,11 @@ bool RecPosProvider::writeNote(const Position &pos,int channel,int note,int inst
 
 bool RecPosProvider::writeRelease(Position pos,int channel,int previousOrder,int previousRow,bool recordDelay)
 {
-	// A short tap must not overwrite its own note-on.
-	bool same=previousOrder==pos.order && previousRow==pos.row;
+	const auto &song=playerController.getModuleEditor()->getModule()->header;
+	bool same=pos.sameCell(song,previousOrder,previousRow);
 	if (same && roundToClosestRow) {
 		incrementRow(pos.order,pos.row);
-		same=previousOrder==pos.order && previousRow==pos.row;
+		same=pos.sameCell(song,previousOrder,previousRow);
 	}
 	const auto *pattern=patternAt(pos.order);
 	if (!pattern || !pattern->patternData || pos.row<0 || pos.row>=pattern->rows ||

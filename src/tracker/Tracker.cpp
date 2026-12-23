@@ -817,13 +817,14 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 			}
 
 			case MAINMENU_PLAY_SONG:
-				playerLogic->playSong();
-				break;
-
 			case MAINMENU_PLAY_PATTERN:
-				if (getKeyModifier()&KeyModifierSHIFT) medAction(TrackerActions::RecordBlock);
-				else playerLogic->playPattern();
+			{
+				const auto action=TrackerActions::playButtonAction(control,getKeyModifier()&KeyModifierSHIFT);
+				if (action==TrackerActions::Play) playerLogic->playSong();
+				else if (action==TrackerActions::PlayBlock) playerLogic->playPattern();
+				else medAction(action);
 				break;
+			}
 
 			case MAINMENU_PLAY_POSITION:
 				playerLogic->playPosition();

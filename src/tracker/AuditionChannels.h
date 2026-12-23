@@ -58,7 +58,7 @@ namespace AuditionChannels
 	class MidiKeys
 	{
 	public:
-		struct Voice { unsigned char channel,instrument; short row; };
+		struct Voice { unsigned char channel,instrument; short row,order; };
 	private:
 		Voice keys[128]={};
 		Held held;
@@ -90,12 +90,12 @@ namespace AuditionChannels
 					break;
 				}
 		}
-		void assign(unsigned key,unsigned char channel,unsigned char instrument,int row=-1)
+		void assign(unsigned key,unsigned char channel,unsigned char instrument,int row=-1,int order=-1)
 		{
 			if (key>=128 || !instrument) return;
 			release(key);
 			displace(channel);
-			keys[key]={channel,instrument,static_cast<short>(row)};
+			keys[key]={channel,instrument,static_cast<short>(row),static_cast<short>(order)};
 			held[channel]=true;
 		}
 	};

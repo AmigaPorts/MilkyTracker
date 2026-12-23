@@ -3,6 +3,7 @@
 #include "MEDSongList.h"
 #include "XIInstrument.h"
 #include "../src/tracker/AuditionChannels.h"
+#include "../src/tracker/RecPosProvider.h"
 #include "../src/tracker/BlockEditor.h"
 #include "../src/tracker/PatternEditorTools.h"
 #include "../src/tracker/MEDTranspose.h"
@@ -1522,6 +1523,24 @@ void testClassicSettings()
 	CHECK(b.load(m)!=MP_OK);
 }
 
+void testRecordingPosition()
+{
+	TXMHeader song={};
+	song.ordnum=3;
+	song.ord[0]=song.ord[2]=1;
+	song.ord[1]=0;
+	RecPosProvider::Position pos={0,0,0,false};
+	CHECK(pos.sameCell(song,0,0));
+	CHECK(!pos.sameCell(song,0,1));
+	pos.order=1;
+	CHECK(!pos.sameCell(song,0,0));
+	pos.order=2;
+	CHECK(pos.sameCell(song,0,0));
+	CHECK(!pos.sameCell(song,-1,0) && !pos.sameCell(song,3,0));
+	pos.order=-1;
+	CHECK(pos.sameCell(song,-1,0) && !pos.sameCell(song,0,0));
+}
+
 void testAuditionChannels()
 {
 	using namespace AuditionChannels;
@@ -1531,14 +1550,16 @@ void testAuditionChannels()
 	CHECK(nextRecording(0,4,armed,first,keys.occupied())==1);
 	keys.assign(60,1,1,8);
 	CHECK(nextRecording(1,4,armed,first,keys.occupied())==3);
-	keys.assign(64,3,1,9);
+	keys.assign(64,3,1,9,255);
 	// A full bank rotates. A stolen key cannot release its replacement.
 	CHECK(nextRecording(3,4,armed,first,keys.occupied())==1);
 	keys.assign(67,1,2,10);
 	CHECK(!keys.release(60).instrument);
-	CHECK(keys.release(64).row==9);
+	const auto songKey=keys.release(64);
+	CHECK(songKey.channel==3 && songKey.row==9 && songKey.order==255);
 	CHECK(nextRecording(3,4,armed,first,keys.occupied())==3);
-	CHECK(keys.release(67).row==10);
+	const auto blockKey=keys.release(67);
+	CHECK(blockKey.row==10 && blockKey.order==-1);
 	first=true;
 	CHECK(nextRecording(3,4,armed,first,keys.occupied())==3);
 	CHECK(nextRecording(3,2,armed,first,keys.occupied())==1);
@@ -4149,6 +4170,7 @@ int main(int argc, char **argv)
 	testMEDMidiMessages();
 	testClassicMeters();
 	for (unsigned flags=0;flags<8;++flags) testMEDPlayFlags(flags&1,flags&2,flags&4);
+	testRecordingPosition();
 	testAuditionChannels();
 	testPaulaSplit();
 	testClassicSampleClock();

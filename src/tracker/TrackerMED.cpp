@@ -1470,12 +1470,13 @@ bool Tracker::medAction(Action action,int value)
 	case ResetMidiEffects: medState().execute(doc,*playerController,action,0,false); break;
 	case Play: playerLogic->playSong(0,0); break;
 	case Stop: eventKeyDownBinding_Stop(); break;
-	case RecordBlock:
+	case RecordSong: case RecordBlock:
 		setFollowSong(true);
 		if (editMode==EditModeMilkyTracker) screen->setFocus(grid);
 		else if (!recorderLogic->getRecordMode()) eventKeyDownBinding_ToggleFT2Edit();
 		grid->setChannel(pos.channel,0);
-		eventKeyDownBinding_PlayPattern();
+		if (action==RecordSong) playerLogic->playSong(0,0);
+		else eventKeyDownBinding_PlayPattern();
 		break;
 	case CursorLeft: case CursorRight:
 		grid->setChannel(pos.channel+(action==CursorLeft ? -1 : 1),0);

@@ -72,10 +72,12 @@ public:
 #ifdef MILKY_CAMD
 	AuditionChannels::MidiKeys midiKeys;
 #endif
+	pp_uint32 auditionGeneration=0;
 	// Called with the player stopped or locked. Never replay a queued
 	// audition or apply an old key release across a transport restart.
 	void resetAudition()
 	{
+		++auditionGeneration;
 #ifdef MILKY_CAMD
 		midiKeys.clear();
 #endif
@@ -1263,7 +1265,7 @@ void PlayerController::resetFirstPlayingChannel()
 }
 
 #ifdef MILKY_CAMD
-int PlayerController::auditionMidi(unsigned key,int track,int note,int instrument,int volume,int recordRow)
+int PlayerController::auditionMidi(unsigned key,int track,int note,int instrument,int volume,int recordRow,int recordOrder)
 {
 	auto &keys=playerStatusTracker->midiKeys;
 	const auto old=keys.release(key);
@@ -1274,7 +1276,7 @@ int PlayerController::auditionMidi(unsigned key,int track,int note,int instrumen
 		playNote(old.channel,XModule::NOTE_OFF,old.instrument);
 	if (channel>=0) {
 		playNote(channel,note,instrument,volume);
-		keys.assign(key,channel,instrument,recordRow);
+		keys.assign(key,channel,instrument,recordRow,recordOrder);
 	}
 	return channel;
 }
@@ -1320,6 +1322,11 @@ mp_sint32 PlayerController::getNextPlayingChannel(mp_sint32 currentChannel,const
 	}
 
 	return currentChannel;
+}
+
+pp_uint32 PlayerController::auditionGeneration() const
+{
+	return playerStatusTracker->auditionGeneration;
 }
 
 void PlayerController::initRecording()

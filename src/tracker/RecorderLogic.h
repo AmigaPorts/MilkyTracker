@@ -47,6 +47,7 @@ private:
 		pp_int32 note, ins, source;
 		pp_int32 channel, pos, row;
 		class PlayerController* playerController;
+		pp_uint32 generation;
 	};
 	
 	TKeyInfo* keys;

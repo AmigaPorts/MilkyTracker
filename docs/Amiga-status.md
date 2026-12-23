@@ -318,12 +318,12 @@ and actions behind the shared interface.
 
 | Area | Working today | Remaining gaps |
 | --- | --- | --- |
-| Standard MUI | Small and full layouts, native buttons, lists and strings, clickable numbered scopes, live MIDI block recording, pattern entry, undo and ASL file requests | One document at a time, one-octave piano, incomplete tabs, song recording and editing tools |
+| Standard MUI | Small and full layouts, native buttons, lists and strings, clickable numbered scopes, live MIDI song and block recording, pattern entry, undo and ASL file requests | One document at a time, one-octave piano, incomplete tabs and editing tools |
 | Config, Help, Instr and Sample | Separate native actions. Synth opens explicitly from the editors | Configuration, sample and instrument editors cover a subset of desktop controls |
 | Classic MUI | 640×256 layout, MilkyTracker title and version, low-colour in-app welcome page, native controls, in-app FILES browser and saved MED palettes | Typography, remaining control details and complete parity across screens |
 | Classic transport and display | PLAY and transport highlights, order controls, BPM/SPD sliders, channel mutes, track borders, activity bars and waveforms | The vertical meters approximate the original copper gradient using eight dithered pens |
 | Classic PPUI | Nine shared top panels, [staff notation](../src/tracker/MEDStaff.h), [SLIST](../src/tracker/MEDLibrary.h), in-app file browsing, shared PPUI theme and MED palettes, programmable keys, [live SYNTH](../src/tracker/MEDLiveSynth.cpp), [classic grid](../src/tracker/ClassicGrid.h), NO16, MOUSE2, E1–E3, PTKEY, SAVE PREFS and the in-app welcome page | Exact desktop spacing and native-only Workbench and depth controls. PPUI retains its tabs and volume-digit navigation |
-| Classic editing | INSTR, BLOCK, EDIT, MISC, VOL, TRANS, RANGE, SLIST, SYNTH, SMPED, staff entry, printable scores and text listings | Direct graphical printing to printer.device is missing. Standard layouts still need staff notation and score editing |
+| Classic editing | INSTR, BLOCK, EDIT, MISC, VOL, TRANS, RANGE, SLIST, SYNTH, SMPED, staff entry, printable scores and text listings. Standard layouts also have the score editor | Direct graphical printing to printer.device is missing |
 | Keyboard | Optional [MEDKEYS](Amiga.md#optional-octamed-shortcuts) in both MUI layouts, plus programmable input maps | PPUI offers OctaMED v4 in Config → Misc. → Edit mode. Full shortcut coverage remains open |
 
 Custom drawing remains for the pattern, scopes, meters, notation and waveform
@@ -417,14 +417,21 @@ remains outstanding.
   six split voices and five simultaneous notes on both AHI and Paula + AHI.
   Replayer traces confirmed that releasing a displaced key left its
   replacement playing.
-- [Multitrack MIDI block recording](Amiga.md#record-midi-into-a-block)
+- [Multitrack MIDI recording](Amiga.md#record-midi-into-a-song-or-block)
   shares track selection, note placement and release handling across
   PPUI and native MUI. FS-UAE tests used CAMD and AHI with the OctaMED,
   640×480 standard and 320×240 compact layouts. Two notes with velocity
   and independent releases landed on tracks 0 and 2. On both full layouts,
   releasing a displaced key left the replacement intact. A Linux PPUI
   test exercised both layouts, including note delay and bounds checks.
-  MIDI Continue preserves the next tick and the fraction of a tick until
+- **Shift-click Play Song** starts recording at the first order. Standard
+  and OctaMED MUI produced identical XM files from the same clocked CAMD
+  input with AHI on an emulated 68040. The note started on row 0 of one
+  pattern and ended on row 0 of the next. A short tap on row 1 kept the
+  note and its key-off effect. Linux PPUI reproduced the same cells in
+  both layouts. It also kept the first note intact when a key held from
+  the previous take was released after restarting.
+- MIDI Continue preserves the next tick and the fraction of a tick until
   it is due. Song Position Pointer can seek into a row. In FS-UAE a CAMD
   sender stopped five clocks into a twelve-clock row. The next note
   arrived on the eighth clock after Continue. A separate half-row seek

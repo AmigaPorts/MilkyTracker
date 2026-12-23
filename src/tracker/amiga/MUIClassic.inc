@@ -113,6 +113,7 @@ static Object *key(Action action,const char *label,int width=0,int height=0,Text
 		MUIA_Text_SetVMax,FALSE,MUIA_Text_SetMax,FALSE,height ? MUIA_FixHeight : TAG_IGNORE,height,
 		MUIA_Text_Contents,(ULONG)label,MUIA_Text_SetMin,FALSE,
 		MUIA_CycleChain,TRUE,width ? MUIA_FixWidth : TAG_IGNORE,width,TAG_DONE);
+	transportHelp(obj,action);
 	if (action>=PlayPage && action<=RangePage) ui.pageKeys[action-PlayPage]=obj;
 	if (action>=Width4 && action<=Width16) ui.widths[action-Width4]=obj;
 	return repeat ? bindControl(obj,action,MUIA_Timer,MUIV_EveryTime) : bindControl(obj,action);
