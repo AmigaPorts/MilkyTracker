@@ -157,6 +157,16 @@ original waveform. Successful capture on a real Amiga, macOS and PPC
 still needs verification. MONITOR is visual only. The v4 parallel-port
 sampler and direct Paula input monitoring are not implemented.
 
+**EDIT keypad** selection now uses the [same commands](../src/tracker/MEDPageState.cpp)
+in PPUI and native MUI. The v4 executable resolves two ambiguities in the
+shortcut sheet. Shift+Left decrements and Shift+Right increments. Keypad
+multiply searches the current track from the cursor upwards. MAP2 accepts
+a single instrument character after keypad Enter, including A–V. Linux
+PPUI tests checked that this leaves pattern bytes and the cursor row intact
+with recording enabled. FS-UAE checks covered both banks with a 63-slot
+MED and unavailable targets with an eight-slot MED. The Cocoa build
+cross-compiled for arm64. Physical Mac keypad input still needs testing.
+
 **SLIST** fills both lists and handles selection and scrolling through
 [TrackerUILists](../src/tracker/TrackerUI.h). The v4 keypad step table
 in hunk 17 specifies five names for fast scrolling. Linux PPUI and

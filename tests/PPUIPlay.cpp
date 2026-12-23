@@ -955,6 +955,21 @@ int main()
 	});
 	CHECK(inkPixels>0);
 
+	// SDL and Amiga virtual keys, followed by Cocoa's historical virtual
+	// layout with independent physical keypad codes.
+	CHECK(medRawKey(VK_DIVIDE,0)==0x5c && medRawKey(VK_MULTIPLY,0)==0x5d);
+	CHECK(medRawKey(VK_SUBTRACT,0)==0x4a && medRawKey(VK_ADD,0)==0x5e);
+	CHECK(medRawKey(VK_SEPARATOR,0)==0x43 && medRawKey(VK_DECIMAL,0)==0x3c);
+	CHECK(medRawKey(VK_MULTIPLY,SC_KP_DIVIDE)==0x5c);
+	CHECK(medRawKey(VK_SUBTRACT,SC_KP_MULTIPLY)==0x5d);
+	CHECK(medRawKey(VK_ADD,SC_KP_MINUS)==0x4a && medRawKey(VK_SEPARATOR,SC_KP_PLUS)==0x5e);
+	CHECK(medRawKey(VK_DECIMAL,SC_KP_ENTER)==0x43 && medRawKey(VK_UNDEFINED,SC_KP_DECIMAL)==0x3c);
+	CHECK(medRawKey(0,SC_KP_LEFTPAREN)==0x5a && medRawKey(0,SC_KP_RIGHTPAREN)==0x5b);
+	CHECK(medRawKey(VK_RETURN,0)==0x7f);
+	CHECK(medAlphaKey('Q',SC_A)==FieldDigit0+10 && medAlphaKey('A',SC_Q)==FieldDigit0+26);
+	CHECK(medAlphaKey('V',SC_V)==FieldDigit31 && medAlphaKey('W',SC_W)==FieldDigit0);
+	CHECK(medAlphaKey('1',SC_1)==FieldDigit0+1 && medAlphaKey('0',SC_0)==FieldDigit0);
+	CHECK(medAlphaKey(VK_NUMPAD1,0)==None && medAlphaKey(VK_DECIMAL,SC_KP_ENTER)==None);
 	PPUIProTrackerKeys pt;
 	Action result=None;
 	CHECK(pt.handle(VK_SHIFT,SC_RSHIFT,KeyModifierSHIFT,false,false,result) && result==None);

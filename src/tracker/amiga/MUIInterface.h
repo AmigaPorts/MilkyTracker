@@ -26,7 +26,6 @@ namespace MUIInterface
 	enum { GridTracks=7, GridRows=35, GridLeft=3, GridStride=11 };
 	using TrackerActions::InstrumentView;
 	struct EditView : MEDKeySettings {
-		bool alpha;
 		int spacing, program, column;
 		char contents[10];
 	};

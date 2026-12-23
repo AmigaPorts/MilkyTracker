@@ -534,6 +534,14 @@ static bool handleKey(const IntuiMessage *event)
 #endif
 	if (!event || event->Class!=IDCMP_RAWKEY || !acceptsNotes()) return false;
 	#ifdef MILKY_MUI_OCTAMED
+	if (classic && activeView->medKeys && activeView->editing.alpha && !(event->Qualifier & (3|8|48|192))) {
+		const Action selection=MEDKeys::alphaKey(event->Code);
+		if (selection!=None) {
+			if (!(event->Qualifier&IEQUALIFIER_REPEAT))
+				DoMethod(application,MUIM_Application_ReturnID,MedCommand+selection);
+			return true;
+		}
+	}
 	if (classic && ui.shows(LiveSynthPage) && activeView->live.count &&
 	    event->Code<128 && !(event->Qualifier & (3|8|48|192))) {
 		Action edit=SynthView::shortcut(event->Code,MEDKeys::digit(event->Code),activeView->entry);
@@ -564,11 +572,12 @@ static bool handleKey(const IntuiMessage *event)
 		    !(event->Qualifier & (3|8|48|192))) action=EraseNote;
 		else if (!(event->Qualifier & (3|8|48|192))) {
 			int digit=MEDKeys::digit(event->Code);
-			if (e.alpha && digit>=10) action=Action(FieldDigit0+digit);
-			else if (e.column && digit>=0) action=Action(FieldDigit0+digit);
+			if (e.column && digit>=0) action=Action(FieldDigit0+digit);
 			else if (action==None) action=MEDKeys::keypad(event->Code,e.instrumentPad,e.map2);
 		}
 	}
+	if (!classic && activeView->medKeys && action==None && !(event->Qualifier & (3|8|48|192)))
+		action=MEDKeys::keypad(event->Code,false,true);
 	if (action==None) return false;
 	// Keep the panel and sequence shortcuts available in the classic layout.
 	if (!ptAction && !activeView->medKeys && !(classic && (event->Qualifier&IEQUALIFIER_CONTROL) &&

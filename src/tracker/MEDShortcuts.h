@@ -47,6 +47,15 @@ inline int digit(unsigned code)
 	return -1;
 }
 
+// Hunk 7 contains the physical keys 1..9 and A..V. A non-selecting
+// character consumes alpha entry too, so it cannot become a note.
+inline Action alphaKey(unsigned code)
+{
+	if (code>0x3a || (code&15)>=13) return None;
+	const int n=digit(code);
+	return Action(FieldDigit0+(n>0 ? n : 0));
+}
+
 inline int noteOffset(unsigned code)
 {
 	static const unsigned keys[]={0x31,0x21,0x32,0x22,0x33,0x34,0x24,0x35,0x25,0x36,0x26,0x37,
@@ -185,8 +194,10 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 		case 0x46: return EraseCell;
 		case 0x4c: return PrevBlock;
 		case 0x4d: return NextBlock;
-		case 0x4e: return PrevInstrument;
-		case 0x4f: return NextInstrument;
+		// Hunk 16+$fee/$10aa calls the same decrement/increment
+		// routines as keypad minus/plus, despite the reversed key sheet.
+		case 0x4e: return NextInstrument;
+		case 0x4f: return PrevInstrument;
 		}
 		break;
 	case Alt:

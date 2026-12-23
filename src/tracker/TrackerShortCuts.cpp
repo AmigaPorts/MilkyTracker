@@ -1003,17 +1003,17 @@ bool Tracker::processMEDShortcut(PPEvent *event)
 	    isActiveEditing() || sectionDiskMenu->fileBrowserHasFocus()) return false;
 	const unsigned key=*static_cast<const pp_uint16 *>(event->getDataPtr());
 	const int mod=::getKeyModifier();
-	unsigned raw;
 	if (medLayout && key>='0' && key<='9' && (mod&KeyModifierSHIFT) && !(mod&KeyModifierALT)) {
 		const auto first=(mod&KeyModifierCTRL) ? TrackerActions::PickKey0 : TrackerActions::WriteKey0;
 		return medAction(TrackerActions::Action(first+key-'0'));
 	}
-	raw=medRawKey(key,0);
+	const unsigned scan=event->getDataSize()>=4 ? static_cast<const pp_uint16 *>(event->getDataPtr())[1] : 0;
+	const unsigned raw=medRawKey(key,scan);
 	if (raw==0x7f || key==VK_TAB) return false;
 	const unsigned qualifier=(mod&KeyModifierSHIFT ? 1:0) | (mod&KeyModifierALT ? 16:0) |
 		(mod&KeyModifierCTRL ? (key==VK_SPACE ? 64:8):0);
 	auto action=TrackerActions::MEDKeys::lookup(raw,qualifier,medLayout);
-	if (!mod && ((key>=VK_NUMPAD0 && key<=VK_NUMPAD9) || key==VK_DECIMAL || key==VK_SPACE)) {
+	if (!mod) {
 		auto pad=medPad(raw);
 		if (pad!=TrackerActions::None) action=pad;
 	}

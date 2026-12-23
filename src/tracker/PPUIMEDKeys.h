@@ -8,6 +8,14 @@
 inline unsigned medRawKey(unsigned key,unsigned scan)
 {
 	switch (scan) {
+	case SC_KP_LEFTPAREN: return 0x5a;
+	case SC_KP_RIGHTPAREN: return 0x5b;
+	case SC_KP_DIVIDE: return 0x5c;
+	case SC_KP_MULTIPLY: return 0x5d;
+	case SC_KP_MINUS: return 0x4a;
+	case SC_KP_PLUS: return 0x5e;
+	case SC_KP_ENTER: return 0x43;
+	case SC_KP_DECIMAL: return 0x3c;
 	case SC_RSHIFT: return 0x61;
 	case SC_RALT: return 0x65;
 	case SC_RGUI: return 0x67;
@@ -27,11 +35,30 @@ inline unsigned medRawKey(unsigned key,unsigned scan)
 		case VK_DOWN: raw=0x4d; break;
 		case VK_LEFT: raw=0x4f; break;
 		case VK_RIGHT: raw=0x4e; break;
+		case VK_DIVIDE: raw=0x5c; break;
+		case VK_MULTIPLY: raw=0x5d; break;
+		case VK_SUBTRACT: raw=0x4a; break;
+		case VK_ADD: raw=0x5e; break;
+		case VK_SEPARATOR: raw=0x43; break;
 		case VK_DECIMAL: raw=0x3c; break;
 		case VK_TAB: return 0x42;
 		default: return 0x7f;
 	}
 	return raw;
+}
+
+// Translate the typing rows only while the instrument selector owns
+// the next character. Ordinary note entry keeps its normal bindings.
+inline TrackerActions::Action medAlphaKey(unsigned key,unsigned scan)
+{
+	using namespace TrackerActions;
+	if (scan>=SC_1 && scan<=SC_TICK) return MEDKeys::alphaKey(1+scan-SC_1);
+	if (scan>=SC_Q && scan<=SC_PLUS) return MEDKeys::alphaKey(0x10+scan-SC_Q);
+	if (scan>=SC_A && scan<=SC_AE) return MEDKeys::alphaKey(0x20+scan-SC_A);
+	if (scan>=SC_Y && scan<=SC_MINUS) return MEDKeys::alphaKey(0x31+scan-SC_Y);
+	if (key>='A' && key<='Z') return Action(FieldDigit0+(key<='V' ? key-'A'+10 : 0));
+	if (key>='0' && key<='9') return Action(FieldDigit0+key-'0');
+	return None;
 }
 
 // The backend supplies physical keys and generic modifiers. Preserve

@@ -6,6 +6,36 @@
 namespace TrackerActions {
 struct MEDKeySettings : MEDAdvance {
 	bool instrumentPad=false, map2=false, spaceDelete=false;
+	bool alpha=false; // One pending key, never part of the saved settings.
+
+	// Hunk 16+$127a and +$305e. MAP2 addresses two groups of 31
+	// instruments. Slot 32 has no partner and zero is not a selection.
+	bool padCommand(Action action,int current,int &target)
+	{
+		target=-1;
+		switch (action) {
+		case PadTracks: case PadInstrument:
+			instrumentPad=action==PadInstrument;
+			alpha=false;
+			return true;
+		case PadMap2: map2=!map2; alpha=false; return true;
+		case PadAlpha: alpha=true; return true;
+		case PadBank:
+			if (current>=0 && current<63 && current!=31) target=current^32;
+			return true;
+		default: break;
+		}
+		int digit;
+		if (alpha && action>=FieldDigit0 && action<=FieldDigit31) {
+			alpha=false;
+			digit=action-FieldDigit0;
+		} else if (action>=PadInstrument0 && action<=PadInstrument15) {
+			digit=action-PadInstrument0;
+			if (!map2) { target=digit; return true; }
+		} else return false;
+		if (digit>0) target=(current&32)+digit-1;
+		return true;
+	}
 };
 
 // The native MTC1 file interleaves general settings between the MISC
@@ -35,6 +65,7 @@ inline bool decode(unsigned char flags,const unsigned char *editor,ClassicOption
 	o.addPaths=flags&1; o.removePaths=flags&2; o.noteB=flags&4; o.ptKeys=flags&8;
 	o.eightColumns=flags&16; o.mouseCursor=flags&32; o.depthTwo=flags&64;
 	spacing=editor[0];
+	e.alpha=false;
 	e.instrumentPad=editor[1]&1; e.map2=editor[1]&2; e.spaceDelete=editor[1]&4; e.audition=editor[1]&8;
 	e.vertical=editor[2]-1; e.track=editor[3]-1; e.field=editor[4]-1;
 	for (int i=0;i<4;++i) effects[i]=editor[5+i];

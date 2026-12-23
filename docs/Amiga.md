@@ -569,7 +569,7 @@ or `-octamed`. PPUI has a separate [edit mode](#octamed-controls-in-desktop-ppui
 | F6–F10 | Go to the start, quarter, middle, three quarters or final row of the block |
 | Shift-Up/Down, Alt-Up/Down | Previous/next block, first/last block |
 | Alt-Left/Right, Ctrl-Left/Right | Move by track or screen |
-| Shift-Left/Right, Shift-Alt-Left/Right | Next/previous instrument, jump back/forward 16 instruments |
+| Shift-Left/Right, Shift-Alt-Left/Right | Previous/next instrument, jump back/forward 16 instruments |
 | Alt with keypad 7/8/2/1 | First, previous, next or last instrument |
 | Del, Shift-Del | Erase note or whole cell in edit mode |
 | Backspace, Shift-Backspace | Delete or insert a cell in edit mode |
@@ -593,8 +593,22 @@ clear pattern undo history.
 
 The normal keypad map uses the 16 keys from the upper left to the lower
 right of the main four-by-four pad. MAP2 uses the digit keys. In track mode
-decimal mutes the bank and Enter enables it. In instrument mode decimal
-switches banks and Enter selects an instrument by letter A through V.
+decimal mutes the bank and keypad Enter enables it.
+
+With OctaMED shortcuts enabled, open **EDIT → SEL.INSTR → MAP2** in
+either PPUI or MUI. Keypad 1–9 select within the current bank. Keypad
+Enter arms one character from the main keyboard, 1–9 or A–V. Zero leaves
+the selection alone. Decimal swaps 01–0V with 11–1V. Instrument 10 has
+no partner, and selecting a missing slot leaves the instrument unchanged.
+These labels use OctaMED’s base-32 numbering.
+
+| Keypad key | Instrument command |
+| --- | --- |
+| Minus / plus | Previous / next instrument |
+| Left / right parenthesis, where available | Lower / raise level by one |
+| Divide | Select the last populated sample or MIDI slot |
+| Multiply | Pick the instrument at or above the cursor on this track |
+
 The original MIDI keyboard shortcuts and slide generators are absent.
 
 ### Default shortcuts

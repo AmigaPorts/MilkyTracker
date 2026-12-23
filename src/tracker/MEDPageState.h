@@ -8,6 +8,7 @@
 #include "MEDRange.h"
 #include "MEDChordEntry.h"
 
+namespace TrackerActions { struct MEDKeySettings; }
 class ModuleEditor;
 class PlayerController;
 class PatternEditor;
@@ -47,6 +48,9 @@ struct MEDPageState
 	BlockEditor::Clipboard blockBuffer;
 	MEDKeyEditor program;
 	bool programCommand(PatternEditor &edit,TrackerActions::Action action);
+	// A handled command with target -1 leaves the selection unchanged.
+	static bool instrumentCommand(ModuleEditor &doc,TrackerActions::Action action,
+	                              TrackerActions::MEDKeySettings *keys,int &target);
 	static int octaveCommand(ModuleEditor &doc,TrackerActions::Action action,int current,bool classic);
 	static void auditionRow(ModuleEditor &doc,PlayerController &player,int tracks,const bool *muted);
 	static void cell(char *out,const mp_ubyte *slot,unsigned effects,bool classic,bool med,bool decimal);

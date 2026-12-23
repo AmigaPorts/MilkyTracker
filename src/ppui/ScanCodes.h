@@ -80,6 +80,16 @@
 #define SC_PERIOD 0x34
 #define SC_MINUS 0x35
 
+// Physical keypad keys, independent of the platform's virtual key layout.
+#define SC_KP_LEFTPAREN 0xb3
+#define SC_KP_RIGHTPAREN 0xb4
+#define SC_KP_DIVIDE 0xb5
+#define SC_KP_MULTIPLY 0x37
+#define SC_KP_MINUS 0x4a
+#define SC_KP_PLUS 0x4e
+#define SC_KP_ENTER 0x9c
+#define SC_KP_DECIMAL 0x53
+
 #define SC_RSHIFT 0x36
 #define SC_RALT 0xb8
 #define SC_RGUI 0xdc

@@ -855,6 +855,16 @@ void testProgramKeys()
 	CHECK(bank.apply(p,0,2,4,4) && note(4,2)[0]==12 && note(5,2)[0]==14);
 	bank.clear();
 	CHECK(!bank.apply(p,0,2,4,4) && bank.apply(p,9,0,4,4));
+	for (int i=0;i<8;++i) note(i,1)[1]=0;
+	note(6,1)[1]=9;
+	note(5,0)[1]=3;
+	CHECK(MEDKeyEditor::nearestInstrument(p,1,5)==0);
+	note(0,1)[1]=42;
+	CHECK(MEDKeyEditor::nearestInstrument(p,1,5)==42);
+	CHECK(MEDKeyEditor::nearestInstrument(p,1,6)==9);
+	CHECK(MEDKeyEditor::nearestInstrument(p,1,7)==9);
+	CHECK(!MEDKeyEditor::nearestInstrument(p,-1,0) && !MEDKeyEditor::nearestInstrument(p,p.channum,0));
+	CHECK(!MEDKeyEditor::nearestInstrument(p,1,-1) && !MEDKeyEditor::nearestInstrument(p,1,p.rows));
 	CHECK(MEDKeyEditor::advanceRow(5,64,1,4,true)==8);
 	CHECK(MEDKeyEditor::advanceRow(5,64,-1,4,true)==4);
 	CHECK(MEDKeyEditor::advanceRow(0,64,-1,4,true)==60);
@@ -3402,7 +3412,8 @@ static void checkMEDShortcuts()
 	prefs=Preferences();
 	effects[1]=false;
 	spacing=1;
-	CHECK(ClassicPreferences::decode(data,o,prefs,edit,spacing,effects));
+	edit.alpha=true;
+	CHECK(ClassicPreferences::decode(data,o,prefs,edit,spacing,effects) && !edit.alpha);
 	CHECK(prefs.playback==4);
 	const unsigned char savedFlags=data[5];
 	data[5]=5<<3;
@@ -3433,6 +3444,30 @@ static void checkMEDShortcuts()
 	CHECK(MEDKeys::keypad(0x5a,true,false)==PadInstrument0);
 	CHECK(MEDKeys::keypad(0x3c,false,true)==TracksOff && MEDKeys::keypad(0x43,false,true)==TracksOn);
 	CHECK(MEDKeys::keypad(0x5d,true,true)==NearestInstrument && MEDKeys::keypad(0x43,true,true)==PadAlpha);
+	CHECK(MEDKeys::keypad(0x5c,true,true)==LastUsedInstrument);
+	CHECK(MEDKeys::keypad(0x5a,true,true)==LevelDown && MEDKeys::keypad(0x5b,true,true)==LevelUp);
+	CHECK(MEDKeys::keypad(0x4a,true,true)==PrevInstrument && MEDKeys::keypad(0x5e,true,true)==NextInstrument);
+	CHECK(lookup(0x4f,17,true)==InstrumentUp && lookup(0x4e,17,false)==InstrumentDown);
+	MEDKeySettings pad;
+	int target;
+	CHECK(pad.padCommand(PadInstrument,0,target) && pad.instrumentPad);
+	CHECK(pad.padCommand(PadInstrument15,0,target) && target==15);
+	CHECK(pad.padCommand(PadMap2,0,target) && pad.map2);
+	for (int i=0;i<63;++i) {
+		CHECK(pad.padCommand(PadBank,i,target) && target==(i==31 ? -1 : (i^32)));
+		CHECK(pad.padCommand(PadInstrument0,i,target) && target==-1);
+		for (int n=1;n<32;++n) {
+			if (n<=9) CHECK(pad.padCommand(Action(PadInstrument0+n),i,target) && target==(i&32)+n-1);
+			CHECK(pad.padCommand(PadAlpha,i,target) && pad.alpha);
+			CHECK(pad.padCommand(PadAlpha,i,target) && pad.alpha);
+			CHECK(pad.padCommand(Action(FieldDigit0+n),i,target) && target==(i&32)+n-1);
+			CHECK(!pad.alpha && !pad.padCommand(Action(FieldDigit0+n),i,target));
+		}
+	}
+	CHECK(pad.padCommand(PadAlpha,0,target));
+	CHECK(pad.padCommand(FieldDigit0,0,target) && target==-1 && !pad.alpha);
+	CHECK(pad.padCommand(PadAlpha,0,target));
+	CHECK(pad.padCommand(PadTracks,0,target) && !pad.alpha && !pad.instrumentPad);
 	CHECK(MEDKeys::digit(0x34)==31 && MEDKeys::digit(0x20)==10);
 	CHECK(lookup(0x42,0,true)==MarkRow && lookup(0x42,0,false)==None);
 	CHECK(lookup(0x41,16,true)==DeleteTrack && lookup(0x41,17,true)==InsertTrack);
@@ -3474,7 +3509,7 @@ static void checkMEDShortcuts()
 	CHECK(lookup(0x33,128,true)==CopyTrack && lookup(0x33,65,true)==CopyBlock);
 	CHECK(lookup(0x2e,8,true)==InsertAdvance && lookup(0x05,8,true)==None);
 	CHECK(lookup(0x2e,4,true)==InsertAdvance && lookup(0x2e,0,true)==None);
-	CHECK(lookup(0x4f,1,true)==NextInstrument && lookup(0x4e,2,true)==PrevInstrument);
+	CHECK(lookup(0x4f,1,true)==PrevInstrument && lookup(0x4e,2,true)==NextInstrument);
 	CHECK(lookup(0x46,1,true)==EraseCell && lookup(0x46,0,true)==EraseNote);
 	const int positions[]={0,15,31,47,62};
 	for (int i=0;i<5;++i) {

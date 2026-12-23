@@ -147,6 +147,14 @@
 {
 	switch (keyCode)
 	{
+		// Preserve the historical toVK layout for tracker shortcuts.
+		// Physical shortcuts need the actual keypad location as well.
+		case kVK_ANSI_KeypadDivide: return SC_KP_DIVIDE;
+		case kVK_ANSI_KeypadMultiply: return SC_KP_MULTIPLY;
+		case kVK_ANSI_KeypadMinus: return SC_KP_MINUS;
+		case kVK_ANSI_KeypadPlus: return SC_KP_PLUS;
+		case kVK_ANSI_KeypadEnter: return SC_KP_ENTER;
+		case kVK_ANSI_KeypadDecimal: return SC_KP_DECIMAL;
 		case kVK_RightShift: return SC_RSHIFT;
 		case kVK_RightOption: return SC_RALT;
 		case kVK_RightCommand: return SC_RGUI;

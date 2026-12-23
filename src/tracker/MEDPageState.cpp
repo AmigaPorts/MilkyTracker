@@ -1,6 +1,7 @@
 #include "MEDPageState.h"
 #include "MEDPlayLayout.h"
 #include "MEDShortcuts.h"
+#include "MEDPreferences.h"
 #include "PatternTools.h"
 #include "MEDEffect.h"
 #include <cstdio>
@@ -68,6 +69,41 @@ MEDRangeView MEDPageState::rangeView(PatternEditor &edit,int firstVisible,bool c
 		v.lastRow=std::max(s.start.row,s.end.row);
 	}
 	return v;
+}
+
+bool MEDPageState::instrumentCommand(ModuleEditor &doc,Action action,MEDKeySettings *keys,int &target)
+{
+	const int current=doc.getCurrentInstrumentIndex(), count=doc.getNumInstruments();
+	target=-1;
+	switch (action) {
+	case FirstInstrument: target=0; break;
+	case LastInstrument: target=count-1; break;
+	case PrevInstrument: target=current-1; break;
+	case NextInstrument: target=current+1; break;
+	case InstrumentUp: target=std::max(0,current-16); break;
+	case InstrumentDown: target=std::min(count-1,current+16); break;
+	case LastUsedInstrument: {
+		const auto &module=*doc.getModule();
+		for (target=count-1;target>0;--target) {
+			if (target<63 && module.header.med.midi[target].channel) break;
+			int slot=0;
+			while (slot<doc.getNumSamples(target) && !doc.getSampleInfo(target,slot)->samplen) ++slot;
+			if (slot<doc.getNumSamples(target)) break;
+		}
+		break;
+	}
+	case NearestInstrument: {
+		auto &edit=*doc.getPatternEditor();
+		const auto &pos=edit.getCursor();
+		if (const auto *p=edit.getPattern())
+			target=MEDKeyEditor::nearestInstrument(*p,pos.channel,pos.row)-1;
+		break;
+	}
+	default:
+		if (!keys || !keys->padCommand(action,current,target)) return false;
+	}
+	if (target<0 || target>=count) target=-1;
+	return true;
 }
 
 int MEDPageState::octaveCommand(ModuleEditor &doc,Action action,int current,bool classic)

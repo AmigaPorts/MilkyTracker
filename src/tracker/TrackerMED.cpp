@@ -396,7 +396,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 				MEDPageState::cell(buf,slot,effects,true,(h.flags&XModule::MODULE_MEDTIMING)!=0,view.decimal);
 				if (key>=10) std::memset(buf,'-',5);
 			} else std::strcpy(buf,program.key().empty() ? "--- 00000" : "  Range  ");
-			p.setLabel(ProgramContents,buf);
+			p.setLabel(ProgramContents,advance.alpha ? " A - V  " : buf);
 			p.select(PadTracks,!advance.instrumentPad);
 			p.select(PadInstrument,advance.instrumentPad);
 			p.select(PadMap2,advance.map2);
@@ -620,22 +620,9 @@ public:
 	{
 		auto &edit=*tracker.moduleEditor->getPatternEditor();
 		if (advance.toggle(action)) { update(true); return true; }
-		if (action==PadTracks || action==PadInstrument) advance.instrumentPad=action==PadInstrument;
-		else if (action==PadMap2) advance.map2=!advance.map2;
-		else if (action==SpaceDelete) advance.spaceDelete=!advance.spaceDelete;
-		else if (action==PadBank || (action>=PadInstrument0 && action<=PadInstrument15)) {
-			const int current=tracker.moduleEditor->getCurrentInstrumentIndex();
-			int index=action-PadInstrument0;
-			if (action==PadBank) index=current^32;
-			else if (advance.map2) {
-				if (!index) return true;
-				index=(current&32)+index-1;
-			}
-			if (index>=0 && index<int(tracker.moduleEditor->getNumInstruments())) {
-				tracker.listBoxInstruments->setSelectedIndex(index);
-				tracker.selectInstrument(index+1);
-			}
-		} else if (action>=WriteKey0 && action<=WriteKey9) {
+		if (action==SpaceDelete) advance.spaceDelete=!advance.spaceDelete;
+		else if (action==LevelDown || action==LevelUp) { run(action,0); return true; }
+		else if (action>=WriteKey0 && action<=WriteKey9) {
 			if (!tracker.recorderLogic->getRecordMode() || tracker.playerController->isPlaying()) return true;
 			const auto pos=edit.getCursor();
 			if (edit.editPattern([&](TXMPattern &p) {
@@ -647,6 +634,7 @@ public:
 	}
 	void resetDocument()
 	{
+		advance.alpha=false;
 		if (welcome || (active==FilePage && tracker.medLayout)) {
 			lower=PatternPage;
 			open(PlayPage);
@@ -725,6 +713,11 @@ public:
 		    getKeyModifier()==KeyModifierCTRL && keys[0]>=VK_F1 && keys[0]<=VK_F10)
 			return tracker.medAction(MEDKeys::lookup(medRawKey(keys[0],0),8,true));
 		if (editing()) return false;
+		if (advance.alpha && !release && !tracker.forwardingMidi && !getKeyModifier() &&
+		    tracker.editMode==EditModeOctaMED4 && !tracker.isActiveEditing()) {
+			const Action selection=medAlphaKey(keys[0],keys[1]);
+			if (selection!=None) return tracker.medAction(selection);
+		}
 		if (!release && !tracker.forwardingMidi && tracker.editMode==EditModeOctaMED4 &&
 		    shows(SampleList) && library && getKeyModifier()==KeyModifierALT &&
 		    library->shortcut(medRawKey(keys[0],0))) return true;
@@ -947,6 +940,7 @@ public:
 		if (!on) {
 			pcm.leave();
 			palette.armed=None;
+			advance.alpha=false;
 			pt.reset();
 			state.afterLast=false;
 			if (tracker.moduleEditor) syncGridWidth(tracker.moduleEditor->getNumChannels());
@@ -1313,9 +1307,19 @@ bool Tracker::medAction(Action action,int value)
 		medPanel->open(FilePage,action);
 		return true;
 	}
-	if (medPanel && medLayout && ((action>=PadTracks && action<=SpaceDelete) ||
+	int target;
+	if (MEDPageState::instrumentCommand(doc,action,medLayout && medPanel ? &medPanel->advance : nullptr,target)) {
+		if (target>=0) {
+			listBoxInstruments->setSelectedIndex(target,false);
+			selectInstrument(target+1);
+			if (listBoxInstruments->isVisible()) screen->paintControl(listBoxInstruments);
+		}
+		if (medLayout && medPanel) medPanel->update(true);
+		return true;
+	}
+	if (medPanel && medLayout && (action==SpaceDelete || action==LevelDown || action==LevelUp ||
 	    (action>=ClearProgram && action<=PickBuffer) || (action>=PadInstrument0 && action<=WriteKey9) ||
-	    action==PadBank || action==ToggleAdvance || (action>=AuditionRow && action<=AdvanceFieldLeft)))
+	    action==ToggleAdvance || (action>=AuditionRow && action<=AdvanceFieldLeft)))
 		return medPanel->editKey(action);
 	switch (action) {
 	case TracksOn: case TracksOff:
@@ -1329,21 +1333,6 @@ bool Tracker::medAction(Action action,int value)
 			updatePatternAddAndOctave();
 		}
 		break;
-	case FirstInstrument: case LastInstrument: case LastUsedInstrument: {
-		int i=action==FirstInstrument ? 0 : doc.getNumInstruments()-1;
-		if (action==LastUsedInstrument) {
-			for (;i>0;--i) {
-				int j=0;
-				while (j<doc.getNumSamples(i) && !doc.getSampleInfo(i,j)->samplen) ++j;
-				if (j<doc.getNumSamples(i)) break;
-			}
-		}
-		if (i>=0 && i<doc.getNumInstruments()) {
-			listBoxInstruments->setSelectedIndex(i);
-			selectInstrument(i+1);
-		}
-		break;
-	}
 	case ClearInstrument: sectionInstruments->handleZapInstrument(); break;
 	case LoadInstrument: loadType(FileTypes::FileTypeSongAllInstruments); break;
 	case LoadSample: loadType(FileTypes::FileTypeSongAllSamples); break;
@@ -1418,8 +1407,6 @@ bool Tracker::medAction(Action action,int value)
 		if (!medLayout || doc.getCurrentPatternIndex()+1<doc.getModule()->header.patnum)
 			eventKeyDownBinding_NextPattern();
 		break;
-	case PrevInstrument: selectPreviousInstrument(); break;
-	case NextInstrument: selectNextInstrument(); break;
 	case ToggleTempoMode: case SetBPM: case SetTicks: case Slower: case Faster: case FewerTicks: case MoreTicks:
 	case Channels4: case Channels5: case Channels6: case Channels7: case Channels8:
 	case SplitHQ: case Hex: case Decimal: case ToggleSTSlides: case SampleFilter:

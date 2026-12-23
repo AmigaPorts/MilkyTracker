@@ -510,34 +510,12 @@ class Session : private MEDPageState
 		const int track=pos.channel, row=pos.row;
 		const int ins=editor->getCurrentInstrumentIndex();
 		auto &p=*edit.getPattern();
-		if (action>=PadInstrument0 && action<=PadInstrument15) {
-			int i=action-PadInstrument0;
-			if (e.map2) {
-				if (!i) return;
-				i=(ins&32)+i-1;
-			}
-			selectInstrument(i);
-			return;
-		}
 		if (e.toggle(action)) return;
 		switch (action) {
 		case TracksOn: case TracksOff:
 			for (int i=firstTrack&~15;i<view.tracks && i<(firstTrack&~15)+16;++i) {
 				muted[i]=action==TracksOff;
 				player->muteChannel(i,muted[i]);
-			}
-			return;
-		case PadTracks: case PadInstrument: e.instrumentPad=action==PadInstrument; e.alpha=false; return;
-		case PadMap2: e.map2=!e.map2; e.alpha=false; return;
-		case PadBank: selectInstrument(ins^32); return;
-		case PadAlpha: e.alpha=!e.alpha; return;
-		case NearestInstrument:
-			if (p.patternData && track<p.channum) {
-				for (int d=0;d<p.rows;++d) for (int r:{row-d,row+d}) {
-					if (r<0 || r>=p.rows) continue;
-					int n=p.patternData[(r*p.channum+track)*BlockEditor::slotSize(p)+1];
-					if (n) { selectInstrument(n-1); return; }
-				}
 			}
 			return;
 		case FieldLeft: case FieldRight: moveField(action==FieldRight?1:-1); return;
@@ -551,11 +529,6 @@ class Session : private MEDPageState
 		default: break;
 		}
 		if (programCommand(edit,action)) return;
-		if (action>=FieldDigit0 && action<=FieldDigit31 && e.alpha) {
-			e.alpha=false;
-			selectInstrument((ins&32)+action-FieldDigit0-1);
-			return;
-		}
 		if (!entry || player->isPlaying() || !p.patternData || track<0 || track>=view.tracks ||
 		    track>=p.channum || row<0 || row>=p.rows) return;
 		if (action>=FieldDigit0 && action<=FieldDigit31) {
@@ -651,6 +624,11 @@ class Session : private MEDPageState
 		PatternEditor &edit=*doc.getPatternEditor();
 		const int order=doc.getCurrentOrderIndex(), block=doc.getCurrentPatternIndex();
 		const int row=edit.getCursor().row, ins=doc.getCurrentInstrumentIndex();
+		int target;
+		if (instrumentCommand(doc,action,&editState,target)) {
+			if (target>=0) selectInstrument(target);
+			return;
+		}
 		if (int selected=octaveCommand(doc,action,prefs.octave,isClassic())) {
 			prefs.octave=selected;
 			return;
@@ -926,23 +904,7 @@ class Session : private MEDPageState
 			refreshLists(doc);
 			return;
 		}
-		case FirstInstrument: case LastInstrument: case LastUsedInstrument: case InstrumentUp: case InstrumentDown:
-		case SetInstrument: case PrevInstrument: case NextInstrument: {
-			int i=action==SetInstrument ? inputValue()-1 : ins+(action==NextInstrument ? 1:-1);
-			if (action==FirstInstrument) i=0;
-			if (action==LastInstrument) i=doc.getNumInstruments()-1;
-			if (action==LastUsedInstrument) {
-				for (i=doc.getNumInstruments()-1;i>0;--i) {
-					int slot=0;
-					while (slot<doc.getNumSamples(i) && !doc.getSampleInfo(i,slot)->samplen) ++slot;
-					if (slot<doc.getNumSamples(i)) break;
-				}
-			}
-			if (action==InstrumentUp) i=ins>16 ? ins-16 : 0;
-			if (action==InstrumentDown) i=ins+16<doc.getNumInstruments() ? ins+16 : doc.getNumInstruments()-1;
-			selectInstrument(i);
-			return;
-		}
+		case SetInstrument: selectInstrument(inputValue()-1); return;
 		case SetSample:
 			if (ins>=0 && ins<doc.getNumInstruments() && inputValue()>=0 && inputValue()<doc.getNumSamples(ins)) {
 				doc.setCurrentSampleIndex(inputValue());

@@ -38,6 +38,18 @@ public:
 		return index>=0 && index<12 && keys[index].place(p,channel,row,tracks,index>=10);
 	}
 
+	// Hunk 6+$2c7a searches backwards on this track, including the
+	// cursor row. Return the one-based instrument or zero for no match.
+	static int nearestInstrument(const TXMPattern &p,int channel,int row)
+	{
+		if (!p.patternData || channel<0 || channel>=p.channum || row<0 || row>=p.rows) return 0;
+		for (;row>=0;--row) {
+			const auto *slot=p.patternData+row*BlockEditor::stride(p)+channel*BlockEditor::slotSize(p);
+			if (slot[1]) return slot[1];
+		}
+		return 0;
+	}
+
 	// Move to the next grid multiple even when starting between steps.
 	static int advanceRow(int row,int rows,int direction,int spacing,bool wrap)
 	{
