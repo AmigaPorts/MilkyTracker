@@ -42,6 +42,7 @@
 #if defined(__AMIGA__)
 #	define __EXCLUDE_BIGLOGO__
 #endif
+#include <cstdlib>
 
 // Logo picture
 #if defined(__EXCLUDE_BIGLOGO__) || defined(__LOWRES__)
@@ -65,6 +66,15 @@ PPSize Tracker::getWindowSizeFromDatabase()
 		delete settingsDatabaseCopy;
 	}
 
+	if (std::getenv("SCREEN") != NULL) {
+		int width, height;
+		sscanf(std::getenv("SCREEN"), "%dx%d", &width, &height);
+		size.height = height;
+		size.width = width;
+	}else{
+		printf("DISPLAY: set env-var SCREEN=640x480 to specify windowsize\n");
+	}
+
 	return size;
 }
 
@@ -80,14 +90,16 @@ bool Tracker::getFullScreenFlagFromDatabase()
 		fullScreen = settingsDatabaseCopy->restore("FULLSCREEN")->getBoolValue();
 		delete settingsDatabaseCopy;
 	}
+	fullScreen = std::getenv("FULLSCREEN") != NULL ? true : fullScreen;
+	printf("DISPLAY: set env-var FULLSCREEN=1 to specify fullscreen\n");
 
 	return fullScreen;
 }
 
 pp_int32 Tracker::getScreenScaleFactorFromDatabase()
 {
-	pp_int32 scaleFactor = 1;
-
+	pp_int32 scaleFactor = 2;
+	
 	if (XMFile::exists(System::getConfigFileName()))
 	{
 		TrackerSettingsDatabase* settingsDatabaseCopy = new TrackerSettingsDatabase(*settingsDatabase);
@@ -96,7 +108,11 @@ pp_int32 Tracker::getScreenScaleFactorFromDatabase()
 		scaleFactor = settingsDatabaseCopy->restore("SCREENSCALEFACTOR")->getIntValue();
 		delete settingsDatabaseCopy;
 	}
-
+	if( std::getenv("NO_SCALE") != NULL ) scaleFactor = 1;
+	else{
+		printf("DISPLAY: assuming screenscalefactor 2\n");
+		printf("DISPLAY: set env-var NO_SCALE=1 to disable scaling\n");
+	}
 	return scaleFactor;
 }
 
@@ -178,29 +194,8 @@ void Tracker::hideSplash()
 	screen->pauseUpdate(false);
 }
 
-void Tracker::startUp(bool forceNoSplash/* = false*/)
+void Tracker::startUp(bool forceNoSplash,bool skipSplashWindow)
 {
-	bool noSplash = forceNoSplash ? true : !getShowSplashFlagFromDatabase();
-
-	// put up splash screen if desired
-	pp_uint32 startTime = PPGetTickCount();
-
-	if (!noSplash)
-		showSplash();
-	else
-		screen->enableDisplay(false);
-
-	pp_int32 dTime;
-
-	if (!noSplash)
-	{
-		dTime = (signed)(PPGetTickCount() - startTime);
-		if (dTime > SPLASH_WAIT_TIME) dTime = SPLASH_WAIT_TIME;
-		if (dTime < 0) dTime = 0;
-		System::msleep(SPLASH_WAIT_TIME/2 - dTime);
-		startTime = PPGetTickCount();
-	}
-
 	if (XMFile::exists(System::getConfigFileName()))
 	{
 		// create as copy from existing database, so all keys are in there
@@ -217,14 +212,41 @@ void Tracker::startUp(bool forceNoSplash/* = false*/)
 		settingsDatabaseCopy = NULL;
 	}
 
-	// Pre-read some settings which initUI needs
-	sectionDiskMenu->specialMagic = settingsDatabase->restore("SPECIALMAGIC")->getIntValue() != 0;
+	const bool showLogo=!forceNoSplash && settingsDatabase->restore("SHOWSPLASH")->getBoolValue();
+	const bool welcome=showLogo && !isSmall() && screen->getWidth()>=640 &&
+	                   settingsDatabase->restore("MEDLAYOUT")->getBoolValue();
+#ifdef __AMIGA_
+	const bool noSplash=true;
+#else
+	const bool noSplash=!showLogo || welcome || skipSplashWindow;
+#endif
 
-	// Creates the user interface
-	initUI();
+	// put up splash screen if desired
+	pp_uint32 startTime = PPGetTickCount();
 
-	// Apply ALL settings, not just the different ones
+	if (!noSplash)
+		showSplash();
+	else
+		screen->enableDisplay(false);	
+
+	pp_int32 dTime;
+
+	if (!noSplash)
+	{
+		dTime = (signed)(PPGetTickCount() - startTime);
+		if (dTime > SPLASH_WAIT_TIME) dTime = SPLASH_WAIT_TIME;
+		if (dTime < 0) dTime = 0;
+		System::msleep(SPLASH_WAIT_TIME/2 - dTime);
+		startTime = PPGetTickCount();
+	}
+
+	// The paged small editor uses the 40-pixel speed and pattern panels.
+	screen->setClassic(isSmall() || settingsDatabase->classicLayout());
+	initUI();	
+
+	// apply ALL settings, not just the different ones
 	applySettings(settingsDatabase, NULL, true, false);
+	if (!smallLayout) showMainMenu(true,true);
 
 	// Application of settings could have changed palette, update it
 	updateDisplayPalette();
@@ -234,6 +256,7 @@ void Tracker::startUp(bool forceNoSplash/* = false*/)
 
 	// Update info panels
 	updateSongInfo(false);
+	if (welcome && medLayout) medAction(TrackerActions::About);
 
 	updateWindowTitle();
 

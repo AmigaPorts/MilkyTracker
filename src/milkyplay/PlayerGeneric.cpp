@@ -115,6 +115,7 @@ PlayerBase::PlayerTypes PlayerGeneric::getPreferredPlayerType(XModule* module)
 		case XModule::ModuleType_GMC:
 		case XModule::ModuleType_IMF:
 		case XModule::ModuleType_MDL:
+		case XModule::ModuleType_MED:
 		case XModule::ModuleType_MOD:
 		case XModule::ModuleType_MTM:
 		case XModule::ModuleType_MXM:
@@ -169,6 +170,7 @@ PlayerGeneric::PlayerGeneric(mp_sint32 frequency, AudioDriverInterface* audioDri
 	sampleShift = 0;
 
 	resamplerType = MIXER_NORMAL;
+	rampIn = true;
 
 	idle = false;
 	playOneRowOnly = false;
@@ -225,6 +227,13 @@ void PlayerGeneric::setResamplerType(ResamplerTypes type)
 	resamplerType = type;
 	if (player)
 		player->setResamplerType(type);
+}
+
+void PlayerGeneric::setRamp(bool rampIn){
+	this->rampIn = rampIn;
+	if( player ){
+		player->setRamp(rampIn);
+	}
 }
 
 void PlayerGeneric::setResamplerType(bool interpolation, bool ramping)
@@ -924,7 +933,8 @@ mp_sint32 PlayerGeneric::exportToWAV(const SYSCHAR* fileName, XModule* module,
 									 const mp_ubyte* mutingArray/* = NULL*/, mp_uint32 mutingNumChannels/* = 0*/,
 									 const mp_ubyte* customPanningTable/* = NULL*/,
 									 AudioDriverBase* preferredDriver/* = NULL*/,
-									 mp_sint32* timingLUT/* = NULL*/)
+									 mp_sint32* timingLUT/* = NULL*/,
+									 mp_uint32 limiterDrive /* = 0 */)
 {
 	PlayerBase* player = NULL;
 
@@ -962,7 +972,9 @@ mp_sint32 PlayerGeneric::exportToWAV(const SYSCHAR* fileName, XModule* module,
 		player->setMasterVolume(masterVolume);
 		player->setPlayMode(playMode);
 		player->setDisableMixing(disableMixing);
-		player->setAllowFilters(allowFilters);
+		player->setAllowFilters(allowFilters);		
+
+		player->setRamp(rampIn);
 #ifndef MILKYTRACKER
 		if (player->getType() == PlayerBase::PlayerType_IT)
 		{
@@ -979,6 +991,7 @@ mp_sint32 PlayerGeneric::exportToWAV(const SYSCHAR* fileName, XModule* module,
 			for (mp_uint32 i = 0; i < mutingNumChannels; i++)
 				player->muteChannel(i, mutingArray[i] == 1);
 		}
+		mixer.setLimiterDrive(limiterDrive);
 		player->startPlaying(module, false, startOrder, 0, -1, customPanningTable, false, -1);
 
 		mixer.start();

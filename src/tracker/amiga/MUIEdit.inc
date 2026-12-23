@@ -1,0 +1,134 @@
+// The EDIT page shares track state, octave, entry and spacing with the
+// permanent strip. All interaction is handled by native MUI gadgets.
+class EditPanel
+{
+	ClassicPanel<57> panel;
+	ClassicPanel<1> spacingBox;
+	Object *tracks[16], *octaves[9], *advance[7], *pad[3], *spaceDelete;
+	Object *editingKey, *spaceKey, *spacing, *program, *contents, *leftAlt, *rightAlt;
+	bool refreshSpacing;
+	TextFont symbols, modifier;
+	ULONG locations[8];
+	ULONG bits[7][8];
+
+	void prepareSymbols()
+	{
+		// Seven symbols for the native advance buttons. Each pair of
+		// horizontal arrows distinguishes a whole track from a field.
+		symbols=small;
+		symbols.tf_LoChar='A';
+		symbols.tf_HiChar='G';
+		symbols.tf_XSize=18;
+		symbols.tf_YSize=7;
+		symbols.tf_Baseline=6;
+		symbols.tf_CharData=bits;
+		symbols.tf_CharLoc=locations;
+		symbols.tf_Modulo=sizeof(bits[0]);
+		for (int i=0;i<8;++i) locations[i]=(ULONG(i*32)<<16)|18;
+		for (int y=0;y<7;++y)
+			for (int i=0;i<7;++i) bits[y][i]=ClassicGlyphs::advanceRow(i,y);
+	}
+
+	Object *direction(int i)
+	{
+		static const char *names[]={"A","B","C","D","E","F","G"};
+		advance[i]=key(Action(AuditionRow+i),names[i],0,0,&symbols);
+		return advance[i];
+	}
+
+	static Object *caption(const char *text)
+	{
+		return field(text,0,false,true,&panelFont);
+	}
+
+public:
+	Object *make()
+	{
+		prepareSymbols();
+		modifier=captionFont;
+		modifier.tf_XSize=5;
+		refreshSpacing=true;
+		spacing=bindControl(MUI_NewObject(MUIC_String,NoFrame,InnerSpacing(0,0),
+			MUIA_Font,(ULONG)font,MUIA_String_MaxLen,3,MUIA_String_Accept,(ULONG)"0123456789",
+			MUIA_CycleChain,TRUE,TAG_DONE),SetSpacing,MUIA_String_Acknowledge,MUIV_EveryTime);
+		Object *count=spacingBox.make(424,52,32,10,{{spacing,424,54,32,8}},Raised);
+		program=key(NumberProgram,"0");
+		if (program) SetAttrs(program,MUIA_UserData,Recessed,TAG_DONE);
+		editingKey=key(ToggleEntry,"EDIT ON",0,0,&small);
+		Object *entry=MUI_NewObject(MUIC_Group,NoFrame,InnerSpacing(2,1),
+			MUIA_Background,MUII_FILL,Child,(ULONG)editingKey,TAG_DONE);
+		return nativeMEDPage(panel,EditPage,[&](const TrackerUI::Item &item)->Object * {
+			const auto action=Action(item.id);
+			if (action==None) return item.style&TrackerUI::Proportional ? caption(item.text) : field(item.text,0,false,false,&captionFont);
+			if (action==ClearProgram) return key(action,"C\nL\nR",0,0,&small);
+			if (action>=Mute0 && action<Mute0+16) return tracks[action-Mute0]=key(action,item.text);
+			if (action>=EditOctave1 && action<=EditOctave9) return octaves[action-EditOctave1]=key(action,item.text,0,0,&small);
+			if (item.style&TrackerUI::AdvanceIcon) return direction(action-AuditionRow);
+			switch (action) {
+			case TracksOn: return key(action,item.text,0,0,&captionFont);
+			case TracksOff: return key(action,item.text,0,0,&captionFont);
+			case PadTracks: return pad[0]=key(action,item.text,0,0,&panelKeyFont);
+			case PadInstrument: return pad[1]=key(action,item.text,0,0,&panelKeyFont);
+			case PadMap2: return pad[2]=key(action,item.text,0,0,&panelKeyFont);
+			case NumberProgram: return program;
+			case ProgramContents: return framed(contents=field("",0,false,false,font),Raised);
+			case PrevProgram: return arrow(PrevProgram,MUII_ArrowLeft,20);
+			case NextProgram: return arrow(NextProgram,MUII_ArrowRight,20);
+			case LeftProgram: return leftAlt=key(action,item.text,0,0,&modifier);
+			case RightProgram: return rightAlt=key(action,item.text,0,0,&modifier);
+			case SpaceDelete: return spaceDelete=key(action,item.text,0,0,&panelKeyFont);
+			case ToggleEntry: return entry;
+			case AutoSpace: return spaceKey=key(action,item.text,0,0,&small);
+			case SetSpacing: return count;
+			default: return key(action,item.text,0,0,&small);
+			}
+		});
+	}
+
+	bool editing(ULONG active) const { return ui.shows(EditPage) && active==(ULONG)spacing; }
+
+	Action acknowledge()
+	{
+		refreshSpacing=true;
+		input=atoi((const char *)value(spacing,MUIA_String_Contents));
+		return SetSpacing;
+	}
+
+	void update(const View &v,const View &old,bool all)
+	{
+		const auto &e=v.editing, &last=old.editing;
+		if (all || v.tracks!=old.tracks || v.firstTrack!=old.firstTrack ||
+		    memcmp(v.muted,old.muted,sizeof(v.muted))) {
+			for (int i=0;i<16;++i) {
+				const bool present=(v.firstTrack&~15)+i<v.tracks;
+				highlight(tracks[i],present && !v.muted[i]);
+				SetAttrs(tracks[i],MUIA_Disabled,!present,TAG_DONE);
+			}
+		}
+		if (all || v.octave!=old.octave)
+			for (int i=0;i<9;++i) highlight(octaves[i],v.octave==i+1);
+		if (all || e.instrumentPad!=last.instrumentPad) {
+			highlight(pad[0],!e.instrumentPad);
+			highlight(pad[1],e.instrumentPad);
+		}
+		if (all || e.map2!=last.map2) highlight(pad[2],e.map2);
+		if (all || e.spaceDelete!=last.spaceDelete) highlight(spaceDelete,e.spaceDelete);
+		if (all || v.entry!=old.entry) highlight(editingKey,v.entry);
+		if (all || v.step!=old.step) highlight(spaceKey,v.step!=0);
+		if (all || refreshSpacing || e.spacing!=last.spacing) {
+			char s[12];
+			snprintf(s,sizeof(s),"%d",e.spacing);
+			quiet(spacing,MUIA_String_Contents,(ULONG)s);
+			refreshSpacing=false;
+		}
+		for (int i=0;i<7;++i)
+			if (all || e.selected(i)!=last.selected(i)) highlight(advance[i],e.selected(i));
+		if (all || e.program!=last.program) {
+			char label[]={e.program<10?char('0'+e.program):e.program==10?'L':'R',0};
+			textField(program,label);
+			highlight(leftAlt,e.program==10);
+			highlight(rightAlt,e.program==11);
+		}
+		if (all || strcmp(e.contents,last.contents)) textField(contents,e.contents);
+	}
+} editPanel;

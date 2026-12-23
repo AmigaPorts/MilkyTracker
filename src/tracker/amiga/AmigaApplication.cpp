@@ -1,14 +1,24 @@
 #include "AmigaApplication.h"
+#include "Log.h"
 #include "Amiga_KeyTranslation.h"
 #include "PPUI.h"
 #include "DisplayDevice_Amiga.h"
 #include "Screen.h"
 #include "Tracker.h"
+#include "PPUIKeyEvent.h"
 #include "PPMutex.h"
 #include "PPSystem_Amiga.h"
 #include "PPPath_Amiga.h"
 #include "PlayerMaster.h"
+#include "PlayerController.h"
+#ifdef MILKY_LINK
+#include "TrackerLink.h"
+#endif
+#ifdef MILKY_CAMD
+#include "AmigaMIDI.h"
+#endif
 #include "../../milkyplay/drivers/amiga/AudioDriver_Paula.h"
+#include "../../milkyplay/drivers/amiga/AudioDriver_AHI.h"
 #include "../../milkyplay/drivers/amiga/AudioDriver_Arne.h"
 
 PPMutex* globalMutex = NULL;
@@ -40,8 +50,12 @@ AmigaApplication::AmigaApplication()
 , trackerScreen(NULL)
 , displayDevice(NULL)
 , displayID(0)
+, window(NULL)
+, screen(NULL)
+, pubScreen(NULL)
 , audioDriver(Paula)
 , audioMixer(ResampleHW)
+, irqVerticalBlank(NULL)
 , vbSignal(-1)
 , vbCount(0)
 , mouseLeftSeconds(0)
@@ -77,13 +91,30 @@ struct Screen * AmigaApplication::getScreen() const
     return pubScreen;
 }
 
+// Resolve the sample memory target before loading a song. Probing here
+// also covers the native MUI session, which bypasses Tracker::start().
+void AmigaApplication::resolveAudio()
+{
+    if (audioDriver!=AHI && audioDriver!=PaulaAHI) return;
+    AHIOutput probe;
+    if (probe.open(audioDriver==PaulaAHI)) return;
+    puts("AHI output unavailable. Using Paula DMA with automatic track splitting.");
+    INFO("AHI unavailable, using Paula DMA and split mixer",NULL);
+    audioDriver=Paula;
+    audioMixer=ResampleHW;
+}
+
 AudioDriverInterface * AmigaApplication::createAudioDriver()
 {
     switch(audioDriver) {
+    case AHI: return new AudioDriver_AHI();
+    case PaulaAHI:
+        if (hasAMMX) return new AudioDriver_ArneAHI(dmaDelay,dmaLevel);
+        return new AudioDriver_PaulaAHI(dmaDelay,dmaLevel);
     case Paula:
         switch(audioMixer) {
         case ResampleHW:
-            return new AudioDriver_Paula_ResampleHW();
+            return new AudioDriver_Paula_Split();
         case DirectOut:
             return new AudioDriver_Paula_DirectOut();
         case MixDown:
@@ -103,6 +134,28 @@ AudioDriverInterface * AmigaApplication::createAudioDriver()
     return NULL;
 }
 
+void AmigaApplication::serviceMidi()
+{
+#if defined(MILKY_CAMD) || defined(MILKY_LINK)
+	if (!tracker || !tracker->playerController) return;
+	if (!tracker->playerController->midiStream()
+#ifdef MILKY_LINK
+	    && !TrackerLink::enabled()
+#endif
+	   ) return;
+	globalMutex->lock();
+#ifdef MILKY_LINK
+	TrackerLink::service(*tracker->playerController);
+#endif
+#ifdef MILKY_CAMD
+	AmigaMIDI::service(*tracker->playerController,tracker,[](void *context,int note,int volume) {
+		static_cast<Tracker *>(context)->sendMidiKey(note,volume);
+	});
+#endif
+	globalMutex->unlock();
+#endif
+}
+
 void AmigaApplication::raiseEventSynchronized(PPEvent * event)
 {
     if(!tracker || !trackerScreen)
@@ -120,27 +173,26 @@ int AmigaApplication::load(char * loadFile)
 	PPPath_Amiga path;
     PPSystemString newCwd = path.getCurrent();
 
+    INFO("Application tries to load %s now", loadFile);
+
     // Change to old path
     path.change(oldCwd);
 
-    // "Drop" file to load onto MilkyTracker @todo
-    PPSystemString finalFile(loadFile);
-	PPSystemString* strPtr = &finalFile;
-	PPEvent eventDrop(eFileDragDropped, &strPtr, sizeof(PPSystemString*));
-	raiseEventSynchronized(&eventDrop);
-
-    // And confirm
-    pp_uint16 chr[3] = {VK_RETURN, 0, 0};
-    PPEvent eventConfirm(eKeyDown, &chr, sizeof(chr));
-    raiseEventSynchronized(&eventConfirm);
+    // A linked MED may leave an import dialog open. Defer playback to
+    // successful completion instead of sending Return to the front window.
+    globalMutex->lock();
+    if (!trackerScreen->getModalControl())
+        tracker->loadGenericFileType(PPSystemString(loadFile), true);
+    globalMutex->unlock();
 
     // Restore path
     path.change(newCwd);
+    return 0;
 }
 
 void AmigaApplication::setWindowTitle(const char * title)
 {
-    if(!isFullScreen()) {
+    if(window && !isFullScreen()) {
         strcpy(currentTitle, title);
         SetWindowTitles(window, currentTitle, (CONST_STRPTR) (UBYTE *) ~0);
     }
@@ -160,6 +212,7 @@ void AmigaApplication::resetScreenAlert()
 
 void AmigaApplication::setScreenAlert(const char * title)
 {
+    if (!window) return;
     strcpy(currentAlert, title);
     if(isFullScreen()) {
         ShowTitle(screen, TRUE);
@@ -176,6 +229,8 @@ int AmigaApplication::start()
 {
     int ret = 0;
 
+    INFO("Starting application", NULL);
+
     // Store old path
     PPPath_Amiga path;
     oldCwd = path.getCurrent();
@@ -183,8 +238,17 @@ int AmigaApplication::start()
     // Startup tracker
     globalMutex->lock();
     {
-        tracker = new Tracker();
+        TRACE("Starting tracker", NULL);
 
+        const bool small = isPlanar() && windowSize.width == 320;
+        tracker = new Tracker(small);
+
+        TRACE("Starting tracker done", NULL);
+
+        INFO("Opening screen and window (fs=%ld, useP96=%ld, useCGX=%ld, w=%ld, h=%ld, displayID=%08lx, bpp=%ld)",
+            isFullScreen() ? 1 : 0, useP96 ? 1 : 0, useCGX ? 1 : 0, windowSize.width, windowSize.height, displayID, bpp);
+
+#ifndef MILKY_AMIGA_SDL
         if(isFullScreen()) {
             // Open screen
             if(useP96) {
@@ -194,7 +258,7 @@ int AmigaApplication::start()
                     P96SA_Top                   , 0,
                     P96SA_Width                 , windowSize.width,
                     P96SA_Height                , windowSize.height,
-                    P96SA_Depth                 , bpp,
+                    P96SA_Depth                 , bpp < 8 ? 8 : bpp,
                     P96SA_DetailPen             , 0,
                     P96SA_BlockPen              , 1,
                     P96SA_Quiet                 , FALSE,
@@ -205,14 +269,14 @@ int AmigaApplication::start()
                     P96SA_Exclusive             , TRUE,
                     P96SA_ShowTitle             , FALSE,
                     TAG_DONE);
-            } else if(useCGX) {
+            } else if(useCGX || isPlanar()) {
                 screen = OpenScreenTags(NULL,
-                    SA_DisplayID                , displayID,
+                    SA_DisplayID                , isPlanar() ? (small ? LORES_KEY : HIRESLACE_KEY) : displayID,
                     SA_Left                     , 0,
                     SA_Top                      , 0,
                     SA_Width                    , windowSize.width,
                     SA_Height                   , windowSize.height,
-                    SA_Depth                    , bpp,
+                    SA_Depth                    , isPlanar() ? bpp : (bpp < 8 ? 8 : bpp),
                     SA_DetailPen                , 0,
                     SA_BlockPen                 , 1,
                     SA_Quiet                    , FALSE,
@@ -226,11 +290,11 @@ int AmigaApplication::start()
 
             if(screen) {
                 window = OpenWindowTags(NULL,
-                    WA_CustomScreen  , (APTR) screen,
+                    WA_CustomScreen  , (_sfdc_vararg) screen,
                     WA_Left          , 0,
                     WA_Top           , 0,
-                    WA_InnerWidth    , windowSize.width,
-                    WA_InnerHeight   , windowSize.height,
+                    WA_InnerWidth    , (_sfdc_vararg)windowSize.width,
+                    WA_InnerHeight   , (_sfdc_vararg)windowSize.height,
                     WA_Borderless    , TRUE,
                     WA_Backdrop      , TRUE,
                     WA_Activate      , TRUE,
@@ -240,21 +304,28 @@ int AmigaApplication::start()
                     WA_IDCMP         , IDCMP_CLOSEWINDOW | IDCMP_MOUSEBUTTONS | IDCMP_MOUSEMOVE | IDCMP_RAWKEY,
                     TAG_DONE);
                 if(!window) {
-                    fprintf(stderr, "Could not create window!\n");
+                    ERROR("Could not create window!", NULL);
                     ret = 7;
                 }
             } else {
-                fprintf(stderr, "Could not create P96/CGX screen!\n");
+                ERROR("Could not open the selected screen!", NULL);
                 ret = 6;
             }
         } else if (pubScreen = LockPubScreen(NULL)) {
+            int innerWidth=windowSize.width,innerHeight=windowSize.height;
+            if (isPlanarWindow()) {
+                const int maxWidth=pubScreen->Width-pubScreen->WBorLeft-pubScreen->WBorRight;
+                const int maxHeight=pubScreen->Height-pubScreen->WBorTop-pubScreen->WBorBottom-pubScreen->Font->ta_YSize-4;
+                if (innerWidth>maxWidth) innerWidth=maxWidth;
+                if (innerHeight>maxHeight) innerHeight=maxHeight;
+            }
             window = OpenWindowTags(NULL,
-                WA_CustomScreen  , (APTR) pubScreen,
-                WA_Left          , (pubScreen->Width - windowSize.width) / 2,
-                WA_Top           , (pubScreen->Height - windowSize.height) / 2,
-                WA_InnerWidth    , windowSize.width,
-                WA_InnerHeight   , windowSize.height,
-                WA_Title         , (APTR) "Loading MilkyTracker ...",
+                WA_CustomScreen  , (_sfdc_vararg) pubScreen,
+                WA_Left          , (_sfdc_vararg)(isPlanarWindow()?0:(pubScreen->Width - innerWidth)/2),
+                WA_Top           , (_sfdc_vararg)(isPlanarWindow()?0:(pubScreen->Height - innerHeight)/2),
+                WA_InnerWidth    , (_sfdc_vararg)innerWidth,
+                WA_InnerHeight   , (_sfdc_vararg)innerHeight,
+                WA_Title         , (_sfdc_vararg) "Loading MilkyTracker ...",
                 WA_DragBar       , TRUE,
                 WA_DepthGadget   , TRUE,
                 WA_CloseGadget   , TRUE,
@@ -262,34 +333,41 @@ int AmigaApplication::start()
                 WA_ReportMouse   , TRUE,
                 WA_NoCareRefresh , TRUE,
                 WA_RMBTrap       , TRUE,
-                WA_IDCMP         , IDCMP_CLOSEWINDOW | IDCMP_MOUSEBUTTONS | IDCMP_MOUSEMOVE | IDCMP_RAWKEY,
+                WA_IDCMP         , IDCMP_ACTIVEWINDOW | IDCMP_INACTIVEWINDOW | IDCMP_CLOSEWINDOW | IDCMP_MOUSEBUTTONS | IDCMP_MOUSEMOVE | IDCMP_RAWKEY,
                 TAG_DONE);
             if(!window) {
-                fprintf(stderr, "Could not create window!\n");
+                ERROR("Could not create window!", NULL);
                 ret = 5;
             }
         } else {
-            fprintf(stderr, "Could not get public screen!\n");
+            ERROR("Could not get public screen!", NULL);
             ret = 4;
         }
 
+#endif
         if(!ret) {
+            INFO("Initing display device", NULL);
+
             displayDevice = new DisplayDevice_Amiga(this);
             if(displayDevice->init()) {
                 displayDevice->allowForUpdates(false);
 
+                TRACE("Creating PP Screen (displayDevice=%08lx, tracker=%08lx)", displayDevice, tracker);
+
                 trackerScreen = new PPScreen(displayDevice, tracker);
                 tracker->setScreen(trackerScreen);
 
+                TRACE("Starting up tracker", NULL);
                 tracker->startUp(noSplash);
+                TRACE("Starting up tracker finished", NULL);
 
                 trackerStartUpFinished = true;
             } else {
-                fprintf(stderr, "Could not init display device!\n");
+                ERROR("Could not init display device!", NULL);
                 ret = 3;
             }
         } else {
-            fprintf(stderr, "Could not init Intuition objects!\n");
+            ERROR("Could not init Intuition objects!", NULL);
             ret = 2;
         }
     }
@@ -302,6 +380,8 @@ int AmigaApplication::start()
         }
 
         if(!ret) {
+            TRACE("Setting up IPC between Vertical Blank ISR and application loop", NULL);
+
             // Setup IPC VBISR<->loop
             task = FindTask(NULL);
             vbSignal = AllocSignal(-1);
@@ -317,7 +397,7 @@ int AmigaApplication::start()
                 irqVerticalBlank->is_Code = (void(*)()) verticalBlankService;
                 AddIntServer(INTB_VERTB, irqVerticalBlank);
             } else {
-                fprintf(stderr, "Could not alloc signal for VB<->loop IPC!\n");
+                ERROR("Could not alloc signal for VB<->loop IPC!", NULL);
                 ret = 1;
             }
         }
@@ -335,8 +415,8 @@ AmigaApplication::verticalBlankService(register AmigaApplication * that __asm("a
 pp_int32
 AmigaApplication::verticalBlank()
 {
-    vbCount++;
     Signal(task, vbMask);
+    vbCount++;
 
     return 0;
 }
@@ -346,14 +426,21 @@ AmigaApplication::setMousePosition(pp_int32 x, pp_int32 y)
 {
     mousePosition.x = x - window->BorderLeft;
     mousePosition.y = y - window->BorderTop;
+    if (isPlanarWindow()) {
+        mousePosition.x+=displayDevice->viewX();
+        mousePosition.y+=displayDevice->viewY();
+    }
 }
 
+#ifndef MILKY_AMIGA_SDL
 void
 AmigaApplication::loop()
 {
     struct MsgPort * port = window->UserPort;
     ULONG portMask = 1L << port->mp_SigBit;
     struct InputEvent ie = {0};
+
+    INFO("Starting application main loop", NULL);
 
     ie.ie_Class = IECLASS_RAWKEY;
     ie.ie_SubClass = 0;
@@ -367,9 +454,12 @@ AmigaApplication::loop()
     displayDevice->allowForUpdates(true);
     displayDevice->update();
 
+    INFO("Going into crunch mode", NULL);
+
     while(running) {
 		ULONG signal = Wait(vbMask | portMask);
 
+        serviceMidi();
         // Prebuffering audio has first priority
         if(signal & vbMask) {
             AudioDriverInterface_Amiga * driverInterface = (AudioDriverInterface_Amiga *) tracker->playerMaster->getCurrentDriver();
@@ -383,7 +473,22 @@ AmigaApplication::loop()
             struct IntuiMessage * msg;
 
             while((msg = (struct IntuiMessage *) GetMsg(port))) {
+                bool verticalBlankSignaled = !!(SetSignal(0, vbMask) & vbMask);
+
+                if(verticalBlankSignaled) {
+                    AudioDriverInterface_Amiga * driverInterface = (AudioDriverInterface_Amiga *) tracker->playerMaster->getCurrentDriver();
+                    if(driverInterface) {
+                        driverInterface->bufferAudio();
+                    }
+                }
+
                 switch(msg->Class) {
+                case IDCMP_ACTIVEWINDOW:
+                    displayDevice->setActive(true);
+                    break;
+                case IDCMP_INACTIVEWINDOW:
+                    displayDevice->setActive(false);
+                    break;
                 case IDCMP_CLOSEWINDOW:
                     running = false;
                     break;
@@ -399,6 +504,10 @@ AmigaApplication::loop()
                         keyQualifierCtrlPressed = (msg->Qualifier & IEQUALIFIER_CONTROL) ? true : false;
                         keyQualifierAltPressed = (msg->Qualifier & (IEQUALIFIER_LALT | IEQUALIFIER_RALT)) ? true : false;
 
+                        if (isPlanarWindow() && keyQualifierAltPressed && msg->Code>=0x4c && msg->Code<=0x4f) {
+                            displayDevice->panWindow(msg->Code);
+                            break;
+                        }
                         switch(msg->Code) {
                         case 0x7a:
                         case 0x7b:
@@ -408,11 +517,12 @@ AmigaApplication::loop()
                                 mouseWheelParams.pos.x = mousePosition.x;
                                 mouseWheelParams.pos.y = mousePosition.y;
                                 mouseWheelParams.deltaX = msg->Code == 0x7a ? 1 : -1;
-                                mouseWheelParams.deltaY = msg->Code == 0x7a ? 1 : -1;
+                                mouseWheelParams.deltaY = (msg->Code == 0x7a ? 1 : -1) * 3;
 
                                 PPEvent mouseWheelEvent(eMouseWheelMoved, &mouseWheelParams, sizeof (mouseWheelParams));
 		                        raiseEventSynchronized(&mouseWheelEvent);
                             }
+							break;
                         default:
                             key.code = msg->Code;
                             key.qual = msg->Qualifier;
@@ -427,7 +537,7 @@ AmigaApplication::loop()
                                 key.sym = *buffer;
                             }
 
-                            //printf("Raw key data: code=$%04x qualifier=$%04lx sym=$%04x / %c\n", msg->Code, msg->Qualifier, key.sym, key.sym);
+                            //printf("Raw key data: code=$%04x qualifier=$%04lx sym=$%04x / %c / code = %d\n", msg->Code, msg->Qualifier, key.sym, key.sym, key.code);
 
                             keyUp = key.code >= 0x80;
                             if(keyUp)
@@ -441,10 +551,10 @@ AmigaApplication::loop()
                                 PPEvent keyUpEvent(eKeyUp, &chr, sizeof(chr));
                                 raiseEventSynchronized(&keyUpEvent);
                             } else {
-                                PPEvent keyDownEvent(eKeyDown, &chr, sizeof(chr));
+                                PPEvent keyDownEvent=ppKeyDown(chr,(key.qual&IEQUALIFIER_CAPSLOCK)!=0);
                                 raiseEventSynchronized(&keyDownEvent);
 
-                                if (key.sym >= 0x20 && key.sym <= 0x7f) {
+                                if (key.sym >= 0x20 && key.sym < 0x7f) {
                                     pp_uint8 character = (pp_uint8) key.sym;
                                     PPEvent keyCharEvent(eKeyChar, &character, sizeof(pp_uint8));
                                     raiseEventSynchronized(&keyCharEvent);
@@ -543,9 +653,26 @@ AmigaApplication::loop()
                 }
 
                 ReplyMsg((struct Message *) msg);
-            }
 
-            displayDevice->setSize(windowSize);
+                if(verticalBlankSignaled) {
+                    if(!(vbCount & 1)) {
+                        PPEvent timerEvent(eTimer);
+                        raiseEventSynchronized(&timerEvent);
+                    }
+
+                    if(mouseLeftDown && (vbCount - mouseLeftVBStart) > 25) {
+                        PPEvent mouseRepeatEvent(eLMouseRepeat, &mousePosition, sizeof(PPPoint));
+                        raiseEventSynchronized(&mouseRepeatEvent);
+                    } else if(mouseRightDown && (vbCount - mouseRightVBStart) > 25) {
+                        PPEvent mouseRepeatEvent(eRMouseRepeat, &mousePosition, sizeof(PPPoint));
+                        raiseEventSynchronized(&mouseRepeatEvent);
+                    }
+
+                    // And draw the screen at last (@todo check if we have enough VBTime left for that)
+                    displayDevice->flush();
+                    displayDevice->setSize(windowSize);
+                }
+            }
         }
 
         if(signal & vbMask) {
@@ -564,9 +691,14 @@ AmigaApplication::loop()
 
             // And draw the screen at last (@todo check if we have enough VBTime left for that)
             displayDevice->flush();
+            displayDevice->setSize(windowSize);
         }
     }
+
+    INFO("Leaving crunch mode", NULL);
 }
+
+#endif
 
 int AmigaApplication::stop()
 {
@@ -593,8 +725,9 @@ int AmigaApplication::stop()
     delete tracker;
 
     // Clean Intuition UI
-    if(window)
-        CloseWindow(window);
+    if(window) {
+            CloseWindow(window);
+    }
     if(pubScreen)
         UnlockPubScreen(0, pubScreen);
     if(screen)

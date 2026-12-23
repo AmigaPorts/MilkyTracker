@@ -36,7 +36,6 @@
 #include "PatternTools.h"
 #include "EditModes.h"
 #include "TrackerConfig.h"
-#include "PlayerMaster.h"
 
 // Forwards ------------------------------------------------------
 class PPScrollbar;
@@ -50,13 +49,53 @@ typedef pp_int32 (PatternEditor::*TTransposeFunc)(const PatternEditorTools::Tran
 
 template<class Type> class PPKeyBindings;
 
-class PatternEditorControl :
-	public PPControl,
-	public EventListenerInterface,
-	public EditorBase::EditorNotificationListener,
+class PatternEditorControl : 
+	public PPControl, 
+	public EventListenerInterface, 
+	public EditorBase::EditorNotificationListener, 
 	public PatternEditor::PatternAdvanceInterface
 {
+
+public:
+
+	// roundrobin
+	struct RoundRobin{ 
+		int  userOnboarded   = 0;
+		bool userSelecting   = false;
+		pp_int32 ins_size   = 0;
+		pp_int32 ins_index  = 0;
+		pp_int32 ins_start  = 0;
+		pp_int32 ins_end    = 0;
+		PPButton *button     = NULL;
+	};
+
+	// An alternate editor layout may supply navigation rules without
+	// changing the pattern editor's input bindings or undo transactions.
+	struct Navigation {
+		virtual void beforeRowMove()=0;
+		virtual void afterEntry()=0;
+		virtual void setKeyboardOctave(pp_int32 octave)=0;
+		virtual pp_int32 keyboardPitch(pp_int32 semitones) const=0;
+	protected:
+		~Navigation()=default;
+	};
+	// An alternate view owns its text metrics and pointer hit testing.
+	// Keep keyboard entry, focus and undo in the existing control.
+	struct Presentation {
+		virtual void paintPattern(PPGraphicsAbstract &g,PPPoint origin,PPSize size)=0;
+		virtual void pointPattern(PPPoint pos,PPSize size,bool extend)=0;
+	protected:
+		~Presentation()=default;
+	};
+	void setPresentation(Presentation *view) { presentation=view; }
+	void setNavigation(Navigation *policy) { navigation=policy; }
+	void setNoteB(bool useB) { noteB=useB; }
+
 private:
+	Navigation *navigation=nullptr;
+	pp_int32 inputNote=0;
+	Presentation *presentation=nullptr;
+	bool noteB=true;
 	struct SongPos
 	{
 		pp_int32 orderListIndex, row;
@@ -66,13 +105,15 @@ private:
 	{
 		pp_int32 startIndex;
 		pp_int32 startPos;
-
-		UndoInfo()
+		
+		UndoInfo() :
+			startIndex(),
+			startPos()
 		{
 		}
-
+		
 		UndoInfo(pp_int32 startIndex, pp_int32 startPos) :
-			startIndex(startIndex),
+			startIndex(startIndex), 
 			startPos(startPos)
 		{
 		}
@@ -82,8 +123,6 @@ private:
 	const PPColor* borderColor;
 	const PPColor* cursorColor;
 	const PPColor* selectionColor;
-
-	bool border;
 
 	struct Properties
 	{
@@ -96,6 +135,7 @@ private:
 		bool highLightRowPrimary, highLightRowSecondary;
 		bool hexCount;
 		bool wrapAround;
+		bool advancedDnd;
 		bool prospective;
 		bool tabToNote;
 		bool clickToCursor;
@@ -105,21 +145,22 @@ private:
 		pp_uint32 muteFade;
 		char zeroEffectCharacter;
 		bool ptNoteLimit;
-
+		
 		Properties() :
-			showFocus(true),
+			showFocus(true), 
 			rowAdvance(true),
 			rowInsertAdd(1),
-			spacing(0),
-			highlightSpacingPrimary(4),
+			spacing(0), 
+			highlightSpacingPrimary(4), 
 			highlightSpacingSecondary(8),
-			highLightRowPrimary(false),
+			highLightRowPrimary(false), 
 			highLightRowSecondary(false),
-			hexCount(true),
+			hexCount(true), 
 			wrapAround(true),
-			prospective(false),
-			tabToNote(true),
-			clickToCursor(true),
+			advancedDnd(false),
+			prospective(false), 
+			tabToNote(true), 
+			clickToCursor(true), 
 			multiChannelEdit(false),
 			scrollMode(ScrollModeToEnd),
 			invertMouseVscroll(false),
@@ -129,9 +170,9 @@ private:
 		{
 		}
 	} properties;
-
+	
 	PPFont* font;
-
+		
 	PPScrollbar* hTopScrollbar;
 	PPScrollbar* hBottomScrollbar;
 	PPScrollbar* vLeftScrollbar;
@@ -161,13 +202,13 @@ private:
 	// Cursor position within editor
 	pp_int32 cursorPositions[9];
 	pp_int32 cursorSizes[8];
-
+	
 	PatternEditorTools::Position cursorCopy, preCursor, *ppreCursor;
-
+	
 	bool startSelection;
 	bool keyboardStartSelection;
 	bool assureUpdate, assureCursor;
-
+	
 	pp_int32 selectionTicker;
 
 	bool hasDragged;
@@ -178,12 +219,17 @@ private:
 
 	// edit menu
 	pp_int32 menuPosX;
-	pp_int32 menuPosXOffset;
 	pp_int32 menuPosY;
 	pp_int32 menuInvokeChannel;
 	pp_int32 lastMenuInvokeChannel;
 
 	PPContextMenu* editMenuControl;
+	PPContextMenu* moduleMenuControl;
+	PPContextMenu* patternMenuControl;
+	PPContextMenu* keyboardMenuControl;
+	PPContextMenu* helpMenuControl;
+	PPContextMenu* channelMenuControl;
+	PPContextMenu* editMenuPasteControl;
 
 	// Keyboard shortcuts
 	PPKeyBindings<TPatternEditorKeyBindingHandler>* eventKeyDownBindings;
@@ -198,17 +244,16 @@ private:
 	EditModes editMode;
 	pp_int32 selectionKeyModifier;
 
-	// Player Master
-	PlayerMaster * playerMaster;
-
+	RoundRobin rr;
+	
 public:
-	PatternEditorControl(pp_int32 id, PPScreen* parentScreen, EventListenerInterface* eventListener,
-						 const PPPoint& location, const PPSize& size,
-						 PlayerMaster * playerMaster,
+
+	PatternEditorControl(pp_int32 id, PPScreen* parentScreen, EventListenerInterface* eventListener, 
+						 const PPPoint& location, const PPSize& size, 
 						 bool border = true);
-
+	
 	virtual ~PatternEditorControl();
-
+	
 	void setColor(PPColor color) { bgColor = color; }
 	void setFont(PPFont* font);
 
@@ -223,17 +268,17 @@ public:
 	virtual bool gainsFocus() const { return true; }
 	virtual bool gainedFocusByMouse() const { return caughtControl == NULL; }
 	virtual pp_int32 dispatchEvent(PPEvent* event);
-
+	
 	// from EventListenerInterface
 	pp_int32 handleEvent(PPObject* sender, PPEvent* event);
 
 	void attachPatternEditor(PatternEditor* patternEditor);
 
 	void reset();
-
-	bool isDraggingVertical() const
-	{
-		return (caughtControl == vLeftScrollbar) || (caughtControl == vRightScrollbar);
+	
+	bool isDraggingVertical() const 
+	{ 
+		return (caughtControl == vLeftScrollbar) || (caughtControl == vRightScrollbar); 
 	}
 
 	// set number of visible channels, if this is -1 it will dynamically adjust it
@@ -241,10 +286,10 @@ public:
 
 	pp_int32 getRowInsertAdd() { return properties.rowInsertAdd; }
 	void setRowInsertAdd(pp_int32 rowInsertAdd) { properties.rowInsertAdd = rowInsertAdd; }
-
+	
 	void increaseRowInsertAdd() { properties.rowInsertAdd = (properties.rowInsertAdd+1) % 17; }
 	void decreaseRowInsertAdd() { properties.rowInsertAdd--; if (properties.rowInsertAdd == -1) properties.rowInsertAdd = 16; }
-
+	
 	void setOrderlistIndex(pp_int32 currentOrderlistIndex) { this->currentOrderlistIndex = currentOrderlistIndex; }
 	void setRow(pp_int32 row, bool bAssureCursorVisible = true);
 	pp_int32 getRow() { return patternEditor->getCursor().row; }
@@ -256,6 +301,18 @@ public:
 	pp_int32 getCurrentRow() const { return patternEditor->getCursor().row; }
 	pp_int32 getCursorPosInner() const { return patternEditor->getCursor().inner; }
 
+	void setKeyboardOctave(pp_int32 octave)
+	{
+		if (navigation) navigation->setKeyboardOctave(octave);
+		else patternEditor->setCurrentOctave(octave);
+	}
+	// The virtual piano and MIDI input supply absolute one-based notes.
+	pp_int32 setInputNote(pp_int32 note)
+	{
+		const pp_int32 previous=inputNote;
+		inputNote=note;
+		return previous;
+	}
 	pp_int32 ScanCodeToNote(pp_int16 keyCode);
 
 	void setCurrentInstrument(pp_int32 ins) { patternEditor->setCurrentInstrument(ins); }
@@ -283,6 +340,9 @@ public:
 	// set wraparound mode
 	void setWrapAround(bool b) { properties.wrapAround = b; }
 	bool getWrapAround() const { return properties.wrapAround; }
+	// set advanced drag and drop mode
+	void setAdvancedDnd(bool b) { properties.advancedDnd = b; }
+	bool getAdvancedDnd() const { return properties.advancedDnd; }
 	// set tab to note
 	void setTabToNote(bool b) { properties.tabToNote = b; }
 	bool getTabToNote() const { return properties.tabToNote; }
@@ -298,27 +358,33 @@ public:
 	void setPtNoteLimit(bool l) { properties.ptNoteLimit = l; }
 
 	void setRowAdvance(bool b) { properties.rowAdvance = b; }
-
+	
 	void switchEditMode(EditModes mode);
 
 	void setMuteFade(pp_int32 fade) { if (fade > 65536) fade = 65536; if (fade < 0) fade = 0; properties.muteFade = fade; }
-
+	
 	void muteChannel(pp_int32 index, bool b) { muteChannels[index] = (b ? 1 : 0); }
 	void recordChannel(pp_int32 index, bool b) { recChannels[index] = (b ? 1 : 0); }
-	void unmuteAll();
-
+	void unmuteAll();	
+	
 	void setRecordMode(bool b);
-
+	
 	void advanceRow(bool assureCursor = true, bool repaint = true);
 
 	PatternEditor* getPatternEditor() const { return patternEditor; }
+
+	void roundRobin();
+	RoundRobin * getRoundRobin(){ return &rr; }
 
 	// --- these are defined in PatternEditorControlTransposeHandler.cpp -----
 	void showNoteTransposeWarningMessageBox(pp_int32 fuckups);
 	pp_int32 noteTransposeTrack(const PatternEditorTools::TransposeParameters& transposeParameters);
 	pp_int32 noteTransposePattern(const PatternEditorTools::TransposeParameters& transposeParameters);
-	pp_int32 noteTransposeSelection(const PatternEditorTools::TransposeParameters& transposeParameters);
-
+	pp_int32 noteTransposeSelection(const PatternEditorTools::TransposeParameters& transposeParameters);	
+	
+	void updateUnderCursor( mp_sint32 incX, mp_sint32 incY );
+	void updateStatus();
+	
 private:
 	// --- Transpose handler
 	class TransposeHandlerResponder : public DialogResponder
@@ -327,13 +393,13 @@ private:
 		PatternEditorControl& patternEditorControl;
 		PatternEditorTools::TransposeParameters transposeParameters;
 		TTransposeFunc transposeFunc;
-
+		
 	public:
 		TransposeHandlerResponder(PatternEditorControl& thePatternEditorControl);
-
+		
 		void setTransposeParameters(const PatternEditorTools::TransposeParameters& transposeParameters) { this->transposeParameters = transposeParameters; }
 		void setTransposeFunc(TTransposeFunc transposeFunc) { this->transposeFunc = transposeFunc; }
-
+		
 		virtual pp_int32 ActionOkay(PPObject* sender);
 		virtual pp_int32 ActionCancel(PPObject* sender);
 	};
@@ -342,6 +408,8 @@ private:
 
 	PPDialogBase* dialog;
 	TransposeHandlerResponder* transposeHandlerResponder;
+
+	PPString status;
 
 private:
 	pp_int32 getRowCountWidth();
@@ -360,6 +428,14 @@ private:
 	void scrollCursorUp();
 
 	void assureCursorVisible(bool row = true, bool channel = true);
+	
+	void drawStatus( 
+			PPString s, 
+			PPColor c,
+			PPGraphicsAbstract* g, 
+			PatternEditorTools::Position cursor,
+			PPFont *font,
+			pp_uint32 px);
 
 	mp_sint32 getNextRecordingChannel(mp_sint32 currentChannel);
 
@@ -367,7 +443,7 @@ private:
 
 	void validate();
 
-	// ------- menu stuff ------------------------------------------
+	// ------- menu stuff ------------------------------------------ 
 	enum MenuCommandIDs
 	{
 		MenuCommandIDMuteChannel = 100,
@@ -375,13 +451,20 @@ private:
 		MenuCommandIDUnmuteAll,
 		MenuCommandIDSelectChannel,
 		MenuCommandIDPorousPaste,
+		MenuCommandIDPasteStepFill,
 		MenuCommandIDSwapChannels,
+		MenuCommandIDChannelAdd,
+		MenuCommandIDChannelDelete,
+		MenuCommandIDModuleLoad,
+		MenuCommandIDModuleSave,
+		MenuCommandIDModuleSaveAs
+
 	};
-
+	
 	void invokeMenu(pp_int32 channel, const PPPoint& p);
-
+	
 	void executeMenuCommand(pp_int32 commandId);
-
+	
 	void handleDeleteKey(pp_uint16 keyCode, pp_int32& result);
 	void handleKeyChar(pp_uint8 character);
 	void handleKeyDown(pp_uint16 keyCode, pp_uint16 scanCode, pp_uint16 character);
@@ -391,7 +474,7 @@ private:
 
 	// mark channel
 	void markChannel(pp_int32 channel, bool invert = true);
-
+	
 	// select ALL
 	void selectAll();
 
@@ -405,13 +488,13 @@ private:
 		RMouseDownActionFirstLClick,
 		RMouseDownActionSecondLClick
 	};
-
+	
 	RMouseDownActions lastAction;
 	pp_int32 RMouseDownInChannelHeading;
-
+	
 	pp_int32 pointInChannelHeading(PPPoint& cp);
 	bool isSoloChannel(pp_int32 c);
-
+	
 private:
 	bool executeBinding(const PPKeyBindings<TPatternEditorKeyBindingHandler>* bindings, pp_uint16 keyCode);
 	void initKeyBindings();
@@ -425,10 +508,10 @@ private:
 	void eventKeyDownBinding_NEXT();
 	void eventKeyDownBinding_HOME();
 	void eventKeyDownBinding_END();
-
-	void eventKeyDownBinding_FIRSTQUARTER();
-	void eventKeyDownBinding_SECONDQUARTER();
-	void eventKeyDownBinding_THIRDQUARTER();
+	
+	void eventKeyDownBinding_FIRSTQUARTER();	
+	void eventKeyDownBinding_SECONDQUARTER();	
+	void eventKeyDownBinding_THIRDQUARTER();	
 
 	void eventKeyDownBinding_ReadMacro1();
 	void eventKeyDownBinding_ReadMacro2();
@@ -472,7 +555,7 @@ private:
 
 	void eventKeyDownBinding_SC_IncreaseRowInsertAdd();
 	void eventKeyDownBinding_SC_DecreaseRowInsertAdd();
-
+	
 	void eventKeyDownBinding_PreviousChannel();
 	void eventKeyDownBinding_NextChannel();
 
@@ -490,11 +573,12 @@ private:
 	void eventKeyDownBinding_InsDecSelection();
 	void eventKeyDownBinding_InsIncTrack();
 	void eventKeyDownBinding_InsDecTrack();
-
+	
 	void eventKeyDownBinding_CutTrack();
 	void eventKeyDownBinding_CopyTrack();
 	void eventKeyDownBinding_PasteTrack();
 	void eventKeyDownBinding_TransparentPasteTrack();
+	void eventKeyDownBinding_SelectColumn();
 
 	void eventKeyDownBinding_CutPattern();
 	void eventKeyDownBinding_CopyPattern();
@@ -503,9 +587,10 @@ private:
 
 	void eventKeyCharBinding_Undo();
 	void eventKeyCharBinding_Redo();
-	void eventKeyCharBinding_Cut();		// Operates on block
-	void eventKeyCharBinding_Copy();	// Operates on block
-	void eventKeyCharBinding_Paste();   // Operates on block
+	void eventKeyCharBinding_Cut();		      // Operates on block
+	void eventKeyCharBinding_Copy();	      // Operates on block
+	void eventKeyCharBinding_Paste();         // Operates on block
+	void eventKeyCharBinding_PasteStep();     // Operates on block
 	void eventKeyCharBinding_TransparentPaste();
 	void eventKeyCharBinding_SelectAll();
 	void eventKeyCharBinding_MuteChannel();
@@ -513,9 +598,12 @@ private:
 	void eventKeyCharBinding_Interpolate();
 
 public:
+	void eventKeyCharBinding_PasteStepFill(); // Operates on block
+											  
 	enum AdvanceCodes
 	{
 		AdvanceCodeJustUpdate,
+		AdvanceCodeColumn,
 		AdvanceCodeCursorUpWrappedStart,
 		AdvanceCodeCursorDownWrappedEnd,
 		AdvanceCodeCursorPageUpWrappedStart,
@@ -523,13 +611,13 @@ public:
 		AdvanceCodeWrappedEnd,
 		AdvanceCodeSelectNewRow
 	};
-
+	
 private:
 	virtual void editorNotification(EditorBase* sender, EditorBase::EditorNotifications notification);
 
 	pp_int32 notifyUpdate(pp_int32 code = AdvanceCodeJustUpdate)
 	{
-		PPEvent e(eUpdated, &code, sizeof(code));
+		PPEvent e(eUpdated, &code, sizeof(code));						
 		return eventListener->handleEvent(reinterpret_cast<PPObject*>(this), &e);
 	}
 };

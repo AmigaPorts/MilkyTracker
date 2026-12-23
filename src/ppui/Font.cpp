@@ -1595,6 +1595,27 @@ PPFont::~PPFont()
 	delete bitstream;
 }
 
+PPFont* PPFont::getFixedFace8x8(const char* faceName)
+{
+	for (pp_uint32 i = 0; i < numFontsEntries; ++i)
+	{
+		const FontEntry& face = fontEntries[i];
+		if (face.width != 8 || face.height != 8 || strcmp(face.name, faceName) != 0)
+			continue;
+
+		// Family selections update only IDs below FONT_LAST.
+		const pp_uint32 id = FONT_LAST + i;
+		for (pp_uint32 j = 0; j < numFontInstances; ++j)
+			if (fontInstances[j]->fontId == id)
+				return fontInstances[j];
+
+		if (numFontInstances < MAXFONTS)
+			return new PPFont((pp_uint8*)face.data, 8, 8, id);
+		break;
+	}
+	return NULL;
+}
+
 PPFont* PPFont::getFont(pp_uint32 fontId)
 {
 	pp_uint32 i;

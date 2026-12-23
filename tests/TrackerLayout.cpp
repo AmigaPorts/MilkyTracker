@@ -1,0 +1,462 @@
+// The shared layout must be usable without linking either UI toolkit.
+#include "TrackerUI.h"
+#include "MEDPlayLayout.h"
+#include "MEDNavigation.h"
+#include "ControlIDs.h"
+#include "ClassicGrid.h"
+#include <cstdio>
+#include <vector>
+
+class LayoutRecorder : public TrackerUI
+{
+	std::vector<Item> items;
+	bool panel=false;
+public:
+	bool valid=true;
+	void create(const Item &item) override
+	{
+		if (item.kind==Panel) {
+			if (panel) valid=false;
+			panel=true;
+		}
+		if (item.width<=0 || item.height<=0 || item.x<0 || item.y<0 ||
+		    item.x+item.width>640 || item.y+item.height>480) valid=false;
+		if (!(item.style&Hidden)) items.push_back(item);
+	}
+	void endPanel() override
+	{
+		if (!panel) valid=false;
+		panel=false;
+	}
+	const Item *find(int id,Kind kind) const
+	{
+		for (const Item &item:items)
+			if (item.id==id && item.kind==kind) return &item;
+		return nullptr;
+	}
+	bool checkSmall() const
+	{
+		if (!valid || panel || find(TABHEADER_CONTROL,Tabs)) return false;
+		for (const auto &i:items)
+			if (i.x+i.width>320 || i.y+i.height>240) return false;
+		for (int i=0;i<5;++i) {
+			auto page=find(BUTTON_0+i,Button);
+			if (!page || page->y!=225) return false;
+		}
+		auto grid=find(PATTERN_EDITOR,Pattern);
+		auto keyboard=find(CONTAINER_INPUTDEFAULT,InputPanel);
+		auto scopes=find(SCOPES_CONTROL,Scopes);
+		auto menu=find(CONTAINER_MENU,Panel);
+		return checkPanels() && grid && keyboard && scopes && menu && grid->y==0 && grid->width==320 &&
+		       grid->height==keyboard->y && keyboard->y+keyboard->height==menu->y &&
+		       menu->y==160 && scopes->y==menu->y && find(PIANO_CONTROL,Piano) &&
+		       find(MAINMENU_ADVEDIT,Button) && find(MAINMENU_TRANSPOSE,Button) && find(MAINMENU_OPTIMIZE,Button) &&
+		       find(MAINMENU_CONFIG,Button) && find(MAINMENU_INSEDIT,Button) && find(MAINMENU_SMPEDIT,Button);
+	}
+	bool checkPanels() const
+	{
+		if (!find(BUTTON_SAMPLE_LIST,Button) || !find(BUTTON_MIDI_PAGE,Button)) return false;
+		const auto *chord=find(BUTTON_PATTERN_CHORD,Button);
+		const auto *score=find(BUTTON_PATTERN_SCORE,Button);
+		const auto *expand=find(BUTTON_PATTERN_EXPAND,Button);
+		const auto *shrink=find(BUTTON_PATTERN_SHRINK,Button);
+		if (!find(BUTTON_PATTERN_TOOLS,Button) || !chord || !(chord->style&Toggle) || !expand || !shrink ||
+		    !score || chord->x+chord->width>score->x || score->x+score->width>expand->x || expand->x+expand->width>shrink->x) return false;
+		const auto *orders=find(LISTBOX_ORDERLIST,List);
+		const auto *repeat=find(BUTTON_ORDERLIST_REPEAT_PLUS,Button);
+		const auto *speed=find(BUTTON_BPM_PLUS,Button);
+		const auto *step=find(BUTTON_ADD_PLUS,Button);
+		if (!orders || !repeat || !speed || !step || !find(BUTTON_ORDERLIST_EXTENT,Button) ||
+		    !find(BUTTON_SPEEDCONTAINERFLIP,Button) || !find(BUTTON_ABOUT_ESTIMATESONGLENGTH,Button) ||
+		    !find(PEAKLEVEL_CONTROL,Peak)) return false;
+		TrackerPanelState alternate;
+		alternate.extendedOrders=alternate.flippedSpeed=true;
+		return orders->height==36 &&
+		       alternate.resolve(CONTAINER_ORDERLIST,*orders).height==60 &&
+		       (alternate.resolve(CONTAINER_ORDERLIST,*repeat).style&Hidden) &&
+		       (alternate.resolve(CONTAINER_SPEED,*speed).style&Hidden) &&
+		       alternate.resolve(CONTAINER_SPEED,*step).y==step->y-12 &&
+		       TrackerPanelState().resolve(CONTAINER_SPEED,*step).y==step->y;
+	}
+	bool check(bool classic,int scopeHeight) const
+	{
+		if (!valid || panel || (classic && !checkPanels())) return false;
+		for (int id:{MAINMENU_PLAY_SONG,MAINMENU_PLAY_PATTERN,MAINMENU_STOP,MAINMENU_EDIT,
+		             MAINMENU_LOAD,MAINMENU_CONFIG,MAINMENU_INSEDIT,MAINMENU_SMPEDIT,BUTTON_PATTERN_CHORD,
+		             BUTTON_SAMPLE_LOAD,BUTTON_SAMPLE_SAVE,BUTTON_SAMPLE_EDIT_CLEAR,BUTTON_SAMPLE_LIST,BUTTON_MIDI_PAGE})
+			if (!find(id,Button)) return false;
+		if (!classic && !find(MAINMENU_HELP,Button)) return false;
+		for (int id:{LISTBOX_ORDERLIST,LISTBOX_SONGTITLE,LISTBOX_INSTRUMENTS,LISTBOX_SAMPLES})
+			if (!find(id,List)) return false;
+		const Item *menu=find(CONTAINER_MENU,Panel);
+		const Item *orders=find(CONTAINER_ORDERLIST,Panel);
+		const Item *scopes=find(SCOPES_CONTROL,Scopes);
+		const Item *pattern=find(PATTERN_EDITOR,Pattern);
+		return menu && menu->y==(classic?64:88) && orders && orders->y==(classic?0:24) &&
+		       (scopeHeight ? scopes && scopes->height==scopeHeight : !scopes) &&
+		       pattern && pattern->y==118+scopeHeight && pattern->y+pattern->height==480;
+	}
+};
+
+static bool checkClassicGrid()
+{
+	using TrackerActions::ClassicGrid;
+	if (ClassicGrid::Top+ClassicGrid::Height!=197 ||
+	    ClassicGrid::Top+ClassicGrid::CursorTop!=131 ||
+	    ClassicGrid::Top+ClassicGrid::CursorBottom!=141) return false;
+	for (int tracks : {12,16,24,32}) {
+		ClassicGrid grid(tracks,true);
+		if (grid.columns!=8 || grid.bank(7)!=0 || grid.bank(8)!=8 ||
+		    grid.bank(tracks-1)!=(tracks-1)/8*8) return false;
+		const int remaining=tracks-grid.bank(tracks-1);
+		if (grid.hit(grid.left(remaining-1),0,remaining)!=remaining-1 ||
+		    grid.hit(grid.left(remaining),0,remaining)!=-1) return false;
+	}
+	for (int tracks : {4,8,12,16}) {
+		ClassicGrid grid(tracks);
+		const int origin=tracks==4 ? 64 : tracks==8 ? 32 : 16;
+		const int stride=tracks==4 ? 144 : tracks==8 ? 72 : 36;
+		if (grid.hit(origin-1,0,tracks)!=-1 || grid.hit(origin,120,tracks)!=-1 ||
+		    grid.hit(origin+stride*tracks,0,tracks)!=-1) return false;
+		for (int c=0;c<tracks;++c) {
+			if (grid.left(c)!=origin+c*stride ||
+			    grid.label(c)!=2*origin-8+c*stride ||
+			    grid.meter(c)!=(tracks==4 ? 150 : tracks==8 ? 67 : 33)+c*stride ||
+			    grid.divider(c)!=origin+c*stride-1) return false;
+			for (int r=0;r<15;++r) {
+				int index=r*grid.columns+c;
+				int input=-1;
+				if (grid.click(grid.left(c),r*8,tracks,false,true,input)!=TrackerActions::GridSelect || input!=index ||
+				    grid.click(grid.left(c),r*8,tracks,false,false,input)!=TrackerActions::MuteVisible || input!=c ||
+				    grid.click(grid.left(c),r*8,tracks,true,false,input)!=TrackerActions::SelectRange || input!=index) return false;
+				if (grid.hit(grid.left(c),r*8,tracks)!=index ||
+				    grid.hit(grid.left(c)+stride-1,r*8+7,tracks)!=index) return false;
+			}
+		}
+	}
+	return ClassicGrid::instrumentDigit(31)=='V' && ClassicGrid::instrumentDigit(32)=='0';
+}
+
+// A backend with no toolkit must be able to consume the same hierarchy.
+static bool checkPlayLayout()
+{
+	using namespace TrackerActions;
+	struct Page : TrackerUI {
+		std::vector<Item> stack;
+		bool seen[ActionCount]={};
+		bool valid=true;
+		int panels=0,sliders=0;
+		void create(const Item &item) override
+		{
+			if (item.id<0 || item.id>=ActionCount || (item.id && seen[item.id])) {
+				valid=false;
+				return;
+			}
+			seen[item.id]=true;
+			if (!stack.empty()) {
+				const Item &parent=stack.back();
+				if (item.x<parent.x || item.y<parent.y ||
+				    item.x+item.width>parent.x+parent.width ||
+				    item.y+item.height>parent.y+parent.height) valid=false;
+			} else if (item.id!=PlayPanel) valid=false;
+			if (item.kind==Panel) {
+				stack.push_back(item);
+				++panels;
+			}
+			if (item.kind==Slider) {
+				++sliders;
+				if (!item.range || item.range->min!=1 ||
+				    item.range->max!=(item.id==SetBPM?240:32)) valid=false;
+			}
+			if (item.id==Stop && (item.width!=48 || item.height!=18 || !(item.style&Bold))) valid=false;
+		}
+		void endPanel() override
+		{
+			if (stack.empty()) valid=false;
+			else stack.pop_back();
+		}
+	} page;
+	buildMEDPlayLayout(page);
+	return page.valid && page.stack.empty() && page.panels==3 && page.sliders==2 &&
+	       page.seen[Stop] && page.seen[Play] && page.seen[ContinueBlock] && page.seen[OrderBelow2];
+}
+
+static bool checkMEDSamplePage()
+{
+	using namespace TrackerActions;
+	struct Layout : TrackerUI {
+		bool seen[ActionCount]={};
+		bool valid=true;
+		void endPanel() override {}
+		void create(const Item &item) override
+		{
+			if (item.x<0 || item.y<77 || item.x+item.width>640 || item.y+item.height>197) valid=false;
+			if (item.id==None) return;
+			if (item.id<PCMGraph || item.id>PCMFromLoop || seen[item.id]) { valid=false; return; }
+			seen[item.id]=true;
+			if (item.id==PCMLength && (item.x!=74 || item.y!=143 || item.width!=60 || item.height!=10)) valid=false;
+			if (item.id==PCMMonitor && (item.x!=380 || item.y!=142 || item.width!=70 || item.height!=11)) valid=false;
+			if (item.id==PCMRecord && (item.x!=450 || item.y!=142 || item.width!=70 || item.height!=11)) valid=false;
+			if (item.id==PCMNoise && (item.x!=198 || item.y!=186 || item.width!=54 || item.height!=11)) valid=false;
+			if (item.id==PCMNoiseLevel && (item.x!=252 || item.y!=187 || item.width!=36 || item.height!=10)) valid=false;
+			if (item.id==PCMToSynth && (item.x!=380 || item.y!=153 || item.width!=37 || item.height!=11)) valid=false;
+			if (item.id==PCMGraph) {
+				if (item.kind!=Waveform || item.width!=640 || item.height!=64) valid=false;
+			} else if (item.y<141) valid=false;
+			else if (item.id>=PCMLength && item.id<=PCMPhase) {
+				const int digits=item.id==PCMLength || item.id==PCMStart || item.id==PCMEnd ? 7 :
+				                 item.id==PCMDelay || item.id==PCMPitch || item.id==PCMDestination ? 5 :
+				                 item.id==PCMEchoCount ? 3 : 4;
+				if (item.kind!=Entry || MEDNumberField(item).digits!=digits) valid=false;
+			} else if (item.kind!=Button) valid=false;
+		}
+	} layout;
+	buildMEDSampleLayout(layout);
+	for (int i=PCMGraph;i<=PCMFromLoop;++i) if (!layout.seen[i]) return false;
+	return layout.valid && medPageKey(11).id==SamplePage;
+}
+
+// Compare classic panels with their standard dialogs without linking either toolkit.
+template<class Layout>
+struct DialogControls : TrackerUI {
+	bool seen[TrackerActions::ActionCount]={};
+	bool valid=true;
+	int bottom=0,right=0,rows=0,count=0;
+	int width=Layout::Width,footer=30;
+	bool classicPanel=false,blockEntries=false;
+	void create(const Item &item) override
+	{
+		using namespace TrackerActions;
+		if (item.kind==Panel) {
+			if (classicPanel) { buildMEDPageLayout(*this,Action(item.id)); return; }
+			if (item.y<bottom || item.y+item.height>Layout::Height-footer) valid=false;
+			bottom=item.y+item.height;
+			++rows;
+			right=count=0;
+			return;
+		}
+		if (rows) {
+			if (++count>Layout::MaxItems || item.x<right ||
+			    item.x+item.width>width || item.y+item.height>bottom) valid=false;
+			right=item.x+item.width;
+		}
+		if (item.kind!=List && item.kind!=Button && item.kind!=Entry && item.kind!=Staff) return;
+		// In the compact BLOCK dialog a field and its Set button share a command.
+		const int id=item.kind==Entry && blockEntries ? int(MEDBlockMenu::entryAction(item.id)) : item.id;
+		if (id<=None || id>=ActionCount) { valid=false; return; }
+		seen[id]=true;
+	}
+	void endPanel() override {}
+};
+
+static bool checkMEDScoreDialog()
+{
+	using namespace TrackerActions;
+	DialogControls<MEDScoreDialog> classic;
+	classic.classicPanel=true;
+	buildMEDPageLayout(classic,NotationPage);
+	for (bool small:{true,false}) {
+		DialogControls<MEDScoreDialog> standard;
+		if (!small) standard.width=MEDScoreDialog::WideWidth;
+		standard.footer=19;
+		MEDScoreDialog::build(standard,small);
+		if (!classic.valid || !standard.valid || standard.rows!=MEDScoreDialog::RowCount ||
+		    !standard.seen[ScoreEdit] || !standard.seen[ScoreBack] || !standard.seen[ScoreForward]) return false;
+		for (int i=StaffClick;i<=ScoreLast;++i)
+			if (!classic.seen[i] || !standard.seen[i]) return false;
+	}
+	return true;
+}
+
+static bool checkMEDLibraryDialog()
+{
+	using namespace TrackerActions;
+	for (bool amiga:{true,false}) {
+		DialogControls<MEDLibraryDialog> classic,standard;
+		buildMEDLibraryLayout(classic,amiga,amiga);
+		MEDLibraryDialog::build(standard,amiga);
+		if (!classic.valid || !standard.valid || standard.rows!=MEDLibraryDialog::RowCount ||
+		    !standard.seen[SelectName] || !standard.seen[SelectDir] || !standard.seen[ArmDelete]) return false;
+		for (int i=0;i<ActionCount;++i) if (classic.seen[i]!=standard.seen[i]) return false;
+	}
+	return true;
+}
+
+static bool checkMEDBlockMenu()
+{
+	using namespace TrackerActions;
+	DialogControls<MEDBlockMenu> classic,standard;
+	buildMEDPageLayout(classic,BlockPage);
+	standard.blockEntries=true;
+	MEDBlockMenu menu(0,64,4,2);
+	menu.build(standard);
+	if (!classic.valid || !standard.valid || standard.rows!=MEDBlockMenu::RowCount ||
+	    !standard.seen[SetBlockRows] || !standard.seen[SetFactor] || !standard.seen[Mark16]) return false;
+	for (int i=0;i<ActionCount;++i) {
+		if (classic.seen[i]!=standard.seen[i]) return false;
+		const bool accepted=!menu.choose(Action(i),"64","2");
+		if (accepted!=standard.seen[i]) return false;
+	}
+	return !menu.choose(SetBlockRows,"256","") && menu.value==256 &&
+	       menu.choose(SetBlockRows,"257","2") && menu.action==None &&
+	       menu.choose(SetBlockRows,"-1","2") && menu.choose(SetBlockRows,"","2") &&
+	       !menu.choose(Expand,"","4") && menu.value==4 && menu.choose(Expand,"","5") &&
+	       menu.choose(Shrink,"","3") && !menu.choose(Shrink,"","2") &&
+	       menu.choose(SetFactor,"","1") && !menu.choose(SetFactor,"","99") &&
+	       !menu.choose(CopyBlock,"","") && menu.action==CopyBlock;
+}
+
+static bool checkMEDNavigation()
+{
+	using namespace TrackerActions;
+	struct Entries : TrackerUIEntries {
+		int focused=None;
+		void focusEntry(int id) override { focused=id; }
+	} entries;
+	for (auto kind:{InstrumentView::Sample,InstrumentView::Hybrid,InstrumentView::Synth}) {
+		MEDInstrumentView view={1,"Test",{}};
+		view.details.kind=kind;
+		view.details.length=128;
+		LayoutRecorder layout;
+		view.buildFields(layout);
+		const bool loops=kind!=InstrumentView::Synth;
+		if (!layout.valid || !layout.find(InstrumentName,TrackerUI::Entry) ||
+		    bool(layout.find(LoopStart,TrackerUI::Entry))!=loops ||
+		    bool(layout.find(LoopLength,TrackerUI::Entry))!=loops) return false;
+		if (!view.focusField(entries,FocusInstrumentName) || entries.focused!=InstrumentName ||
+		    view.focusField(entries,FocusLoopStart)!=loops ||
+		    entries.focused!=(loops ? LoopStart : InstrumentName)) return false;
+		int offset,count;
+		if (view.validateLoop("32","96",offset,count) || offset!=32 || count!=96 ||
+		    view.validateLoop("127","0",offset,count) || !view.validateLoop("32","97",offset,count) ||
+		    !view.validateLoop("128","0",offset,count) || !view.validateLoop("","1",offset,count) ||
+		    !view.validateLoop("0","-1",offset,count) || !view.validateLoop("0","9999999999",offset,count))
+			return false;
+		view.details.length=0;
+		if (view.hasLoopFields()) return false;
+	}
+	const Action bodies[]={PatternPage,NotationPage,SampleList,LiveSynthPage,SamplePage};
+	for (int top=PlayPage;top<=RangePage;++top) {
+		const auto panel=Action(top);
+		if (panel==FilePage) continue;
+		for (auto body:bodies) {
+			MEDNavigation pages;
+			pages.navigate(panel);
+			pages.navigate(body);
+			if (!pages.shows(panel) || !pages.shows(body) || pages.navigate(panel) ||
+			    pages.navigate(body) || pages.navigate(LoadInstrument)) return false;
+			for (auto key:{FocusInstrumentName,ClearInstrumentName,FocusLoopStart}) {
+				auto test=pages;
+				if (key==FocusLoopStart && panel!=InstrumentPage) {
+					if (test.requestInstrumentEntry(key)) return false;
+					continue;
+				}
+				if (!test.requestInstrumentEntry(key)) return false;
+				test.navigate(InstrumentPage);
+				test.focusInstrumentEntry(entries);
+				if (!test.shows(body) || entries.focused!=(key==FocusLoopStart ? LoopStart : InstrumentName)) return false;
+				entries.focused=None;
+				test.focusInstrumentEntry(entries);
+				if (entries.focused!=None) return false;
+			}
+			if (!pages.navigate(FilePage) || !pages.shows(FilePage) || pages.shows(panel) ||
+			    pages.shows(body) || pages.navigate(FilePage)) return false;
+			for (auto next:bodies) {
+				auto test=pages;
+				if (!test.navigate(next) || !test.shows(next) || !test.shows(panel) ||
+				    test.shows(FilePage)) return false;
+			}
+			for (int i=PlayPage;i<=RangePage;++i) {
+				auto test=pages;
+				if (i!=FilePage && (!test.navigate(Action(i)) || !test.shows(Action(i)) ||
+				    !test.shows(body) || test.shows(FilePage))) return false;
+			}
+			if (!pages.navigate(About) || !pages.shows(About) || pages.shows(PlayPage) ||
+			    pages.shows(PatternPage) || !pages.navigate(FilePage) || !pages.navigate(body) ||
+			    !pages.shows(PlayPage) || !pages.shows(body)) return false;
+		}
+	}
+	return true;
+}
+
+int main()
+{
+	{
+		using namespace TrackerActions;
+		int input=7;
+		if (playButtonAction(MAINMENU_PLAY_SONG,true)!=RecordSong ||
+		    playButtonAction(MAINMENU_PLAY_SONG,false)!=Play ||
+		    playButtonAction(MAINMENU_PLAY_PATTERN,true)!=RecordBlock ||
+		    playButtonAction(MAINMENU_PLAY_PATTERN,false)!=PlayBlock ||
+		    playButtonAction(MAINMENU_STOP,true)!=None ||
+		    recordingAction(Play,true,input)!=RecordSong ||
+		    recordingAction(Play,false,input)!=Play ||
+		    recordingAction(ContinueSong,true,input)!=ContinueSong ||
+		    recordingAction(PlayBlock,true,input)!=RecordBlock ||
+		    recordingAction(PlayBlock,false,input)!=PlayBlock ||
+		    recordingAction(MuteVisible,true,input)!=ArmTrack || input!=7 ||
+		    recordingAction(Mute15,false,input)!=Mute15 || input!=7 ||
+		    recordingAction(Mute15,true,input)!=ArmTrack || input!=15 ||
+		    recordingAction(Mute0,true,input)!=ArmTrack || input!=0 ||
+		    recordingAction(SelectRange,true,input)!=SelectRange) return 1;
+	}
+	if (!checkMEDSamplePage()) return 1;
+	if (!checkMEDScoreDialog()) {
+		std::fprintf(stderr,"Invalid shared score controls\n");
+		return 1;
+	}
+	if (!checkMEDLibraryDialog()) {
+		std::fprintf(stderr,"SLIST layouts have different commands or invalid geometry\n");
+		return 1;
+	}
+	if (!checkMEDBlockMenu()) {
+		std::fprintf(stderr,"BLOCK layouts have different commands or invalid geometry or input\n");
+		return 1;
+	}
+	if (!checkMEDNavigation()) {
+		std::fprintf(stderr,"Invalid OctaMED page transition\n");
+		return 1;
+	}
+	if (!checkPlayLayout() || !checkClassicGrid()) {
+		std::fprintf(stderr,"Invalid classic grid geometry or hit testing\n");
+		return 1;
+	}
+	{
+		using namespace TrackerActions;
+		if (patternAction(BUTTON_PATTERN_PLUS)!=NextBlock || patternAction(BUTTON_PATTERN_MINUS)!=PrevBlock ||
+		    patternAction(BUTTON_PATTERN_SIZE_PLUS)!=MoreRows || patternAction(BUTTON_PATTERN_SIZE_MINUS)!=FewerRows ||
+		    patternAction(BUTTON_PATTERN_CHORD)!=ToggleChord || patternAction(BUTTON_PATTERN_EXPAND)!=Expand ||
+		    patternAction(BUTTON_PATTERN_SHRINK)!=Shrink || patternAction(MAINMENU_CONFIG)!=None) return 1;
+	}
+	if (trackerSectionFor(MAINMENU_CONFIG)!=TrackerSection::Configuration ||
+	    trackerSectionFor(MAINMENU_HELP)!=TrackerSection::Help ||
+	    trackerSectionFor(MAINMENU_INSEDIT)!=TrackerSection::Instrument ||
+	    trackerSectionFor(MAINMENU_SMPEDIT)!=TrackerSection::Sample ||
+	    trackerSectionFor(BUTTON_PATTERN_TOOLS)!=TrackerSection::Block ||
+	    trackerSectionFor(BUTTON_PATTERN_SCORE)!=TrackerSection::Score ||
+	    trackerSectionFor(BUTTON_SAMPLE_LIST)!=TrackerSection::Library ||
+	    trackerSectionFor(MAINMENU_ADVEDIT)!=TrackerSection::Advanced ||
+	    trackerSectionFor(MAINMENU_TRANSPOSE)!=TrackerSection::Transpose ||
+	    trackerSectionFor(MAINMENU_OPTIMIZE)!=TrackerSection::Optimize ||
+	    trackerSectionFor(BUTTON_SAMPLE_LOAD)!=TrackerSection::None) {
+		std::fprintf(stderr,"Incorrect tracker section binding\n");
+		return 1;
+	}
+	for (bool classic:{false,true}) {
+		LayoutRecorder ui;
+		buildTrackerLayout(ui,320,240,classic,64);
+		if (!ui.checkSmall()) {
+			std::fprintf(stderr,"Invalid 320x240 layout\n");
+			return 1;
+		}
+	}
+	for (bool classic:{false,true}) for (int scopeHeight:{0,48}) {
+		LayoutRecorder ui;
+		buildTrackerLayout(ui,640,480,classic,scopeHeight);
+		if (!ui.check(classic,scopeHeight)) {
+			std::fprintf(stderr,"Invalid editor layout (classic=%d, scope height=%d)\n",classic,scopeHeight);
+			return 1;
+		}
+	}
+	return 0;
+}

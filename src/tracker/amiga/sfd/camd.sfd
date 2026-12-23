@@ -1,0 +1,26 @@
+* Public camd.library v37 entry points used by the AmigaOS 3 client.
+==base _CamdBase
+==basetype struct Library *
+==libname camd.library
+==include <exec/types.h>
+==include <utility/tagitem.h>
+==include <midi/camd.h>
+==bias 42
+==public
+struct MidiNode *CreateMidiA(CONST struct TagItem *options) (a0)
+void DeleteMidi(struct MidiNode *node) (a0)
+BOOL SetMidiAttrsA(struct MidiNode *node, CONST struct TagItem *options) (a0,a1)
+==bias 84
+struct MidiLink *AddMidiLinkA(struct MidiNode *node, LONG direction, CONST struct TagItem *options) (a0,d0,a1)
+void RemoveMidiLink(struct MidiLink *link) (a0)
+==bias 138
+void PutMidi(struct MidiLink *link, LONG message) (a0,d0)
+BOOL GetMidi(struct MidiNode *node, MidiMsg *message) (a0,a1)
+==bias 156
+void PutSysEx(struct MidiLink *link, UBYTE *buffer) (a0,a1)
+ULONG GetSysEx(struct MidiNode *node, UBYTE *buffer, ULONG length) (a0,a1,d0)
+==bias 180
+UBYTE GetMidiErr(struct MidiNode *node) (a0)
+==bias 192
+WORD MidiMsgLen(ULONG status) (d0)
+==end

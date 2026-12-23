@@ -585,6 +585,13 @@ private:
 			}
 		}
 	
+#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
+		extern bool ForceLogPeriod();
+		if(ForceLogPeriod()) {
+			return getlogperiod(note,relnote,finetune);
+		}
+#endif
+
 		return (module->header.freqtab&1) ? getlinperiod(note,relnote,finetune) : getlogperiod(note,relnote,finetune);
 	}
 	

@@ -54,13 +54,15 @@ pp_int32 ModuleServices::estimateMixerVolume(WAVWriterParameters& parameters,
 
 	AudioDriver_NULL* audioDriver = new AudioDriver_NULL;
 
-	pp_int32 res = player->exportToWAV(NULL, &module,
-									   parameters.fromOrder, parameters.toOrder,
-									   parameters.muting,
-									   module.header.channum,
-									   parameters.panning,
-									   audioDriver);
-
+	pp_int32 res = player->exportToWAV(NULL, &module, 
+									   parameters.fromOrder, parameters.toOrder, 
+									   parameters.muting, 
+									   module.header.channum, 
+									   parameters.panning, 
+									   audioDriver,
+									   NULL,
+									   parameters.limiterDrive);
+	
 	if (numSamplesProgressed)
 		*numSamplesProgressed = res;
 
@@ -108,7 +110,8 @@ pp_int32 ModuleServices::exportToWAV(const PPSystemString& fileName, WAVWriterPa
 	player->setResamplerType((ChannelMixer::ResamplerTypes)parameters.resamplerType);
 	player->setSampleShift(parameters.mixerShift);
 	player->setMasterVolume(parameters.mixerVolume);
-
+	player->setRamp( parameters.rampin == 1 ? true : false );
+	
 	pp_int32 res = 0;
 
 	if (parameters.multiTrack)
@@ -130,13 +133,15 @@ pp_int32 ModuleServices::exportToWAV(const PPSystemString& fileName, WAVWriterPa
 
 			if (!parameters.muting[i])
 			{
-				memset(muting, 1, module.header.channum);
-				muting[i] = 0;
-				res = player->exportToWAV(fileName, &module,
-										  parameters.fromOrder, parameters.toOrder,
-										  muting,
-										  module.header.channum,
-										  parameters.panning);
+				memset(muting, 1, module.header.channum);				
+				muting[i] = 0;				
+				res = player->exportToWAV(fileName, &module, 
+										  parameters.fromOrder, parameters.toOrder, 
+										  muting, 
+										  module.header.channum, 
+										  parameters.panning,
+										  NULL,NULL,
+										  parameters.limiterDrive);
 			}
 		}
 
@@ -144,11 +149,13 @@ pp_int32 ModuleServices::exportToWAV(const PPSystemString& fileName, WAVWriterPa
 	}
 	else
 	{
-		res = player->exportToWAV(fileName, &module,
-								  parameters.fromOrder, parameters.toOrder,
-								  parameters.muting,
-								  module.header.channum,
-								  parameters.panning);
+		res = player->exportToWAV(fileName, &module, 
+								  parameters.fromOrder, parameters.toOrder, 
+								  parameters.muting, 
+								  module.header.channum, 
+								  parameters.panning,
+								  NULL,NULL,
+								  parameters.limiterDrive);
 	}
 
 	delete player;
@@ -222,7 +229,6 @@ pp_int32 ModuleServices::exportToBuffer16Bit(WAVWriterParameters& parameters, pp
 											 pp_uint32 bufferSize, bool mono)
 {
 	PlayerGeneric* player = new PlayerGeneric(parameters.sampleRate);
-
 	player->setBufferSize(1024);
 	player->setPlayMode((PlayerGeneric::PlayModes)parameters.playMode);
 	player->setResamplerType((ChannelMixer::ResamplerTypes)parameters.resamplerType);
@@ -236,9 +242,10 @@ pp_int32 ModuleServices::exportToBuffer16Bit(WAVWriterParameters& parameters, pp
 									   parameters.muting,
 									   module.header.channum,
 									   parameters.panning,
-									   audioDriver);
-
-	delete player;
+									   audioDriver,
+									   NULL,
+									   parameters.limiterDrive);
+	delete player;	
 	return res;
 }
 

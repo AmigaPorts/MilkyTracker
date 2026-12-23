@@ -76,7 +76,9 @@ DialogFileSelector::DialogFileSelector(PPScreen* screen,
 	allowEditFileName(editfileName),
 	sortAscending(true)
 {
-	initDialog(screen, responder, id, caption, 310, 230, 26, "Ok", "Cancel");
+  	pp_int32 w = screen->getWidth() / 2;
+  	pp_int32 h = screen->getHeight() /2;
+	initDialog(screen, responder, id, caption, w < 500 ? w : 500, h < 800 ? h : 800, 26, "Ok", "Cancel");
 
 	PPControl* text = getMessageBoxContainer()->getControlByID(MESSAGEBOX_STATICTEXT_MAIN_CAPTION);
 	text->setLocation(PPPoint(text->getLocation().x, text->getLocation().y - 4));
@@ -182,6 +184,7 @@ DialogFileSelector::~DialogFileSelector()
 	delete initialPath;
 	delete fileFullPath;
 	delete overwritePromptMessageBox;
+	delete overwritePrompResponder;
 }
 
 pp_int32 DialogFileSelector::handleEvent(PPObject* sender, PPEvent* event)
@@ -254,7 +257,12 @@ pp_int32 DialogFileSelector::handleEvent(PPObject* sender, PPEvent* event)
 	{
 		pp_int32 index = *((pp_int32*)event->getDataPtr());
 		
-		return confirm(*listBoxFiles->getPathEntry(index));
+		if (listBoxFiles->stepIntoCurrentSelection())
+		{
+			updateButtonStates(true);
+			refresh(true);
+			return PPDialogBase::handleEvent(sender, event);
+		}else return confirm(*listBoxFiles->getPathEntry(index));
 	}
 	else if (reinterpret_cast<PPControl*>(sender) == listBoxFiles && event->getID() == eSelection)
 	{
@@ -380,12 +388,6 @@ pp_int32 DialogFileSelector::processKeys(PPObject* sender, PPEvent* event)
 				if (editFieldCurrentFile->isEditing())
 					goto callBaseClass;
 				return discard();
-				break;
-				
-			case VK_RETURN:
-				if (editFieldCurrentFile->isEditing())
-					goto callBaseClass;
-				return confirm();			
 				break;
 				
 			default:

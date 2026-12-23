@@ -23,6 +23,12 @@
 #include <new>
 #include <math.h>
 #include "ModuleEditor.h"
+#include <cstdio>
+#include "MEDMessageEditor.h"
+#include "MEDWaveEditor.h"
+#include "MEDWaveBank.h"
+#include "MEDTranspose.h"
+#include "BlockEditor.h"
 #include "PatternEditor.h"
 #include "SampleEditor.h"
 #include "FilterParameters.h"
@@ -115,12 +121,13 @@ public:
 	}
 };
 
-ModuleEditor::ModuleEditor() :
+ModuleEditor::ModuleEditor(mp_uword numChannels, ModSaveTypes format) :
 	module(NULL),
 	patternEditor(NULL),
 	sampleEditor(NULL),
 	envelopeEditor(NULL),
 	playerCriticalSection(NULL),
+	playerController(NULL),
 	changed(false),
 	eSaveType(ModSaveTypeXM),
 	lastRequestedPatternIndex(0),
@@ -140,7 +147,7 @@ ModuleEditor::ModuleEditor() :
 
 	module = new XModule();
 
-	createNewSong();
+	createNewSong(numChannels, format);
 
 	changesListener = new ChangesListener(*this);
 
@@ -151,6 +158,7 @@ ModuleEditor::ModuleEditor() :
 
 	// create sample editor
 	sampleEditor = new SampleEditor();
+	//printf("samplerate=%i\n",PlayerMaster::getPreferredSampleRate());
 	sampleEditor->addNotificationListener(changesListener);
 	reloadSample(0, 0);
 
@@ -199,6 +207,125 @@ PPSystemString ModuleEditor::getModuleFileName(ModSaveTypes extension/* = ModSav
 	PPSystemString s = getModuleFileNameFull(extension);
 
 	return s.stripPath();
+}
+
+bool ModuleEditor::setMEDProgram(int index,TXMSample &base,const MEDProgram::Table &volume,
+                                 const MEDProgram::Table &waveform,unsigned hold,unsigned decay,
+                                 MEDProgram::Type type)
+{
+	if (index<0 || index>=63 || index>=module->header.insnum || !base.sample || !base.samplen ||
+	    volume.length>128 || waveform.length>128 || hold>255 || decay>255) return false;
+	int n=module->instr[index].snum[0];
+	if (n<0 || n>=module->header.smpnum || module->smp+n!=&base) return false;
+	const bool needsHybrid=(base.type&19)!=1 || base.loopstart || base.looplen!=base.samplen ||
+	                       base.samplen>131070 || (base.samplen&1);
+	if (type==MEDProgram::Type::Synth && needsHybrid) return false;
+	// Allocate outside the player lock. A new program uses the selected
+	// sample as wave zero. Existing extra waves stay owned by the bank.
+	std::unique_ptr<MEDBank> bank;
+	std::unique_ptr<MEDProgram> program;
+	if (!module->medBank) {
+		bank.reset(new(std::nothrow) MEDBank);
+		if (!bank) return false;
+	}
+	if (!module->medBank || !module->medBank->find(index+1,base)) {
+		program.reset(new(std::nothrow) MEDProgram);
+		if (!program) return false;
+		program->count=1;
+		program->hybrid=needsHybrid;
+		program->identity=base.sample;
+		program->preview.capture(*module,base);
+	}
+	enterCriticalSection();
+	if (bank) bank.swap(module->medBank);
+	auto &dest=module->medBank->programs[index];
+	if (program) program.swap(dest);
+	if (type!=MEDProgram::Type::Automatic) dest->hybrid=type==MEDProgram::Type::Hybrid;
+	dest->volume=volume;
+	dest->waveform=waveform;
+	dest->hold=hold;
+	dest->decay=decay;
+	leaveCriticalSection();
+	changed=true;
+	return true;
+}
+
+// Call with playback stopped. Bank edits can replace borrowed DMA buffers.
+bool ModuleEditor::editMEDWaveBank(int index,TXMSample &base,MEDWaveEdit op,unsigned pos,unsigned arg)
+{
+	if (index<0 || index>=module->header.insnum || index!=currentInstrumentIndex ||
+	    sampleEditor->getSample()!=&base) return false;
+	enterCriticalSection();
+	const bool applied=MEDWaveBank::apply(*module,index+1,base,op,pos,arg);
+	leaveCriticalSection();
+	if (applied) {
+		// Additional synth waves have separate storage. Reattaching an
+		// unchanged wave zero here can discard the source PCM selection.
+		if (!pos && op!=MEDWaveEdit::Transform) reloadSample(index,currentSampleIndex);
+		changed=true;
+	}
+	return applied;
+}
+
+void ModuleEditor::applyMidiMessages(MEDMessageEditor &draft)
+{
+	if (!draft.changed()) return;
+	MEDMessageEditor::Bank replacement(draft.count());
+	enterCriticalSection();
+	module->sendMEDDumps=false;
+	draft.publish(replacement);
+	leaveCriticalSection();
+	changed=true;
+}
+
+bool ModuleEditor::setMidiRoute(int index,MidiRoute route)
+{
+	if (index<0 || index>=63 || index>=getNumInstruments() || route.channel>16 || route.preset>128)
+		return false;
+	enterCriticalSection();
+	module->header.med.midi[index]=route;
+	leaveCriticalSection();
+	changed=true;
+	return true;
+}
+
+// Keep the sample identity stable for the MED bank and for active voices.
+// Never treat the PCM part of a hybrid as a short synth waveform.
+bool ModuleEditor::setMEDWave(int index,TXMSample &base,unsigned number,const MEDWave &wave)
+{
+	const MEDProgram *program=module->medBank ? module->medBank->find(index+1,base) : NULL;
+	if (!program || number>=program->count || (!number && program->hybrid)) return false;
+	auto &target=number ? program->extra[number-1] : base;
+	if (!target.sample || (target.type&16) || wave.size<=0 || wave.size>128 ||
+	    unsigned(wave.size)!=target.samplen) return false;
+	enterCriticalSection();
+	target.restoreOriginalState();
+	for (int i=0;i<wave.size;++i) target.setSampleValue(i,wave.points[i]);
+	target.postProcessSamples();
+	leaveCriticalSection();
+	changed=true;
+	return true;
+}
+
+bool ModuleEditor::setMEDHoldDecay(int index,TXMSample &base,MEDHoldDecay gate)
+{
+	if (index<0 || index>=63 || index>=module->header.insnum) return false;
+	const MEDProgram *program=module->medBank ? module->medBank->find(index+1,base) : NULL;
+	if (program)
+		return setMEDProgram(index,base,program->volume,program->waveform,gate.hold,gate.decay);
+
+	if (!base.venvnum || base.venvnum>module->numVEnvs ||
+	    base.venvnum!=instruments[index].volumeEnvelope+1) return false;
+	TEnvelope &env=module->venvs[base.venvnum-1];
+	auto &previous=module->header.med.sampleGate[index];
+	// Never replace a hand-edited envelope with a two-parameter approximation.
+	if ((env.type&1) && !previous.matches(env)) return false;
+	enterCriticalSection();
+	if (previous.hold!=gate.hold || gate.hold) gate.apply(env);
+	previous=gate;
+	leaveCriticalSection();
+	changed=true;
+	return true;
 }
 
 void ModuleEditor::reloadCurrentPattern()
@@ -250,6 +377,10 @@ void ModuleEditor::adjustExtension(bool hasExtension/* = true*/)
 
 		case ModSaveTypeMOD:
 			moduleFileName.append(".mod");
+			break;
+
+		case ModSaveTypeMED:
+			moduleFileName.append(".med");
 			break;
 
 		case ModSaveTypeTMM:
@@ -493,15 +624,16 @@ void ModuleEditor::convertInstrument(mp_sint32 i)
 		//-----------------------------------------------------------
 		// this will only work if there are 16 sample per instrument
 		//-----------------------------------------------------------
+		pp_int32 defaultVolfade = 512; // default fade (better UX when enabling envelope or synth)
 		for (j = 0; j < 16; j++)
 		{
 			module->smp[i*16+j].venvnum = venvIndex + 1;
 			module->smp[i*16+j].penvnum = penvIndex + 1;
 			// default fade out to cut
-			module->smp[i*16+j].volfade = 0xFFFF;
+			module->smp[i*16+j].volfade = defaultVolfade; 
 		}
 
-		instruments[i].volfade = 0xFFFF >> 1;
+		instruments[i].volfade = defaultVolfade; 
 		instruments[i].vibtype = 0;
 		instruments[i].vibrate = 0;
 		instruments[i].vibdepth = 0;
@@ -555,7 +687,9 @@ void ModuleEditor::validateInstruments()
 				lastUsedInstrument = j;
 			}
 
-			module->smp[s].flags = 3;
+			// MED sets panning per track. A note must not reset it to the
+			// sample's default pan when the tracker uses FT2 playback.
+			module->smp[s].flags = (module->header.flags & XModule::MODULE_MEDTIMING) ? 1 : 3;
 		}
 
 		instruments[i].instrument->samp = 16;
@@ -596,6 +730,7 @@ void ModuleEditor::createEmptySong(bool clearPatterns/* = true*/, bool clearInst
 
 		if (clearPatterns && clearInstruments)
 		{
+			medCollection.clear();
 			changed = false;
 
 			eSaveType = ModSaveTypeXM;
@@ -610,7 +745,7 @@ void ModuleEditor::createEmptySong(bool clearPatterns/* = true*/, bool clearInst
 			changed = true;
 		}
 
-		buildInstrumentTable();
+		if (clearInstruments) buildInstrumentTable();
 
 		lastRequestedPatternIndex = 0;
 
@@ -618,13 +753,20 @@ void ModuleEditor::createEmptySong(bool clearPatterns/* = true*/, bool clearInst
 	}
 }
 
-bool ModuleEditor::createNewSong(mp_uword numChannels/*= 8*/)
+bool ModuleEditor::createNewSong(mp_uword numChannels, ModSaveTypes format)
 {
+	medCollection.clear();
 	module->createEmptySong(true, true, numChannels);
+	if (format == ModSaveTypeMED)
+	{
+		module->header.insnum = 63;
+		module->header.smpnum = 63*16;
+		module->header.flags |= XModule::MODULE_MEDTIMING;
+	}
 
 	changed = false;
 
-	eSaveType = ModSaveTypeXM;
+	eSaveType = format;
 
 	moduleFileName = TrackerConfig::untitledSong;
 
@@ -679,15 +821,16 @@ bool ModuleEditor::isEmpty() const
 	return true;
 }
 
-bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFileName/* = NULL*/)
+bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFileName, int medSong)
 {
 	if (!XMFile::exists(fileName))
 		return false;
 
-	mp_sint32 nRes = module->loadModule(fileName);
+	medCollection.clear();
+	mp_sint32 nRes = module->loadModule(fileName,false,medSong<0 ? 0 : medSong);
 
 	// unknown format
-	if (nRes == MP_UNKNOWN_FORMAT)
+	if (nRes != MP_OK)
 	{
 		return false;
 	}
@@ -699,7 +842,11 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 
 	XModule::ModuleTypes type = XModule::ModuleType_NONE;
 
-	if (!isMagicMOD && module->getType() == XModule::ModuleType_TMM) {
+	if (module->getType()==XModule::ModuleType_MED) {
+		type=module->getType();
+		res=module->prepareMEDEditor(TrackerConfig::numPlayerChannels);
+	}
+	else if (!isMagicMOD && module->getType() == XModule::ModuleType_TMM) {
 		type = module->getType();
 	}
 	else if (module->getType() != XModule::ModuleType_XM)
@@ -763,15 +910,31 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 	{
 		changed = false;
 
+		if (playerController) playerController->clearSongPosition();
+#ifdef MILKY_LINK
+		// The launch grid belongs to the session, the range to this song.
+		if (playerController) {
+			playerController->linkLaunch.firstBeat=0;
+			playerController->linkLaunch.loopBeats=0;
+		}
+#endif
 		buildInstrumentTable();
 
-		// expand patterns to 32 channels width
-		for (mp_sint32 i = 0; i < module->header.patnum; i++)
-			getPattern(i);
+		// MED blocks were expanded together with their effect columns.
+		if (type!=XModule::ModuleType_MED)
+			for (mp_sint32 i = 0; i < module->header.patnum; i++)
+				getPattern(i);
 
 		PPSystemString strFileName = preferredFileName ? preferredFileName : fileName;
 
 		moduleFileName = strFileName.stripExtension();
+		if (medSong>=0)
+		{
+			medCollection.capture(fileName,medSong);
+			char suffix[20];
+			std::snprintf(suffix,sizeof(suffix),"-song-%u",unsigned(medSong)+1);
+			moduleFileName.append(suffix);
+		}
 
 		if (type == XModule::ModuleType_MOD)
 			eSaveType = ModSaveTypeMOD;
@@ -793,11 +956,12 @@ bool ModuleEditor::openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFil
 	return res;
 }
 
-bool ModuleEditor::saveSong(const SYSCHAR* fileName, ModSaveTypes saveType/* = eXM*/)
+bool ModuleEditor::saveSong(const SYSCHAR* fileName, ModSaveTypes saveType, bool includeInfo, bool stripPaths,
+                            MEDSaveScope scope)
 {
-	// too risky
-	//cleanUnusedPatterns();
-
+	if (scope==MEDSaveScope::Cancel || (scope==MEDSaveScope::AllSongs && saveType!=ModSaveTypeMED)) return false;
+	// Never overwrite a linked source, including another tab's collection.
+	if (XMFile::exists(fileName) && MEDSongList(fileName).multiple()) return false;
 	bool res = false;
 
 	switch (saveType)
@@ -811,11 +975,17 @@ bool ModuleEditor::saveSong(const SYSCHAR* fileName, ModSaveTypes saveType/* = e
 			res = module->saveProtrackerModule(fileName) == 0;
 			break;
 
+		case ModSaveTypeMED:
+			res = module->saveMEDModule(fileName,includeInfo,stripPaths,
+				scope==MEDSaveScope::AllSongs ? &medCollection : NULL) == MP_OK;
+			break;
+
 		case ModSaveTypeTMM:
 			res = module->saveMagicalModule(fileName, playerController->getPlayMode() == PlayerController::PlayMode_FastTracker2) == 0;
 			break;
 	}
 
+	if (!res) return false;
 	eSaveType = saveType;
 
 	moduleFileName = fileName;
@@ -948,6 +1118,11 @@ bool ModuleEditor::seqCurrentOrderPosition(mp_sint32 index, bool clone/* = false
 	{
 		// now clone pattern
 		module->phead[dstPatternIndex] = module->phead[srcPatternIndex];
+		auto &marks=module->medHighlights;
+		if (unsigned(srcPatternIndex)<marks.size()) {
+			if (unsigned(dstPatternIndex)>=marks.size()) marks.resize(dstPatternIndex+1);
+			marks[dstPatternIndex]=marks[srcPatternIndex];
+		} else module->clearHighlights(dstPatternIndex);
 	}
 
 	changed = true;
@@ -997,6 +1172,9 @@ void ModuleEditor::cleanUnusedPatterns()
 	{
 		TXMPattern* pattern = &module->phead[i];
 
+		// Even an empty MED block outside the order list has a stored
+		// width, length and potentially line marks.
+		if (pattern->medTracks) break;
 		if (pattern->patternData == NULL)
 			continue;
 
@@ -1027,6 +1205,7 @@ void ModuleEditor::cleanUnusedPatterns()
 
 			delete[] pattern->patternData;
 			memset(pattern, 0, sizeof(TXMPattern));
+			module->clearHighlights(i);
 			module->header.patnum = i;
 		}
 		else
@@ -1390,15 +1569,17 @@ void ModuleEditor::freeInstrument()
 
 	enterCriticalSection();
 
+	TEditorInstrument& removed = instruments[--module->header.insnum];
+	if (module->header.insnum<63) {
+		module->header.med.sampleGate[module->header.insnum]={};
+		module->header.med.midi[module->header.insnum]={};
+	}
 	for (mp_sint32 j = 0; j < 16; j++)
-		instruments[module->header.insnum].usedSamples[j] = -1;
+		removed.usedSamples[j] = -1;
 
-	instruments[module->header.insnum].volumeEnvelope = -1;
-	instruments[module->header.insnum].panningEnvelope = -1;
-
-	memset(instruments[module->header.insnum].nbu, 0, MAX_NOTE);
-
-	module->header.insnum--;
+	removed.volumeEnvelope = -1;
+	removed.panningEnvelope = -1;
+	memset(removed.nbu, 0, MAX_NOTE);
 
 	module->header.smpnum-=16;
 
@@ -1424,6 +1605,10 @@ bool ModuleEditor::insertXIInstrument(mp_sint32 index, const XIInstrument* ins)
 
 	instruments[index].instrument->samp = ins->numsamples;
 
+	if (index<63) {
+		module->header.med.sampleGate[index]=ins->medGate;
+		module->header.med.midi[index]=ins->midi;
+	}
 	memcpy(&module->venvs[instruments[index].volumeEnvelope], const_cast<TEnvelope*>(&ins->venv), sizeof(ins->venv));
 	memcpy(&module->penvs[instruments[index].panningEnvelope], const_cast<TEnvelope*>(&ins->penv), sizeof(ins->penv));
 
@@ -1558,6 +1743,10 @@ XIInstrument* ModuleEditor::extractXIInstrument(mp_sint32 index)
 
 	ins->numsamples = 16;
 
+	if (index<63) {
+		ins->medGate=module->header.med.sampleGate[index];
+		ins->midi=module->header.med.midi[index];
+	}
 	memcpy(&ins->venv, &module->venvs[instruments[index].volumeEnvelope], sizeof(ins->venv));
 	memcpy(&ins->penv, &module->penvs[instruments[index].panningEnvelope], sizeof(ins->penv));
 
@@ -1607,10 +1796,16 @@ bool ModuleEditor::loadInstrument(const SYSCHAR* fileName, mp_sint32 index)
 {
 	ASSERT(index < module->header.insnum);
 
+	PPString file = PPString(fileName);
+
+	if( file.compareExtensions( PPString(".sf2") ) == 0 ){
+		// for now we reroute to loadSample
+		loadSample(fileName, index, 0, 1 );
+	}
+
 	XIInstrument* ins = new XIInstrument();
-
-	bool res = ins->load(fileName) == 0;
-
+	bool res = ins->load(fileName) == 0; 
+	
 	if (res)
 	{
 		res = insertXIInstrument(index, ins);
@@ -1621,7 +1816,6 @@ bool ModuleEditor::loadInstrument(const SYSCHAR* fileName, mp_sint32 index)
 	}
 
 	delete ins;
-
 	return res;
 }
 
@@ -1631,13 +1825,10 @@ bool ModuleEditor::saveInstrument(const SYSCHAR* fileName, mp_sint32 index)
 
 	XIInstrument* ins = extractXIInstrument(index);
 
-	bool res = true;
-
-	if (ins)
-	{
-		ins->save(fileName);
-	}
-
+	if (!ins)
+		return false;
+	bool res = ins->save(fileName) == MP_OK;
+	delete ins;
 	return res;
 }
 
@@ -1921,6 +2112,62 @@ bool ModuleEditor::swapSamples(ModuleEditor& dstModule, mp_sint32 dstInsIndex, m
 	return res;
 }
 
+void ModuleEditor::extendBlockWidth(unsigned width)
+{
+	if (width<=module->header.channum) return;
+	// Width zero inherits the global count. Freeze inherited widths before
+	// growing the song so the other blocks keep their original dimensions.
+	for (unsigned i=0;i<module->header.patnum;++i)
+		if (!module->phead[i].medTracks) module->phead[i].medTracks=module->header.channum;
+	setNumChannels(width);
+}
+
+bool ModuleEditor::editBlocks(BlockEditor::Structure operation,unsigned defaultWidth)
+{
+	using BlockEditor::Structure;
+	unsigned index=getCurrentPatternIndex(), count=module->header.patnum;
+	if (index>=count) return false;
+	enterCriticalSection();
+	auto &p=module->phead[index];
+	bool changedBlocks=false;
+	switch (operation) {
+	case Structure::Insert:
+	case Structure::Append: {
+		unsigned pos=operation==Structure::Append ? count : index;
+		unsigned width=defaultWidth ? defaultWidth : (p.medTracks?p.medTracks:module->header.channum);
+		changedBlocks=BlockEditor::insert(*module,pos,p,defaultWidth?64:p.rows,width);
+		if (changedBlocks) extendBlockWidth(width);
+		break;
+	}
+	case Structure::RemoveLast:
+		if (index+1<count) changedBlocks=BlockEditor::remove(*module,count-1);
+		break;
+	case Structure::Delete:
+		changedBlocks=BlockEditor::remove(*module,index);
+		if (changedBlocks && index+1==count) --index;
+		break;
+	case Structure::Split:
+		changedBlocks=BlockEditor::split(*module,index,patternEditor->getCursor().row);
+		if (changedBlocks) ++index;
+		break;
+	case Structure::Join:
+		if (index+1<count && getPattern(index+1)) changedBlocks=BlockEditor::join(*module,index);
+		break;
+	}
+	if (changedBlocks) {
+		// Undo history is keyed by descriptor address, which can now refer
+		// to a different block. A plain append leaves those addresses intact.
+		if (operation!=Structure::Append) patternEditor->reset();
+		setCurrentPatternIndex(index);
+		reloadCurrentPattern();
+		if (operation==Structure::Split || patternEditor->getCursor().row>=patternEditor->getNumRows())
+			patternEditor->getCursor().row=0;
+		setChanged();
+	}
+	leaveCriticalSection();
+	return changedBlocks;
+}
+
 void ModuleEditor::setNumChannels(mp_uint32 channels)
 {
 	if (module->header.channum != channels)
@@ -2083,6 +2330,33 @@ void ModuleEditor::updateSampleTable(mp_sint32 index, const mp_ubyte* nbu)
 	changed = true;
 }
 
+void ModuleEditor::setInstrumentParameter(mp_sint32 index, InstrumentParameter parameter, mp_sint32 value)
+{
+	if (index < 0 || index >= getNumInstruments() || value < 0)
+		return;
+	TEditorInstrument& ins = instruments[index];
+	switch (parameter)
+	{
+		case InstrumentParameter::Fadeout:
+			if (value > 4096) return;
+			ins.volfade = value == 4096 ? 32767 : value;
+			break;
+		case InstrumentParameter::VibratoSpeed:
+			if (value > 255) return;
+			ins.vibrate = value;
+			break;
+		case InstrumentParameter::VibratoDepth:
+			if (value > 15) return;
+			ins.vibdepth = value;
+			break;
+		case InstrumentParameter::VibratoSweep:
+			if (value > 255) return;
+			ins.vibsweep = value;
+			break;
+	}
+	updateInstrumentData(index);
+}
+
 void ModuleEditor::updateInstrumentData(mp_sint32 index)
 {
 
@@ -2126,6 +2400,15 @@ pp_int32 ModuleEditor::insRemapSong(pp_int32 oldIns, pp_int32 newIns)
 		changed = true;
 
 	return resCnt;
+}
+
+bool ModuleEditor::transformSong(const MEDTranspose &operation)
+{
+	enterCriticalSection();
+	const bool modified=operation.applySong(*module);
+	leaveCriticalSection();
+	if (modified) changed=true;
+	return modified;
 }
 
 pp_int32 ModuleEditor::noteTransposeSong(const PatternEditorTools::TransposeParameters& transposeParameters, bool evaluate/* = false*/)
@@ -2561,9 +2844,9 @@ void ModuleEditor::adjustSampleOffsetCommandAfterSampleSizeChange(TXMSample *sam
 	mp_ubyte* lastIns = new mp_ubyte[module->header.channum];
 	memset(lastIns, 0, module->header.channum);
 
-	for (mp_sint32 l = 0; l < module->header.ordnum; l++)
+	for (mp_sint32 i = 0; i < MAX_PATTERNS; i++)
 	{
-		TXMPattern* pattern = &module->phead[module->header.ord[l]];
+		TXMPattern* pattern = &module->phead[i];
 
 		if (pattern->patternData == NULL)
 			continue;

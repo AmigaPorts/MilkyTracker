@@ -294,8 +294,9 @@ AudioDriver_Paula_ResampleHW::isMultiChannel() const
 mp_sint32
 AudioDriver_Paula_ResampleHW::allocResources()
 {
-    mixerProxy = new MixerProxyHardwareOut(nChannels, this);
     zeroSample = (mp_sbyte *) AllocMem(16, MEMF_CHIP | MEMF_CLEAR);
+    if (!zeroSample) return MP_OUT_OF_MEMORY;
+    mixerProxy = new MixerProxyHardwareOut(nChannels, this);
 
     return 0;
 }
@@ -317,6 +318,7 @@ AudioDriver_Paula_ResampleHW::initHardware()
         channelRepeatLength[i] = 1;
         channelSamplePos[i] = 0;
         channelPeriod[i] = 1;
+        channelPlaybackShift[i] = 0;
     }
 }
 
@@ -381,7 +383,7 @@ AudioDriver_Paula_ResampleHW::enableIRQ()
     ciab.ciatbhi = 576>>8;
 
     // Enable CIA interrupt
-    ciab.ciaicr = CIAICRF_SETCLR | CIAICRF_TA | CIAICRF_TB;
+    ciab.ciaicr = CIAICRF_SETCLR | CIAICRF_TB | (mixerProxy->hardwareChannels() ? 0 : CIAICRF_TA);
 
     // Read current EXTER IRQ state
     wasExterIRQEnabled = (custom.intenar & INTF_EXTER) ? true : false;
@@ -406,7 +408,7 @@ AudioDriver_Paula_ResampleHW::playAudio()
     UBYTE icr = ciab.ciaicr;
 
     // If Timer-A has been fired
-    if(icr & CIAICRF_TA) {
+    if((icr & CIAICRF_TA) && !firstDirect && !mixerProxy->hardwareChannels()) {
         bufferAudioImpl();
     }
 
@@ -429,14 +431,10 @@ AudioDriver_Paula_ResampleHW::playAudio()
             //
 
             // Set sample pointers and lengths
-            *((volatile mp_uint32 *) AUDIO_LOCHI(0)) = channelLoopStart[0];
-            *((volatile mp_uword *) AUDIO_LENGTH(0)) = channelRepeatLength[0];
-            *((volatile mp_uint32 *) AUDIO_LOCHI(1)) = channelLoopStart[1];
-            *((volatile mp_uword *) AUDIO_LENGTH(1)) = channelRepeatLength[1];
-            *((volatile mp_uint32 *) AUDIO_LOCHI(2)) = channelLoopStart[2];
-            *((volatile mp_uword *) AUDIO_LENGTH(2)) = channelRepeatLength[2];
-            *((volatile mp_uint32 *) AUDIO_LOCHI(3)) = channelLoopStart[3];
-            *((volatile mp_uword *) AUDIO_LENGTH(3)) = channelRepeatLength[3];
+            for (unsigned i=firstDirect;i<4;++i) {
+                *((volatile mp_uint32 *) AUDIO_LOCHI(i)) = channelLoopStart[i];
+                *((volatile mp_uword *) AUDIO_LENGTH(i)) = channelRepeatLength[i];
+            }
         }
     }
 }
@@ -444,10 +442,12 @@ AudioDriver_Paula_ResampleHW::playAudio()
 void
 AudioDriver_Paula_ResampleHW::setChannelFrequency(ChannelMixer::TMixerChannel * chn)
 {
-    //printf("ch %ld per = %ld\n", chn->index, chn->period);
-
-    *((volatile mp_uword *) AUDIO_PERIOD(chn->index)) = chn->period >> 10;
-    channelPeriod[chn->index] = chn->period >> 10;
+    // Keep position accounting in source frames even when DMA uses a shorter copy.
+    const unsigned shift = channelPlaybackShift[chn->index];
+    const unsigned period = chn->period > 0 ? unsigned(chn->period) >> (10-shift) : 0;
+    const unsigned actual = period < 124 ? 124 : period;
+    *((volatile mp_uword *) AUDIO_PERIOD(chn->index)) = actual;
+    channelPeriod[chn->index] = actual >> shift;
 }
 
 void
@@ -466,19 +466,44 @@ AudioDriver_Paula_ResampleHW::setChannelVolume(ChannelMixer::TMixerChannel * chn
             break;
     }
 
+    if (!(chn->flags & ChannelMixer::MP_SAMPLE_PLAY)) vol = 0;
     *((volatile mp_uword *) AUDIO_VOLUME(chn->index)) = ((vol >> 21) + 6) >> 3;
 }
 
 void
 AudioDriver_Paula_ResampleHW::playSample(ChannelMixer::TMixerChannel * chn)
 {
+    const unsigned shift = SamplePool::scale(chn->sample,chn->period,chn->loopend-chn->loopstart);
+    const mp_sbyte *pcm = SamplePool::version(chn->sample,shift,(chn->flags & 4)!=0);
+    channelPlaybackShift[chn->index] = shift;
+    const mp_sint32 start = (chn->loopstart >> shift) & ~1;
+    const mp_sint32 end = (chn->loopend >> shift) & ~1;
+    if (!pcm || end < 2 || ((chn->flags & 3) && end-start < 2)) {
+        stopSample(chn);
+        return;
+    }
+    // A synth table can change waveform on every tick. Paula latches
+    // AUDxLC/AUDxLEN when the current loop finishes. Turning DMA off here
+    // would truncate that loop and insert a gap on each change.
+    const unsigned i = chn->index;
+    if ((chn->flags & ChannelMixer::MP_SAMPLE_WAVECHANGE) &&
+        (chn->flags & 3) == 1 && channelLoopStart[i] &&
+        channelLoopStart[i] != (mp_uint32)zeroSample && !(newDMACON & (DMAF_AUD0 << i))) {
+        channelLoopStart[i] = (mp_uint32)(pcm + start);
+        channelRepeatLength[i] = (mp_uword)((end - start) >> 1);
+        *((volatile mp_uint32 *) AUDIO_LOCHI(i)) = channelLoopStart[i];
+        *((volatile mp_uword *) AUDIO_LENGTH(i)) = channelRepeatLength[i];
+        setChannelFrequency(chn);
+        setChannelVolume(chn);
+        return;
+    }
+
     ciab.ciacrb = CIACRBF_LOAD;
 
     // Stop running sample
     *((volatile mp_uword *) CUSTOM_DMACON) = DMAF_AUD0 << chn->index;
 
-    // Get sample position
-    mp_sint32 smppos = (chn->flags & 131072) ? chn->smppos : channelSamplePos[chn->index];
+    mp_sint32 smppos = (chn->flags & ChannelMixer::MP_SAMPLE_RESTART) ? chn->smppos : channelSamplePos[chn->index];
 
     /*printf("ch %ld play = $%08lx smppos = $%08lx, $%08lx, $%08lx, loopend = $%08lx\n",
         chn->index, chn->sample, chn->smppos, smppos, hwChannelPos[chn->index], chn->loopend);*/
@@ -494,9 +519,10 @@ AudioDriver_Paula_ResampleHW::playSample(ChannelMixer::TMixerChannel * chn)
         }
     }
 
-    // Set sample
-    *((volatile mp_uint32 *) AUDIO_LOCHI(chn->index)) = (mp_uint32) (chn->sample + smppos);
-    *((volatile mp_uword *) AUDIO_LENGTH(chn->index)) = (mp_uword) (((chn->loopend - smppos) >> 1) & 0xffff);
+    const mp_sint32 offset = (smppos >> shift) & ~1;
+    if (offset >= end) { stopSample(chn); return; }
+    *((volatile mp_uint32 *) AUDIO_LOCHI(chn->index)) = (mp_uint32) (pcm + offset);
+    *((volatile mp_uword *) AUDIO_LENGTH(chn->index)) = (mp_uword) (((end - offset) >> 1) & 0xffff);
     channelSamplePos[chn->index] = smppos;
 
     setChannelFrequency(chn);
@@ -506,8 +532,8 @@ AudioDriver_Paula_ResampleHW::playSample(ChannelMixer::TMixerChannel * chn)
         channelLoopStart[chn->index] = (mp_uint32) zeroSample;
         channelRepeatLength[chn->index] = 1;
     } else {
-        channelLoopStart[chn->index] = (mp_uint32) (chn->sample + chn->loopstart);
-        channelRepeatLength[chn->index] = (mp_uword) (((chn->loopend - chn->loopstart) >> 1) & 0xffff);
+        channelLoopStart[chn->index] = (mp_uint32) (pcm + start);
+        channelRepeatLength[chn->index] = (mp_uword) (((end - start) >> 1) & 0xffff);
     }
 
     // And mark DMA channel as to be played
@@ -527,6 +553,7 @@ AudioDriver_Paula_ResampleHW::stopSample(ChannelMixer::TMixerChannel * chn)
     // Stop running sample
     *((volatile mp_uword *) CUSTOM_DMACON) = DMAF_AUD0 << chn->index;
 
+    newDMACON &= ~(DMAF_AUD0 << chn->index);
     channelSamplePos[chn->index] = 0;
     channelLoopStart[chn->index] = 0;
     channelRepeatLength[chn->index] = 1;
@@ -538,19 +565,27 @@ AudioDriver_Paula_ResampleHW::stopSample(ChannelMixer::TMixerChannel * chn)
 }
 
 void
-AudioDriver_Paula_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn)
+AudioDriver_Paula_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn, mp_uint32 count, bool filterOn)
 {
+    setHardwareFilter(filterOn);
     int i;
+    ChannelMixer::TMixerChannel *voices = chn;
 
     // Handle one-shot
-    for(i = 0; i < MAX_CHANNELS; i++) {
+    chn+=firstDirect;
+    for(i = firstDirect; i < MAX_CHANNELS && i < count; i++) {
         if((chn->flags & 3) == 0 && chn->flags & 8192 && channelSamplePos[i] >= chn->loopend) {
             chn->flags &= ~8192;
             chn->flags |= 1;
             chn->loopend = chn->loopendcopy;
 
-            channelLoopStart[i] = (mp_uint32) chn->sample;
-            channelRepeatLength[i] = (mp_uword) (((chn->loopend - chn->loopstart) >> 1) & 0xffff);
+            const unsigned shift = channelPlaybackShift[i];
+            const mp_sbyte *pcm = SamplePool::version(chn->sample,shift,(chn->flags & 4)!=0);
+            const mp_sint32 start = (chn->loopstart >> shift) & ~1;
+            const mp_sint32 end = (chn->loopend >> shift) & ~1;
+            if (!pcm || end-start < 2) { stopSample(chn++); continue; }
+            channelLoopStart[i] = (mp_uint32)(pcm + start);
+            channelRepeatLength[i] = (mp_uword) (((end - start) >> 1) & 0xffff);
             channelSamplePos[i] = ((channelSamplePos[i] - chn->loopstart) % (chn->loopend - chn->loopstart)) + chn->loopstart;
 
             newDMACON |= DMAF_AUD0 << i;
@@ -565,8 +600,202 @@ AudioDriver_Paula_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn)
         ciab.ciacrb = CIACRBF_LOAD | CIACRBF_RUNMODE | CIACRBF_START;
     }
 
-    for(i = 0; i < MAX_CHANNELS; i++) {
-        // Period is bound to Paula/Video clock !
-        channelSamplePos[i] += (PAULA_CLK / REFRESHRATE) / channelPeriod[i];
+    for(i = firstDirect; i < MAX_CHANNELS && i < count; i++) {
+        // Direct outputs share the actual split buffer interval at every SPD.
+        ChannelMixer::TMixerChannel &v=voices[i];
+        if (!(v.flags & ChannelMixer::MP_SAMPLE_PLAY) || !channelPeriod[i]) continue;
+        int pos=channelSamplePos[i]+blockClocks/channelPeriod[i];
+        if (pos>=v.loopend && (v.flags&3) && v.loopend>v.loopstart)
+            pos=v.loopstart+(pos-v.loopstart)%(v.loopend-v.loopstart);
+        else if (pos>v.loopend) pos=v.loopend;
+        v.smppos=channelSamplePos[i]=pos;
+    }
+}
+
+int
+AudioDriver_Paula_ResampleHW::getOperationFrequency()
+{
+    return REFRESHRATE;
+}
+
+
+// AUD0 reloads all paired buffers in phase. Timer B still latches the
+// sample loops for any remaining direct outputs.
+mp_sint32 AudioDriver_Paula_Split::allocResources()
+{
+    mp_sint32 result=AudioDriver_Paula_ResampleHW::allocResources();
+    if (result<0) return result;
+    pcm=(mp_sbyte *)AllocMem(8*PaulaSplit::Capacity,MEMF_CHIP|MEMF_CLEAR);
+    if (!pcm) {
+        AudioDriver_Paula_ResampleHW::deallocResources();
+        return MP_OUT_OF_MEMORY;
+    }
+    delete mixerProxy;
+    mixerProxy=new MixerProxyHardwareOut(PaulaSplit::MaxVoices,&route);
+    return 0;
+}
+
+void AudioDriver_Paula_Split::deallocResources()
+{
+    FreeMem(pcm,8*PaulaSplit::Capacity);
+    pcm=NULL;
+    AudioDriver_Paula_ResampleHW::deallocResources();
+}
+
+mp_sint32 AudioDriver_Paula_Split::reloadService(register AudioDriver_Paula_Split *driver __asm("a1"))
+{
+    custom.intreq=INTF_AUD0;
+    driver->onReload();
+    return 0;
+}
+
+void AudioDriver_Paula_Split::enableIRQ()
+{
+    if (irqEnabled) return;
+    custom.intena=INTF_AUD0;
+    reload=*irqPlayAudio;
+    reload.is_Code=(void(*)())reloadService;
+    irqAudioOld=SetIntVector(INTB_AUD0,&reload);
+    AudioDriver_Paula_ResampleHW::enableIRQ();
+}
+
+void AudioDriver_Paula_Split::disableIRQ()
+{
+    if (!irqEnabled) return;
+    custom.intena=INTF_AUD0;
+    AudioDriver_Paula_ResampleHW::disableIRQ();
+    custom.intreq=INTF_AUD0;
+    SetIntVector(INTB_AUD0,irqAudioOld);
+    irqAudioOld=NULL;
+}
+
+void AudioDriver_Paula_Split::resetOutput()
+{
+    custom.intena=INTF_AUD0;
+    custom.dmacon=DMAF_AUDIO;
+    ciab.ciacrb=CIACRBF_LOAD;
+    firstDirect=starts=stops=half=0;
+    blockClocks=PAULA_CLK/REFRESHRATE;
+    queued=false;
+    initHardware();
+}
+
+void AudioDriver_Paula_Split::disableDMA()
+{
+    if (irqEnabled) {
+        resetOutput();
+        ciab.ciaicr=CIAICRF_SETCLR|CIAICRF_TA;
+    } else AudioDriver_Paula_ResampleHW::disableDMA();
+}
+
+void AudioDriver_Paula_Split::onReload()
+{
+    // The packet queued last time has just started. Apply its direct
+    // triggers now, before preparing the following packet.
+    if (!firstDirect) return;
+    if (queued && revision==SamplePool::revision) applyDirect();
+    starts=stops=0;
+    filled=false;
+    bufferAudioImpl();
+    if (!filled && firstDirect) disableDMA();
+}
+
+ProxyProcessor::BlockTiming AudioDriver_Paula_Split::Route::beginBlock(const TXMHeader *song, unsigned tempo, mp_uint32 &count)
+{
+    auto &d=driver;
+    unsigned previous=d.split.period;
+    const BlockTiming timing=d.split.configure(song,tempo,count);
+    if (d.firstDirect!=d.split.pairs || (d.firstDirect && previous!=d.split.period)) {
+        d.resetOutput();
+        if (d.split.pairs) {
+            ciab.ciaicr=CIAICRF_TA;
+            d.firstDirect=d.split.pairs;
+        } else ciab.ciaicr=CIAICRF_SETCLR|CIAICRF_TA;
+    }
+    return timing;
+}
+
+void AudioDriver_Paula_Split::Route::playSample(Voice *v)
+{
+    if (!driver.firstDirect) driver.playSample(v);
+    else if (v->index<4) {
+        driver.starts|=1u<<v->index;
+        driver.stops&=~(1u<<v->index);
+    }
+}
+
+void AudioDriver_Paula_Split::Route::stopSample(Voice *v)
+{
+    if (!driver.firstDirect) driver.stopSample(v);
+    else if (v->index<4) {
+        driver.stops|=1u<<v->index;
+        driver.starts&=~(1u<<v->index);
+    }
+}
+
+void AudioDriver_Paula_Split::Route::setChannelVolume(Voice *v)
+{
+    if (!driver.firstDirect) driver.setChannelVolume(v);
+}
+
+void AudioDriver_Paula_Split::Route::setChannelFrequency(Voice *v)
+{
+    if (!driver.firstDirect) driver.setChannelFrequency(v);
+}
+
+void AudioDriver_Paula_Split::applyDirect()
+{
+    for (unsigned i=firstDirect;i<4;++i) {
+        Voice *v=pending+i;
+        if (stops&(1u<<i)) stopSample(v);
+        else if (starts&(1u<<i)) playSample(v);
+        else {
+            setChannelVolume(v);
+            if (v->flags&ChannelMixer::MP_SAMPLE_PLAY) setChannelFrequency(v);
+        }
+    }
+    tickDone(pending,4,pendingFilter);
+}
+
+void AudioDriver_Paula_Split::Route::tickDone(Voice *voices,mp_uint32 count,bool filterOn)
+{
+    auto &d=driver;
+    if (!d.firstDirect) {
+        d.tickDone(voices,count,filterOn);
+        return;
+    }
+    // The paired PCM starts on the next reload, together with the direct voices.
+    d.pendingFilter=filterOn;
+    d.filled=true;
+    for (unsigned i=d.firstDirect;i<4;++i) {
+        Voice &v=d.pending[i], &src=voices[i];
+        if (d.queued && !(d.starts&(1u<<i)) && v.sample==src.sample) src.smppos=v.smppos;
+        v.index=i;
+        v.flags=src.flags;
+        v.sample=src.sample;
+        v.smppos=src.smppos;
+        v.loopstart=src.loopstart;
+        v.loopend=src.loopend;
+        v.loopendcopy=src.loopendcopy;
+        v.period=src.period;
+        // Match the fixed half-scale gain of the two summed voices.
+        v.finalvoll=v.finalvolr=(src.finalvoll>src.finalvolr ? src.finalvoll : src.finalvolr)/2;
+    }
+    d.blockClocks=d.split.frames*d.split.period;
+    d.revision=SamplePool::revision;
+    for (unsigned i=0;i<d.firstDirect;++i) {
+        mp_sbyte *out=d.pcm+(2*i+d.half)*PaulaSplit::Capacity;
+        d.split.render(i,voices,count,out);
+        *((volatile mp_uint32 *)AUDIO_LOCHI(i))=(mp_uint32)out;
+        *((volatile mp_uword *)AUDIO_LENGTH(i))=d.split.frames/2;
+        *((volatile mp_uword *)AUDIO_PERIOD(i))=d.split.period;
+        *((volatile mp_uword *)AUDIO_VOLUME(i))=64;
+    }
+    d.half^=1;
+    if (!d.queued) {
+        d.queued=true;
+        custom.intreq=INTF_AUD0;
+        custom.dmacon=DMAF_SETCLR|((1u<<d.firstDirect)-1);
+        custom.intena=INTF_SETCLR|INTF_AUD0;
     }
 }

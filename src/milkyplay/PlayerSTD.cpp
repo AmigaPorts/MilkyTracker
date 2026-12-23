@@ -34,6 +34,10 @@
  *
  */
 #include "PlayerSTD.h"
+#include "MidiStream.h"
+#include "ProxyProcessor.h"
+#include "MEDEffect.h"
+#include "NoteEvents.h"
 
 #define CHANNEL_FLAGS_DVS				0x10000
 #define CHANNEL_FLAGS_DFS				0x20000
@@ -173,6 +177,101 @@ mp_sint32	PlayerSTD::getlogfreq(mp_sint32 per)
 	return fixeddiv(14317056, per)>>8;
 }
 
+// Classic MED uses integer PAL periods. The first two octaves are for
+// synth waveforms (mapped down 24 semitones by the loader). PCM starts
+// at 856. Beyond the last octave the player repeats that octave, even
+// for high notes written directly into the pattern.
+mp_sint32 PlayerSTD::getMEDPeriod(int note, int fine)
+{
+	// Paula clock cycles per sample, indexed by the MOD finetune nibble.
+	static const mp_uword periods[16][60] = {
+		{3424,3232,3048,2880,2712,2560,2416,2280,2152,2032,1920,1812,
+		 1712,1616,1524,1440,1356,1280,1208,1140,1076,1016, 960, 906,
+		  856, 808, 762, 720, 678, 640, 604, 570, 538, 508, 480, 453,
+		  428, 404, 381, 360, 339, 320, 302, 285, 269, 254, 240, 226,
+		  214, 202, 190, 180, 170, 160, 151, 143, 135, 127, 120, 113},
+		{3400,3209,3029,2859,2699,2547,2404,2269,2142,2022,1908,1801,
+		 1700,1605,1515,1430,1349,1274,1202,1135,1071,1011, 954, 901,
+		  850, 802, 757, 715, 674, 637, 601, 567, 535, 505, 477, 450,
+		  425, 401, 379, 357, 337, 318, 300, 284, 268, 253, 239, 225,
+		  213, 201, 189, 179, 169, 159, 150, 142, 134, 126, 119, 113},
+		{3376,3187,3008,2839,2680,2529,2387,2253,2127,2007,1895,1788,
+		 1688,1593,1504,1419,1340,1265,1194,1127,1063,1004, 947, 894,
+		  844, 796, 752, 709, 670, 632, 597, 563, 532, 502, 474, 447,
+		  422, 398, 376, 355, 335, 316, 298, 282, 266, 251, 237, 224,
+		  211, 199, 188, 177, 167, 158, 149, 141, 133, 125, 118, 112},
+		{3352,3164,2986,2819,2660,2511,2370,2237,2112,1993,1881,1776,
+		 1676,1582,1493,1409,1330,1256,1185,1119,1056, 997, 941, 888,
+		  838, 791, 746, 704, 665, 628, 592, 559, 528, 498, 470, 444,
+		  419, 395, 373, 352, 332, 314, 296, 280, 264, 249, 235, 222,
+		  209, 198, 187, 176, 166, 157, 148, 140, 132, 125, 118, 111},
+		{3328,3141,2965,2799,2641,2493,2353,2221,2097,1979,1868,1763,
+		 1664,1571,1482,1399,1321,1247,1177,1111,1048, 989, 934, 881,
+		  832, 785, 741, 699, 660, 623, 588, 555, 524, 495, 467, 441,
+		  416, 392, 370, 350, 330, 312, 294, 278, 262, 247, 233, 220,
+		  208, 196, 185, 175, 165, 156, 147, 139, 131, 124, 117, 110},
+		{3304,3119,2944,2778,2622,2475,2336,2205,2081,1965,1854,1750,
+		 1652,1559,1472,1389,1311,1238,1168,1103,1041, 982, 927, 875,
+		  826, 779, 736, 694, 655, 619, 584, 551, 520, 491, 463, 437,
+		  413, 390, 368, 347, 328, 309, 292, 276, 260, 245, 232, 219,
+		  206, 195, 184, 174, 164, 155, 146, 138, 130, 123, 116, 109},
+		{3280,3096,2922,2758,2603,2457,2319,2189,2066,1950,1841,1738,
+		 1640,1548,1461,1379,1302,1229,1160,1095,1033, 975, 920, 869,
+		  820, 774, 730, 689, 651, 614, 580, 547, 516, 487, 460, 434,
+		  410, 387, 365, 345, 325, 307, 290, 274, 258, 244, 230, 217,
+		  205, 193, 183, 172, 163, 154, 145, 137, 129, 122, 115, 109},
+		{3256,3073,2901,2738,2584,2439,2302,2173,2051,1936,1827,1725,
+		 1628,1537,1450,1369,1292,1220,1151,1087,1026, 968, 914, 862,
+		  814, 768, 725, 684, 646, 610, 575, 543, 513, 484, 457, 431,
+		  407, 384, 363, 342, 323, 305, 288, 272, 256, 242, 228, 216,
+		  204, 192, 181, 171, 161, 152, 144, 136, 128, 121, 114, 108},
+		{3628,3424,3232,3051,2880,2718,2565,2421,2285,2157,2036,1922,
+		 1814,1712,1616,1525,1440,1359,1283,1211,1143,1079,1018, 961,
+		  907, 856, 808, 762, 720, 678, 640, 604, 570, 538, 508, 480,
+		  453, 428, 404, 381, 360, 339, 320, 302, 285, 269, 254, 240,
+		  226, 214, 202, 190, 180, 170, 160, 151, 143, 135, 127, 120},
+		{3588,3387,3197,3017,2848,2688,2537,2395,2260,2133,2014,1901,
+		 1794,1693,1598,1509,1424,1344,1269,1197,1130,1067,1007, 950,
+		  900, 850, 802, 757, 715, 675, 636, 601, 567, 535, 505, 477,
+		  450, 425, 401, 379, 357, 337, 318, 300, 284, 268, 253, 238,
+		  225, 212, 200, 189, 179, 169, 159, 150, 142, 134, 126, 119},
+		{3576,3375,3186,3007,2838,2679,2529,2387,2253,2126,2007,1894,
+		 1788,1688,1593,1504,1419,1339,1264,1193,1126,1063,1003, 947,
+		  894, 844, 796, 752, 709, 670, 632, 597, 563, 532, 502, 474,
+		  447, 422, 398, 376, 355, 335, 316, 298, 282, 266, 251, 237,
+		  223, 211, 199, 188, 177, 167, 158, 149, 141, 133, 125, 118},
+		{3548,3349,3161,2984,2816,2658,2509,2368,2235,2110,1991,1879,
+		 1774,1674,1580,1492,1408,1329,1254,1184,1118,1055, 996, 940,
+		  887, 838, 791, 746, 704, 665, 628, 592, 559, 528, 498, 470,
+		  444, 419, 395, 373, 352, 332, 314, 296, 280, 264, 249, 235,
+		  222, 209, 198, 187, 176, 166, 157, 148, 140, 132, 125, 118},
+		{3524,3326,3140,2963,2797,2640,2492,2352,2220,2095,1978,1867,
+		 1762,1663,1570,1482,1399,1320,1246,1176,1110,1048, 989, 933,
+		  881, 832, 785, 741, 699, 660, 623, 588, 555, 524, 494, 467,
+		  441, 416, 392, 370, 350, 330, 312, 294, 278, 262, 247, 233,
+		  220, 208, 196, 185, 175, 165, 156, 147, 139, 131, 123, 117},
+		{3500,3304,3118,2943,2778,2622,2475,2336,2205,2081,1964,1854,
+		 1750,1652,1559,1472,1389,1311,1237,1168,1102,1041, 982, 927,
+		  875, 826, 779, 736, 694, 655, 619, 584, 551, 520, 491, 463,
+		  437, 413, 390, 368, 347, 328, 309, 292, 276, 260, 245, 232,
+		  219, 206, 195, 184, 174, 164, 155, 146, 138, 130, 123, 116},
+		{3472,3277,3093,2920,2756,2601,2455,2317,2187,2064,1949,1839,
+		 1736,1639,1547,1460,1378,1301,1228,1159,1094,1032, 974, 920,
+		  868, 820, 774, 730, 689, 651, 614, 580, 547, 516, 487, 460,
+		  434, 410, 387, 365, 345, 325, 307, 290, 274, 258, 244, 230,
+		  217, 205, 193, 183, 172, 163, 154, 145, 137, 129, 122, 115},
+		{3448,3254,3072,2899,2737,2583,2438,2301,2172,2050,1935,1827,
+		 1724,1627,1536,1450,1368,1292,1219,1151,1086,1025, 968, 913,
+		  862, 814, 768, 725, 684, 646, 610, 575, 543, 513, 484, 457,
+		  431, 407, 384, 363, 342, 323, 305, 288, 272, 256, 242, 228,
+		  216, 203, 192, 181, 171, 161, 152, 144, 136, 128, 121, 114}
+	};
+	int index=note-13;
+	if (index<0) index=(index%12+12)%12;
+	if (index>=60) index=48+index%12;
+	return periods[(fine/16)&15][index]*4;
+}
+
 mp_sint32	PlayerSTD::getlinperiod(mp_sint32 note,mp_sint32 relnote,mp_sint32 finetune)
 {
 	note+=relnote;
@@ -280,6 +379,146 @@ mp_sint32 PlayerSTD::setBufferSize(mp_uint32 bufferSize)
 
 void PlayerSTD::timerHandler(mp_sint32 currentBeatPacket)
 {
+	processTimer(currentBeatPacket,TickSource::Timer);
+}
+
+void PlayerSTD::setMEDClock(unsigned raw)
+{
+	const TXMHeader &h=module->header;
+	medCycles=0;
+	if (!raw || h.med.channels!=4 || !(h.flags & XModule::MODULE_MEDTIMING)) return;
+
+	// CIA timer A counts zero. The v4 BPM interrupt counts down four
+	// expiries per tracker tick. Divide before multiplying by four.
+	if (h.med.spd)
+		medCycles=MEDSettings::ciaPeriod(raw)+1;
+	else if (h.medRowsPerBeat)
+		medCycles=4*(1773447u/(raw*h.medRowsPerBeat)+1);
+	medClockBPM=h.medTempo(raw);
+}
+
+void PlayerSTD::setRowLoop(mp_uint32 order,mp_uint32 row,mp_uint32 length)
+{
+	rowLoop={};
+	if (!length || !module || order>=module->header.ordnum || poscnt<0 || poscnt>=module->header.ordnum)
+		return;
+	// A Live start marker may precede the brace or lie inside it. Only
+	// the first traversal differs from the length of subsequent repeats.
+	mp_int64 remaining=mp_int64(length)+row-rowcnt;
+	for (unsigned i=poscnt;i<order;++i) remaining+=module->phead[module->header.ord[i]].rows;
+	for (unsigned i=order;i<unsigned(poscnt);++i) remaining-=module->phead[module->header.ord[i]].rows;
+	if (remaining>0) rowLoop={order,row,length,mp_uint32(remaining)};
+}
+
+// Use the real effect and row handlers for elapsed time, without
+// transmitting past notes, SysEx or duplicate visualizer events.
+void PlayerSTD::silentMidiTick()
+{
+	auto *stream=midi;
+	auto *events=noteEvents;
+	midi=nullptr;
+	noteEvents=nullptr;
+	tickhandler();
+	noteEvents=events;
+	midi=stream;
+}
+
+unsigned PlayerSTD::finishMidiClock()
+{
+	if (!midi || !midi->clockIn || idle) return 0;
+	while (!halted && midi->finishInputTick(module->header.syncTicks(tickSpeed,midi->rowsPerBeat)))
+		silentMidiTick();
+	updateTimeRecord();
+	return halted ? 0 : midi->resumeOffset();
+}
+
+unsigned PlayerSTD::seekMidiRow(unsigned ticks,unsigned quarter)
+{
+	if ((!ticks && !quarter) || idle || halted) return 0;
+	// Tick zero initializes delayed notes, jumps and speed commands.
+	// An SPP seek must use the speed *after* those commands.
+	silentMidiTick();
+	unsigned offset=0;
+	if (quarter) {
+		const unsigned elapsed=quarter*tickSpeed;
+		ticks=(elapsed+3)/4;
+		offset=(4*ticks-elapsed)*6;
+	}
+	// A changed pattern may now end the row earlier than when stopped.
+	for (unsigned i=1;i<ticks && ticker && !halted;++i)
+		silentMidiTick();
+	resetChannelsWithoutMuting();
+	updateTimeRecord();
+	return offset;
+}
+
+void PlayerSTD::mix(MixerProxy *proxy)
+{
+	if (midi) midi->serviceEffectReset();
+	if (midi && midi->timedOutput()) {
+		const bool hardware=proxy->getProcessingType()==MixerProxy::HardwareOut;
+		midi->beginOutputBuffer(proxy->outputTimeUs,getMixBufferSize(),hardware ? 0 : getMixFrequency(),
+		                        getBufferedFrames());
+	}
+	if (midi && midi->linkIn && midi->activeClock() && proxy->getProcessingType()==MixerProxy::MixDown)
+		midi->beginLinkBuffer(proxy->outputTimeUs,getBufferedFrames(),getMixFrequency(),getMixBufferSize());
+	PlayerBase::mix(proxy);
+	if (midi && midi->linkIn && midi->divisor && !idle && adder && !paused &&
+	    proxy->getProcessingType()==MixerProxy::HardwareOut)
+		midi->scheduleHardwareClock(proxy->getProcessor()->getOperationFrequency());
+}
+
+mp_uint32 PlayerSTD::mixTick(mp_uint32 index, mp_uint32 frames)
+{
+	// Four-voice OctaMED runs on the CIA. SPD 231, for example, needs
+	// about 349 ticks/s. Rounding to BPM and polling at 250 Hz loses
+	// both the latch precision and entire ticks. Keep fractional sample
+	// time across callbacks and split the mix at each timer expiry.
+	const TXMHeader &h=module->header;
+	if (midi && midi->activeClock() && !idle && adder) {
+		medClock=0;
+		const bool tick=midi->externalTick(h.syncTicks(tickSpeed,midi->rowsPerBeat),getMixFrequency(),frames);
+		processTimer(index,tick ? TickSource::ExternalDue : TickSource::ExternalWaiting);
+		return frames;
+	}
+	if (!medCycles || !adder || idle || h.med.channels!=4 ||
+	    (midi && midi->external()) || medClockBPM!=bpm)
+	{
+		medClock=0;
+		return ChannelMixer::mixTick(index,frames);
+	}
+
+	const unsigned ciaHz=709379;
+	const bool tick=medClock<=0;
+	processTimer(index,tick ? TickSource::Due : TickSource::Waiting,getBeatPacketSize()-frames);
+	// Read the tempo after this tick's Fxx command.
+	if (tick)
+	{
+		if (!medCycles) return frames;
+		medClock+=mp_int64(medCycles)*getMixFrequency();
+	}
+	if (medClock < mp_int64(frames)*ciaHz)
+		frames=mp_uint32((medClock+ciaHz-1)/ciaHz);
+	medClock-=mp_int64(frames)*ciaHz;
+	return frames;
+}
+
+void PlayerSTD::processTimer(mp_sint32 currentBeatPacket, TickSource source, unsigned sliceOffset)
+{
+	// Hardware callbacks have no slice buffer. Advance every tracker
+	// tick that falls in the packet before updating the output registers.
+	if ((source==TickSource::Timer || source==TickSource::Due) &&
+	    midi && !idle && adder && !paused && midi->activeClock()) {
+		unsigned remaining=getBeatPacketSize();
+		do {
+			unsigned frames=remaining;
+			const bool due=midi->externalTick(module->header.syncTicks(tickSpeed,midi->rowsPerBeat),
+			                                  getMixFrequency(),frames);
+			processTimer(currentBeatPacket,due ? TickSource::ExternalDue : TickSource::ExternalWaiting);
+			remaining-=frames;
+		} while (remaining && midi->activeClock());
+		return;
+	}
 	PlayerBase::timerHandler(currentBeatPacket);
 
 	if (paused)
@@ -288,13 +527,34 @@ void PlayerSTD::timerHandler(mp_sint32 currentBeatPacket)
 	if (statusEventListener)
 		statusEventListener->timerTickStarted(*this, *module);
 
-	mp_int64 dummy = (mp_int64)BPMCounter;
-	dummy+=(mp_int64)adder;
-	BPMCounter=(mp_sint32)dummy;
-
-	// check overflow-carry
-	if ((dummy>>32))
+	// A zero adder also stops one-row playback and a halted song.
+	const bool timer=source==TickSource::Timer;
+	if (timer) BPMCounter+=adder;
+	const bool internal=timer ? BPMCounter<adder : source==TickSource::Due && adder;
+	const bool external=source==TickSource::ExternalDue || source==TickSource::ExternalWaiting;
+	const bool due=external ? source==TickSource::ExternalDue : internal;
+	if (due)
 	{
+		const unsigned ticks=midi && !idle && !external && midi->divisor ?
+			module->header.syncTicks(tickSpeed,midi->rowsPerBeat) : 0;
+		unsigned at=0,duration=0;
+		if (ticks) {
+			if (midi->timedOutput()) {
+				// Paula can dispatch five 250 Hz packets in one interrupt.
+				// BPMCounter is the overshoot past the actual tick boundary.
+				if (timer) {
+					const unsigned packetUs=midi->packetDuration(getBeatPacketSize(),MP_TIMERFREQ);
+					at=currentBeatPacket*packetUs+uint64_t(adder-BPMCounter)*packetUs/adder;
+					duration=(uint64_t(packetUs)<<32)/adder;
+				} else {
+					// Exact CIA slices or a single hardware DMA reload.
+					at=uint64_t(currentBeatPacket*getBeatPacketSize()+sliceOffset)*1000000/getMixFrequency();
+					duration=syncCycles() ? (uint64_t(syncCycles())*1000000+354689)/709379 :
+					         (bpm ? 2500000/bpm : 0);
+				}
+			}
+			midi->beginTrackerTick(ticks,at);
+		}
 #ifdef MILKYTRACKER
 		setActiveChannels(initialNumChannels);
 #else
@@ -306,6 +566,7 @@ void PlayerSTD::timerHandler(mp_sint32 currentBeatPacket)
 
 		tickhandler();
 
+		if (ticks) midi->endTrackerTick(ticks,at,duration);
 		if (statusEventListener)
 			statusEventListener->playerTickEnded(*this, *module);
 	}
@@ -357,6 +618,9 @@ void PlayerSTD::restart(mp_uint32 startPosition/* = 0*/, mp_uint32 startRow/* = 
 	if (chninfo == NULL)
 		return;
 
+	rowLoop={};
+	if (midi) midi->stop();
+	amigaFilter=module->header.med.filterOn;
 	bpm	= module->header.speed;
 	tickSpeed = module->header.tempo;
 	ticker = 0;
@@ -365,6 +629,8 @@ void PlayerSTD::restart(mp_uint32 startPosition/* = 0*/, mp_uint32 startRow/* = 
 	PlayerBase::restart(startPosition, startRow, resetMixer, customPanningTable, playOneRowOnly);
 
 	this->adder = getbpmrate(this->bpm);
+	setMEDClock(module->header.med.rawSpeed);
+	medClock=mp_int64(medCycles)*getMixFrequency();
 
 	mp_sint32 i,j;
 
@@ -382,7 +648,7 @@ void PlayerSTD::restart(mp_uint32 startPosition/* = 0*/, mp_uint32 startRow/* = 
 	reset();
 
 	for (i = 0; i < initialNumChannels; i++)
-		chninfo[i].masterVol = 0xff;
+		resetTrackVolume(i);
 
 	for (i = 0; i < module->header.channum; i++)
 		chninfo[i].pan = customPanningTable ? customPanningTable[i] : module->header.pan[i];
@@ -412,6 +678,8 @@ void PlayerSTD::resetAllSpeed()
 	ticker = 0;
 
 	this->adder = getbpmrate(this->bpm);
+	setMEDClock(module->header.med.rawSpeed);
+	medClock=mp_int64(medCycles)*getMixFrequency();
 }
 
 mp_sint32 PlayerSTD::allocateStructures()
@@ -553,6 +821,15 @@ mp_sint32 PlayerSTD::getenvval(mp_sint32 c,TPrEnv *env,mp_sint32 n)
 mp_sint32 PlayerSTD::getfinalperiod(mp_sint32 c,mp_sint32 p)
 {
 	mp_sint32 envVib = 0;
+	const TModuleChannel &ch = chninfo[c];
+	if (ch.med.instrument)
+	{
+		if (ch.med.semitones)
+			p += getperiod(ch.note+ch.med.semitones,ch.relnote,ch.finetune)
+			   - getperiod(ch.note,ch.relnote,ch.finetune);
+		p += ch.med.periodOffset;
+		if (p<1) p=1;
+	}
 	p<<=8;
 
 	if (chninfo[c].vibenv.envstruc != NULL &&
@@ -605,12 +882,50 @@ mp_sint32 PlayerSTD::getfinalperiod(mp_sint32 c,mp_sint32 p)
 
 void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRestart/* = false*/)
 {
+	// A block can have more columns than the selected audio mode. v4
+	// processes MIDI and commands on those tracks without starting DMA.
+	// Keep the editor's separate audition channels available.
+	const TXMHeader &h=module->header;
+	if (h.med.midiOnly(chnInf->ins) ||
+	    (classicMED() && h.med.channels && chn>=h.med.channels && chn<h.channum))
+	{
+		chnInf->med.instrument=0;
+		stopSample(chn);
+		return;
+	}
 	if (chnInf->ins && chnInf->ins <= module->header.insnum) {
 		if (module->instr[chnInf->ins-1].samp && chnInf->smp != -1)
 		{
 			chnInf->flags &= ~CHANNEL_FLAGS_UPDATE_IGNORE;
 
 			mp_sint32 i = chnInf->smp;
+
+			bool keepOscillator=false;
+			if (!bNoRestart)
+			{
+				const unsigned previous=chnInf->med.instrument;
+				chnInf->med.instrument = 0;
+				if (module->medBank)
+				{
+					const MEDProgram *prog = module->medBank->find(chnInf->ins,module->smp[i]);
+					if (prog)
+					{
+						// Another note on a pure synth restarts the tables,
+						// but v4 leaves Paula running through the pitch change.
+						keepOscillator=classicMED() && !prog->hybrid && previous==chnInf->ins &&
+						               isChannelPlaying(chn);
+						const unsigned wave=chnInf->med.waveform;
+						chnInf->med.start(chnInf->ins,*prog);
+						if (keepOscillator)
+						{
+							chnInf->med.firstTick=false;
+							chnInf->med.waveform=wave;
+						}
+						// XM preview vibrato is replaced by the live synth.
+						chnInf->avibused = 0;
+					}
+				}
+			}
 
 			// start out with the flags for 16bit sample
 			mp_sint32 flags = ((module->smp[i].type&16)>>4)<<2;
@@ -630,6 +945,18 @@ void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRe
 			if (!bNoRestart)
 				flags |= MP_SAMPLE_RESTART;
 
+			// Report actual triggers, including delayed and retriggered notes.
+			// A sample change that keeps the current position is not a new note.
+			if (noteEvents && !bNoRestart && !isChannelMuted(chn) &&
+			    chnInf->note>0 && chnInf->note<XModule::NOTE_OFF)
+			{
+				unsigned volume=XModule::vol255to64(chnInf->vol) *
+					XModule::vol255to64(chnInf->masterVol) * XModule::vol255to64(mainVolume);
+				noteEvents->push({mp_ubyte(chn),mp_ubyte(chnInf->ins),
+				                  mp_ubyte(chnInf->note),mp_ubyte(volume>>12)});
+			}
+
+			if (keepOscillator) return;
 			if (flags&3)
 			{
 
@@ -640,7 +967,7 @@ void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRe
 				if (!bNoRestart)
 				{
 					playSample(chn,
-							   (mp_sbyte*)module->smp[i].sample,
+							   module->smp[i].handle(),
 							   module->smp[i].samplen,
 							   smpoffs[chn],
 							   0, // sample offset fraction
@@ -656,7 +983,7 @@ void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRe
 					mp_sint32 smpoffsetfrac = smpoffs[chn] ? 0 : getSamplePosFrac(chn);
 
 					playSample(chn,
-							   (mp_sbyte*)module->smp[i].sample,
+							   module->smp[i].handle(),
 							   module->smp[i].samplen,
 							   smpoffset,
 							   smpoffsetfrac, // sample offset fraction
@@ -672,7 +999,7 @@ void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRe
 				// bNoRestart = false means play new sample from beginning or sample offset
 				if (!bNoRestart)
 				{
-					playSample(chn,(mp_sbyte*)module->smp[i].sample,
+					playSample(chn,module->smp[i].handle(),
 							   module->smp[i].samplen,
 							   smpoffs[chn],
 							   0, // sample offset fraction
@@ -687,7 +1014,7 @@ void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRe
 					mp_sint32 smpoffset = smpoffs[chn] ? smpoffs[chn] : getSamplePos(chn);
 					mp_sint32 smpoffsetfrac = smpoffs[chn] ? 0 : getSamplePosFrac(chn);
 
-					playSample(chn,(mp_sbyte*)module->smp[i].sample,
+					playSample(chn,module->smp[i].handle(),
 							   module->smp[i].samplen,
 							   smpoffset,
 							   smpoffsetfrac, // sample offset fraction
@@ -703,6 +1030,59 @@ void PlayerSTD::playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRe
 		{
 			stopSample(chn);
 		}
+	}
+}
+
+mp_uint32 PlayerSTD::referenceFrequency(const TXMSample &sample,const MEDVoice &voice,bool linear)
+{
+	const int note=49+voice.semitones;
+	int period=linear ? getlinperiod(note,sample.relnote,sample.finetune)
+	                  : getlogperiod(note,sample.relnote,sample.finetune);
+	period+=voice.periodOffset;
+	if (period<1) period=1;
+	return linear ? getlinfreq(period<<8) : getlogfreq(period<<8);
+}
+
+void PlayerSTD::advanceMEDVoices()
+{
+	for (int c=0; c<initialNumChannels; ++c)
+	{
+		TModuleChannel &ch = chninfo[c];
+		MEDVoice &voice = ch.med;
+		if (!voice.instrument) continue;
+		if (ch.smp<0 || ch.smp>=module->header.smpnum || (ch.flags&CHANNEL_FLAGS_UPDATE_IGNORE))
+		{
+			voice.instrument=0;
+			continue;
+		}
+		TXMSample &base = module->smp[ch.smp];
+		const MEDProgram *program = module->medBank->find(voice.instrument,base);
+		if (!program) { voice.instrument=0; continue; }
+
+		if (c<numChannels && ticker==attick[c])
+			for (int j=0; j<numEffects; ++j)
+				if (ch.eff[j]==XModule::MEDSynthJump) voice.waveTable.jump(ch.eop[j]);
+
+		const bool trigger = voice.firstTick;
+		unsigned old = voice.waveform;
+		voice.tick(*program,base);
+		// In v4 the synth writes the channel volume register directly.
+		// Applying the instrument's default again attenuates it twice.
+		if (classicMED()) ch.vol=XModule::vol64to255(voice.volume>>2);
+		if (old==voice.waveform) continue;
+		const TXMSample *s = program->wave(base,voice.waveform);
+		if (!s || !s->samplen) continue;
+
+		// Swapping a waveform is not a new note. Keep phase for both
+		// software resampling and the direct Paula DMA backend.
+		int flags = (s->type&3) | ((s->type&16) ? 4 : 0);
+		int end = (flags&3) ? s->loopstart+s->looplen : s->samplen;
+		if (trigger) flags |= MP_SAMPLE_RESTART;
+		else if ((flags&3)==1) flags |= MP_SAMPLE_WAVECHANGE;
+		int offset = trigger ? 0 : getSamplePos(c);
+		if (offset<0 || offset>=end) offset = 0;
+		playSample(c,s->handle(), s->samplen,
+		           offset,trigger ? 0 : getSamplePosFrac(c),true,s->loopstart,end,flags);
 	}
 }
 
@@ -738,6 +1118,7 @@ void PlayerSTD::updatePlayModeFlags()
 			newInsST3Flag = true;
 			oldPTInsChangeFlag = false;
 			break;
+		case PlayMode_OctaMED4:
 		case PlayMode_FastTracker2:
 			newInsPTFlag = false;
 			newInsST3Flag = false;
@@ -799,10 +1180,13 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 		}
 	}
 
+	// OctaMED's STS switch suppresses the first pulse of 1/2/3/5/6/A/D.
+	// Fine slides have separate, single-pulse handlers.
+	const bool slideTick=ticker || module->header.med.slideFirstTick;
 	switch (chnInf->eff[effcnt]) {
 		// portamento up
 		case 0x01:
-			if (ticker) {
+			if (slideTick) {
 				chnInf->per-=chnInf->old[effcnt].portaup*4;
 				handlePeriodUnderflow(chn);
 				chnInf->hasVibrato = false; chnInf->finalVibratoPer = 0;
@@ -811,7 +1195,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 
 		// portamento down
 		case 0x02:
-			if (ticker) {
+			if (slideTick) {
 				chnInf->per+=chnInf->old[effcnt].portadown*4;
 				handlePeriodOverflow(chn);
 				chnInf->hasVibrato = false; chnInf->finalVibratoPer = 0;
@@ -821,7 +1205,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 		// note portamento
 		case 0x03:
 		{
-			if (ticker&&chnInf->destnote) {
+			if (slideTick && chnInf->destnote) {
 				// If this is an XM module we need to store the last portamento operand always in the buffer for the second effect
 				mp_sint32 op = ((module->header.flags & XModule::MODULE_XMPORTANOTEBUFFER)  && numEffects == 2) ? chnInf->old[1].portanote : chnInf->old[effcnt].portanote;
 				if (chnInf->destper>chnInf->per) {
@@ -891,14 +1275,14 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 			}
 
 			mp_sint32 finalper = getfinalperiod(chn,vmp);
-			setFreq(chn,getfreq(chn,finalper,chnInf->freqadjust),finalper);
+			applyPeriod(chn,finalper,chnInf->freqadjust);
 			break;
 		}
 
 		// note porta + volume slide
 		case 0x05:
 		{
-			if (ticker&&chnInf->destnote) {
+			if (slideTick && chnInf->destnote) {
 				// If this is an XM module we need to store the last portamento operand always in the buffer for the second effect
 				mp_sint32 op = (module->header.flags & XModule::MODULE_XMPORTANOTEBUFFER) ? chnInf->old[1].portanote : chnInf->old[effcnt].portanote;
 				if (chnInf->destper>chnInf->per) {
@@ -919,8 +1303,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 
 			// i'm not completely sure about this
 			// that case isn't mentioned mp_sint32 the S3M docs
-			if (!(module->header.flags & XModule::MODULE_OLDS3MVOLSLIDES) &&
-				ticker == 0)
+			if (!slideTick && !(module->header.flags & XModule::MODULE_OLDS3MVOLSLIDES))
 				break;
 
 			if (x) {
@@ -939,13 +1322,14 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 		// vibrato + volume slide
 		case 0x06:
 		{
+			if (!slideTick && (module->header.flags & XModule::MODULE_MEDTIMING)) break;
 			vm = calcVibrato(chnInf, effcnt);
 
-			if (ticker)
+			if (slideTick)
 				chnInf->vibpos[effcnt]+=chnInf->vibspeed[effcnt];
 
 			mp_sint32 finalper = getfinalperiod(chn,chnInf->per+vm);
-			setFreq(chn,getfreq(chn,finalper,chnInf->freqadjust),finalper);
+			applyPeriod(chn,finalper,chnInf->freqadjust);
 
 			x = chnInf->old[effcnt].volslide>>4;
 			y = chnInf->old[effcnt].volslide&0xf;
@@ -954,8 +1338,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 
 			// i'm not completely sure about this
 			// that case isn't mentioned in the S3M docs
-			if (!(module->header.flags & XModule::MODULE_OLDS3MVOLSLIDES) &&
-				ticker == 0)
+			if (!slideTick && !(module->header.flags & XModule::MODULE_OLDS3MVOLSLIDES))
 				break;
 
 			if (x) {
@@ -1016,7 +1399,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 			// see other volume slides as well
 			if (x&&y) y = 0;
 
-			if (ticker) {
+			if (slideTick) {
 				if (x) {
 					chnInf->vol+=x*4;
 
@@ -1293,7 +1676,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 					chnInf->per = getperiod(note,relnote,finetune);
 
 					mp_sint32 finalper = getfinalperiod(chn,chnInf->per);
-					setFreq(chn,getfreq(chn,finalper,chnInf->freqadjust),finalper);
+					applyPeriod(chn,finalper,chnInf->freqadjust);
 				}
 				else
 				{
@@ -1307,7 +1690,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 					nper+=chnInf->per;
 
 					mp_sint32 finalper = getfinalperiod(chn,nper);
-					setFreq(chn,getfreq(chn,finalper,chnInf->freqadjust),finalper);
+					applyPeriod(chn,finalper,chnInf->freqadjust);
 				}
 			}
 			break;
@@ -1347,6 +1730,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 			//if (chnInf->eop[effcnt]) {
 				if (ticker == chnInf->eop[effcnt])
 				{
+					if (midi) midi->release(chn);
 					chnInf->vol=0;
 					chnInf->tremorVol = chnInf->tremoloVol = chnInf->vol;
 					chnInf->hasTremolo = false; chnInf->finalTremoloVol = 0;
@@ -1474,7 +1858,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 				chnInf->vibpos[effcnt]+=chnInf->vibspeed[effcnt];
 
 			mp_sint32 finalper = getfinalperiod(chn,vmp);
-			setFreq(chn,getfreq(chn,finalper,chnInf->freqadjust),finalper);
+			applyPeriod(chn,finalper,chnInf->freqadjust);
 			break;
 		}
 
@@ -1505,6 +1889,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 		case 0x51:
 			if (ticker == chnInf->eop[effcnt])
 			{
+				if (midi) midi->release(chn);
 				if (chnInf->venv.envstruc!=NULL) {
 					if (!(chnInf->venv.envstruc->type&1))
 						chnInf->vol = 0;
@@ -1610,7 +1995,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 				nper+=chnInf->per;
 
 				mp_sint32 finalper = getfinalperiod(chn,nper);
-				setFreq(chn,getfreq(chn,finalper,chnInf->freqadjust),finalper);
+				applyPeriod(chn,finalper,chnInf->freqadjust);
 			}
 			break;
 		}
@@ -1639,8 +2024,23 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 				if (mainVolume<0) mainVolume=0;
 			}
 			break;
-		}
+		} 
 
+		case 0x80: 
+		{
+			mp_sint32 slotsize = (numEffects*2)+2;
+			TXMPattern* pattern = &module->phead[patternIndex];
+
+			mp_sint32 pp = slotsize*chn;
+			mp_ubyte *row = pattern->patternData+
+						 (pattern->channum*slotsize*rowcnt);
+			
+			// remove noteskip meta-effect 
+			row[pp+2+2] = 0;
+			row[pp+2+2+1] = 0;
+
+			break;
+		}	
 	}
 }
 
@@ -1649,6 +2049,9 @@ void PlayerSTD::doEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 effcnt
 	mp_ubyte x,y;
 	mp_sint32 eop=chnInf->eop[effcnt];
 	switch (chnInf->eff[effcnt]) {
+		case 0x30: // E00/E01, also used for MED FF9/FF8
+			if (eop<=1) amigaFilter=eop==0;
+			break;
 		case 0x01 : if (eop) chnInf->old[effcnt].portaup=eop; break;
 		case 0x02 : if (eop) chnInf->old[effcnt].portadown=eop; break;
 		case 0x03 : if (module->header.flags & XModule::MODULE_XMPORTANOTEBUFFER)
@@ -1723,6 +2126,14 @@ void PlayerSTD::doEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 effcnt
 						}
 						break;
 					}
+		case XModule::MEDTempo:
+			if (eop && eop<=0xf0) {
+				setMEDClock(eop);
+				bpm=module->header.medTempo(eop);
+				this->adder=getbpmrate(bpm);
+			}
+			break;
+
 		// set BPM
 		case 0x16 : {
 						if (eop) {
@@ -2241,6 +2652,18 @@ void PlayerSTD::progressRow()
 	mp_ubyte *row = pattern->patternData+
 						 (pattern->channum*slotsize*rowcnt);
 
+	// OctaMED prioritizes 10xx messages over all notes on the same tick.
+	// A sample track can send one even without a MIDI instrument.
+	if (midi && midi->output && module->sendMEDDumps && ticker<tickSpeed) {
+		for (int ch=0;ch<numChannels;++ch) {
+			if (ticker!=attick[ch] || isChannelMuted(ch)) continue;
+			const auto *fx=row+slotsize*ch+2;
+			for (int e=0;e<numEffects;++e,fx+=2)
+				if (fx[0]==MEDEffect::Dump && fx[1]<module->medDumps.size())
+					midi->requestDump(fx[1]);
+		}
+	}
+
 	//for (mp_sint32 chn=0;chn<1;chn++) {
 	for (mp_sint32 chn=0;chn<numChannels;chn++) {
 
@@ -2248,13 +2671,15 @@ void PlayerSTD::progressRow()
 			TModuleChannel *chnInf = &chninfo[chn];
 
 			mp_sint32 pp = slotsize*chn;
-			mp_sint32 note = chnInf->currentnote = row[pp];
+			mp_sint32 note = chnInf->currentnote = module->header.med.playbackNote(row[pp]);
 
 			mp_sint32 i    = row[pp+1];
 
 			bool noteporta = false;
+			bool midiPorta = false;
 			bool notedelay = false;
-
+			bool noteskip  = false;
+			
 			mp_sint32 oldIns = chnInf->ins;
 			mp_sint32 oldSmp = chnInf->smp;
 
@@ -2263,12 +2688,16 @@ void PlayerSTD::progressRow()
 			for (effcnt = 0; effcnt < numEffects; effcnt++) {
 				chnInf->eff[effcnt] = row[(pp+2)+(effcnt*2)];
 				chnInf->eop[effcnt] = row[(pp+2)+(effcnt*2+1)];
+				if (chnInf->eff[effcnt]==MEDEffect::Preset && midi && !isChannelMuted(chn))
+					midi->changePreset(chn,i,chnInf->eop[effcnt]);
+				MEDEffect::sample(chnInf->eff[effcnt],chnInf->eop[effcnt]);
 				switch (chnInf->eff[effcnt])
 				{
 					// We need to know if we process the note as new note or or portamento destination period
 					case 0x03:
 					case 0x05:
 						noteporta = true;
+						if (!MEDEffect::stored(row[pp+2+effcnt*2])) midiPorta=true;
 						break;
 					// XM key off at tick with tick operand == 0 is like normal key off
 					case 0x14:
@@ -2288,9 +2717,21 @@ void PlayerSTD::progressRow()
 								note = chnInf->lastnoportanote;
 						}
 						break;
-				}
+					case 0x80:
+						noteskip = true;
+						break;
+				}				
 			}
 
+			if (noteskip) {
+				// do not process anymore of this note
+				continue;
+			}
+			
+			// Remember MIDI instruments even for slots without a mapped sample.
+			// This is the delayed row dispatch, not the pattern read-ahead.
+			const int midiIns=i;
+			const int midiNote=note;
 			// Check new instrument settings only if valid note or no note at all
 			if (i && note <= XModule::NOTE_LAST) {
 				// valid sample?
@@ -2321,7 +2762,7 @@ void PlayerSTD::progressRow()
 				if (i <= module->header.insnum && n && n <= 120)
 				{
 					mp_sint32 s = module->instr[i-1].snum[n-1];
-					if (module->smp[s].sample)
+					if (s>=0 && s<module->header.smpnum && module->smp[s].sample)
 						invalidIns = false;
 				}
 				// invalid sample
@@ -2515,6 +2956,8 @@ void PlayerSTD::progressRow()
 			// S3M style keyoff:
 			// sample is stopped
 			if (note == XModule::NOTE_CUT) {
+				if (chnInf->med.instrument) chnInf->venv.envstruc=NULL;
+				chnInf->med.instrument=0;
 				note=0;
 				if (chnInf->venv.envstruc!=NULL) {
 					if (!(chnInf->venv.envstruc->type&1))
@@ -2533,6 +2976,8 @@ void PlayerSTD::progressRow()
 			// XM style keyoff:
 			// volume is set to zero
 			else if (note == XModule::NOTE_OFF) {
+				if (chnInf->med.instrument) chnInf->venv.envstruc=NULL;
+				chnInf->med.instrument=0;
 				note=0;
 				// no envelope or no volume envelope
 				if (chnInf->venv.envstruc!=NULL) {
@@ -2568,6 +3013,18 @@ void PlayerSTD::progressRow()
 				doEffect(chn, chnInf, effcnt);
 			} // for
 
+			// MED 03 and 05 are pitch bend and controller selection on MIDI.
+			// Only the sample side treats these commands as portamento.
+			if (midi && midi->output && (!noteporta || !midiPorta)) {
+				const bool med=module->header.flags & XModule::MODULE_MEDTIMING;
+				const bool mapped=chnInf->ins && chnInf->smp>=0 && (!midiIns || midiIns==chnInf->ins);
+				unsigned level=mapped ? chnInf->vol : MidiStream::InstrumentLevel;
+				if (med) {
+					for (int e=0;e<numEffects;++e)
+						if (chnInf->eff[e]==0x0c) level=chnInf->eop[e];
+				}
+				midi->note(chn,module->header.med.midi,midiIns,midiNote,level,isChannelMuted(chn),med);
+			}
 			if (note)
 			{
 				if (note <= XModule::NOTE_OFF)
@@ -2588,6 +3045,16 @@ void PlayerSTD::progressRow()
 
 		}
 
+		if (midi && midi->output && ticker>=attick[chn] && !isChannelMuted(chn)) {
+			const mp_ubyte *fx=row+slotsize*chn+2;
+			for (int e=0;e<numEffects;++e,fx+=2) {
+				unsigned cmd=fx[0];
+				if (MEDEffect::stored(cmd)) cmd-=MEDEffect::Base;
+				else if (cmd==XModule::MEDSynthJump) cmd=0x0e;
+				else continue;
+				midi->medEffect(chn,module->header.med.midi,cmd,fx[1],ticker==attick[chn]);
+			}
+		}
 	}
 
 }
@@ -2611,7 +3078,7 @@ void PlayerSTD::update()
 
 		if ((chnInf->per)&&(!dfs)) {
 			mp_sint32 finalper = getfinalperiod(c,chnInf->hasVibrato ? chnInf->finalVibratoPer : chnInf->per);
-			setFreq(c,getfreq(c,finalper,chnInf->freqadjust),finalper);
+			applyPeriod(c,finalper,chnInf->freqadjust);
 		}
 
 		if (!dvs)
@@ -2723,7 +3190,7 @@ void PlayerSTD::updateBPMIndependent()
 
 				if ((chnInf->per)&&(!dfs)) {
 					mp_sint32 finalper = getfinalperiod(c,chnInf->per);
-					setFreq(c,getfreq(c,finalper,chnInf->freqadjust),finalper);
+					applyPeriod(c,finalper,chnInf->freqadjust);
 				}
 			}
 		}
@@ -2741,7 +3208,7 @@ void PlayerSTD::updateBPMIndependent()
 				prenvelope(c,&chnInf->vibenv,chnInf->keyon);
 				if ((chnInf->per)&&(!dfs)) {
 					mp_sint32 finalper = getfinalperiod(c,chnInf->per);
-					setFreq(c,getfreq(c,finalper,chnInf->freqadjust),finalper);
+					applyPeriod(c,finalper,chnInf->freqadjust);
 				}
 			}
 		}
@@ -2827,7 +3294,7 @@ void PlayerSTD::tickhandler()
 
 			// Keep track of visited rows
 			mp_sint32 absolutePos = poscnt*256+rowcnt;
-			if (isRowVisited(absolutePos) && !repeat)
+			if (isRowVisited(absolutePos) && !repeat && !rowLoop.remaining)
 			{
 				// pattern loop active?
 				bool b = false;
@@ -2875,10 +3342,10 @@ void PlayerSTD::tickhandler()
 					chninfo[c].eff[effcnt] = 0;
 					chninfo[c].eop[effcnt] = 0;
 
-					if (slot[2+(effcnt*2)] == 0x04) chninfo[c].flags |= CHANNEL_FLAGS_DFS;
+					if (slot[2+(effcnt*2)] == 0x04 || slot[2+(effcnt*2)] == MEDEffect::Base+4) chninfo[c].flags |= CHANNEL_FLAGS_DFS;
 					else if (slot[2+(effcnt*2)] == 0x4A) chninfo[c].flags |= CHANNEL_FLAGS_DFS;
 					else if (slot[2+(effcnt*2)] == 0x06) chninfo[c].flags |= CHANNEL_FLAGS_DFS;
-					else if (slot[2+(effcnt*2)] == 0x20) chninfo[c].flags |= CHANNEL_FLAGS_DFS; // normal arpeggio
+					else if (slot[2+(effcnt*2)] == 0x20 || slot[2+(effcnt*2)] == MEDEffect::Base) chninfo[c].flags |= CHANNEL_FLAGS_DFS; // normal arpeggio
 					else if (slot[2+(effcnt*2)] == 0x56) chninfo[c].flags |= CHANNEL_FLAGS_DFS; // oktalyzer arpeggio I
 					else if (slot[2+(effcnt*2)] == 0x57) chninfo[c].flags |= CHANNEL_FLAGS_DFS; // oktalyzer arpeggio II
 					else if (slot[2+(effcnt*2)] == 0x58) chninfo[c].flags |= CHANNEL_FLAGS_DFS; // oktalyzer arpeggio III
@@ -2910,6 +3377,7 @@ void PlayerSTD::tickhandler()
 
 		progressRow();
 
+		if (module->medBank) advanceMEDVoices();
 		doTickeffects();
 
 		ticker++;
@@ -2932,6 +3400,20 @@ void PlayerSTD::tickhandler()
 			{
 				BPMCounter = adder = 0;
 				return;
+			}
+
+			// Wrap at the last tick of the row. Restarting the player
+			// from a UI timer here would drop pending external clocks.
+			if (rowLoop.remaining && !--rowLoop.remaining && patternIndexToPlay==-1 &&
+			    rowLoop.order<module->header.ordnum &&
+			    rowLoop.row<module->phead[module->header.ord[rowLoop.order]].rows) {
+				rowLoop.remaining=rowLoop.length;
+				startNextRow=-1;
+				setNewPosition(rowLoop.order);
+				patternIndex=module->header.ord[poscnt];
+				rowcnt=rowLoop.row;
+				RESET_ALL_LOOPING
+				goto nextrow;
 			}
 
 			if (patternIndexToPlay == -1)
@@ -3057,6 +3539,7 @@ nextrow:
 
 void PlayerSTD::halt()
 {
+	if (midi) midi->stop();
 	halted = true;
 	BPMCounter = adder = 0;
 	if (resetOnStopFlag)
@@ -3083,7 +3566,18 @@ void PlayerSTD::playNote(mp_ubyte chn, mp_sint32 note, mp_sint32 i, mp_sint32 vo
 	if (!i)
 		return;
 
-	//stopSample(chn);
+	const auto &h=module->header;
+	if (midi) {
+		const unsigned level=vol<0 ? MidiStream::InstrumentLevel : unsigned(vol);
+		midi->note(chn,h.med.midi,i,note,level,isChannelMuted(chn),h.flags & XModule::MODULE_MEDTIMING);
+	}
+	// A keyboard preview can reuse a voice that was playing PCM or a
+	// live synth. Silence it before sample lookup, even with no MIDI port.
+	if (h.med.midiOnly(i)) {
+		chninfo[chn].med.instrument=0;
+		stopSample(chn);
+		return;
+	}
 
 	smpoffs[chn] = 0;
 

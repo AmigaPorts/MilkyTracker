@@ -46,6 +46,10 @@
  *
  */
 #include "MilkyPlay.h"
+#include "MEDEffect.h"
+#include "PlayerSTD.h"
+#include <algorithm>
+#include <new>
 
 #ifdef VERBOSE
 	#include "stdio.h"
@@ -88,7 +92,7 @@ struct TWorkBuffers
 	}
 };
 
-static void convertEffect(mp_ubyte effIn, mp_ubyte opIn, mp_ubyte& effOut, mp_ubyte& opOut, mp_sint32 curChan, TWorkBuffers& workBuffers, bool convertITTempoSlides)
+static void convertEffect(mp_ubyte effIn, mp_ubyte opIn, mp_ubyte& effOut, mp_ubyte& opOut, mp_sint32 curChan, TWorkBuffers& workBuffers, const XModule *module)
 {
 	mp_ubyte* lastArpeggio = workBuffers.lastArpeggio;
 	mp_ubyte* lastVolSlide = workBuffers.lastVolSlide;
@@ -97,6 +101,15 @@ static void convertEffect(mp_ubyte effIn, mp_ubyte opIn, mp_ubyte& effOut, mp_ub
 	mp_ubyte* lastTempoSlide = workBuffers.lastTempoSlide;
 
 	effOut = opOut = 0;
+
+	if (MEDEffect::stored(effIn)) MEDEffect::sample(effIn,opIn);
+
+	// Only the exported XM has to fit an absolute tempo in F20..FFF.
+	if (effIn==XModule::MEDTempo && module)
+	{
+		effIn=0x16;
+		opIn=module->header.medXMTempo(opIn);
+	}
 
 	// Protracker commands
 	if (effIn > 0 && effIn <= 0x11)
@@ -177,7 +190,7 @@ static void convertEffect(mp_ubyte effIn, mp_ubyte opIn, mp_ubyte& effOut, mp_ub
 				opOut = opIn;
 			}
 		}
-		else if (convertITTempoSlides)
+		else if (module && module->getType()==XModule::ModuleType_IT)
 		{
 			if (opIn) lastTempoSlide[curChan] = opIn;
 
@@ -691,7 +704,7 @@ static void convertEffects(mp_ubyte* srcSlot,
 						   mp_ubyte* effectBuffer,
 						   mp_sint32& numEffectsInBuffer,
 						   mp_ubyte* swapBuffer,
-						   bool convertITTempoSlides)
+						   const XModule *module)
 {
 	mp_sint32 i;
 
@@ -700,7 +713,7 @@ static void convertEffects(mp_ubyte* srcSlot,
 	{
 		volume = 0;
 
-		convertEffect(srcSlot[2], srcSlot[3], eff, op, curChan, workBuffers, convertITTempoSlides);
+		convertEffect(srcSlot[2], srcSlot[3], eff, op, curChan, workBuffers, module);
 	}
 	else if (numEffects >= 2)
 	{
@@ -713,7 +726,7 @@ static void convertEffects(mp_ubyte* srcSlot,
 		for (i = 0; i < oldNum; i++)
 		{
 			effects[i*2] = effects[i*2+1] = 0;
-			convertEffect(srcSlot[2+i*2], srcSlot[2+i*2+1], effects[i*2], effects[i*2+1], curChan, workBuffers, convertITTempoSlides);
+			convertEffect(srcSlot[2+i*2], srcSlot[2+i*2+1], effects[i*2], effects[i*2+1], curChan, workBuffers, module);
 		}
 		// Append replacable effects which are left from other columns
 		for (i = 0; i < numEffectsInBuffer; i++)
@@ -1040,7 +1053,6 @@ static void fillWorkBuffers(const XModule* module, mp_uint32 orderListIndex, TWo
 static mp_sint32 convertPattern(const XModule* module, const TXMPattern* srcPattern, mp_ubyte* dstPattern, mp_sint32 numChannels, TWorkBuffers& workBuffers, bool verbose)
 {
 
-	bool convertITTempoSlides = module ? (module->getType() == XModule::ModuleType_IT) : false;
 	bool newInsPTFlag = module ? ((module->header.flags & XModule::MODULE_PTNEWINSTRUMENT) != 0) : false;
 	bool newInsST3Flag = module ? ((module->header.flags & XModule::MODULE_ST3NEWINSTRUMENT) != 0) : false;
 
@@ -1082,12 +1094,15 @@ static mp_sint32 convertPattern(const XModule* module, const TXMPattern* srcPatt
 	newInsPTFlag = false;
 #endif
 
-	mp_ubyte* effectBuffer = new mp_ubyte[srcPattern->rows * numChannels * srcPattern->effnum];
-	mp_ubyte* swapBuffer = new mp_ubyte[srcPattern->rows * numChannels * srcPattern->effnum];
-	mp_sint32 numEffectsInBuffer = 0;
+	// Each queued command needs both bytes and may only move to a
+	// different channel on the same row.
+	const unsigned bytes = 2 * numChannels * srcPattern->effnum;
+	mp_ubyte* effectBuffer = new mp_ubyte[bytes];
+	mp_ubyte* swapBuffer = new mp_ubyte[bytes];
 
 	for (mp_sint32 rows = 0; rows < srcPattern->rows; rows++)
 	{
+		mp_sint32 numEffectsInBuffer = 0;
 		bool correctPLMFarJump				= false;
 		mp_uint32 correctPLMFarJumpChannel	= 0;
 		mp_sint32 PLMFarJumpPos				= 0;
@@ -1138,7 +1153,7 @@ static mp_sint32 convertPattern(const XModule* module, const TXMPattern* srcPatt
 							   effectBuffer,
 							   numEffectsInBuffer,
 							   swapBuffer,
-							   convertITTempoSlides);
+							   module);
 
 				// try to find workaround for PLM far-jump
 				if (module && module->getType() == XModule::ModuleType_PLM && dstSlot[3] == 0x0B)
@@ -1316,7 +1331,7 @@ mp_sint32 packPattern(const mp_ubyte* pattern, mp_ubyte* outputPattern, mp_sint3
             }
             else
 			{
-				memcpy(outputPattern+j,const_cast<mp_ubyte*>(pattern+z),5);
+				memcpy(outputPattern+j,pattern+z,5);
 				j+=5;
             }
 
@@ -1347,9 +1362,147 @@ static void sort(mp_sword* array,mp_sint32 l, mp_sint32 r)
 	if (i<r) sort(array,i,r);
 }
 
-mp_sint32 XModule::saveExtendedModule(const SYSCHAR* fileName, bool isMagic, const char* trackerString/* = NULL*/)
+namespace {
+// Render one reference C-4 at the song's initial tempo. Reuse the live table
+// interpreter and period arithmetic. XM transposes this recording as PCM.
+class MEDRender
+{
+	enum { rate=2*8363, capacity=8*rate };
+	std::unique_ptr<mp_sword[]> pcm;
+	TXMSample result;
+	int source;
+
+	static bool sameCursor(const MEDVoice::Cursor &a,const MEDVoice::Cursor &b)
+	{
+		return a.pc==b.pc && a.speed==b.speed && a.remaining==b.remaining && a.wait==b.wait;
+	}
+
+	static bool sameState(const MEDVoice &a,const MEDVoice &b)
+	{
+		return sameCursor(a.volumeTable,b.volumeTable) && sameCursor(a.waveTable,b.waveTable) &&
+		       a.waveform==b.waveform && a.hold==b.hold && a.volume==b.volume &&
+		       a.envelope==b.envelope && a.envPosition==b.envPosition && a.loopEnvelope==b.loopEnvelope &&
+		       a.vibratoWave==b.vibratoWave && a.vibratoSpeed==b.vibratoSpeed &&
+		       a.vibratoDepth==b.vibratoDepth && a.phase==b.phase &&
+		       a.arpStart==b.arpStart && a.arpLength==b.arpLength && a.arpPosition==b.arpPosition &&
+		       a.semitones==b.semitones && a.volumeStep==b.volumeStep && a.pitchStep==b.pitchStep &&
+		       a.slide==b.slide && a.periodOffset==b.periodOffset;
+	}
+
+public:
+	MEDRender() : source(-1) {}
+	bool allocate()
+	{
+		pcm.reset(new(std::nothrow) mp_sword[capacity]);
+		return pcm.get()!=NULL;
+	}
+
+	TXMSample &sample(XModule &m,int i) { return i==source ? result : m.smp[i]; }
+	void prepare(XModule &m,int index)
+	{
+		source=-1;
+		if (!pcm) return;
+		int n=m.instr[index].snum[0];
+		if (n<0 || n>=m.header.smpnum) return;
+		const TXMSample &base=m.smp[n];
+		const MEDProgram *program=m.medBank->find(index+1,base);
+		if (!program) return;
+		source=n;
+		result=base;
+		result.type=16;
+		result.relnote=12;
+		result.freqadjust=result.finetune=0;
+		result.venvnum=result.vibdepth=result.vibrate=result.vibsweep=result.vibtype=0;
+		result.sample=reinterpret_cast<mp_sbyte *>(pcm.get());
+		result.loopstart=result.looplen=result.samplen=0;
+
+		MEDVoice voice, checkpoint={};
+		voice.start(index+1,*program);
+		unsigned pos=0, fraction=0, anchor=0, anchorPos=0;
+		bool reverse=false, anchorReverse=false;
+		const unsigned bpm=m.header.speed ? m.header.speed : 125;
+		const TXMSample *wave=NULL;
+		// Compare against exponentially spaced checkpoints. This detects a
+		// repeating program without storing hundreds of voices on a 68k.
+		for (unsigned tick=1;result.samplen<capacity;++tick)
+		{
+			voice.tick(*program,base);
+			const TXMSample *next=program->wave(base,voice.waveform);
+			if (!next || !next->samplen) break;
+			const unsigned end=(next->type&3) ? next->loopstart+next->looplen : next->samplen;
+			if (next!=wave)
+			{
+				if (pos>=end) pos=0;
+				reverse=false;
+				wave=next;
+			}
+			const unsigned hz=PlayerSTD::referenceFrequency(base,voice,m.header.freqtab&1);
+			const unsigned increment=mp_uint32((mp_int64(hz)<<16)/rate);
+			if (tick>1 && sameState(voice,checkpoint) && reverse==anchorReverse &&
+			    wave->looplen && (wave->type&3) && anchorPos>=wave->loopstart && pos>=wave->loopstart)
+			{
+				// Trim the end to the same waveform phase. Do not lose a
+				// whole program step for long hybrid PCM loops.
+				unsigned delta=(pos+wave->looplen-anchorPos)%wave->looplen;
+				if (reverse && delta) delta=wave->looplen-delta;
+				unsigned trim=increment ? unsigned(((mp_int64(delta)<<16)+increment/2)/increment) : 0;
+				if (trim<result.samplen-anchor && trim<=rate/100 && result.samplen-anchor-trim>=4)
+				{
+					result.samplen-=trim;
+					result.loopstart=anchor;
+					result.looplen=result.samplen-anchor;
+					result.type|=1;
+					break;
+				}
+			}
+			if (!(tick&(tick-1)))
+			{
+				checkpoint=voice;
+				anchor=result.samplen;
+				anchorPos=pos;
+				anchorReverse=reverse;
+			}
+			const unsigned limit=std::min<unsigned>(capacity,(tick*rate*5u)/(2*bpm));
+			while (result.samplen<limit)
+			{
+				int v=0;
+				if (pos<end)
+				{
+					v=(wave->type&16) ? reinterpret_cast<const mp_sword *>(wave->sample)[pos] : wave->sample[pos]*256;
+					fraction+=increment;
+					unsigned advance=fraction>>16;
+					fraction&=0xffff;
+					if (!(wave->type&3) || !wave->looplen) pos+=advance;
+					else if (!reverse && pos+advance<end) pos+=advance;
+					else if ((wave->type&3)==1) pos=wave->loopstart+(pos+advance-end)%wave->looplen;
+					else
+					{
+						const unsigned period=wave->looplen*2;
+						unsigned phase=reverse ? period-1-(pos-wave->loopstart) : pos-wave->loopstart;
+						phase=(phase+advance)%period;
+						reverse=phase>=wave->looplen;
+						pos=wave->loopstart+(reverse ? period-1-phase : phase);
+					}
+				}
+				pcm[result.samplen++]=mp_sword((v*int(voice.volume))/256);
+			}
+		}
+		if (!result.looplen)
+		{
+			while (result.samplen>1 && !pcm[result.samplen-1]) --result.samplen;
+			if (result.samplen==capacity)
+				for (int i=0;i<128;++i) pcm[capacity-1-i]=pcm[capacity-1-i]*i/128;
+		}
+	}
+};
+}
+
+mp_sint32 XModule::saveExtendedModule(const SYSCHAR* fileName, bool isMagic, const char* trackerString)
 {
 	mp_sint32 i,j,k,l;
+
+	MEDRender render;
+	if (medBank && !isMagic && !render.allocate()) return MP_OUT_OF_MEMORY;
 
 	TWorkBuffers workBuffers;
 	workBuffers.bpm = header.speed;
@@ -1357,10 +1510,15 @@ mp_sint32 XModule::saveExtendedModule(const SYSCHAR* fileName, bool isMagic, con
 
 	// ------ prerequisites ---------------------------------
 
-	// step one, find last used pattern
 	mp_sint32 patNum = getNumUsedPatterns();
 	if (!patNum)
 		patNum++;
+
+	// A MED block can be 3200 rows long. Refuse an incompatible XM
+	// before opening the destination or overflowing the packed length.
+	if (type==ModuleType_MED)
+		for (i=0;i<patNum;++i)
+			if (phead[i].rows>256) return MP_UNSUPPORTED;
 
 	// step two, find last used instrument
 	mp_sint32 insNum = getNumUsedInstruments();
@@ -1530,7 +1688,7 @@ mp_sint32 XModule::saveExtendedModule(const SYSCHAR* fileName, bool isMagic, con
 				mp_sint32 numUsedSamples = 0;
 
 #ifdef MILKYTRACKER
-				if ((type == ModuleType_XM || type == ModuleType_TMM) && header.smpnum == header.insnum*16)
+				if ((type == ModuleType_XM || type == ModuleType_TMM || type == ModuleType_MED) && header.smpnum == header.insnum*16)
 				{
 					// save all samples within an instrument rather than the
 					// used ones (referenced by note mapping)
@@ -1619,6 +1777,7 @@ mp_sint32 XModule::saveExtendedModule(const SYSCHAR* fileName, bool isMagic, con
 					continue;
 
 				f.writeDword(40);
+				render.prepare(*this,i);
 
 				mp_ubyte nbu[96];
 
@@ -1641,11 +1800,12 @@ mp_sint32 XModule::saveExtendedModule(const SYSCHAR* fileName, bool isMagic, con
 
 				for (j = 0; j < numUsedSamples; j++)
 				{
-					if (smp[usedSamples[j]].venvnum && venvIndex == -1)
-						venvIndex = smp[usedSamples[j]].venvnum - 1;
+					const TXMSample &sample=render.sample(*this,usedSamples[j]);
+					if (sample.venvnum && venvIndex == -1)
+						venvIndex = sample.venvnum - 1;
 
-					if (smp[usedSamples[j]].penvnum && penvIndex == -1)
-						penvIndex = smp[usedSamples[j]].penvnum - 1;
+					if (sample.penvnum && penvIndex == -1)
+						penvIndex = sample.penvnum - 1;
 
 				}
 
@@ -1745,17 +1905,17 @@ mp_sint32 XModule::saveExtendedModule(const SYSCHAR* fileName, bool isMagic, con
 				// will probably not work for exported .MDL songs.
 				// solution might be to create one instrument for each
 				// sample and remap instrument field in the patterns
-				l = usedSamples[0];
+				const TXMSample &first=render.sample(*this,usedSamples[0]);
 
-				f.writeByte(smp[l].vibtype); // vibrato type
-				f.writeByte(smp[l].vibsweep); // vibrato sweep
-				f.writeByte(smp[l].vibdepth>>1); // vibrato depth
-				f.writeByte(smp[l].vibrate); // vibrato rate
+				f.writeByte(first.vibtype); // vibrato type
+				f.writeByte(first.vibsweep); // vibrato sweep
+				f.writeByte(first.vibdepth>>1); // vibrato depth
+				f.writeByte(first.vibrate); // vibrato rate
 
 				if (instr[i].flags & TXMInstrument::IF_ITFADEOUT)
 					f.writeWord(instr[i].volfade>>1); // volume fadeout
 				else
-					f.writeWord(smp[l].volfade>>1); // volume fadeout
+					f.writeWord(first.volfade>>1); // volume fadeout
 
 				f.writeWord(0); // reserved
 
@@ -1766,23 +1926,24 @@ mp_sint32 XModule::saveExtendedModule(const SYSCHAR* fileName, bool isMagic, con
 				// write sample data
 				for (j = 0; j < numUsedSamples; j++)
 				{
-					k = usedSamples[j];
+					TXMSample &sample=render.sample(*this,usedSamples[j]);
 
-					f.writeDword((smp[k].type&16) ? smp[k].samplen <<1 : smp[k].samplen);
-					f.writeDword((smp[k].type&16) ? smp[k].loopstart << 1 : smp[k].loopstart);
-					f.writeDword((smp[k].type&16) ? smp[k].looplen << 1 : smp[k].looplen);
+					f.writeDword((sample.type&16) ? sample.samplen <<1 : sample.samplen);
+					f.writeDword((sample.type&16) ? sample.loopstart << 1 : sample.loopstart);
+					f.writeDword((sample.type&16) ? sample.looplen << 1 : sample.looplen);
 
-					mp_sint32 relnote = smp[k].relnote - workBuffers.noteRangeRemapper[i] + header.relnote;
+					mp_sint32 relnote = sample.relnote - workBuffers.noteRangeRemapper[i] + header.relnote;
+					relnote+=header.med.playTranspose;
 					if (relnote<-96) relnote = -96;
 					if (relnote>95) relnote = 95;
 
-					mp_sint32 finetune = smp[k].finetune;
+					mp_sint32 finetune = sample.finetune;
 
 					// make some ULT linear finetune to finetune & relative note num approximation
-					if (smp[k].freqadjust != 0)
+					if (sample.freqadjust != 0)
 					{
 						mp_sint32 c4spd = getc4spd(relnote,finetune);
-						c4spd+=((c4spd*smp[k].freqadjust)/32768);
+						c4spd+=((c4spd*sample.freqadjust)/32768);
 
 						mp_sbyte rn,ft;
 						convertc4spd(c4spd, &ft, &rn);
@@ -1790,68 +1951,68 @@ mp_sint32 XModule::saveExtendedModule(const SYSCHAR* fileName, bool isMagic, con
 						relnote = rn;
 					}
 
-					f.writeByte(smp[k].vol*64/255);
+					f.writeByte(sample.vol*64/255);
 					f.writeByte((mp_sbyte)finetune);
 
-					mp_ubyte type = smp[k].type;
+					mp_ubyte type = sample.type;
 					// Only alowed bits 0,1 and 3
 					type &= 3+16;
 					// Bits 0 and 1 are not allowed to be set at the same time
 					if ((type & 3) == 3) type &= ~1;
 
 					f.writeByte(type);
-					f.writeByte((smp[k].flags & 2) ? smp[k].pan : 0x80);
+					f.writeByte((sample.flags & 2) ? sample.pan : 0x80);
 
 					f.writeByte((mp_sbyte)relnote);
 					f.writeByte(0);
 
-					f.write(smp[k].name, 1, 22);
+					f.write(sample.name, 1, 22);
 				}
 
 				if(!isMagic || !instr[i].tmm.type) { // @ADPCM!
 					for (j = 0; j < numUsedSamples; j++)
 					{
-						k = usedSamples[j];
+						TXMSample &sample=render.sample(*this,usedSamples[j]);
 
-						if (!smp[k].sample)
+						if (!sample.sample)
 							continue;
 
-						if (smp[k].type & 16)
+						if (sample.type & 16)
 						{
-							mp_sword* packedSampleData = new mp_sword[smp[k].samplen];
+							mp_sword* packedSampleData = new mp_sword[sample.samplen];
 
 							mp_sword b1,b2,b3;
 
 							b1=0;
-							for (mp_uint32 j = 0; j < smp[k].samplen; j++)
+							for (mp_uint32 j = 0; j < sample.samplen; j++)
 							{
-								b3 = smp[k].getSampleValue(j);
+								b3 = sample.getSampleValue(j);
 								b2 = b3-b1;
 								packedSampleData[j] = b2;
 								b1 = b3;
 							}
 
-							f.writeWords((mp_uword*)packedSampleData, smp[k].samplen);
+							f.writeWords((mp_uword*)packedSampleData, sample.samplen);
 
 							delete[] packedSampleData;
 
 						}
 						else
 						{
-							mp_sbyte* packedSampleData = new mp_sbyte[smp[k].samplen];
+							mp_sbyte* packedSampleData = new mp_sbyte[sample.samplen];
 
 							mp_sbyte b1,b2,b3;
 
 							b1=0;
-							for (mp_uint32 j = 0; j < smp[k].samplen; j++)
+							for (mp_uint32 j = 0; j < sample.samplen; j++)
 							{
-								b3 = smp[k].getSampleValue(j);
+								b3 = sample.getSampleValue(j);
 								b2 = b3-b1;
 								packedSampleData[j] = b2;
 								b1 = b3;
 							}
 
-							f.write(packedSampleData, 1, smp[k].samplen);
+							f.write(packedSampleData, 1, sample.samplen);
 
 							delete[] packedSampleData;
 						}
@@ -2128,7 +2289,7 @@ unused:
 
 					mp_sint32 period = 0;
 
-					mp_ubyte note = srcPattern[srcIndex];
+					mp_ubyte note = header.med.playbackNote(srcPattern[srcIndex]);
 
 					//note = r+24+1;
 
@@ -2152,7 +2313,7 @@ unused:
 					// First convert volume command to PT compatible effect again :)
 					XModule::convertXMVolumeEffects(srcPattern[srcIndex+2], eff, op);
 					mp_ubyte tmpEff = eff, tmpOp = op;
-					convertEffect(tmpEff, tmpOp, eff, op, c, workBuffers, getType() == XModule::ModuleType_IT);
+					convertEffect(tmpEff, tmpOp, eff, op, c, workBuffers, this);
 
 					// Having an effect? Overwrite what we already have...
 					if (srcPattern[srcIndex+3] || srcPattern[srcIndex+4])
@@ -2338,6 +2499,7 @@ bool TXMPattern::loadExtendedPattern(const SYSCHAR* fileName)
 	this->rows = rows;
 	this->channum = 32;
 	this->effnum = 2;
+	this->medPages = 0;
 
 	patternData = new mp_ubyte[rows*channum*(effnum*2+2)];
 

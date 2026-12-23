@@ -29,7 +29,17 @@
  */
 
 #include "PlayerController.h"
+#include "MidiStream.h"
+#include "NoteEvents.h"
+#ifdef MILKY_LINK
+#include "TrackerLink.h"
+#endif
 #include "PlayerMaster.h"
+#ifdef MILKY_CAMD
+#include "amiga/AmigaMIDI.h"
+#elif defined(MILKY_DESKTOP_MIDI)
+#include "DesktopMIDI.h"
+#endif
 #include "MilkyPlay.h"
 #include "ResamplerMacros.h"
 #include "PPSystem.h"
@@ -38,16 +48,55 @@
 
 class PlayerStatusTracker : public PlayerSTD::StatusEventListener
 {
+#ifdef MILKY_LINK
+	SongGrid::Position nextLoop;
+	std::atomic<unsigned> loopPending{0};
+#endif
 public:
+#ifdef MILKY_LINK
+	bool queueLoop(const SongGrid::Position &loop)
+	{
+		if (loopPending.load(std::memory_order_acquire)) return false;
+		nextLoop=loop;
+		loopPending.store(1,std::memory_order_release);
+		return true;
+	}
+	void clearLoop() { loopPending.store(0); }
+#endif
 	PlayerStatusTracker(PlayerController& playerController) :
 		playerController(playerController)
 	{
 		clearUpdateCommandBuff();
 	}
 
+#ifdef MILKY_CAMD
+	AuditionChannels::MidiKeys midiKeys;
+#endif
+	pp_uint32 auditionGeneration=0;
+	// Called with the player stopped or locked. Never replay a queued
+	// audition or apply an old key release across a transport restart.
+	void resetAudition()
+	{
+		++auditionGeneration;
+#ifdef MILKY_CAMD
+		midiKeys.clear();
+#endif
+		for (mp_sint32 i=rbReadIndex;i<rbWriteIndex;i++) {
+			auto &command=updateCommandBuff[i & (UPDATEBUFFSIZE-1)];
+			if (command.code==UpdateCommandCodeNote)
+				command.code=UpdateCommandCodeInvalid;
+		}
+	}
+
 	// this is being called from the player callback in a serialized fashion
 	virtual void playerTickStarted(PlayerSTD& player, XModule& module)
 	{
+#ifdef MILKY_LINK
+		if (loopPending.load(std::memory_order_acquire)) {
+			player.setRowLoop(nextLoop.order,nextLoop.row,nextLoop.length);
+			loopPending.store(0,std::memory_order_release);
+		}
+#endif
 		while (rbReadIndex < rbWriteIndex)
 		{
 			mp_sint32 idx = rbReadIndex & (UPDATEBUFFSIZE-1);
@@ -56,6 +105,14 @@ public:
 			// i.e. keyboard playback
 			switch (updateCommandBuff[idx].code)
 			{
+				case UpdateCommandCodeMainVolume:
+					player.setSongMainVolume((mp_ubyte)module.header.mainvol);
+					break;
+
+				case UpdateCommandCodeTrackVolume:
+					player.resetTrackVolume(updateCommandBuff[idx].data[0]);
+					break;
+
 				case UpdateCommandCodeNote:
 				{
 					UpdateCommandNote* command = reinterpret_cast<UpdateCommandNote*>(&updateCommandBuff[idx]);
@@ -77,7 +134,7 @@ public:
 					if (smp)
 					{
 						playSampleInternal(player, command->channel, smp, command->currentSamplePlayNote,
-										   command->rangeStart,  command->rangeEnd);
+										   command->rangeStart, command->rangeEnd, command->paulaPeriod);
 						command->smp = NULL;
 					}
 
@@ -92,6 +149,16 @@ public:
 	virtual void patternEndReached(PlayerSTD& player, XModule& module, mp_sint32& newOrderIndex)
 	{
 		handleQueuedPositions(player, newOrderIndex);
+	}
+
+	void queueVolumeUpdate(mp_sint32 channel)
+	{
+		// Read the current document on the player thread, like a restart.
+		// No mixer suspension or stale volume value across a song change.
+		UpdateCommand& command = updateCommandBuff[rbWriteIndex & (UPDATEBUFFSIZE-1)];
+		command.data[0] = channel;
+		command.code = channel < 0 ? UpdateCommandCodeMainVolume : UpdateCommandCodeTrackVolume;
+		rbWriteIndex++;
 	}
 
 	void playNote(mp_ubyte chn, mp_sint32 note, mp_sint32 ins, mp_sint32 vol/* = -1*/)
@@ -109,13 +176,14 @@ public:
 		rbWriteIndex++;
 	}
 
-	void playSample(mp_ubyte chn, const TXMSample& smp, mp_sint32 currentSamplePlayNote, mp_sint32 rangeStart, mp_sint32 rangeEnd)
+	void playSample(mp_ubyte chn, const TXMSample& smp, mp_sint32 currentSamplePlayNote, mp_sint32 rangeStart, mp_sint32 rangeEnd, mp_uint32 paulaPeriod)
 	{
 		// fill ring buffer with sample playback entries
 		mp_sint32 idx = rbWriteIndex & (UPDATEBUFFSIZE-1);
 		UpdateCommandSample* command = reinterpret_cast<UpdateCommandSample*>(&updateCommandBuff[idx]);
 		command->channel = chn;
 		command->currentSamplePlayNote = currentSamplePlayNote;
+		command->paulaPeriod = paulaPeriod;
 		command->rangeStart = rangeStart;
 		command->rangeEnd = rangeEnd;
 		command->smp = &smp;
@@ -156,12 +224,16 @@ private:
 	}
 
 	void playSampleInternal(PlayerSTD& player, mp_ubyte chn, const TXMSample* smp, mp_sint32 currentSamplePlayNote,
-							mp_sint32 rangeStart, mp_sint32 rangeEnd)
+							mp_sint32 rangeStart, mp_sint32 rangeEnd, mp_uint32 paulaPeriod)
 	{
-		pp_int32 period = player.getlogperiod(currentSamplePlayNote+1, smp->relnote, smp->finetune) << 8;
-		pp_int32 freq = player.getlogfreq(period);
-
-		player.setFreq(chn, freq, period);
+		// A period audition uses the same fixed-point PAL clock as MED
+		// playback, independently of the song mode and sample tuning.
+		if (paulaPeriod)
+			player.setPALPeriod(chn, paulaPeriod << 10);
+		else {
+			const pp_int32 period = player.getlogperiod(currentSamplePlayNote+1, smp->relnote, smp->finetune) << 8;
+			player.setFreq(chn, player.getlogfreq(period), period);
+		}
 		player.setVol(chn, (smp->vol*512)/255);
 		player.setPan(chn, 128);
 
@@ -174,9 +246,9 @@ private:
 			flags |= smp->type & 3;
 
 			if (flags & 3)
-				player.playSample(chn, smp->sample, smp->samplen, 0, 0, false, smp->loopstart, smp->loopstart+smp->looplen, flags);
+				player.playSample(chn, smp->handle(), smp->samplen, 0, 0, false, smp->loopstart, smp->loopstart+smp->looplen, flags);
 			else
-				player.playSample(chn, smp->sample, smp->samplen, 0, 0, false, 0, smp->samplen, flags);
+				player.playSample(chn, smp->handle(), smp->samplen, 0, 0, false, 0, smp->samplen, flags);
 		}
 		else
 		{
@@ -186,7 +258,7 @@ private:
 			if (rangeEnd > (signed)smp->samplen)
 				rangeEnd = smp->samplen;
 
-			player.playSample(chn, smp->sample, smp->samplen, rangeStart, 0, false, 0, rangeEnd, flags);
+			player.playSample(chn, smp->handle(), smp->samplen, rangeStart, 0, false, 0, rangeEnd, flags);
 		}
 	}
 
@@ -207,6 +279,8 @@ private:
 		UpdateCommandCodeInvalid = 0,
 		UpdateCommandCodeNote,
 		UpdateCommandCodeSample,
+		UpdateCommandCodeMainVolume,
+		UpdateCommandCodeTrackVolume,
 	};
 
 	struct UpdateCommand
@@ -234,7 +308,8 @@ private:
 		mp_uint32 rangeStart;
 		mp_uint32 rangeEnd;
 		mp_sint32 channel;
-		mp_uint32 data[4];
+		mp_uint32 paulaPeriod;
+		mp_uint32 data[3];
 		const TXMSample* smp;
 		void* pdata[7];
 	};
@@ -260,7 +335,13 @@ void PlayerController::reset()
 	if (!player)
 		return;
 
+	playerStatusTracker->resetAudition();
 	// reset internal player variables (effect memory) and looping information
+#ifdef MILKY_LINK
+	playerStatusTracker->clearLoop();
+	linkPreroll=false;
+	linkStarted=false;
+#endif
 	player->BPMCounter = 0;
 	player->reset();
 	// reset mixer channels (stop playing channels)
@@ -301,6 +382,20 @@ PlayerController::PlayerController(MasterMixer* mixer, bool fakeScopes) :
 	criticalSection = new PlayerCriticalSection(*this);
 
 	player = new PlayerSTD(mixer->getSampleRate(), playerStatusTracker);
+#ifdef MILKY_CAMD
+	midi=AmigaMIDI::createStream();
+#elif defined(MILKY_DESKTOP_MIDI)
+	midi=DesktopMIDI::createStream();
+#endif
+#if defined(MILKY_LINK) && !defined(AMIGA_ARCH)
+	// Install the stream before the device can start mixing.
+	if (!midi) midi=new MidiStream(false,false,0);
+	midi->useLinkQueue(TrackerLink::audioTime);
+#endif
+	player->setMidiStream(midi);
+#ifdef MILKY_LINK
+	if (TrackerLink::enabled() && !(midi && midi->clockIn)) followLink(true);
+#endif
 	player->setPlayMode(PlayerBase::PlayMode_FastTracker2);
 	player->resetMainVolumeOnStartPlay(false);
 	player->setBufferSize(mixer->getBufferSize());
@@ -337,6 +432,9 @@ PlayerController::PlayerController(MasterMixer* mixer, bool fakeScopes) :
 
 PlayerController::~PlayerController()
 {
+#ifdef MILKY_LINK
+	TrackerLink::detach(*this);
+#endif
 	delete[] mixerDataCache;
 
 	if (player)
@@ -345,6 +443,15 @@ PlayerController::~PlayerController()
 		delete player;
 	}
 
+#ifdef MILKY_CAMD
+	AmigaMIDI::closeStream(midi);
+#else
+#ifdef MILKY_DESKTOP_MIDI
+	DesktopMIDI::detach(*this);
+#endif
+	delete midi;
+#endif
+	delete displayNotes;
 	delete playerStatusTracker;
 
 	delete criticalSection;
@@ -352,6 +459,7 @@ PlayerController::~PlayerController()
 
 void PlayerController::attachModuleEditor(ModuleEditor* moduleEditor)
 {
+	if (this->moduleEditor!=moduleEditor) clearSongPosition();
 	this->moduleEditor = moduleEditor;
 	this->module = moduleEditor->getModule();
 
@@ -363,6 +471,7 @@ void PlayerController::attachModuleEditor(ModuleEditor* moduleEditor)
 
 	ASSERT(sizeof(muteChannels)/sizeof(bool) >= (unsigned)totalPlayerChannels);
 
+	playerStatusTracker->resetAudition();
 	player->startPlaying(module, true, 0, 0, totalPlayerChannels, panning, true);
 
 	// restore muting
@@ -372,7 +481,34 @@ void PlayerController::attachModuleEditor(ModuleEditor* moduleEditor)
 	mixer->addDevice(player);
 }
 
-void PlayerController::playSong(mp_sint32 startIndex, mp_sint32 rowPosition, bool* muteChannels)
+void PlayerController::playSongFromUI(mp_sint32 order,mp_sint32 row,bool *muted)
+{
+	playSong(order,row,muted);
+#ifdef MILKY_LINK
+	if (isPlaying()) TrackerLink::sendTransport(*this,true);
+#endif
+}
+
+void PlayerController::playPatternFromUI(mp_sint32 pattern,mp_sint32 order,mp_sint32 row,bool *muted)
+{
+	playPattern(pattern,order,row,muted);
+#ifdef MILKY_LINK
+	if (isPlaying()) TrackerLink::sendTransport(*this,true);
+#endif
+}
+
+void PlayerController::stopFromUI()
+{
+	stopInternal(true,TransportSource::UI);
+}
+
+void PlayerController::playSong(mp_sint32 startIndex, mp_sint32 rowPosition, bool* muteChannels, const SongGrid::Position &loop)
+{
+	playSongAt(startIndex,rowPosition,muteChannels,loop,-1);
+}
+
+void PlayerController::playSongAt(mp_sint32 startIndex,mp_sint32 rowPosition,bool *muteChannels,
+                                  const SongGrid::Position &loop,int midiQuarter)
 {
 	if (!player)
 		return;
@@ -403,7 +539,13 @@ void PlayerController::playSong(mp_sint32 startIndex, mp_sint32 rowPosition, boo
 		this->muteChannels[i] = muteChannels[i];
 	}
 	player->restart(startIndex, rowPosition, false, panning);
+	if (loop.length) player->setRowLoop(loop.order,loop.row,loop.length);
 	player->setIdle(false);
+	midiResumeTick=midiResumeOffset=0;
+	if (midi) {
+		const unsigned offset=midiQuarter>0 ? player->seekMidiRow(0,midiQuarter) : 0;
+		midi->start(midiQuarter>=0 || startIndex || rowPosition,offset);
+	}
 	//resetPlayTimeCounter();
 
 	patternPlay = false;
@@ -452,6 +594,8 @@ void PlayerController::playPattern(mp_sint32 index, mp_sint32 songPosition, mp_s
 	}
 
 	player->restart(songPosition, rowPosition, false, panning, playRowOnly);
+	midiResumeTick=midiResumeOffset=0;
+	if (midi && !playRowOnly) midi->start(rowPosition!=0);
 	player->setIdle(false);
 	//resetPlayTimeCounter();
 
@@ -470,22 +614,45 @@ void PlayerController::setCurrentPatternIndex(mp_sint32 index)
 
 void PlayerController::stop(bool bResetMainVolume/* = true*/)
 {
+	stopInternal(bResetMainVolume,TransportSource::Internal);
+}
+
+void PlayerController::stopInternal(bool bResetMainVolume,TransportSource source)
+{
+	const bool external=source==TransportSource::MIDI;
 	if (!player)
 		return;
 
 	if (!module)
 		return;
 
+#ifdef MILKY_LINK
+	const bool localStop=source==TransportSource::UI && midi && midi->linkIn && isPlaying() && !playRowOnly;
+	const unsigned finalClocks=localStop ? TrackerLink::sendTransport(*this,false) : 0;
+	linkPreroll=false;
+#endif
 	if (!suspended)
 		criticalSection->enter(false);
 
+#ifdef MILKY_LINK
+	if (localStop) midi->finishLinkClock(finalClocks);
+#endif
+	// A repeated MIDI Stop still silences previews, but must keep the
+	// previous position until Start, a seek or a new song supersedes it.
+	if (!external) midiResumeTick=midiResumeOffset=0;
+	if (external && midi && isPlaying() && !playRowOnly) {
+		midiResumeOffset=player->finishMidiClock();
+		midiResumeTick=player->ticker;
+	}
 	if (isPlaying() && !playRowOnly)
 	{
-		lastPosition = player->getOrder();
-		lastRow = player->getRow();
+		// MIDI Stop needs the next tick to render. The display snapshot
+		// can still refer to the first packet of an earlier audio buffer.
+		lastPosition = external ? player->poscnt : player->getOrder();
+		lastRow = external ? player->rowcnt : player->getRow();
 		wasPlayingPattern = isPlayingPattern();
 	}
-	else
+	else if (!external)
 	{
 		lastPosition = -1;
 		lastRow = -1;
@@ -518,13 +685,151 @@ void PlayerController::stop(bool bResetMainVolume/* = true*/)
 	criticalSection->leave(false);
 }
 
+unsigned PlayerController::songPeriod(int rows)
+{
+	mp_sint32 bpm,ticks;
+	getSpeed(bpm,ticks);
+	if (!module) return 0;
+	if (!bpm || !ticks) { bpm=module->header.speed; ticks=module->header.tempo; }
+	if (rows<0) rows=midi ? midi->rowsPerBeat.load() : 0;
+	return module->header.syncPeriod(bpm,ticks,rows,player && player->isPlaying() ? player->syncCycles() : 0);
+}
+
+bool PlayerController::linkActive() const
+{
+	return midi && midi->linkIn;
+}
+
+unsigned PlayerController::linkPeriod() const
+{
+#ifdef MILKY_LINK
+	if (linkActive()) return TrackerLink::period();
+#endif
+	return 0;
+}
+
+TempoReadout PlayerController::linkTempo()
+{
+	if (!linkActive()) return {};
+	return {songPeriod(),linkPeriod(),true};
+}
+
+unsigned PlayerController::externalBPM() const
+{
+#ifdef MILKY_LINK
+	if (linkActive() && TrackerLink::mode()==TrackerLink::Mode::In) return TrackerLink::playbackBPM();
+#endif
+	return midi && midi->clockIn ? midi->inputBPM(PPGetTickCount()) : 0;
+}
+
+bool PlayerController::followsExternalClock() const
+{
+	return midi && midi->external();
+}
+
+void PlayerController::clearSongPosition()
+{
+	midiPosition=-1;
+	midiResumeTick=midiResumeOffset=0;
+	lastPosition=lastRow=-1;
+	wasPlayingPattern=false;
+}
+
+void PlayerController::stopExternalSong()
+{
+	stopInternal(true,TransportSource::MIDI);
+}
+
+void PlayerController::continueExternalSong()
+{
+	if (midiPosition<0) {
+		if (!isPlaying()) continuePlaying(true,TransportSource::MIDI);
+		return;
+	}
+	// MIDI SPP units are six clocks, four units per quarter note.
+	const unsigned position=midiPosition;
+	midiPosition=-1;
+	if (!module || !midi) return;
+	const unsigned rows=midi->rowsPerBeat.load();
+	SongGrid grid={rows ? rows : module->header.syncRows(),24};
+	SongGrid::Position point;
+	unsigned quarter;
+	if (grid.locateMidi(*module,position,point,quarter))
+		playSongAt(point.order,point.row,muteChannels,{},quarter);
+	else stop();
+}
+
+#ifdef MILKY_LINK
+bool PlayerController::linkRegion(const LinkLaunch &launch,unsigned rows,unsigned resolution) const
+{
+	if (!module) return false;
+	SongGrid grid={rows ? rows : module->header.syncRows(),resolution};
+	SongGrid::Position loop;
+	return grid.locate(*module,launch.firstBeat,launch.loopBeats,1,loop);
+}
+
+void PlayerController::updateArrangement(const LiveArrangement &range,unsigned resolution)
+{
+	if (!module || !midi) return;
+	const unsigned rows=midi->rowsPerBeat.load();
+	SongGrid grid={rows ? rows : module->header.syncRows(),resolution};
+	const unsigned scale=grid.rows*resolution;
+	if (range==live && (!range.connected || scale==liveScale)) return;
+	SongGrid::Position loop,point;
+	const bool valid=!range.connected ||
+		(grid.locate(*module,range.start,0,960,point) &&
+		 (!range.length || grid.locate(*module,range.first,range.length,960,loop)));
+	// A moved start marker affects the next start. A moved brace
+	// changes only the wrap point, without suspending the audio driver.
+	if (linkStarted && (linkPreroll || isPlaying()) &&
+	    (live.connected!=range.connected || live.length!=range.length ||
+	     live.first!=range.first || liveScale!=scale) &&
+	    !playerStatusTracker->queueLoop(loop)) return;
+	live=range;
+	liveScale=scale;
+	invalidLiveRange=!valid;
+}
+
+void PlayerController::startLinkSong(unsigned resolution)
+{
+	if (!module || !midi) return;
+	const unsigned rows=midi->rowsPerBeat.load();
+	SongGrid grid={rows ? rows : module->header.syncRows(),resolution};
+	SongGrid::Position point,loop;
+	if (live.connected) {
+		invalidLiveRange=!grid.locate(*module,live.start,0,960,point) ||
+			(live.length && !grid.locate(*module,live.first,live.length,960,loop));
+		if (invalidLiveRange) return;
+	} else {
+		if (!grid.locate(*module,linkLaunch.firstBeat,linkLaunch.loopBeats,1,loop)) return;
+		point=loop;
+	}
+	playSong(point.order,point.row,muteChannels,loop);
+	linkStarted=isPlaying();
+}
+
+void PlayerController::followLink(bool enable)
+{
+	if (!enable) {
+		live={};
+		invalidLiveRange=false;
+	}
+	if (!midi && enable) {
+		midi=new MidiStream(false,false,0);
+		player->setMidiStream(midi);
+	}
+	if (midi) midi->linkIn=enable;
+}
+#endif
+
 void PlayerController::continuePlaying()
 {
 	continuePlaying(true);
 }
 
-void PlayerController::continuePlaying(bool assureNotSuspended)
+void PlayerController::continuePlaying(bool assureNotSuspended,TransportSource source)
 {
+	const bool external=source==TransportSource::MIDI;
 	if (lastPosition == -1 || lastRow == -1)
 		return;
 
@@ -553,8 +858,11 @@ void PlayerController::continuePlaying(bool assureNotSuspended)
 	for (mp_sint32 i = 0; i < numPlayerChannels; i++)
 		player->muteChannel(i, muteChannels[i]);
 
+	playerStatusTracker->resetAudition();
 	player->restart(lastPosition, lastRow, false, panning);
 	player->setIdle(false);
+	if (external && midiResumeTick) player->seekMidiRow(midiResumeTick);
+	if (midi) midi->start(true,external ? midiResumeOffset : 0);
 
 	patternPlay = wasPlayingPattern;
 	playRowOnly = false;
@@ -573,11 +881,15 @@ void PlayerController::restartPlaying()
 	if (!module->isModuleLoaded())
 		return;
 
+	clearSongPosition();
 	lastPosition = lastRow = 0;
 }
 
 bool PlayerController::isPlaying() const
 {
+#ifdef MILKY_LINK
+	if (linkPreroll) return false;
+#endif
 	if (!player)
 		return false;
 
@@ -667,6 +979,17 @@ bool PlayerController::isPaused() const
 	return false;
 }
 
+bool PlayerController::getAmigaFilter() const
+{
+	return player ? player->amigaFilter : module && module->header.med.filterOn;
+}
+
+void PlayerController::setAmigaFilter(bool enabled)
+{
+	if (module) module->header.med.filterOn=enabled;
+	if (player) player->amigaFilter=enabled;
+}
+
 void PlayerController::getSpeed(mp_sint32& BPM, mp_sint32& speed)
 {
 	if (player && player->isPlaying())
@@ -691,15 +1014,17 @@ void PlayerController::setSpeed(mp_sint32 BPM, mp_sint32 speed, bool adjustModul
 	if (!player)
 		return;
 
-	if (BPM < 32)
-		BPM = 32;
-	if (BPM > 255)
-		BPM = 255;
-
-	if (speed < 1)
-		speed = 1;
-	if (speed > 31)
-		speed = 31;
+	// MED beat lengths can put the effective tempo outside FT2's range.
+	// Keep it intact when selecting a tab or readjusting playback speed.
+	const bool med = module && ((module->header.flags & XModule::MODULE_MEDTIMING) ||
+		module->header.medSPD() || module->header.medRowsPerBeat);
+	const int minBPM = med ? 1 : 32;
+	const int maxBPM = med ? XModule::MED_MAX_BPM : 255;
+	const int maxSpeed = med ? 32 : 31;
+	if (BPM < minBPM) BPM = minBPM;
+	if (BPM > maxBPM) BPM = maxBPM;
+	if (speed < 1) speed = 1;
+	if (speed > maxSpeed) speed = maxSpeed;
 
 	if (player->isPlaying())
 	{
@@ -724,7 +1049,7 @@ void PlayerController::readjustSpeed(bool adjustModuleHeader/* = true*/)
 	setSpeed(bpm, speed, adjustModuleHeader);
 }
 
-void PlayerController::playSample(const TXMSample& smp, mp_sint32 currentSamplePlayNote, mp_sint32 rangeStart/* = -1*/, mp_sint32 rangeEnd/* = -1*/)
+void PlayerController::playSample(const TXMSample& smp, mp_sint32 currentSamplePlayNote, mp_sint32 rangeStart/* = -1*/, mp_sint32 rangeEnd/* = -1*/, mp_uint32 paulaPeriod)
 {
 	if (!player)
 		return;
@@ -735,7 +1060,7 @@ void PlayerController::playSample(const TXMSample& smp, mp_sint32 currentSampleP
 	{
 		pp_int32 i = numPlayerChannels + numVirtualChannels + 1;
 
-		playerStatusTracker->playSample(i, smp, currentSamplePlayNote, rangeStart, rangeEnd);
+		playerStatusTracker->playSample(i, smp, currentSamplePlayNote, rangeStart, rangeEnd, paulaPeriod);
 	}
 
 }
@@ -783,6 +1108,9 @@ void PlayerController::playNote(mp_ubyte chn, mp_sint32 note, mp_sint32 i, mp_si
 
 	assureNotSuspended();
 
+#ifdef MILKY_CAMD
+	playerStatusTracker->midiKeys.displace(chn);
+#endif
 	// note playing goes synchronized in the playback callback
 	playerStatusTracker->playNote(chn, note, i, vol);
 }
@@ -817,12 +1145,55 @@ void PlayerController::resumePlayer(bool continuePlaying)
 	}
 }
 
+void PlayerController::setNoteEvents(NoteEvents *events)
+{
+	if (player) player->setNoteEvents(events);
+}
+
+// A desktop player may outlive its editor tab or change layouts during
+// playback. Install one queue on first use and keep it until audio stops.
+NoteEvents &PlayerController::displayNoteEvents()
+{
+	if (!displayNotes) {
+		displayNotes=new NoteEvents;
+		criticalSection->enter(false);
+		setNoteEvents(displayNotes);
+		criticalSection->leave(false);
+	}
+	return *displayNotes;
+}
+
 void PlayerController::muteChannel(mp_sint32 c, bool m)
 {
 	muteChannels[c] = m;
+	if (midi && m) midi->release(c,true);
 
 	if (player)
 		player->muteChannel(c, m);
+}
+
+mp_sint32 PlayerController::getChannelLevel(mp_sint32 c, signed char *trace, int *pan) const
+{
+	if (!player || c<0 || c>=player->initialNumChannels) return 0;
+	const ChannelMixer::TMixerChannel &ch=player->channel[c];
+	if (pan) *pan=ch.pan;
+	if (!(ch.flags & ChannelMixer::MP_SAMPLE_PLAY) || (ch.flags & ChannelMixer::MP_SAMPLE_MUTE))
+		return 0;
+	// Estimate the peak at the current source position. Reading a short
+	// interval also works with direct DMA, which has no software mix buffer.
+	const mp_sbyte *pcm=SamplePool::pcm(ch.sample);
+	if (!pcm || ch.smppos<0 || ch.smplen<=0) return 0;
+	mp_sint32 pos=ch.smppos;
+	if (pos>=ch.loopend && (ch.flags&3) && ch.loopend>ch.loopstart)
+		pos=ch.loopstart+(pos-ch.loopstart)%(ch.loopend-ch.loopstart);
+	mp_sint32 peak=0;
+	for (int i=0; i<48 && pos<ch.smplen && pos<ch.loopend; ++i,++pos) {
+		mp_sint32 v=(ch.flags&4) ? reinterpret_cast<const mp_sword *>(pcm)[pos] : pcm[pos]*256;
+		if (trace) trace[i]=v>>10;
+		if (v<0) v=-v;
+		if (v>peak) peak=v;
+	}
+	return (peak*ch.vol)>>15;
 }
 
 bool PlayerController::isChannelMuted(mp_sint32 c)
@@ -893,22 +1264,39 @@ void PlayerController::resetFirstPlayingChannel()
 	}
 }
 
-mp_sint32 PlayerController::getNextPlayingChannel(mp_sint32 currentChannel)
+#ifdef MILKY_CAMD
+int PlayerController::auditionMidi(unsigned key,int track,int note,int instrument,int volume,int recordRow,int recordOrder)
 {
-	// if we're using virtual channels for instrument playback
-	// the virtual channels are located in the range
-	// [numPlayerChannels .. numPlayerChannels + numVirtualChannels]
-	if (useVirtualChannels)
+	auto &keys=playerStatusTracker->midiKeys;
+	const auto old=keys.release(key);
+	// Recording uses the actual pattern track. A preview never changes
+	// which cell is written, even when CHRD advances the edit cursor.
+	const int channel=recordRow>=0 ? track : getNextPlayingChannel(track,keys.occupied());
+	if (old.instrument && old.channel!=channel)
+		playNote(old.channel,XModule::NOTE_OFF,old.instrument);
+	if (channel>=0) {
+		playNote(channel,note,instrument,volume);
+		keys.assign(key,channel,instrument,recordRow,recordOrder);
+	}
+	return channel;
+}
+
+AuditionChannels::MidiKeys::Voice PlayerController::releaseMidi(unsigned key)
+{
+	const auto voice=playerStatusTracker->midiKeys.release(key);
+	if (voice.instrument) playNote(voice.channel,XModule::NOTE_OFF,voice.instrument);
+	return voice;
+}
+#endif
+
+mp_sint32 PlayerController::getNextPlayingChannel(mp_sint32 currentChannel,const AuditionChannels::Held &held)
+{
+	if (useVirtualChannels && numVirtualChannels>0)
 	{
-		if (currentPlayingChannel < numPlayerChannels)
-			currentPlayingChannel = numPlayerChannels-1;
-
-		mp_sint32 res = currentPlayingChannel++;
-
-		if (currentPlayingChannel >= numPlayerChannels + numVirtualChannels)
-			currentPlayingChannel = numPlayerChannels;
-
-		return res;
+		const auto *driver=mixer->getAudioDriver();
+		const int limit=driver && module ? driver->auditionChannelLimit(module->header) : 0;
+		return AuditionChannels::next(numPlayerChannels,numVirtualChannels,limit,
+		                              currentChannel,currentPlayingChannel,held);
 	}
 	// if we're not using virtual channels for instrument playback
 	// just use the module channels and cut notes which are playing
@@ -936,32 +1324,36 @@ mp_sint32 PlayerController::getNextPlayingChannel(mp_sint32 currentChannel)
 	return currentChannel;
 }
 
+pp_uint32 PlayerController::auditionGeneration() const
+{
+	return playerStatusTracker->auditionGeneration;
+}
+
 void PlayerController::initRecording()
 {
 	firstRecordChannelCall = true;
 }
 
-mp_sint32 PlayerController::getNextRecordingChannel(mp_sint32 currentChannel)
+bool PlayerController::toggleRecordingChannel(int track)
 {
-	if (currentChannel < 0 || currentChannel >= TrackerConfig::MAXCHANNELS)
-		return -1;
+	if (!module || track<0 || track>=module->header.channum) return false;
+	recordChannel(track,!recordChannels[track]);
+	resetFirstPlayingChannel();
+	return recordChannels[track];
+}
 
-	if (firstRecordChannelCall && recordChannels[currentChannel])
-	{
-		firstRecordChannelCall = false;
-		return currentChannel;
-	}
-	else
-	{
-		for (pp_int32 i = currentChannel+1; i < currentChannel + 1 + module->header.channum; i++)
-		{
-			pp_int32 c = i % module->header.channum;
-			if (recordChannels[c])
-				return c;
-		}
-		//return (currentChannel+1)%module->header.channum;
-	}
-	return currentChannel;
+mp_sint32 PlayerController::getNextRecordingChannel(mp_sint32 currentChannel,int tracks,
+                                                    const AuditionChannels::Held &held)
+{
+	if (!module || tracks>module->header.channum) return -1;
+	if (!multiChannelRecord) return currentChannel>=0 && currentChannel<tracks ? currentChannel : -1;
+#ifdef MILKY_CAMD
+	const auto occupied=held | playerStatusTracker->midiKeys.occupied();
+#else
+	const auto &occupied=held;
+#endif
+	return AuditionChannels::nextRecording(currentChannel,tracks,recordChannels,
+	                                       firstRecordChannelCall,occupied);
 }
 
 mp_sint32 PlayerController::getSongMainVolume()
@@ -970,6 +1362,12 @@ mp_sint32 PlayerController::getSongMainVolume()
 		return 255;
 
 	return player->getSongMainVolume();
+}
+
+void PlayerController::queueVolumeUpdate(mp_sint32 channel)
+{
+	if (player && module && channel >= -1 && channel < module->header.channum)
+		playerStatusTracker->queueVolumeUpdate(channel);
 }
 
 void PlayerController::resetMainVolume()
@@ -1054,6 +1452,15 @@ void PlayerController::switchPlayMode(PlayModes playMode, bool exactSwitch/* = t
 			}
 			player->setPlayMode(PlayerBase::PlayMode_ProTracker3);
 			break;
+		case PlayMode_OctaMED4:
+			if (exactSwitch)
+			{
+				player->enable(PlayerSTD::PlayModeOptionPanningE8x, false);
+				player->enable(PlayerSTD::PlayModeOptionPanning8xx, false);
+				player->enable(PlayerSTD::PlayModeOptionForcePTPitchLimit, false);
+			}
+			player->setPlayMode(PlayerBase::PlayMode_OctaMED4);
+			break;
 		case PlayMode_FastTracker2:
 			if (exactSwitch)
 			{
@@ -1083,6 +1490,8 @@ PlayerController::PlayModes PlayerController::getPlayMode()
 			return PlayMode_ProTracker2;
 		case PlayerBase::PlayMode_ProTracker3:
 			return PlayMode_ProTracker3;
+		case PlayerBase::PlayMode_OctaMED4:
+			return PlayMode_OctaMED4;
 		case PlayerBase::PlayMode_FastTracker2:
 			return PlayMode_FastTracker2;
 		default:
@@ -1176,7 +1585,7 @@ bool PlayerController::isSamplePlaying(const TXMSample& smp, mp_sint32 channel, 
 
 	// compare sample from sample editor against sample from current mixer channel
 	if (pos >= 0 &&
-		(void*)mixer->channel[channel].timeRecord[j].sample == (void*)smp.sample)
+		mixer->channel[channel].timeRecord[j].sample == smp.handle())
 	{
 		vol = (mixer->channel[channel].timeRecord[j].volPan & 0xFFFF) >> 1;
 		pan = (mixer->channel[channel].timeRecord[j].volPan) >> 16;
@@ -1302,7 +1711,7 @@ void PlayerController::grabSampleData(mp_uint32 chnIndex, mp_sint32 count, mp_si
 		if (channel.sample == NULL)
 			goto resort;
 
-		channel.smplen = TXMSample::getSampleSizeInSamples((mp_ubyte*)channel.sample);
+		channel.smplen = TXMSample::getSampleSizeInSamples((mp_ubyte*)SamplePool::pcm(channel.sample));
 		channel.flags = chn->timeRecord[j].flags;
 		channel.smppos = chn->timeRecord[j].smppos % channel.smplen;
 		channel.smpposfrac = chn->timeRecord[j].smpposfrac;

@@ -90,7 +90,9 @@
 		case kVK_ANSI_KeypadEnter:		return VK_DECIMAL;
 			
 		// Modifier keys
-		case kVK_Command:		return VK_CONTROL;
+		case kVK_Command:
+		case kVK_Control:
+		case kVK_RightControl:	return VK_CONTROL;
 		case kVK_Option:		return VK_ALT;
 		case kVK_RightCommand:	return VK_RMENU;	// MilkyTracker uses VK_RMENU for Play Pattern
 		case kVK_RightOption:	return VK_RCONTROL; // and VK_RCONTROL for Play Song
@@ -145,6 +147,17 @@
 {
 	switch (keyCode)
 	{
+		// Preserve the historical toVK layout for tracker shortcuts.
+		// Physical shortcuts need the actual keypad location as well.
+		case kVK_ANSI_KeypadDivide: return SC_KP_DIVIDE;
+		case kVK_ANSI_KeypadMultiply: return SC_KP_MULTIPLY;
+		case kVK_ANSI_KeypadMinus: return SC_KP_MINUS;
+		case kVK_ANSI_KeypadPlus: return SC_KP_PLUS;
+		case kVK_ANSI_KeypadEnter: return SC_KP_ENTER;
+		case kVK_ANSI_KeypadDecimal: return SC_KP_DECIMAL;
+		case kVK_RightShift: return SC_RSHIFT;
+		case kVK_RightOption: return SC_RALT;
+		case kVK_RightCommand: return SC_RGUI;
 		// Letters
 		case kVK_ANSI_A:	return SC_A;
 		case kVK_ANSI_B:	return SC_B;

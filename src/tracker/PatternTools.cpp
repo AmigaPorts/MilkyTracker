@@ -25,8 +25,9 @@
 ///////////////////////////////////////////////////////////////
 #include "PatternTools.h"
 #include "MilkyPlay.h"
+#include "MEDEffect.h"
 
-static const char* noteNames[12] = {"C-","C#","D-","D#","E-","F-","F#","G-","G#","A-","A#","B-"};
+static char* noteNames[12] = {(char*)"C-",(char*)"C#",(char*)"D-",(char*)"D#",(char*)"E-",(char*)"F-",(char*)"F#",(char*)"G-",(char*)"G#",(char*)"A-",(char*)"A#",(char*)"B-"};
 static const char hex[] = {'0','1','2','3','4','5','6','7','8','9','A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z'};
 
 /*TXMPattern* PatternTools::pattern = NULL;
@@ -34,6 +35,22 @@ pp_int32 PatternTools::currentEffectIndex = 0;
 pp_int32 PatternTools::offset = 0;
 
 pp_int32 PatternTools::lockOffset = 0;*/
+
+void PatternTools::switchSharpFlat() {
+	if (strcmp(noteNames[1], "C#") == 0) {
+		noteNames[1] = (char *) "Db";
+		noteNames[3] = (char *) "Eb";
+		noteNames[6] = (char *) "Gb";
+		noteNames[8] = (char *) "Ab";
+		noteNames[10] = (char *) "Bb";
+	} else {
+		noteNames[1] = (char *) "C#";
+		noteNames[3] = (char *) "D#";
+		noteNames[6] = (char *) "F#";
+		noteNames[8] = (char *) "G#";
+		noteNames[10] = (char *) "A#";
+	}
+}
 
 void PatternTools::setPosition(TXMPattern* pattern, pp_uint32 channel, pp_uint32 row)
 {
@@ -164,6 +181,10 @@ void PatternTools::convertEffectsToFT2(pp_int32& eff, pp_int32& op)
 	if (eff == 0 && op == 0)
 		return;
 
+	if (MEDEffect::stored(eff)) {
+		eff=eff==MEDEffect::Dump ? MEDDump : eff-MEDEffect::Base;
+		return;
+	}
 	pp_uint32 effIn = eff;
 	pp_uint32 opIn = op;
 
@@ -189,6 +210,12 @@ void PatternTools::convertEffectsToFT2(pp_int32& eff, pp_int32& op)
 	else if (effIn == 0x15)
 	{
 		effOut = effIn;
+		opOut = opIn;
+	}
+	// Keep the MED operand editable and visible, including F01..F1F.
+	else if (effIn == XModule::MEDTempo)
+	{
+		effOut = 0x0F;
 		opOut = opIn;
 	}
 	// set tempo
@@ -240,6 +267,11 @@ void PatternTools::convertEffectsToFT2(pp_int32& eff, pp_int32& op)
 	{
 		effOut = 0x0E;
 		opOut = ((effIn-0x30)<<4)+(opIn&0xF);
+	}
+	else if (effIn == XModule::MEDSynthJump)
+	{
+		effOut = MEDWaveJump;
+		opOut = opIn;
 	}
 	// arpeggio
 	else if (effIn == 0x20)
@@ -476,8 +508,46 @@ void PatternTools::convertEffectsToFT2(pp_int32& eff, pp_int32& op)
 
 }
 
+// Shared by the regular effect column and the classic two-digit field.
+// Use the most recent instrument in this track, even for effect-only rows.
+// Keep imported MED operands editable across block boundaries.
+void PatternTools::encodeEffect(const XModule *module,pp_int32 previous,pp_int32 &eff,pp_int32 &op,bool classic) const
+{
+	if ((classic && eff==0x10) || (!classic && eff==MEDDump)) {
+		if (previous==MEDEffect::Dump || (module && !module->medDumps.empty())) {
+			eff=MEDEffect::Dump;
+			return;
+		}
+	}
+	bool routed=false;
+	if (module && pattern && offset>=0 && pattern->patternData && pattern->channum) {
+		const int stride=pattern->channum*(2+2*pattern->effnum);
+		for (int pos=offset;pos>=0;pos-=stride) {
+			unsigned ins=pattern->patternData[pos+1];
+			if (!ins) continue;
+			routed=ins<=63 && module->header.med.midi[ins-1].channel;
+			break;
+		}
+	}
+	if (classic && eff==14 && (routed || previous==XModule::MEDSynthJump)) {
+		eff=XModule::MEDSynthJump;
+		return;
+	}
+	if (eff!=0x10 && MEDEffect::dual(eff,op) && (routed || previous==MEDEffect::Base+eff)) {
+		eff+=MEDEffect::Base;
+		return;
+	}
+	convertEffectsFromFT2(eff,op);
+}
+
 void PatternTools::convertEffectsFromFT2(pp_int32& eff, pp_int32& op)
 {
+	if (eff == MEDWaveJump)
+	{
+		eff = XModule::MEDSynthJump;
+		return;
+	}
+
 	bool f = false;
 	for (pp_uint32 i = 0; i < XModule::numValidXMEffects; i++)
 		if (eff == XModule::validXMEffects[i])
@@ -611,7 +681,7 @@ void PatternTools::getNoteName(char* name, pp_uint32 note, bool terminate /* = t
 		return;
 	}
 
-	memcpy(name, const_cast<char*>(noteNames[(note-1)%12]), 2);
+	memcpy(name, noteNames[(note-1)%12], 2);
 	name[2] = '0' + (mp_ubyte)((note-1)/12);
 	if (terminate)
 		name[3] = 0;
@@ -809,3 +879,43 @@ void PatternTools::convertVolumeToEffect(pp_int32 vol, pp_int32& effect, pp_int3
 pp_uint8 PatternTools::getNoteOffNote() { return XModule::NOTE_OFF; }
 
 pp_uint32 PatternTools::normalizeVol(pp_uint32 volume) { return XModule::vol64to255((volume*64)/255); }
+
+pp_uint8 PatternTools::getNibble(pp_int32 op, PatternEditor::NibbleTypes type)
+{
+    pp_uint8 value = 0;
+    if (type == PatternEditor::NibbleTypeHigh) {
+		value = (op >> 4) & 0x0F;
+   } else if (type == PatternEditor::NibbleTypeLow) {
+        value = op & 0x0F;
+   }
+   return value;
+}
+
+void PatternTools::getEffectDescription(char* label, char fxchar){
+	switch( fxchar ){
+		case '0': sprintf(label,"arp"); break; 
+		case '1': sprintf(label,"portup"); break; 
+		case '2': sprintf(label,"portdown"); break; 
+		case '3': sprintf(label,"portnote"); break; 
+		case '4': sprintf(label,"vibrato"); break; 
+		case '5': sprintf(label,"portafade"); break; 
+		case '6': sprintf(label,"vibrafade"); break; 
+		case '7': sprintf(label,"tremolo"); break; 
+		case '8': sprintf(label,"pan"); break; 
+		case '9': sprintf(label,"smpstart"); break; 
+		case 'A': sprintf(label,"volfade"); break; 
+		case 'B': sprintf(label,"jump"); break; 
+		case 'C': sprintf(label,"vol"); break; 
+		case 'D': sprintf(label,"break"); break; 
+		case 'E': sprintf(label,"subcmd"); break; 
+		case 'F': sprintf(label,"bpm"); break; 
+		case 'G': sprintf(label,"gvol"); break; 
+		case 'H': sprintf(label,"gfade"); break; 
+		case 'K': sprintf(label,"keyoff"); break; 
+		case 'L': sprintf(label,"envpos"); break; 
+		case 'P': sprintf(label,"panslide"); break; 
+		case 'R': sprintf(label,"retrigfade"); break; 
+		case 'T': sprintf(label,"tremor"); break; 
+		case 'X': sprintf(label,"fineporta"); break; 
+	}
+}

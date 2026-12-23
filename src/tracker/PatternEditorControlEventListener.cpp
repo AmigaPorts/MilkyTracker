@@ -37,47 +37,62 @@
 #include "XModule.h"
 #include "ContextMenu.h"
 #include "Undo.h"
+#include "ControlIDs.h"
 
 #define SCROLLBARWIDTH  SCROLLBUTTONSIZE
 
 pp_int32 PatternEditorControl::dispatchEvent(PPEvent* event)
-{
+{ 
 	if (pattern == NULL)
 		return -1;
 
 	if (eventListener == NULL)
 		return -1;
 
+	if (presentation) {
+		switch (event->getID()) {
+		case eLMouseDown: {
+			const auto &p=*static_cast<const PPPoint *>(event->getDataPtr());
+			presentation->pointPattern(PPPoint(p.x-location.x,p.y-location.y),size,getKeyModifier()&KeyModifierSHIFT);
+			return 0;
+		}
+		case eLMouseDrag: case eLMouseUp: case eLMouseRepeat:
+		case eRMouseDown: case eRMouseDrag: case eRMouseUp: case eRMouseRepeat:
+			return 0;
+		default: break;
+		}
+	}
+
 	switch (event->getID())
 	{
 		case eFocusGained:
 		case eFocusGainedNoRepaint:
-		{
+		{	
 			hasFocus = true;
 			if (menuInvokeChannel != -1)
 			{
 				lastMenuInvokeChannel = menuInvokeChannel;
 				menuInvokeChannel = -1;
-				//parentScreen->paintControl(this);
+				//parentScreen->paintControl(this);			
 			}
-
+			
 			if (event->getID() == eFocusGained)
-				parentScreen->paintControl(this);
-
+				parentScreen->paintControl(this);			
+			
 			//resetKeyModifier();
 			goto leave;
 		}
 
 		case eFocusLost:
-		{
-			hasFocus = false;
-			parentScreen->paintControl(this);
+		{	
+			hasFocus = false;	
+			parentScreen->paintControl(this);			
 			//resetKeyModifier();
 			goto leave;
 		}
 
 		case eFocusLostNoRepaint:
-		{
+		{	
 			hasFocus = false;
 			//resetKeyModifier();
 			goto leave;
@@ -86,7 +101,7 @@ pp_int32 PatternEditorControl::dispatchEvent(PPEvent* event)
 		case eMouseWheelMoved:
 		{
 			TMouseWheelEventParams* params = (TMouseWheelEventParams*)event->getDataPtr();
-
+			
 			// Vertical scrolling takes priority over horizontal scrolling and is mutually
 			// exclusive from horizontal scrolling.
 			if (params->deltaY)
@@ -96,20 +111,20 @@ pp_int32 PatternEditorControl::dispatchEvent(PPEvent* event)
 				PPEvent e = dy < 0 ? PPEvent(eBarScrollDown, -dy) : PPEvent(eBarScrollUp, dy);
 				handleEvent(reinterpret_cast<PPObject*>(vLeftScrollbar), &e);
 			}
-
+			
 			else if (params->deltaX)
 			{
 				PPEvent e = params->deltaX < 0 ? PPEvent(eBarScrollDown, -params->deltaX) : PPEvent(eBarScrollUp, params->deltaX);
 				handleEvent(reinterpret_cast<PPObject*>(hBottomScrollbar), &e);
 			}
-
+			
 			event->cancel();
-
+			
 			break;
 		}
 
 		case eRMouseDown:
-		{
+		{			
 			PPPoint* p = (PPPoint*)event->getDataPtr();
 
 			if (hTopScrollbar->hit(*p))
@@ -135,7 +150,7 @@ pp_int32 PatternEditorControl::dispatchEvent(PPEvent* event)
 					break;
 				controlCaughtByRMouseButton = true;
 				caughtControl = vLeftScrollbar;
-				caughtControl->dispatchEvent(event);
+				caughtControl->dispatchEvent(event);				
 			}
 			else if (vRightScrollbar->hit(*p))
 			{
@@ -143,18 +158,18 @@ pp_int32 PatternEditorControl::dispatchEvent(PPEvent* event)
 					break;
 				controlCaughtByRMouseButton = true;
 				caughtControl = vRightScrollbar;
-				caughtControl->dispatchEvent(event);
+				caughtControl->dispatchEvent(event);				
 			}
-			else
+			else 
 			{
 				RMouseDownInChannelHeading = -1;
 				lastAction = RMouseDownActionFirstRClick;
 
 				PPPoint cp = *p;
-
+				
 				cp.x-=location.x + SCROLLBARWIDTH + getRowCountWidth() + 4;
 				cp.y-=location.y + SCROLLBARWIDTH + font->getCharHeight() + 4;
-
+				
 				if (cp.x < 0)
 					break;
 
@@ -171,7 +186,7 @@ pp_int32 PatternEditorControl::dispatchEvent(PPEvent* event)
 
 				invokeMenu(i, *p);
 			}
-
+			
 			goto leave;
 		}
 
@@ -181,20 +196,20 @@ pp_int32 PatternEditorControl::dispatchEvent(PPEvent* event)
 			if (caughtControl && !controlCaughtByLMouseButton && !controlCaughtByRMouseButton)
 			{
 				caughtControl->dispatchEvent(event);
-				caughtControl = NULL;
+				caughtControl = NULL;			
 				break;
 			}
 
 			PPPoint cp = *((PPPoint*)event->getDataPtr());
-
+			
 			cp.x-=location.x + SCROLLBARWIDTH + getRowCountWidth() + 4;
 			cp.y-=location.y + SCROLLBARWIDTH + font->getCharHeight() + 4;
-
+			
 			if (cp.x < 0 || RMouseDownInChannelHeading == -1)
 				break;
-
+			
 			// right click on channel number
-			if ((menuInvokeChannel = pointInChannelHeading(cp)) != -1 &&
+			if ((menuInvokeChannel = pointInChannelHeading(cp)) != -1 && 
 				menuInvokeChannel == RMouseDownInChannelHeading &&
 				lastAction == RMouseDownActionFirstRClick)
 			{
@@ -242,7 +257,7 @@ pp_int32 PatternEditorControl::dispatchEvent(PPEvent* event)
 					break;
 				controlCaughtByLMouseButton = true;
 				caughtControl = vLeftScrollbar;
-				caughtControl->dispatchEvent(event);
+				caughtControl->dispatchEvent(event);				
 			}
 			else if (vRightScrollbar->hit(*p))
 			{
@@ -250,44 +265,44 @@ pp_int32 PatternEditorControl::dispatchEvent(PPEvent* event)
 					break;
 				controlCaughtByLMouseButton = true;
 				caughtControl = vRightScrollbar;
-				caughtControl->dispatchEvent(event);
+				caughtControl->dispatchEvent(event);				
 			}
 			// Clicked in client area
 			else
 			{
 				PPPoint cp = *p;
-
+				
 				cp.x-=location.x + SCROLLBARWIDTH + getRowCountWidth() + 4;
-				cp.y-=location.y + SCROLLBARWIDTH + font->getCharHeight() + 4;
+				cp.y-=location.y + SCROLLBARWIDTH + font->getCharHeight()*2 + 4;
 
 				if (cp.y <  -((pp_int32)font->getCharHeight() + 6))
 					break;
 
 				if (cp.x < -(getRowCountWidth() + 4))
 					break;
-
+				
 				// select new row by clicking on row number
 				if (cp.x < -3)
-				{
-					pp_int32 newStartIndex = cp.y / font->getCharHeight();
+				{			
+					pp_int32 newStartIndex = cp.y / font->getCharHeight();					
 					pp_int32 newStartPos = cp.x / slotSize;
-
+					
 					pp_int32 visibleRows = (visibleHeight) / font->getCharHeight();
 					pp_int32 visibleChannels = (visibleWidth) / slotSize;
-
+					
 					// copy of current selection
 					patternEditor->getSelection().backup();
-
+					
 					preCursor = patternEditor->getCursor();
-
+					
 					if (newStartIndex < visibleRows && newStartIndex >= 0)
 					{
 						if (newStartIndex + startIndex < 0)
 							break;
-
+						
 						preCursor.row = newStartIndex + startIndex;
 					}
-
+					
 					ppreCursor = &preCursor;
 					break;
 				}
@@ -299,7 +314,7 @@ pp_int32 PatternEditorControl::dispatchEvent(PPEvent* event)
 				pp_int32 i;
 				if ((i = pointInChannelHeading(cp)) != -1)
 				{
-
+				
 					// Special commands
 					// Right button is pressed and left button is pressed
 					if (::getKeyModifier() & KeyModifierALT)
@@ -307,7 +322,7 @@ pp_int32 PatternEditorControl::dispatchEvent(PPEvent* event)
 						RMouseDownInChannelHeading = i;
 						lastAction = RMouseDownActionSecondLClick;
 					}
-
+					
 					if (RMouseDownInChannelHeading == i)
 					{
 						if (lastAction == RMouseDownActionFirstRClick ||
@@ -333,33 +348,45 @@ unmuteAll:
 							goto leave;
 						}
 					}
-
+				
 					if (i == lastMenuInvokeChannel)
 					{
 						lastMenuInvokeChannel = -1;
 						goto leave;
 					}
-
+				
 					// show menu
 					pp_int32 menuPosY = location.y + SCROLLBARWIDTH + 1 + font->getCharHeight();
 					pp_int32 menuPosX = location.x + SCROLLBARWIDTH + getRowCountWidth() + 4 + slotSize * (i - startPos);
-
+				
 					PPPoint p2(menuPosX, menuPosY);
 
 					invokeMenu(i, p2);
-					goto leave;
+					goto leave;					
 				}
 				else if (cp.y < 0) break;
 
 				pp_int32 newStartIndex = cp.y / font->getCharHeight();
 
 				pp_int32 newStartPos = cp.x / slotSize;
-
+				
 				pp_int32 visibleRows = (visibleHeight) / font->getCharHeight();
 				pp_int32 visibleChannels = (visibleWidth) / slotSize;
 				
 				// backup selection, so that it may be restored when context menu is activated by long-press
 				patternEditor->getSelection().backup();
+				
+				if (!properties.advancedDnd) {
+					// If we're pressing the shift key start selection
+					// at current cursor position
+					if (::getKeyModifier() & selectionKeyModifier)
+					{
+						if (patternEditor->getSelection().start.isValid())
+							patternEditor->getSelection().end = patternEditor->getCursor();
+						else
+							patternEditor->getSelection().start = patternEditor->getCursor();
+					}
+				}
 				
 				preCursor = patternEditor->getCursor();
 
@@ -367,12 +394,16 @@ unmuteAll:
 				{
 					if (newStartIndex + startIndex < 0)
 					{
-						patternEditor->resetSelection();
-						preCursor.row = 0;
+						if (properties.advancedDnd) {
+							patternEditor->resetSelection();
+							preCursor.row = 0;
+						} else {
+							break;
+						}
 					}
-					else if (newStartIndex + startIndex >= patternEditor->getNumRows())
+					else if (properties.advancedDnd && newStartIndex + startIndex >= patternEditor->getNumRows())
 					{
-						preCursor.row = patternEditor->getNumRows()-1;
+						preCursor.row = patternEditor->getNumRows() - 1;
 					}
 					else
 					{
@@ -389,16 +420,22 @@ unmuteAll:
 						break;
 
 					preCursor.channel = newStartPos + startPos;
-					preCursor.inner = 0;
+					if (properties.advancedDnd) {
+						preCursor.inner = 0;
+					}
 				
 					if (preCursor.channel >= patternEditor->getNumChannels())
 					{
-						// clicked beyond rightmost channel, start selection from the edge
-						patternEditor->resetSelection();
-						preCursor.channel = patternEditor->getNumChannels() - 1;
-						preCursor.inner = 7;
+						if (properties.advancedDnd) {
+							// clicked beyond rightmost channel, start selection from the edge
+							patternEditor->resetSelection();
+							preCursor.channel = patternEditor->getNumChannels() - 1;
+							preCursor.inner = 7;
+						} else {
+							break;
+						}
 					}
-					else
+					else if (properties.advancedDnd)
 					{
 						// find which column in the channel was clicked
 						pp_int32 innerPos = cp.x % slotSize;
@@ -413,27 +450,60 @@ unmuteAll:
 						}
 					}
 					
-					if (patternEditor->selectionContains(preCursor))
-					{
-						startSelection = false;
-						moveSelection = true;
-						moveSelectionInitialPos = preCursor;
-						moveSelectionFinalPos = preCursor;
-					}
-					else
-					{
-						if (!(::getKeyModifier() & selectionKeyModifier))
+					if (properties.advancedDnd) {
+						if (patternEditor->selectionContains(preCursor))
 						{
-							// start selection from mouse cursor position
-							patternEditor->getSelection().start = preCursor;
-							patternEditor->getSelection().end = preCursor;
+							startSelection = false;
+							moveSelection = true;
+							moveSelectionInitialPos = preCursor;
+							moveSelectionFinalPos = preCursor;
 						}
 						else
 						{
-							// resume selection from mouse cursor position
-							if (!patternEditor->getSelection().start.isValid())
-								patternEditor->getSelection().start = patternEditor->getCursor();
-							patternEditor->getSelection().end = preCursor;
+							if (!(::getKeyModifier() & selectionKeyModifier))
+							{
+								// start selection from mouse cursor position
+								patternEditor->getSelection().start = preCursor;
+								patternEditor->getSelection().end = preCursor;
+							}
+							else
+							{
+								// resume selection from mouse cursor position
+								if (!patternEditor->getSelection().start.isValid())
+									patternEditor->getSelection().start = patternEditor->getCursor();
+								patternEditor->getSelection().end = preCursor;
+							}
+						}
+					} else {
+						// start selecting row
+						if (!(::getKeyModifier() & selectionKeyModifier))
+						{
+							patternEditor->getSelection().start.channel = patternEditor->getSelection().end.channel = preCursor.channel;
+							patternEditor->getSelection().start.row = patternEditor->getSelection().end.row = preCursor.row;
+						}
+						else
+						{
+							patternEditor->getSelection().end.channel = preCursor.channel;
+							patternEditor->getSelection().end.row = preCursor.row;
+						}
+						
+						pp_int32 innerPos = cp.x % slotSize;
+						
+						preCursor.inner = 0;
+						if (!(::getKeyModifier() & selectionKeyModifier))
+							patternEditor->getSelection().start.inner = 0;
+						patternEditor->getSelection().end.inner = 0;
+						for (pp_uint32 i = 0; i < sizeof(cursorPositions) - 1; i++)
+						{
+							if (innerPos >= cursorPositions[i] &&
+								innerPos < cursorPositions[i+1])
+							{
+								preCursor.inner = i;
+								if (!(::getKeyModifier() & selectionKeyModifier))
+									patternEditor->getSelection().start.inner = i;
+								patternEditor->getSelection().end.inner = i;
+								break;
+							}
 						}
 					}
 
@@ -452,13 +522,13 @@ unmuteAll:
 			if (caughtControl && !controlCaughtByLMouseButton && !controlCaughtByRMouseButton)
 			{
 				caughtControl->dispatchEvent(event);
-				caughtControl = NULL;
+				caughtControl = NULL;			
 				break;
 			}
-
+			
 			menuInvokeChannel = -1;
 			
-			if (moveSelection && moveSelectionFinalPos != moveSelectionInitialPos)
+			if (properties.advancedDnd && moveSelection && moveSelectionFinalPos != moveSelectionInitialPos)
 			{
 				pp_int32 moveSelectionRows = moveSelectionFinalPos.row - moveSelectionInitialPos.row;
 				pp_int32 moveSelectionChannels = moveSelectionFinalPos.channel - moveSelectionInitialPos.channel;
@@ -476,9 +546,9 @@ unmuteAll:
 				if (properties.clickToCursor)
 				{
 					patternEditor->setCursor(*ppreCursor);
-
+			
 					notifyUpdate(AdvanceCodeSelectNewRow);
-
+					
 					switch (properties.scrollMode)
 					{
 						case ScrollModeToCenter:
@@ -489,7 +559,7 @@ unmuteAll:
 							break;
 					}
 				}
-
+				
 				patternEditor->resetSelection();
 			}
 			
@@ -513,7 +583,7 @@ unmuteAll:
 			
 			if (!moveSelection && !startSelection)
 				break;
-
+			
 			hasDragged = true;
 			goto markOrMoveSelection;
 			//break;
@@ -526,7 +596,7 @@ unmuteAll:
 
 			break;
 		}
-
+		
 		case eRMouseRepeat:
 		{
 			if (caughtControl && controlCaughtByRMouseButton)
@@ -541,14 +611,14 @@ unmuteAll:
 			{
 				caughtControl->dispatchEvent(event);
 				break;
-			}
+			}		
 
 			// for slowing down mouse pressed events
 			selectionTicker++;
 
 			if (selectionTicker&1)
 				break;
-
+			
 			// no selection has been made or mouse hasn't been dragged
 			if (!startSelection || !hasDragged)
 			{
@@ -557,7 +627,7 @@ unmuteAll:
 				{
 					// get point
 					PPPoint* p = (PPPoint*)event->getDataPtr();
-
+					
 					// make sure scrollbars weren't pressed
 					if (!hTopScrollbar->hit(*p) &&
 						!hBottomScrollbar->hit(*p) &&
@@ -566,14 +636,14 @@ unmuteAll:
 					{
 						// translate into local coordinate system
 						PPPoint cp = *p;
-
+						
 						cp.x-=location.x + SCROLLBARWIDTH + getRowCountWidth() + 4;
-						cp.y-=location.y + SCROLLBARWIDTH + font->getCharHeight() + 4;
-
+						cp.y-=location.y + SCROLLBARWIDTH + font->getCharHeight()*2 + 4;
+						
 						// not in our local CS
 						if (cp.x < 0 || cp.y < 0)
 							break;
-
+						
 						// valid channel?
 						pp_int32 i = (cp.x / slotSize) + startPos;
 						if (i < 0 || i > patternEditor->getNumChannels()-1)
@@ -585,10 +655,10 @@ unmuteAll:
 						{
 							patternEditor->getSelection().restore();
 						}
-
+						
 						// No more cursor positioning
 						ppreCursor = NULL;
-
+						
 						invokeMenu(i, *p);
 						// we're finished with event handling here
 						goto leave;
@@ -603,8 +673,8 @@ markOrMoveSelection:
 			PPPoint cp2 = cp;
 
 			cp.x-=location.x + SCROLLBARWIDTH + getRowCountWidth() + 4;
-			cp.y-=location.y + SCROLLBARWIDTH + font->getCharHeight() + 4;
-
+			cp.y-=location.y + SCROLLBARWIDTH + font->getCharHeight()*2 + 4;
+			
 			cp2.x-=location.x;
 			cp2.y-=location.y;
 
@@ -618,7 +688,7 @@ markOrMoveSelection:
 				if (startPos > 0)
 					startPos--;
 			}
-
+	
 			if (cp2.y > size.height - SCROLLBARWIDTH /*- ((signed)font->getCharHeight()*3)*/)
 			{
 				if (properties.scrollMode != ScrollModeStayInCenter)
@@ -659,40 +729,78 @@ markOrMoveSelection:
 			}
 
 			pp_int32 newStartIndex = cp.y / font->getCharHeight();
-
+			
 			pp_int32 newStartPos = cp.x / slotSize;
-
-			pp_int32 visibleRows = (visibleHeight) / font->getCharHeight();
-			pp_int32 visibleChannels = (visibleWidth) / slotSize;
 			
-			mp_sint32 cursorPositionRow = newStartIndex + startIndex;
-			mp_sint32 cursorPositionChannel = newStartPos + startPos;
-			mp_sint32 cursorPositionInner;
-			
-			if (moveSelection)
-			{
-				moveSelectionFinalPos.channel = cursorPositionChannel;
-				moveSelectionFinalPos.row = cursorPositionRow;	
-			}
-			else
-			{
-				if (cursorPositionRow < 0)
-					cursorPositionRow = 0;
-				else if (cursorPositionRow >= patternEditor->getNumRows())
-					cursorPositionRow = patternEditor->getNumRows()-1;
+			if (properties.advancedDnd) {
+				pp_int32 visibleRows = (visibleHeight) / font->getCharHeight();
+				pp_int32 visibleChannels = (visibleWidth) / slotSize;
 				
-				if (cursorPositionChannel < 0)
+				mp_sint32 cursorPositionRow = newStartIndex + startIndex;
+				mp_sint32 cursorPositionChannel = newStartPos + startPos;
+				mp_sint32 cursorPositionInner;
+				
+				if (moveSelection)
 				{
-					cursorPositionChannel = 0;
-					cursorPositionInner = 0;
-				}
-				else if (cursorPositionChannel >= patternEditor->getNumChannels())
-				{
-					cursorPositionChannel = patternEditor->getNumChannels()-1;
-					cursorPositionInner = 7;
+					moveSelectionFinalPos.channel = cursorPositionChannel;
+					moveSelectionFinalPos.row = cursorPositionRow;
 				}
 				else
 				{
+					if (cursorPositionRow < 0)
+						cursorPositionRow = 0;
+					else if (cursorPositionRow >= patternEditor->getNumRows())
+						cursorPositionRow = patternEditor->getNumRows()-1;
+					
+					if (cursorPositionChannel < 0)
+					{
+						cursorPositionChannel = 0;
+						cursorPositionInner = 0;
+					}
+					else if (cursorPositionChannel >= patternEditor->getNumChannels())
+					{
+						cursorPositionChannel = patternEditor->getNumChannels()-1;
+						cursorPositionInner = 7;
+					}
+					else
+					{
+						pp_int32 innerPos = cp.x % slotSize;
+						
+						for (pp_uint32 i = 0; i < sizeof(cursorPositions) - 1; i++)
+						{
+							if (innerPos >= cursorPositions[i] &&
+								innerPos < cursorPositions[i+1])
+							{
+								cursorPositionInner = i;
+								break;
+							}
+						}
+					}
+					
+					patternEditor->getSelection().end.row = cursorPositionRow;
+					patternEditor->getSelection().end.channel = cursorPositionChannel;
+					patternEditor->getSelection().end.inner = cursorPositionInner;
+					
+					setScrollbarPositions(startIndex, startPos);
+				}
+			} else {
+				mp_sint32 cursorPositionRow = newStartIndex + startIndex;
+				mp_sint32 cursorPositionChannel = newStartPos + startPos;
+				
+				if (cursorPositionRow < 0) cursorPositionRow = 0;
+				if (cursorPositionChannel < 0) cursorPositionChannel = 0;
+				
+				if (cursorPositionChannel >= patternEditor->getNumChannels())
+				{
+					patternEditor->getSelection().end.channel = patternEditor->getNumChannels()-1;
+					patternEditor->getSelection().end.inner = 7;
+				}
+				else
+				{
+					// start selecting row
+					patternEditor->getSelection().end.channel = cursorPositionChannel;
+					patternEditor->getSelection().end.row = cursorPositionRow;
+					
 					pp_int32 innerPos = cp.x % slotSize;
 					
 					for (pp_uint32 i = 0; i < sizeof(cursorPositions) - 1; i++)
@@ -700,15 +808,11 @@ markOrMoveSelection:
 						if (innerPos >= cursorPositions[i] &&
 							innerPos < cursorPositions[i+1])
 						{
-							cursorPositionInner = i;
+							patternEditor->getSelection().end.inner = i;
 							break;
 						}
 					}
 				}
-				
-				patternEditor->getSelection().end.row = cursorPositionRow;
-				patternEditor->getSelection().end.channel = cursorPositionChannel;
-				patternEditor->getSelection().end.inner = cursorPositionInner;
 				
 				setScrollbarPositions(startIndex, startPos);
 				
@@ -720,9 +824,9 @@ markOrMoveSelection:
 		}
 
 		case eKeyDown:
-		{
+		{	
 			//assureCursorVisible();
-
+			
 			pp_uint16 keyCode = *((pp_uint16*)event->getDataPtr());
 			pp_uint16 scanCode = *(((pp_uint16*)event->getDataPtr())+1);
 			pp_uint16 character = *(((pp_uint16*)event->getDataPtr())+2);
@@ -774,21 +878,21 @@ markOrMoveSelection:
 					if (selectionKeyModifier & KeyModifierCTRL)
 						selectionModifierKeyDown();
 					break;
-
+			
 				default:
 				{
 					bool res = executeBinding(scanCodeBindings, scanCode);
 
 					if (!res)
 						res = executeBinding(eventKeyDownBindings, keyCode);
-
+					
 					if (!res)
 						handleKeyDown(keyCode, scanCode, character);
-
+					
 					break;
 				}
 			}
-
+			
 			// normal selection
 			if (keyCode == VK_LEFT ||
 				keyCode == VK_RIGHT ||
@@ -800,8 +904,8 @@ markOrMoveSelection:
 				keyCode == VK_END ||
 				keyCode == VK_TAB)
 			{
-				if ((::getKeyModifier() == (unsigned)selectionKeyModifier) &&
-					!keyboardStartSelection &&
+				if ((::getKeyModifier() == (unsigned)selectionKeyModifier) && 
+					!keyboardStartSelection && 
 					!keyboadStartSelectionFlipped)
 				{
 					patternEditor->getSelection().end = patternEditor->getCursor();
@@ -811,8 +915,8 @@ markOrMoveSelection:
 				{
 					patternEditor->getSelection().end = patternEditor->getCursor();
 				}
-			}
-
+			}						
+												
 			if (assureCursor)
 			{
 				assureCursorVisible();
@@ -832,7 +936,14 @@ markOrMoveSelection:
 
 			pp_uint8 character = *((pp_uint8*)event->getDataPtr());
 
-			handleKeyChar(character);
+			// handle keys which are not part of shortcut 
+			// [otherwise ctrl-minus will add minus-volslides in volcolumn e.g.]
+			if ( 
+				(::getKeyModifier() != (unsigned)KeyModifierCTRL)  && 
+				(::getKeyModifier() != (unsigned)KeyModifierALT)   
+			){
+				handleKeyChar(character);
+			}
 
 			if (assureUpdate)
 				parentScreen->paintControl(this);
@@ -841,7 +952,7 @@ markOrMoveSelection:
 		}
 
 		case eKeyUp:
-		{
+		{	
 			pp_uint16 keyCode = *((pp_uint16*)event->getDataPtr());
 
 			switch (keyCode)
@@ -868,7 +979,7 @@ markOrMoveSelection:
 
 			caughtControl->dispatchEvent(event);
 			goto leave;
-
+		
 	}
 
 leave:
@@ -894,17 +1005,18 @@ pp_int32 PatternEditorControl::handleEvent(PPObject* sender, PPEvent* event)
 {
 	PatternEditorTools::Position& cursor = patternEditor->getCursor();
 	// Vertical scrollbar, scroll down
-	if ((sender == reinterpret_cast<PPObject*>(vLeftScrollbar) ||
+	if ((sender == reinterpret_cast<PPObject*>(vLeftScrollbar) || 
 		sender == reinterpret_cast<PPObject*>(vRightScrollbar)) &&
 		event->getID() == eBarScrollDown)
 	{
-		pp_int32 scrollAmount = event->getMetaData();
+		pp_int32 scrollAmount = event->getMetaData() + 1;
 		if (properties.scrollMode != ScrollModeStayInCenter)
 		{
 			pp_int32 visibleItems = (visibleHeight) / font->getCharHeight();
 			startIndex += scrollAmount;
-			if (startIndex + visibleItems > pattern->rows)
+			if (startIndex + visibleItems >= pattern->rows)
 				startIndex = pattern->rows - visibleItems;
+      else startIndex++;
 
 			float v = (float)(pattern->rows - visibleItems);
 
@@ -930,7 +1042,8 @@ pp_int32 PatternEditorControl::handleEvent(PPObject* sender, PPEvent* event)
 			startIndex -= scrollAmount;
 			if (startIndex < 0)
 				startIndex = 0;
-
+      else startIndex--;
+		
 			pp_int32 visibleItems = (visibleHeight) / font->getCharHeight();
 
 			float v = (float)(pattern->rows - visibleItems);
@@ -959,7 +1072,7 @@ pp_int32 PatternEditorControl::handleEvent(PPObject* sender, PPEvent* event)
 			case ScrollModeToEnd:
 			case ScrollModeToCenter:
 			{
-				pp_int32 visibleItems = (visibleHeight) / font->getCharHeight();
+				pp_int32 visibleItems = (visibleHeight) / font->getCharHeight();		
 				float v = (float)(pattern->rows - visibleItems);
 				startIndex = (pp_uint32)(v*pos);
 				vLeftScrollbar->setBarPosition((pp_int32)(pos*65536.0f));
@@ -1014,7 +1127,7 @@ pp_int32 PatternEditorControl::handleEvent(PPObject* sender, PPEvent* event)
 		float pos = reinterpret_cast<PPScrollbar*>(sender)->getBarPosition()/65536.0f;
 
 		pp_int32 visibleItems = (visibleWidth) / slotSize;
-
+		
 		float v = (float)(patternEditor->getNumChannels() - visibleItems);
 
 		if (v < 0.0f)
@@ -1025,7 +1138,13 @@ pp_int32 PatternEditorControl::handleEvent(PPObject* sender, PPEvent* event)
 		hTopScrollbar->setBarPosition((pp_int32)(pos*65536.0f));
 		hBottomScrollbar->setBarPosition((pp_int32)(pos*65536.0f));
 	}
-	else if (sender == reinterpret_cast<PPObject*>(editMenuControl))
+	else if (sender == reinterpret_cast<PPObject*>(editMenuControl) ||
+	         sender == reinterpret_cast<PPObject*>(moduleMenuControl) ||
+	         sender == reinterpret_cast<PPObject*>(patternMenuControl) ||
+	         sender == reinterpret_cast<PPObject*>(keyboardMenuControl) ||
+	         sender == reinterpret_cast<PPObject*>(channelMenuControl)  ||
+	         sender == reinterpret_cast<PPObject*>(editMenuPasteControl)  ||
+	         sender == reinterpret_cast<PPObject*>(helpMenuControl) )
 	{
 		switch (event->getID())
 		{
@@ -1039,16 +1158,16 @@ pp_int32 PatternEditorControl::handleEvent(PPObject* sender, PPEvent* event)
 					pp_int32 id;
 					PPPoint p;
 				} *metaData;
-
+				
 				metaData = (MetaData*)event->getDataPtr();
-
+				
 				PPPoint cp(metaData->p);
-
+				
 				cp.x-=location.x + SCROLLBARWIDTH + getRowCountWidth() + 4;
 				cp.y-=location.y + SCROLLBARWIDTH + font->getCharHeight() + 4;
-
+				
 				pp_int32 menuInvokeChannel = pointInChannelHeading(cp);
-				if (menuInvokeChannel != -1 && menuInvokeChannel != this->menuInvokeChannel)
+				if (menuInvokeChannel != -1 && menuInvokeChannel != this->menuInvokeChannel) 
 				{
 					PPEvent e((EEventDescriptor)metaData->id, &metaData->p, sizeof(PPPoint));
 					dispatchEvent(&e);
@@ -1060,7 +1179,7 @@ pp_int32 PatternEditorControl::handleEvent(PPObject* sender, PPEvent* event)
 					this->menuInvokeChannel = -1;
 					parentScreen->paintControl(this, false);
 				}
-
+				
 				break;
 			}
 			default:
@@ -1077,7 +1196,7 @@ pp_int32 PatternEditorControl::handleEvent(PPObject* sender, PPEvent* event)
 	if (properties.scrollMode == ScrollModeToCenter)
 	{
 		pp_int32 visibleItems = (visibleHeight) / font->getCharHeight();
-		if ((vLeftScrollbar->getBarPosition() == 65536 ||
+		if ((vLeftScrollbar->getBarPosition() == 65536 || 
 			 vRightScrollbar->getBarPosition() == 65536) &&
 			startIndex + visibleItems <= pattern->rows)
 		{
@@ -1102,10 +1221,10 @@ pp_int32 PatternEditorControl::pointInChannelHeading(PPPoint& cp)
 		pp_int32 i = (cp.x / slotSize) + startPos;
 		if (i < 0 || i > 31)
 			return -1;
-
+		
 		return i;
 	}
-
+	
 	return -1;
 }
 
@@ -1118,6 +1237,7 @@ void PatternEditorControl::invokeMenu(pp_int32 channel, const PPPoint& p)
 	editMenuControl->setState(MenuCommandIDCopy, !hasValidSelection());
 	editMenuControl->setState(MenuCommandIDPaste, patternEditor->clipBoardSelectionIsEmpty());
 	editMenuControl->setState(MenuCommandIDPorousPaste, patternEditor->clipBoardSelectionIsEmpty());
+	editMenuControl->setState(MenuCommandIDPasteStepFill, !hasValidSelection());
 	editMenuControl->setState(MenuCommandIDUndo, !patternEditor->canUndo());
 	editMenuControl->setState(MenuCommandIDRedo, !patternEditor->canRedo());
 	editMenuControl->setState(MenuCommandIDSwapChannels, menuInvokeChannel == patternEditor->getCursor().channel);
@@ -1130,9 +1250,9 @@ bool PatternEditorControl::isSoloChannel(pp_int32 c)
 	for (pp_int32 j = 0; j < patternEditor->getNumChannels(); j++)
 		if (muteChannels[j])
 			i++;
-
+			
 	if (!muteChannels[c] && i == patternEditor->getNumChannels()-1)
 		return true;
-
+		
 	return false;
 }

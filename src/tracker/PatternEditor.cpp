@@ -253,6 +253,16 @@ void PatternEditor::selectAll()
 	selection.end.inner = 7;	
 }
 
+void PatternEditor::selectColumn()
+{
+	if (pattern == NULL)
+		return;
+		
+	selection.start.channel = cursor.channel;
+	selection.end.channel = cursor.channel;
+	selection.end.row = pattern->rows-1;
+}
+
 pp_int32 PatternEditor::getCurrentActiveInstrument()
 {
 	PatternTools patternTools;
@@ -265,23 +275,6 @@ pp_int32 PatternEditor::getCurrentActiveInstrument()
 		
 	if (!instrumentEnabled)
 		return 0;
-		
-	if (instrumentBackTrace)
-	{
-		for (pp_int32 i = cursor.row; i >= 0; i--)
-		{
-			patternTools.setPosition(pattern, cursor.channel, i);
-			
-			pp_int32 ins = patternTools.getInstrument();
-			
-			if (ins != 0)
-			{
-				return ins;
-			}
-		}
-		
-		//return -1;
-	}
 	
 	return currentInstrument;
 }
@@ -1454,6 +1447,12 @@ bool PatternEditor::writeFT2Volume(NibbleTypes nibleType, pp_uint8 value, bool w
 
 bool PatternEditor::writeEffectNumber(pp_uint8 value, bool withUndo/* = false*/, PatternAdvanceInterface* advanceImpl/* = NULL*/)
 {
+	if (value == PatternTools::MEDWaveJump && (!module || !module->medBank)) {
+		bool midi=false;
+		if (module) for (const auto &route:module->header.med.midi) if (route.channel) midi=true;
+		if (!midi) return false;
+	}
+
 	if (withUndo)
 		prepareUndo();
 
@@ -1479,17 +1478,18 @@ bool PatternEditor::writeEffectNumber(pp_uint8 value, bool withUndo/* = false*/,
 	patternTools.getFirstEffect(eff, op);
 	patternTools.getNextEffect(eff, op);
 	
+	const pp_int32 previous=eff;
 	patternTools.convertEffectsToFT2(eff, op);
 	
 	pp_int32 newEff = value;
-	patternTools.convertEffectsFromFT2(newEff, op);
+	patternTools.encodeEffect(module,previous,newEff,op);
 	
 	if (newEff == 0x40)
 	{
 		newEff = 0x41;
 		op &= 0x0F;
 	}
-	else if (newEff >= 0x43)
+	else if (newEff >= 0x43 && newEff <= 0x4f)
 	{
 		newEff = 0x42;
 		op &= 0x0F;
@@ -1531,6 +1531,7 @@ bool PatternEditor::writeEffectOperand(NibbleTypes nibleType, pp_uint8 value, bo
 	patternTools.getFirstEffect(eff, op);
 	patternTools.getNextEffect(eff, op);
 	
+	const pp_int32 previous=eff;
 	patternTools.convertEffectsToFT2(eff, op);
 	
 	if (nibleType == NibbleTypeHigh)
@@ -1544,11 +1545,11 @@ bool PatternEditor::writeEffectOperand(NibbleTypes nibleType, pp_uint8 value, bo
 		op |= (pp_int32)value;
 	}
 	
-	patternTools.convertEffectsFromFT2(eff, op);
+	patternTools.encodeEffect(module,previous,eff,op);
 	
 	if (eff == 0x40)
 		eff = 0x41;
-	if (eff >= 0x43)
+	if (eff >= 0x43 && eff <= 0x4f)
 		eff = 0x42;
 	
 	patternTools.setEffect(1, eff, op);
@@ -1882,4 +1883,37 @@ void PatternEditor::cloneSelection(pp_int32 channels, pp_int32 rows)
 	selection.end = targetEnd;
 	
 	finishUndo(LastChangeCloneSelection);
+}
+
+void PatternEditor::triggerButton( pp_uint32 id, PPScreen *s, EventListenerInterface *e ){
+  PPEvent event(eCommand);
+  PPButton *fakebutton = new PPButton(id, s, e, PPPoint(0,0), PPSize(10, 10));
+  e->handleEvent(reinterpret_cast<PPObject*>(fakebutton), &event);
+  delete fakebutton;
+}
+
+bool PatternEditor::writeStep(pp_uint32 channel,
+							  pp_uint32 step,
+							  pp_uint32 note,
+							  pp_uint32 barRow,								
+							  bool withUndo/* = false*/)
+{
+	if (withUndo)
+		prepareUndo();
+	// ASCIISTEP16 standard (https://gist.github.com/coderofsalvation/8d760b191f4bb5465c8772d5618e5c4b)
+	// determines final cursor position based on pckeyboard stepvalue
+	cursor.row = step;
+	cursor.channel = channel;
+	PatternTools patternTools;
+	patternTools.setPosition(pattern, cursor.channel, cursor.row);
+	pp_int32 instr = getCurrentActiveInstrument();
+	bool enable    = (patternTools.getNote() == 0 || instr != patternTools.getInstrument() );
+	patternTools.setNote( enable ? note : 0 );
+	patternTools.setInstrument( enable ? instr : 0 );
+	cursor.row = barRow; // stick cursor to beginning of bar so page-up/down navigates thru bars
+	setCursor(cursor);
+	
+	if (withUndo)
+		finishUndo(LastChangeSlotChange);
+	return true;
 }

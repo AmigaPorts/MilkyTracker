@@ -1,32 +1,18 @@
 MilkyTracker - Cross-Platform XM Tracker
 ========================================
 
-Notes on cross compiling MilkyTracker for Amiga platforms (AmigaOS 3.x, AmigaOS 4.x, WarpOS, MorphOS and AROS)
-==============================
+## Amiga builds and MED support
 
-Modify CMakeAmigaToolchain.txt to point to the appropriate toolchain then run:
-cmake -DCMAKE_TOOLCHAIN_FILE=./CMakeAmigaToolchain.txt . && make
+Read the [Amiga integration status](docs/Amiga-status.md) for the platform
+matrix, verified features, known gaps and remaining work before merge.
 
-Building
-=============
-To compile for different platforms, use make config=release_*platform*.
-Currently available platforms:
-* m68k-amigaos
-* ppc-amigaos
-* ppc-morphos
-* i386-aros
-
-The default is to compile *m68k-amigaos*.
-
-Dependencies
-============
-
-To build MilkyTracker you will need the appropriate toolchain to build.
-
-========================================
+See [Amiga build and test notes](docs/Amiga.md) for cross-compilation, display
+and audio options, OctaMED compatibility and current limitations.
 
 [![Travis Build Status](https://travis-ci.org/milkytracker/MilkyTracker.svg?branch=master)](https://travis-ci.org/milkytracker/MilkyTracker)
 [![AppVeyor Build Status](https://ci.appveyor.com/api/projects/status/github/milkytracker/MilkyTracker?branch=master&svg=true)](https://ci.appveyor.com/project/Deltafire/milkytracker)
+
+<img src="https://milkytracker.org/img/milkytracker.gif" style="max-width:600px"/>
 
 MilkyTracker is an multi-platform music application for creating .MOD
 and .XM module files. It attempts to recreate the module replay and
@@ -34,7 +20,11 @@ user experience of the popular DOS program Fasttracker II, with
 special playback modes available for improved Amiga ProTracker 2/3
 compatibility.
 
-Refer to http://milkytracker.titandemo.org/?about for further details.
+## [⬇ DOWNLOAD](https://milkytracker.org/downloads)
+
+## [CHAT COMMUNITY](https://milkytracker.org/community/)
+
+Refer to http://milkytracker.org/about for further details.
 
 Please read the file [INSTALL.md][] for installation instructions.
 

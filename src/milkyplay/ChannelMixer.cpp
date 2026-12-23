@@ -121,12 +121,12 @@ void ChannelMixer::ResamplerBase::directOutChannel(ChannelMixer* mixer, mp_uint3
 		directOutBlockFull((buffer), chn, (beatlength));
 }
 
-void ChannelMixer::ResamplerBase::addChannelsNormal(ChannelMixer* mixer, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength)
+void ChannelMixer::ResamplerBase::addChannelsNormal(ChannelMixer* mixer, mp_uint32 first, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength)
 {
 	ChannelMixer::TMixerChannel* channel = mixer->channel;
 	ChannelMixer::TMixerChannel* newChannel = mixer->newChannel;
 
-	for (mp_uint32 c=0;c<numChannels;c++)
+	for (mp_uint32 c=first;c<numChannels;c++)
 	{
 		ChannelMixer::TMixerChannel* chn = &channel[c];
 		chn->index = c;		// For Amiga resampler
@@ -169,12 +169,12 @@ void ChannelMixer::ResamplerBase::addChannelsNormal(ChannelMixer* mixer, mp_uint
 	}
 }
 
-void ChannelMixer::ResamplerBase::addChannelsRamping(ChannelMixer* mixer, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength)
+void ChannelMixer::ResamplerBase::addChannelsRamping(ChannelMixer* mixer, mp_uint32 first, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength)
 {
 	ChannelMixer::TMixerChannel* channel = mixer->channel;
 	ChannelMixer::TMixerChannel* newChannel = mixer->newChannel;
 
-	for (mp_uint32 c=0;c<numChannels;c++)
+	for (mp_uint32 c=first;c<numChannels;c++)
 	{
 		ChannelMixer::TMixerChannel* chn = &channel[c];
 		chn->index = c;		// For Amiga resampler
@@ -208,7 +208,10 @@ void ChannelMixer::ResamplerBase::addChannelsRamping(ChannelMixer* mixer, mp_uin
 				//mp_sint32 beatl = (beatlength*RAMPDOWNFRACTION)>>8;
 
 				mp_sint32 maxramp = (beatlength*RAMPDOWNFRACTION)>>8;
-				mp_sint32 beatl = (!(chn->flags & 3)) ? (ChannelMixer::fixedmul(chn->loopend,chn->rsmpadd) >> 1) : maxramp;
+				if( !mixer->rampin ){
+				  maxramp = 1; // disable FT2 ramp-in (as specified by user)
+				}
+				mp_sint32 beatl = (!(chn->flags & 3)) ? (ChannelMixer::fixedmul(chn->loopend,chn->rsmpadd) >> 1) : maxramp; 
 
 				if (beatl > maxramp || beatl <= 0)
 					beatl = maxramp;
@@ -338,15 +341,15 @@ void ChannelMixer::ResamplerBase::addChannelsRamping(ChannelMixer* mixer, mp_uin
 	}
 }
 
-void ChannelMixer::ResamplerBase::addChannels(ChannelMixer* mixer, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength)
+void ChannelMixer::ResamplerBase::addChannels(ChannelMixer* mixer, mp_uint32 first, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength)
 {
 	if (beatNum >= (signed)mixer->getNumBeatPackets())
 		beatNum = mixer->getNumBeatPackets();
 
 	if (isRamping())
-		addChannelsRamping(mixer, numChannels, buffer32, beatNum, beatlength);
+		addChannelsRamping(mixer, first, numChannels, buffer32, beatNum, beatlength);
 	else
-		addChannelsNormal(mixer, numChannels, buffer32, beatNum, beatlength);
+		addChannelsNormal(mixer, first, numChannels, buffer32, beatNum, beatlength);
 }
 
 void ChannelMixer::ResamplerBase::addChannel(TMixerChannel* chn, mp_sint32* buffer32, const mp_sint32 beatlength, const mp_sint32 beatSize)
@@ -534,6 +537,9 @@ void ChannelMixer::setFrequency(mp_sint32 frequency)
 
 	mixFrequency = frequency;
 	rMixFrequency = 0x7FFFFFFF / frequency;
+	// PAL Paula clock, four quarter-periods per period. Divide only
+	// when the output rate changes to avoid 64-bit division per voice.
+	palStep=((mp_int64(3546895)<<18)+frequency/2)/frequency;
 
 	beatPacketSize = (MP_BEATLENGTH*frequency)/MP_BASEFREQ;
 
@@ -745,7 +751,12 @@ void ChannelMixer::setActiveChannels(mp_uint32 num)
 // Default lo precision calculations
 void ChannelMixer::setChannelFrequency(mp_sint32 c, mp_sint32 f, mp_sint32 per)
 {
-	channel[c].smpadd = ((mp_sint32)(((mp_int64)((mp_int64)f*(mp_int64)rMixFrequency))>>15))<<0;
+	setSampleStep(c,mp_sint32((mp_int64(f)*rMixFrequency)>>15),per);
+}
+
+void ChannelMixer::setSampleStep(mp_sint32 c, mp_sint32 step, mp_sint32 per)
+{
+	channel[c].smpadd = step;
 	channel[c].period = per;
 
 	if (channel[c].smpadd)
@@ -803,7 +814,7 @@ void ChannelMixer::setFilterAttributes(mp_sint32 chn, mp_sint32 cutoff, mp_sint3
 }
 
 void ChannelMixer::playSample(mp_sint32 c, // channel
-							  mp_sbyte* smp, // sample buffer
+							  SamplePool::Handle smp,
 							  mp_sint32 smplen, // sample size
 							  mp_sint32 smpoffs, // sample offset
 							  mp_sint32 smpoffsfrac,
@@ -872,7 +883,7 @@ void ChannelMixer::playSample(mp_sint32 c, // channel
 	// play sample but don't ramp volume
 	if (!ramp)
 	{
-		channel[c].sample=(mp_sbyte*)smp;
+		channel[c].sample = smp;
 		channel[c].smplen = smplen;
 		channel[c].loopstart=lstart;
 		channel[c].loopend=len;
@@ -894,7 +905,7 @@ void ChannelMixer::playSample(mp_sint32 c, // channel
 	// currently no sample playing on that channel
 	else if (!(channel[c].flags&MP_SAMPLE_PLAY))
 	{
-		channel[c].sample=(mp_sbyte*)smp;
+		channel[c].sample=smp;
 		channel[c].smplen = smplen;
 		channel[c].loopstart=lstart;
 		channel[c].loopend=len;
@@ -938,7 +949,7 @@ void ChannelMixer::playSample(mp_sint32 c, // channel
 	// then play new sample and ramp volume up
 	else
 	{
-		newChannel[c].sample=(mp_sbyte*)smp;
+		newChannel[c].sample=smp;
 		newChannel[c].smplen = smplen;
 		newChannel[c].loopstart = lstart;
 		newChannel[c].loopend = len;
@@ -1086,14 +1097,19 @@ void ChannelMixer::hardwareOut(MixerProxy * mixerProxy)
 	mp_uint32 nDriverChannels = mixerProxy->getNumChannels();
 	mp_uint32 nChannels = mixerNumActiveChannels < nDriverChannels ? mixerNumActiveChannels : nDriverChannels;
 
-	for(nb = 0; nb < 250 / 50; nb++) {
-		timer(nb);
+	// Hardware that times each tracker tick with a DMA reload must not
+	// quantise it a second time through the 250 Hz software timer.
+	const auto timing = mixerProxy->getProcessor()->beginBlock(hardwareSong(), hardwareTempo(), nChannels);
+	for(nb = 0; nb < timing.packets; nb++) {
+		if (timing.songTick) hardwareTick();
+		else timer(nb);
 
 		for(c = 0; c < nChannels; c++) {
 			hardwareOutChannel(mixerProxy, c);
 		}
 	}
-	mixerProxy->getProcessor()->tickDone(channel);
+
+	mixerProxy->getProcessor()->tickDone(channel, nChannels, amigaFilter);
 }
 
 void ChannelMixer::directOut(MixerProxy * mixerProxy)
@@ -1178,6 +1194,43 @@ void ChannelMixer::directOut(MixerProxy * mixerProxy)
 	}
 }
 
+void ChannelMixer::mixPacket(MixerProxy *proxy, mp_sint32 *buffer, mp_uint32 index)
+{
+	mp_uint32 remaining=beatPacketSize;
+	do
+	{
+		if (isRamping())
+		{
+			// A retrigger crossfades from the pre-tick step and filter state.
+			for (mp_uint32 c=0; c<mixerNumActiveChannels; ++c)
+			{
+				const TMixerChannel &src=channel[c];
+				TMixerChannel &dst=newChannel[c];
+				dst.smpadd=src.smpadd;
+				dst.rsmpadd=src.rsmpadd;
+				if (allowFilters)
+				{
+					dst.a=src.a;
+					dst.b=src.b;
+					dst.c=src.c;
+					dst.currsample=src.currsample;
+					dst.prevsample=src.prevsample;
+				}
+			}
+		}
+
+		const mp_uint32 frames=mixTick(index,remaining);
+		if (!disableMixing)
+		{
+			for (mp_uint32 c=0; c<mixerNumActiveChannels; ++c)
+				storeTimeRecordData(index,&channel[c]);
+			mixBeatPacket(proxy,mixerNumActiveChannels,buffer,index,frames);
+		}
+		buffer+=frames*MP_NUMCHANNELS;
+		remaining-=frames;
+	} while (remaining);
+}
+
 void ChannelMixer::mixDown(MixerProxy * mixerProxy)
 {
 	mp_sint32* buffer = mixerProxy->getBuffer<mp_sint32>(MixerProxyMixDown::MixBuffer);
@@ -1223,112 +1276,15 @@ void ChannelMixer::mixDown(MixerProxy * mixerProxy)
 
 		done+=numbeats*beatLength;
 
-		mp_sint32 nb;
-
-		const bool isRamping = this->isRamping();
-
-		for (nb=0;nb<numbeats;nb++)
-		{
-			if (isRamping)
-			{
-				const TMixerChannel* src = channel;
-				TMixerChannel* dst = newChannel;
-				const mp_uint32 mixerNumActiveChannels = this->mixerNumActiveChannels;
-				if (allowFilters)
-				{
-					// this is crucial for volume ramping, store current
-					// active sample rate (stored in the step values for each channel)
-					// and also filter coefficients	and last samples
-					for (mp_uint32 c = 0; c < mixerNumActiveChannels; c++, src++, dst++)
-					{
-						dst->smpadd = src->smpadd;
-						dst->rsmpadd = src->rsmpadd;
-
-						dst->a = src->a;
-						dst->b = src->b;
-						dst->c = src->c;
-						dst->currsample = src->currsample;
-						dst->prevsample = src->prevsample;
-					}
-				}
-				else
-				{
-					// this is crucial for volume ramping, store current
-					// active sample rate (stored in the step values for each channel)
-					// and also filter coefficients	and last samples
-					for (mp_uint32 c = 0; c < mixerNumActiveChannels; c++, src++, dst++)
-					{
-						dst->smpadd = src->smpadd;
-						dst->rsmpadd = src->rsmpadd;
-					}
-				}
-			}
-
-			timer(nb);
-
-			if (!disableMixing)
-			{
-				// do some in between state recording
-				// to be able to show smooth updates even if the buffer is large
-				for (mp_uint32 c=0;c<mixerNumActiveChannels;c++)
-					storeTimeRecordData(nb, &channel[c]);
-
-				mixBeatPacket(mixerNumActiveChannels, buffer+nb*beatLength*MP_NUMCHANNELS, nb, beatLength);
-			}
-		}
+		for (mp_sint32 nb=0; nb<numbeats; ++nb)
+			mixPacket(mixerProxy,buffer+nb*beatLength*MP_NUMCHANNELS,nb);
 
 		buffer+=numbeats*beatLength*MP_NUMCHANNELS;
 
 		if (done < (mp_sint32)mixBufferSize)
 		{
 			memset(mixbuffBeatPacket, 0, beatLength*MP_NUMCHANNELS*sizeof(mp_sint32));
-
-			if (isRamping)
-			{
-				const TMixerChannel* src = channel;
-				TMixerChannel* dst = newChannel;
-				const mp_uint32 mixerNumActiveChannels = this->mixerNumActiveChannels;
-				if (allowFilters)
-				{
-					// this is crucial for volume ramping, store current
-					// active sample rate (stored in the step values for each channel)
-					// and also filter coefficients	and last samples
-					for (mp_uint32 c = 0; c < mixerNumActiveChannels; c++, src++, dst++)
-					{
-						dst->smpadd = src->smpadd;
-						dst->rsmpadd = src->rsmpadd;
-
-						dst->a = src->a;
-						dst->b = src->b;
-						dst->c = src->c;
-						dst->currsample = src->currsample;
-						dst->prevsample = src->prevsample;
-					}
-				}
-				else
-				{
-					// this is crucial for volume ramping, store current
-					// active sample rate (stored in the step values for each channel)
-					// and also filter coefficients	and last samples
-					for (mp_uint32 c = 0; c < mixerNumActiveChannels; c++, src++, dst++)
-					{
-						dst->smpadd = src->smpadd;
-						dst->rsmpadd = src->rsmpadd;
-					}
-				}
-			}
-
-			timer(numbeats);
-
-			if (!disableMixing)
-			{
-				// do some in between state recording
-				// to be able to show smooth updates even if the buffer is large
-				for (mp_uint32 c=0;c<mixerNumActiveChannels;c++)
-					storeTimeRecordData(nb, &channel[c]);
-
-				mixBeatPacket(mixerNumActiveChannels, mixbuffBeatPacket, numbeats, beatLength);
-			}
+			mixPacket(mixerProxy,mixbuffBeatPacket,numbeats);
 
 			mp_sint32 todo = mixBufferSize - done;
 
@@ -1359,6 +1315,9 @@ void ChannelMixer::mix(MixerProxy * mixerProxy)
 	case MixerProxy::MixDown:
 		// Mix down channels into *one single* stereo mix buffer
 		mixDown(mixerProxy);
+		if (!disableMixing && mixerProxy->hardwareChannels())
+			mixerProxy->getProcessor()->tickDone(channel, mixerNumActiveChannels < mixerProxy->hardwareChannels() ?
+				mixerNumActiveChannels : mixerProxy->hardwareChannels(), amigaFilter);
 		break;
 	case MixerProxy::DirectOut:
 		// Direct out to channels for machines with multi-channel hardware

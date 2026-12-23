@@ -1,0 +1,17 @@
+# MorphOS SDL builds share the source lists and generated version headers with CMake.
+BUILD_DIR ?= build-morphos
+TOOLCHAIN_PATH ?= /opt/ppc-morphos
+FRONTEND ?= SDL2
+.PHONY: all configure clean
+all: configure
+	cmake --build "$(BUILD_DIR)" --target tracker
+
+configure:
+	cmake -S . -B "$(BUILD_DIR)" -DCMAKE_BUILD_TYPE=MinSizeRel \
+		-DCMAKE_TOOLCHAIN_FILE="$(TOOLCHAIN_PATH)/lib/ppc-morphos.cmake" \
+		-DTOOLCHAIN_PATH="$(TOOLCHAIN_PATH)" -DTOOLCHAIN_PREFIX=ppc-morphos \
+		'-DCMAKE_TRY_COMPILE_PLATFORM_VARIABLES=TOOLCHAIN_PATH;TOOLCHAIN_PREFIX' \
+		-DCMAKE_DISABLE_FIND_PACKAGE_ZLIB=ON -DAMIGA_FRONTEND="$(FRONTEND)" $(CMAKE_ARGS)
+
+clean:
+	cmake --build "$(BUILD_DIR)" --target clean

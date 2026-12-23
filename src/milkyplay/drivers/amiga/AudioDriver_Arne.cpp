@@ -20,7 +20,7 @@
 
 #define DMA2F_AUDIO             0xfff
 
-#define MAX_CHANNELS            8
+#define MAX_CHANNELS            16
 
 AudioDriver_Arne::AudioDriver_Arne()
 {
@@ -39,7 +39,7 @@ AudioDriver_Arne::getChannels() const
 const char*
 AudioDriver_Arne::getDriverID()
 {
-    return "Apollo SAGA Arne 8-ch";
+    return "Apollo SAGA Arne 16-ch";
 }
 
 mp_sint32
@@ -228,8 +228,10 @@ AudioDriver_Arne_ResampleHW::initHardware()
     for(int i = 0; i < MAX_CHANNELS; i++) {
         channelLoopStart[i] = 0;
         channelRepeatLength[i] = 1;
+        channelSampleExactPos[i] = 0.0f;
         channelSamplePos[i] = 0;
-        channelPeriod[i] = 1;
+        channelExactPeriod[i] = 1.0f;
+        channelPlaybackShift[i] = 0;
     }
 }
 
@@ -292,8 +294,8 @@ AudioDriver_Arne_ResampleHW::enableIRQ()
 
     // Reset Timer A
     ciab.ciacra = CIACRAF_LOAD | CIACRAF_START;
-    ciab.ciatalo = (1773447/125)&0xff;
-    ciab.ciatahi = (1773447/125)>>8;
+    ciab.ciatalo = (1773447/(125 * 5))&0xff;
+    ciab.ciatahi = (1773447/(125 * 5))>>8;
 
     // Reset Timer B
     ciab.ciacrb = CIACRBF_LOAD;
@@ -301,7 +303,7 @@ AudioDriver_Arne_ResampleHW::enableIRQ()
     ciab.ciatbhi = 576>>8;
 
     // Enable CIA interrupt
-    ciab.ciaicr = CIAICRF_SETCLR | CIAICRF_TA | CIAICRF_TB;
+    ciab.ciaicr = CIAICRF_SETCLR | CIAICRF_TB | (mixerProxy->hardwareChannels() ? 0 : CIAICRF_TA);
 
     // Read current EXTER IRQ state
     wasExterIRQEnabled = (custom.intenar & INTF_EXTER) ? true : false;
@@ -322,7 +324,7 @@ AudioDriver_Arne_ResampleHW::playAudio()
     UBYTE icr = ciab.ciaicr;
 
     // If Timer-A has been fired
-    if(icr & CIAICRF_TA) {
+    if((icr & CIAICRF_TA) && !mixerProxy->hardwareChannels()) {
         bufferAudioImpl();
     }
 
@@ -360,29 +362,28 @@ AudioDriver_Arne_ResampleHW::playAudio()
 void
 AudioDriver_Arne_ResampleHW::setChannelFrequency(ChannelMixer::TMixerChannel * chn)
 {
-    //printf("ch %ld per = %ld\n", chn->index, chn->period);
+    const unsigned shift = channelPlaybackShift[chn->index];
+    channelExactPeriod[chn->index] = chn->period > 0 ? chn->period / 1024.0f : 1.0f;
+    float period = channelExactPeriod[chn->index] * (1u << shift);
+    if (period < 124.0f) period = 124.0f;
 
-    *((volatile mp_uword *) AUDIO_PERIOD(chn->index)) = chn->period >> 10;
-    channelPeriod[chn->index] = chn->period >> 10;
+    mp_uword periodWord = (mp_uword) period;    
+    
+    if((period - periodWord) >= 0.5) {
+        periodWord |= 0x8000;
+    }
+
+    *((volatile mp_uword *) AUDIO_PERIOD(chn->index)) = periodWord;
 }
 
 void
 AudioDriver_Arne_ResampleHW::setChannelVolume(ChannelMixer::TMixerChannel * chn)
 {
-    mp_sint32 vol = 0;
+    mp_sint32 voll = (chn->finalvoll >> 21) + 6;
+    mp_sint32 volr = (chn->finalvolr >> 21) + 6;
 
-    switch (chn->index & 3) {
-        case 0:
-        case 3:
-            vol = chn->finalvoll;
-            break;
-        case 1:
-        case 2:
-            vol = chn->finalvolr;
-            break;
-    }
-
-    *((volatile mp_uword *) AUDIO_VOLUME(chn->index)) = ((vol >> 21) + 6) >> 3;
+    *((volatile mp_uword *) AUDIO_VOLUME(chn->index)) =
+        (((voll >> 3) & 0xff) << 8) | ((volr >> 3) & 0xff);
 }
 
 void
@@ -400,7 +401,7 @@ AudioDriver_Arne_ResampleHW::playSample(ChannelMixer::TMixerChannel * chn)
     }
 
     // Get sample position
-    mp_sint32 smppos = (chn->flags & 131072) ? chn->smppos : channelSamplePos[chn->index];
+    mp_sint32 smppos = (chn->flags & ChannelMixer::MP_SAMPLE_RESTART) ? chn->smppos : channelSamplePos[chn->index];
 
     /*printf("ch %ld play = $%08lx smppos = $%08lx, $%08lx, $%08lx, loopend = $%08lx\n",
         chn->index, chn->sample, chn->smppos, smppos, hwChannelPos[chn->index], chn->loopend);*/
@@ -415,19 +416,26 @@ AudioDriver_Arne_ResampleHW::playSample(ChannelMixer::TMixerChannel * chn)
         }
     }
 
-    // Set sample
+    const unsigned shift = SamplePool::scale(chn->sample,chn->period,chn->loopend-chn->loopstart);
+    channelPlaybackShift[chn->index] = shift;
+    setChannelFrequency(chn);
+    const mp_sint32 xsmppos = smppos >> shift;
+    const mp_sint32 xloopstart = chn->loopstart >> shift;
+    const mp_sint32 xloopend = chn->loopend >> shift;
+    const mp_sbyte *xsample = SamplePool::version(chn->sample,shift,false);
+    if (!xsample || xloopend-xsmppos < 2) { stopSample(chn); return; }
     if(is16bit) {
-        *((volatile mp_uint32 *) AUDIO_LOCHI(chn->index)) = (mp_uint32) (((mp_sword *) chn->sample) + smppos);
+        *((volatile mp_uint32 *) AUDIO_LOCHI(chn->index)) = (mp_uint32) (((mp_sword *) xsample) + xsmppos);
         *((volatile mp_uword *) AUDIO_MODE(chn->index)) = AUDIO_MODEF_16;
     } else {
-        *((volatile mp_uint32 *) AUDIO_LOCHI(chn->index)) = (mp_uint32) (((mp_sbyte *) chn->sample) + smppos);
+        *((volatile mp_uint32 *) AUDIO_LOCHI(chn->index)) = (mp_uint32) (((mp_sbyte *) xsample) + xsmppos);
         *((volatile mp_uword *) AUDIO_MODE(chn->index)) = 0;
     }
-    *((volatile mp_uint32 *) AUDIO_LENHI(chn->index)) = (mp_uint32) ((chn->loopend - smppos) >> 1);
+    *((volatile mp_uint32 *) AUDIO_LENHI(chn->index)) = (mp_uint32) ((xloopend - xsmppos) >> 1);
 
+    channelSampleExactPos[chn->index] = (float) smppos;
     channelSamplePos[chn->index] = smppos;
 
-    setChannelFrequency(chn);
     setChannelVolume(chn);
 
     if ((chn->flags & 3) == 0) {
@@ -435,11 +443,11 @@ AudioDriver_Arne_ResampleHW::playSample(ChannelMixer::TMixerChannel * chn)
         channelRepeatLength[chn->index] = 1;
     } else {
         if(is16bit) {
-            channelLoopStart[chn->index] = (mp_uint32) (((mp_sword *) chn->sample) + chn->loopstart);
+            channelLoopStart[chn->index] = (mp_uint32) (((mp_sword *) xsample) + xloopstart);
         } else {
-            channelLoopStart[chn->index] = (mp_uint32) (((mp_sbyte *) chn->sample) + chn->loopstart);
+            channelLoopStart[chn->index] = (mp_uint32) (((mp_sbyte *) xsample) + xloopstart);
         }
-        channelRepeatLength[chn->index] = (mp_uint32) ((chn->loopend - chn->loopstart) >> 1);
+        channelRepeatLength[chn->index] = (mp_uint32) ((xloopend - xloopstart) >> 1);
     }
 
     // And mark DMA channel as to be played
@@ -463,10 +471,12 @@ AudioDriver_Arne_ResampleHW::stopSample(ChannelMixer::TMixerChannel * chn)
         *((volatile mp_uword *) CUSTOM_DMACON) = DMAF_AUD0 << chn->index;
     }
 
+    newDMACON &= ~(DMAF_AUD0 << chn->index);
+    channelSampleExactPos[chn->index] = 0.0f;
     channelSamplePos[chn->index] = 0;
     channelLoopStart[chn->index] = 0;
     channelRepeatLength[chn->index] = 1;
-    channelPeriod[chn->index] = 1;
+    channelExactPeriod[chn->index] = 1.0f;
 
     //
     // See playSample what happens next!
@@ -474,20 +484,28 @@ AudioDriver_Arne_ResampleHW::stopSample(ChannelMixer::TMixerChannel * chn)
 }
 
 void
-AudioDriver_Arne_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn)
+AudioDriver_Arne_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn, mp_uint32 count, bool filterOn)
 {
+    setHardwareFilter(filterOn);
     int i;
+    ChannelMixer::TMixerChannel *voices = chn;
 
     // Handle one-shot
-    for(i = 0; i < MAX_CHANNELS; i++) {
-        if((chn->flags & 3) == 0 && chn->flags & 8192 && channelSamplePos[i] >= chn->loopend) {
-            chn->flags &= ~8192;
+    for(i = 0; i < MAX_CHANNELS && i < count; i++) {
+        if((chn->flags & 3) == 0 && chn->flags & ChannelMixer::MP_SAMPLE_ONESHOT && channelSamplePos[i] >= chn->loopend) {
+            chn->flags &= ~ChannelMixer::MP_SAMPLE_ONESHOT;
             chn->flags |= 1;
             chn->loopend = chn->loopendcopy;
 
-            channelLoopStart[i] = (mp_uint32) chn->sample;
-            channelRepeatLength[i] = (mp_uword) (((chn->loopend - chn->loopstart) >> 1) & 0xffff);
+            const unsigned shift = channelPlaybackShift[i];
+            const mp_sint32 start = chn->loopstart >> shift;
+            const mp_sint32 end = chn->loopend >> shift;
+            const mp_sbyte *pcm = SamplePool::version(chn->sample,shift,false);
+            if (!pcm || end-start < 2) { stopSample(chn++); continue; }
+            channelLoopStart[i] = (mp_uint32)(pcm + ((chn->flags & 4) ? 2*start : start));
+            channelRepeatLength[i] = (end-start) >> 1;
             channelSamplePos[i] = ((channelSamplePos[i] - chn->loopstart) % (chn->loopend - chn->loopstart)) + chn->loopstart;
+            channelSampleExactPos[i] = (float) channelSamplePos[i];
 
             newDMACON |= DMAF_AUD0 << i;
         }
@@ -501,11 +519,21 @@ AudioDriver_Arne_ResampleHW::tickDone(ChannelMixer::TMixerChannel * chn)
         ciab.ciacrb = CIACRBF_LOAD | CIACRBF_RUNMODE | CIACRBF_START;
     }
 
+    // Record exact position inside sample
     for(i = 0; i < MAX_CHANNELS; i++) {
         //
         // Period is bound to Paula/Video clock !
-        // @todo Is bound to 50Hz so can be inprecise for some operations
         //
-        channelSamplePos[i] += (PAULA_CLK / REFRESHRATE) / channelPeriod[i];
+        float a = ((float) PAULA_CLK / getOperationFrequency()) / channelExactPeriod[i];
+        channelSampleExactPos[i] += a;
+        channelSamplePos[i] = (mp_sint32) channelSampleExactPos[i];
+        if (i < count && (voices[i].flags & ChannelMixer::MP_SAMPLE_PLAY))
+            voices[i].smppos = channelSamplePos[i];
     }
+}
+
+int
+AudioDriver_Arne_ResampleHW::getOperationFrequency()
+{
+    return 250;
 }

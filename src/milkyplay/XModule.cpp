@@ -171,6 +171,7 @@ void TXMSample::postProcessSamples()
 
 	if (looplen == 0)
 		type &= ~3;
+
 	if (sample == NULL)
 		return;
 
@@ -192,6 +193,10 @@ void TXMSample::postProcessSamples()
 		restoreLoopArea();
 	}
 
+#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
+	extern SamplePool::Target sampleTarget();
+	SamplePool::prepare(entry((mp_ubyte *)sample),samplen,(type & 16)!=0,sampleTarget());
+#endif
 	// 16 bit sample
 	if (type&16)
 	{
@@ -249,6 +254,7 @@ void TXMSample::postProcessSamples()
 				data[loopend+3] = data[loopend-4];
 			}
 		}
+
 	}
 	// 8 bit sample
 	else
@@ -308,6 +314,7 @@ void TXMSample::postProcessSamples()
 				data[loopend+3] = data[loopend-4];
 			}
 		}
+
 	}
 }
 
@@ -1181,6 +1188,8 @@ const TXMPattern& TXMPattern::operator=(const TXMPattern& src)
 		patternData = new mp_ubyte[size];
 		memcpy(patternData, src.patternData, size);
 		channum = src.channum;
+		medTracks = src.medTracks;
+		medPages = src.medPages;
 		effnum = src.effnum;
 		len = src.len;
 		patdata = src.patdata;
@@ -1194,13 +1203,18 @@ const TXMPattern& TXMPattern::operator=(const TXMPattern& src)
 #endif
 
 // Constructor for loader manager (private)
-XModule::LoaderManager::LoaderManager() :
+XModule::LoaderManager::LoaderManager(unsigned medSong) :
 		loaders(NULL),
 		numLoaders(0),
 		numAllocatedLoaders(0),
 		iteratorCounter(-1)
 {
 #ifndef MP_XMONLY
+	if (medSong)
+	{
+		registerLoader(new LoaderMED(medSong), ModuleType_MED);
+		return;
+	}
 	registerLoader(new Loader669(), ModuleType_669);
 	registerLoader(new LoaderAMF_1(), ModuleType_AMF);
 	registerLoader(new LoaderAMF_2(), ModuleType_AMF);
@@ -1236,10 +1250,11 @@ XModule::LoaderManager::LoaderManager() :
 	registerLoader(new LoaderXM(), ModuleType_XM);
 	// Game Music Creator may not be recognized perfectly
 	registerLoader(new LoaderGMC(), ModuleType_GMC);
+	registerLoader(new LoaderMED(), ModuleType_MED);
 	// Last loader is MOD because there is a slight chance that other formats will be misinterpreted as 15 ins. MODs
 	registerLoader(new LoaderMOD(), ModuleType_MOD);
 #else
-	registerLoader(new LoaderXM(), ModuleType_XM);
+	if (!medSong) registerLoader(new LoaderXM(), ModuleType_XM);
 #endif
 }
 
@@ -1519,7 +1534,7 @@ bool XModule::loadSample(XMFileBase& f,void* buffer,mp_uint32 size,mp_uint32 len
 		// unsigned sample data
 		if (flags & ST_UNSIGNED)
 		{
-			for (i = 0; i < length; i++) 
+			for (i = 0; i < length; i++)
 				dstPtr[i] = (dstPtr[i]^32768);
 		}
 	}
@@ -1539,7 +1554,7 @@ bool XModule::loadSample(XMFileBase& f,void* buffer,mp_uint32 size,mp_uint32 len
 		// unsigned sample data
 		if (flags & ST_UNSIGNED)
 		{
-			for (mp_uint32 i = 0; i < length; i++) 
+			for (mp_uint32 i = 0; i < length; i++)
 				smpPtr[i] ^= 128;
 		}
 	}
@@ -1651,29 +1666,26 @@ void XModule::setDefaultPanning()
 
 mp_ubyte* XModule::allocSampleMem(mp_uint32 size)
 {
-	// sample is always padded at start and end with 16 bytes
-	for (mp_sint32 i = 0; i < (signed)samplePointerIndex; i++)
-	{
-		if (samplePool[i] == NULL)
-		{
-			samplePool[i] = TXMSample::allocPaddedMem(size);
-			return samplePool[i];
-		}
-	}
-
-	samplePool[samplePointerIndex] = TXMSample::allocPaddedMem(size);
-	return samplePool[samplePointerIndex++];
+	mp_uint32 i = 0;
+	while (i < samplePointerIndex && samplePool[i]) ++i;
+	if (i >= MP_MAXSAMPLES) return NULL;
+	mp_ubyte *pcm = TXMSample::allocPaddedMem(size);
+	if (!pcm) return NULL;
+	samplePool[i] = TXMSample::entry(pcm);
+	if (i == samplePointerIndex) ++samplePointerIndex;
+	return pcm;
 }
 
 void XModule::freeSampleMem(mp_ubyte* mem, bool assertCheck/* = true*/)
 {
+	if (medBank) medBank->detach(mem);
 	bool found = false;
 	for (mp_sint32 i = 0; i < (signed)samplePointerIndex; i++)
 	{
-		if (samplePool[i] == mem)
+		if (mem && samplePool[i] == TXMSample::entry(mem))
 		{
 			found = true;
-			TXMSample::freePaddedMem(samplePool[i]);
+			SamplePool::release(samplePool[i]);
 			samplePool[i] = NULL;
 			if (i == (signed)samplePointerIndex - 1)
 			{
@@ -1696,18 +1708,18 @@ void XModule::insertSamplePtr(mp_ubyte* ptr)
 	{
 		if (samplePool[i] == NULL)
 		{
-			samplePool[i] = ptr;
+			samplePool[i] = TXMSample::entry(ptr);
 			return;
 		}
 	}
 
-	samplePool[samplePointerIndex++] = ptr;
+	if (samplePointerIndex < MP_MAXSAMPLES) samplePool[samplePointerIndex++] = TXMSample::entry(ptr);
 }
 void XModule::removeSamplePtr(mp_ubyte* ptr)
 {
 	for (mp_sint32 i = 0; i < (signed)samplePointerIndex; i++)
 	{
-		if (samplePool[i] == ptr)
+		if (samplePool[i] == TXMSample::entry(ptr))
 		{
 			samplePool[i] = NULL;
 		}
@@ -1784,6 +1796,10 @@ void XModule::fixEnvelopes(TEnvelope* envs, mp_uint32 numEnvs)
 // module right after that
 bool XModule::cleanUp()
 {
+	medHighlights.clear();
+	medDumps.clear();
+	sendMEDDumps=false;
+	medBank.reset();
 	if (venvs)
 	{
 		delete[] venvs;
@@ -1843,7 +1859,7 @@ bool XModule::cleanUp()
 	{
 		if (samplePool[i])
 		{
-			TXMSample::freePaddedMem(samplePool[i]);
+			SamplePool::release(samplePool[i]);
 			samplePool[i] = NULL;
 		}
 	}
@@ -2011,13 +2027,13 @@ const char* XModule::identifyModule(const mp_ubyte* buffer)
 	return NULL;
 }
 
-mp_sint32 XModule::loadModule(const SYSCHAR* fileName, bool scanForSubSongs/* = false*/)
+mp_sint32 XModule::loadModule(const SYSCHAR* fileName, bool scanForSubSongs, unsigned medSong)
 {
 	XMFile f(fileName);
-	return f.isOpen() ? loadModule(f, scanForSubSongs) : -8;
+	return f.isOpen() ? loadModule(f, scanForSubSongs, medSong) : -8;
 }
 
-mp_sint32 XModule::loadModule(XMFileBase& f, bool scanForSubSongs/* = false*/)
+mp_sint32 XModule::loadModule(XMFileBase& f, bool scanForSubSongs, unsigned medSong)
 {
 	mp_ubyte buffer[IdentificationBufferSize];
 	memset(buffer, 0, sizeof(buffer));
@@ -2025,8 +2041,8 @@ mp_sint32 XModule::loadModule(XMFileBase& f, bool scanForSubSongs/* = false*/)
 	f.setBaseOffset(f.pos());
 	f.read(buffer, 1, sizeof(buffer));
 
-	// browse through all available loaders and find suitable
-	LoaderManager loaderManager;
+	// An explicit MED song cannot come from another format.
+	LoaderManager loaderManager(medSong);
 	TLoaderInfo* loaderInfo;
 	loaderInfo = loaderManager.getFirstLoaderInfo();
 	while (loaderInfo)
@@ -2667,24 +2683,23 @@ void XModule::createEmptySong(bool clearPatterns/* = true*/, bool clearInstrumen
 {
 	moduleLoaded = true;
 
-	type = ModuleType_XM;
-
 	mp_uint32 i;
 
 	if (clearPatterns)
 	{
+		medHighlights.clear();
+		medDumps.clear();
+		sendMEDDumps=false;
 #ifdef MILKYTRACKER
 		for (i = 0; i < 256; i++)
 #else
 		for (i = 0; i < header.patnum; i++)
 #endif
 		{
-			if (phead[i].patternData)
-			{
-				delete[] phead[i].patternData;
-				phead[i].patternData = NULL;
-			}
-
+			delete[] phead[i].patternData;
+			// operator= deep copies the buffer, even for an empty source.
+			// A null pointer tells ModuleEditor to allocate a fresh block.
+			memset(&phead[i], 0, sizeof(TXMPattern));
 		}
 		memset(header.ord, 0, sizeof(header.ord));
 		// song length
@@ -2734,11 +2749,12 @@ void XModule::createEmptySong(bool clearPatterns/* = true*/, bool clearInstrumen
 		}
 
 		// release sample-memory
+		medBank.reset();
 		for (i = 0; i < samplePointerIndex; i++)
 		{
 			if (samplePool[i])
 			{
-				TXMSample::freePaddedMem(samplePool[i]);
+				SamplePool::release(samplePool[i]);
 				samplePool[i] = NULL;
 			}
 		}
@@ -2803,9 +2819,11 @@ void XModule::createEmptySong(bool clearPatterns/* = true*/, bool clearInstrumen
 		header.pitchenvnum = 0;
 	}
 
-	// clear entire song
+	// Preserve the playback rules when clearing only the sequence or
+	// only the instruments of an existing document.
 	if (clearPatterns && clearInstruments)
 	{
+		type = ModuleType_XM;
 		memset(&header,0,sizeof(TXMHeader));
 
 		header.insnum = 128;
@@ -2832,13 +2850,11 @@ void XModule::createEmptySong(bool clearPatterns/* = true*/, bool clearInstrumen
 		}
 
 		setDefaultPanning();
+		header.flags = XModule::MODULE_XMNOTECLIPPING |
+			XModule::MODULE_XMARPEGGIO |
+			XModule::MODULE_XMPORTANOTEBUFFER |
+			XModule::MODULE_XMVOLCOLUMNVIBRATO;
 	}
-
-	header.flags = XModule::MODULE_XMNOTECLIPPING |
-		XModule::MODULE_XMARPEGGIO |
-		XModule::MODULE_XMPORTANOTEBUFFER |
-		XModule::MODULE_XMVOLCOLUMNVIBRATO;
-
 }
 
 void XModule::removeOrderSkips()
@@ -2968,6 +2984,11 @@ mp_sint32 XModule::removeUnusedPatterns(bool evaluate)
 		{
 			j = patRelocTable[i];
 			phead[j] = tempPHeads[i];
+			if (i!=j && unsigned(j)<medHighlights.size())
+			{
+				if (unsigned(i)<medHighlights.size()) medHighlights[j].swap(medHighlights[i]);
+				else medHighlights[j].clear();
+			}
 		}
 		else
 		{
@@ -2985,6 +3006,7 @@ mp_sint32 XModule::removeUnusedPatterns(bool evaluate)
 	delete[] patRelocTable;
 	delete[] bitMap;
 
+	if (medHighlights.size()>unsigned(numUsedPatterns)) medHighlights.resize(numUsedPatterns);
 	header.patnum = numUsedPatterns;
 
 	return result;

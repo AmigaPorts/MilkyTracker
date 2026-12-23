@@ -68,7 +68,9 @@ void PlayerMaster::adjustSettings()
 
 		if (!player->isPlaying())
 			player->resumePlaying(false);
+
 	}
+	if( currentSettings.limiterDrive >= 0 ) mixer->setLimiterDrive( currentSettings.limiterDrive );
 }
 
 void PlayerMaster::applySettingsToPlayerController(PlayerController& playerController, const TMixerSettings& settings)
@@ -94,6 +96,10 @@ void PlayerMaster::applySettingsToPlayerController(PlayerController& playerContr
 			resamplerType &= ~1;
 	}
 
+	if( settings.rampin >= 0){
+		player->setRamp( settings.rampin == 1 ? true : false );
+	}
+	
 	// remember if ramping needs to be set
 	bool ramping = (resamplerType & 1) != 0;
 
@@ -311,9 +317,15 @@ bool PlayerMaster::applyNewMixerSettings(const TMixerSettings& settings, bool al
 
 	if (settings.mixerVolume >= 0)
 		currentSettings.mixerVolume = settings.mixerVolume;
+	
+	if (settings.limiterDrive >= 0)
+		currentSettings.limiterDrive = settings.limiterDrive;
 
 	if (settings.ramping >= 0)
 		currentSettings.ramping = settings.ramping;
+	
+	if (settings.rampin >= 0)
+		currentSettings.rampin = settings.rampin;
 
 	if (settings.resampler >= 0)
 		currentSettings.resampler = settings.resampler;
@@ -419,6 +431,11 @@ void PlayerMaster::setMultiChannelRecord(bool b)
 	}
 }
 
+
+bool PlayerMaster::isRunning() const
+{
+	return mixer->isPlaying();
+}
 
 bool PlayerMaster::start()
 {

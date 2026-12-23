@@ -1,6 +1,9 @@
 /*
  *  tracker/SampleEditor.cpp
  *
+ *  tool_vocode(): GPL /Copyright 2008-2011 David Robillard <http://drobilla.net>
+ *  tool_vocode(): GPL /Copyright 1999-2000 Paul Kellett (Maxim Digital Audio)
+ *
  *  Copyright 2009 Peter Barth
  *
  *  This file is part of Milkytracker.
@@ -32,17 +35,13 @@
 #include "SimpleVector.h"
 #include "XModule.h"
 #include "VRand.h"
-#include "Equalizer.h"
-#include "EQConstants.h"
 #include "FilterParameters.h"
 #include "SampleEditorResampler.h"
+#include "PlayerMaster.h"
+#include "Addon.h"
+#include "SampleLoaderSF2.h"
 
-#ifdef __AMIGA__
-#define powf	pow
-#define fabsf	fabs
-template<>
-SampleEditor::ClipBoard* PPSingleton<SampleEditor::ClipBoard>::instance = NULL;
-#endif
+#define ZEROCROSS(a,b) (a > 0.0 && b <= 0.0 || a < 0.0 && b >= 0.0)
 
 SampleEditor::ClipBoard::ClipBoard() :
 		buffer(NULL)
@@ -51,7 +50,14 @@ SampleEditor::ClipBoard::ClipBoard() :
 
 SampleEditor::ClipBoard::~ClipBoard()
 {
+	clear();
+}
+
+void SampleEditor::ClipBoard::clear()
+{
 	delete[] buffer;
+	buffer = NULL;
+	selectionWidth = 0;
 }
 		
 void SampleEditor::ClipBoard::makeCopy(TXMSample& sample, XModule& module, pp_int32 selectionStart, pp_int32 selectionEnd, bool cut/* = false*/)
@@ -197,12 +203,13 @@ void SampleEditor::prepareUndo()
 
 void SampleEditor::finishUndo()
 {
+	lastOperationDidChangeSize = before == NULL || (sample->samplen != before->getSampLen());
+
 	if (undoStackEnabled && undoStackActivated && undoStack) 
 	{ 
 		// first of all the listener should get the chance to adjust
 		// user data according to our new changes BEFORE we actually save
 		// the new state in the undo stack for redo
-		lastOperationDidChangeSize = (sample->samplen != before->getSampLen());					
 		notifyListener(NotificationChangesValidate);
 		
 		undoUserData.clear();
@@ -213,7 +220,7 @@ void SampleEditor::finishUndo()
 										 getSelectionStart(), 
 										 getSelectionEnd(), 
 										 &undoUserData)); 
-		if (*before != after) 
+		if (before != NULL && *before != after) 
 		{ 
 			if (undoStack) 
 			{ 
@@ -313,6 +320,11 @@ SampleEditor::SampleEditor() :
 	resetSelection();
 
 	memset(&lastSample, 0, sizeof(lastSample));
+
+  // sampleRate is not perfect (ideally get this from settingsDatabase)
+  #ifdef SYNTH
+  synth = new Synth(PlayerMaster::getPreferredSampleRate());
+  #endif
 }
 
 SampleEditor::~SampleEditor()
@@ -321,6 +333,9 @@ SampleEditor::~SampleEditor()
 	delete undoHistory;
 	delete undoStack;
 	delete before;
+    #ifdef SYNTH
+    delete synth;
+    #endif
 }
 
 void SampleEditor::attachSample(TXMSample* sample, XModule* module) 
@@ -425,7 +440,6 @@ bool SampleEditor::isEditableSample() const
 void SampleEditor::enableUndoStack(bool enable)
 {
 	undoStackEnabled = enable;
-	reset();
 }
 
 bool SampleEditor::undo()
@@ -895,9 +909,24 @@ void SampleEditor::clearSample()
 	tool_clearSample(&par);
 }
 
+void SampleEditor::mixSpreadPasteSample()
+{
+	FilterParameters par(1);
+	par.setParameter(0, FilterParameters::Parameter(0) ); // spreads selection across sample (changes pitch)
+	tool_mixPasteSample(&par);
+}
+
 void SampleEditor::mixPasteSample()
 {
-	FilterParameters par(0);
+	FilterParameters par(1);
+	par.setParameter(0, FilterParameters::Parameter(1) ); // paste's selection on top new selection start (preserve pitch)
+	tool_mixPasteSample(&par);
+}
+
+void SampleEditor::mixOverflowPasteSample()
+{
+	FilterParameters par(1);
+	par.setParameter(0, FilterParameters::Parameter(2)); // paste's selection on top new selection start (preserves pitch + overflow) 
 	tool_mixPasteSample(&par);
 }
 
@@ -973,7 +1002,7 @@ bool SampleEditor::cutSampleInternal()
 	return true;
 }
 
-void SampleEditor::cut()
+void SampleEditor::cut(bool copySelection)
 {
 	if (sample == NULL)
 		return;
@@ -986,8 +1015,8 @@ void SampleEditor::cut()
 	// undo stuff going on
 	prepareUndo();
 
-	// store selection into clipboard
-	ClipBoard::getInstance()->makeCopy(*sample, *module, getSelectionStart(), getSelectionEnd());
+	if (copySelection)
+		ClipBoard::getInstance()->makeCopy(*sample, *module, getSelectionStart(), getSelectionEnd());
 
 	// just make clear what kind of an operation this is
 	if (cutSampleInternal())
@@ -1013,11 +1042,12 @@ void SampleEditor::copy()
 		return;
 
 	ClipBoard::getInstance()->makeCopy(*sample, *module, getSelectionStart(), getSelectionEnd());
-
+	lastRelNote = sample->relnote;
+	lastFineTune = sample->finetune;
 	notifyListener(NotificationUpdateNoChanges);
 }
 
-void SampleEditor::paste()
+void SampleEditor::paste(bool insert)
 {
 	if (sample == NULL)
 		return;
@@ -1026,7 +1056,7 @@ void SampleEditor::paste()
 
 	prepareUndo();
 
-	if (hasValidSelection())
+	if (!insert && hasValidSelection())
 	{
 		mp_uint32 loopstart = sample->loopstart;
 		mp_uint32 looplen = sample->looplen;
@@ -1039,7 +1069,10 @@ void SampleEditor::paste()
 	ClipBoard::getInstance()->paste(*sample, *module, getSelectionStart());
 
 	setSelectionEnd(getSelectionStart() + ClipBoard::getInstance()->getWidth());
-
+	if (!insert) {
+		sample->relnote = lastRelNote;
+		sample->finetune = lastFineTune;
+	}
 	validate();	
 	finishUndo();
 
@@ -1056,6 +1089,41 @@ SampleEditor::WorkSample* SampleEditor::createWorkSample(pp_uint32 size, pp_uint
 	}
 	
 	return workSample;
+}
+
+void SampleEditor::recordPCM(const short *input,pp_int32 count)
+{
+	if (!isEditableSample() || !input || count<=0 || count>getSampleLen()) return;
+	preFilter(NULL,NULL);
+	prepareUndo();
+	const int shift=sample->type&16 ? 0 : 8;
+	for (int i=0;i<count;++i) sample->setSampleValue(i,input[i]>>shift);
+	setSelectionStart(0);
+	setSelectionEnd(count);
+	finishUndo();
+	postFilter();
+}
+
+void SampleEditor::replacePCM(WorkSample &src,pp_uint32 loopStart,pp_uint32 loopLength)
+{
+	if (!isValidSample() || !src.buffer || !src.size || &src.module!=module ||
+	    src.numBits!=((sample->type&16) ? 16u : 8u)) return;
+	preFilter(NULL,NULL);
+	prepareUndo();
+	const bool creating=!sample->sample;
+	if (!creating) module->freeSampleMem(reinterpret_cast<mp_ubyte *>(sample->sample));
+	sample->sample=reinterpret_cast<mp_sbyte *>(src.buffer);
+	src.buffer=NULL;
+	sample->samplen=src.size;
+	sample->loopstart=loopStart;
+	sample->looplen=loopLength;
+	if (!loopLength) sample->type&=~(3+32);
+	sample->postProcessSamples();
+	setSelectionStart(0);
+	setSelectionEnd(1);
+	lastOperation=creating ? OperationNew : OperationCut;
+	finishUndo();
+	postFilter();
 }
 
 void SampleEditor::pasteOther(WorkSample& src)
@@ -1199,9 +1267,6 @@ void SampleEditor::postFilter()
 
 void SampleEditor::tool_newSample(const FilterParameters* par)
 {
-	if (!isValidSample())
-		return;
-
 	preFilter(NULL, NULL);
 	
 	prepareUndo();
@@ -1324,6 +1389,7 @@ void SampleEditor::tool_cropSample(const FilterParameters* par)
 
 void SampleEditor::tool_clearSample(const FilterParameters* par)
 {
+	if( isEmptySample() ) return; // nothing to clear
 	preFilter(NULL, NULL);
 	
 	prepareUndo();
@@ -1405,6 +1471,10 @@ void SampleEditor::tool_convertSampleResolution(const FilterParameters* par)
 
 void SampleEditor::tool_mixPasteSample(const FilterParameters* par)
 {
+	ClipBoard* clipBoard = ClipBoard::getInstance();
+
+	bool preservePitch  = par->getParameter(0).intPart > 0;
+	bool overflow       = par->getParameter(0).intPart > 1;
 	if (isEmptySample())
 		return;
 
@@ -1413,6 +1483,7 @@ void SampleEditor::tool_mixPasteSample(const FilterParameters* par)
 
 	pp_int32 sStart = selectionStart;
 	pp_int32 sEnd = selectionEnd;
+	
 	
 	if (hasValidSelection())
 	{
@@ -1426,32 +1497,32 @@ void SampleEditor::tool_mixPasteSample(const FilterParameters* par)
 	}
 	else
 	{
-		sStart = 0;
+		sStart = preservePitch ? sStart : 0;
 		sEnd = sample->samplen;
 	}
-	
+	if (preservePitch) sEnd = sStart + clipBoard->getWidth();
+
 	preFilter(NULL, NULL);
 	
 	prepareUndo();
 	
-	ClipBoard* clipBoard = ClipBoard::getInstance();
-	
-	float step = (float)clipBoard->getWidth() / (float)(sEnd-sStart);
+	// preserve pitch (otherwise stretch clipboard to selection)
+	float step = preservePitch ? 1 : (float)clipBoard->getWidth() / (float)(sEnd - sStart);
 	
 	float j = 0.0f;
 	for (pp_int32 i = sStart; i < sEnd; i++)
 	{
 		float frac = j - (float)floor(j);
-	
 		pp_int16 s = clipBoard->getSampleWord((pp_int32)j);
 		float f1 = s < 0 ? (s/32768.0f) : (s/32767.0f);
-		s = clipBoard->getSampleWord((pp_int32)j+1);
+		s = clipBoard->getSampleWord( ((pp_int32)j+ 1) % sample->samplen );
 		float f2 = s < 0 ? (s/32768.0f) : (s/32767.0f);
 
 		float f = (1.0f-frac)*f1 + frac*f2;
 		
-		setFloatSampleInWaveform(i, f + getFloatSampleFromWaveform(i));
+		setFloatSampleInWaveform(i % sample->samplen, f + getFloatSampleFromWaveform(i % sample->samplen));
 		j+=step;
+		if (!overflow && i == sample->samplen) break;
 	}
 				
 	finishUndo();	
@@ -1760,6 +1831,49 @@ void SampleEditor::tool_FLPasteSample(const FilterParameters* par)
 
 }
 
+void SampleEditor::tool_foldSample(const FilterParameters* par)
+{
+	if (isEmptySample())
+		return;
+
+	pp_int32 sStart = 0;
+	pp_int32 sEnd = sample->samplen;
+	pp_int32 sMiddle = sample->samplen/2;
+
+	preFilter(&SampleEditor::tool_foldSample, par);
+	
+	prepareUndo();
+	
+	pp_int32 i;
+	bool xfade = false;
+
+	if( par != NULL && par->getNumParameters() > 0 ){
+		xfade = par->getParameter(0).floatPart > 0.0f;
+	}
+	
+	// mix first half with second half
+	for (i = 0;  i < sMiddle; i++){
+		float fadein   = xfade ? (1.0/float(sMiddle)) * i       : 1.0;
+		float fadeout  = xfade ? 1.0- ((1.0/float(sMiddle)) * i) : 1.0;
+		mp_sint32 mix = fadein  *sample->getSampleValue(i % sEnd)*0.5 + 
+						fadeout  *sample->getSampleValue( (i+sMiddle) % sEnd )*0.5;
+		sample->setSampleValue( i, mix);
+	}
+
+	// store 1st half in clipboard
+	setSelectionStart(0);
+	setSelectionEnd(sMiddle);
+	cropSample();
+
+	setRepeatStart(0);
+	setRepeatEnd(sMiddle);
+	setLoopType(1);
+
+	finishUndo();	
+	
+	postFilter();
+
+}
 
 void SampleEditor::tool_scaleSample(const FilterParameters* par)
 {
@@ -1788,9 +1902,9 @@ void SampleEditor::tool_scaleSample(const FilterParameters* par)
 	preFilter(&SampleEditor::tool_scaleSample, par);
 	
 	prepareUndo();
-	
-	float startScale = par->getParameter(0).floatPart;
-	float endScale = par->getParameter(1).floatPart;
+
+	float startScale = par->getParameter(0).floatPart / 100.0f;
+	float endScale = par->getNumParameters() == 1 ? startScale : par->getParameter(1).floatPart / 100.0f;
 	
 	float step = (endScale - startScale) / (float)(sEnd - sStart);
 	
@@ -1887,37 +2001,51 @@ void SampleEditor::tool_compressSample(const FilterParameters* par)
 
 	prepareUndo();
 
-	float maxLevel = ((par == NULL) ? 1.0f : par->getParameter(0).floatPart);
-	float peak_pre = 0.0f;
-	float peak_post = 0.0f;
-	float compress = 0.8;
-
 	pp_int32 i;
+	float peak = 0.0f;
 
 	// find peak value (pre)
 	for (i = sStart; i < sEnd; i++)
 	{
 		float f = getFloatSampleFromWaveform(i);
-		if (ppfabs(f) > peak_pre) peak_pre = ppfabs(f);
+		if (ppfabs(f) > peak) peak = ppfabs(f);
 	}
 
-	// compress
-	for (i = sStart; i < sEnd; i++)
-	{
+	float max = 0.0f;
+	float compress = peak * 0.66;
+	float last  = 0.0;
+	float wpeak = 0.0;
+	int zerocross[2];
+	zerocross[0] = -1;
+	zerocross[1] = -1;
+	float treshold = 0.8;
+	float peakTreshold = peak * treshold;
+
+	// scaling limiter inspired by awesome 'TAP scaling limiter'
+	for (i = sStart; i < sEnd; i++) {
 		float f = getFloatSampleFromWaveform(i);
-		f = compress * tanh(f / compress);       // upward compression
-		setFloatSampleInWaveform(i, f);
+		if (ZEROCROSS(f, last)) {
+			zerocross[0] = zerocross[1];
+			zerocross[1] = i;
+			if (zerocross[0] >= 0 && zerocross[1] > 0) {                   // detected waveset 
+				wpeak = 0;
+				for (int j = zerocross[0]; j < zerocross[1]; j++) {        // get peak from waveset
+					float w = getFloatSampleFromWaveform(j);
+					if (ppfabs(w) > wpeak) wpeak = ppfabs(w);
+				}
+				if (wpeak > peakTreshold) {                                    // scale down waveset if wpeak exceeds treshold
+					for (int j = zerocross[0]; j < zerocross[1]; j++) {
+						float b = getFloatSampleFromWaveform(j) * (peakTreshold / wpeak);
+						this->setFloatSampleInWaveform(j,b );
+					}
+				}
+			}
+		}
+		last = f;
 	}
 
-	// find peak value (post)
-	for (i = sStart; i < sEnd; i++)
-	{
-		float f = getFloatSampleFromWaveform(i);
-		if (ppfabs(f) > peak_post) peak_post = ppfabs(f);
-	}
-
-	float scale = 1.0f + (peak_pre - peak_post);
-
+	// post-compensate amplitudes 
+	float scale = (peak/peakTreshold);
 	for (i = sStart; i < sEnd; i++)
 	{
 		float f = getFloatSampleFromWaveform(i);
@@ -2782,7 +2910,8 @@ void SampleEditor::tool_generateNoise(const FilterParameters* par)
 	
 	pp_int32 i;
 
-	pp_int32 type = par->getParameter(0).intPart;
+	float    amp  = par->getParameter(0).floatPart;
+	pp_int32 type = par->getParameter(1).intPart;
 
 	VRand rand;
 	rand.seed();
@@ -2790,16 +2919,22 @@ void SampleEditor::tool_generateNoise(const FilterParameters* par)
 	switch (type)
 	{
 		case 0:
-			for (i = sStart; i < sEnd; i++)
-				setFloatSampleInWaveform(i, rand.white()*2.0f);		
+			for (i = sStart; i < sEnd; i++){
+				float x = getFloatSampleFromWaveform(i);
+				setFloatSampleInWaveform(i, x + (rand.white()*2.0f)*amp );		
+			}
 			break;
 		case 1:
-			for (i = sStart; i < sEnd; i++)
-				setFloatSampleInWaveform(i, rand.pink()*2.0f);		
+			for (i = sStart; i < sEnd; i++){
+				float x = getFloatSampleFromWaveform(i);
+				setFloatSampleInWaveform(i, x + (rand.pink()*2.0f)*amp );		
+			}
 			break;
 		case 2:
-			for (i = sStart; i < sEnd; i++)
-				setFloatSampleInWaveform(i, rand.brown()*2.0f);		
+			for (i = sStart; i < sEnd; i++){
+				float x = getFloatSampleFromWaveform(i);
+				setFloatSampleInWaveform(i, x + (rand.brown()*2.0f)*amp );		
+			}
 			break;
 	}
 	
@@ -2846,8 +2981,9 @@ void SampleEditor::tool_generateSine(const FilterParameters* par)
 	// generate sine wave here
 	for (i = sStart; i < sEnd; i++)
 	{
+		float v = getFloatSampleFromWaveform(i);
 		float per = (i-sStart)/(float)sLen * numPeriods;
-		setFloatSampleInWaveform(i, (float)sin(per)*amplify);	
+		setFloatSampleInWaveform(i, v + (float)sin(per)*amplify);	
 	}
 
 	finishUndo();	
@@ -2857,8 +2993,6 @@ void SampleEditor::tool_generateSine(const FilterParameters* par)
 
 void SampleEditor::tool_generateSquare(const FilterParameters* par)
 {
-	if (isEmptySample())
-		return;
 		
 	pp_int32 sStart = selectionStart;
 	pp_int32 sEnd = selectionEnd;
@@ -2893,9 +3027,10 @@ void SampleEditor::tool_generateSquare(const FilterParameters* par)
 	// generate square wave here
 	for (i = sStart; i < sEnd; i++)
 	{
+    float v   = getFloatSampleFromWaveform(i);
 		float per = (i-sStart)/(float)sLen * numPeriods;
 		float frac = per-(float)floor(per);
-		setFloatSampleInWaveform(i, frac < 0.5f ? amplify : -amplify);	
+		setFloatSampleInWaveform(i, v + (frac < 0.5f ? amplify : -amplify) );	
 	}
 
 	finishUndo();	
@@ -2905,8 +3040,6 @@ void SampleEditor::tool_generateSquare(const FilterParameters* par)
 
 void SampleEditor::tool_generateTriangle(const FilterParameters* par)
 {
-	if (isEmptySample())
-		return;
 		
 	pp_int32 sStart = selectionStart;
 	pp_int32 sEnd = selectionEnd;
@@ -2941,14 +3074,15 @@ void SampleEditor::tool_generateTriangle(const FilterParameters* par)
 	// generate triangle wave here
 	for (i = sStart; i < sEnd; i++)
 	{
+    float v   = getFloatSampleFromWaveform(i);
 		float per = (i-sStart)/(float)sLen * numPeriods;
 		float frac = per-(float)floor(per);
 		if (frac < 0.25f)
-			setFloatSampleInWaveform(i, (frac*4.0f)*amplify);	
+			setFloatSampleInWaveform(i, v + (frac*4.0f)*amplify);	
 		else if (frac < 0.75f)
-			setFloatSampleInWaveform(i, (1.0f-(frac-0.25f)*4.0f)*amplify);	
+			setFloatSampleInWaveform(i, v + (1.0f-(frac-0.25f)*4.0f)*amplify);	
 		else	
-			setFloatSampleInWaveform(i, (-1.0f+(frac-0.75f)*4.0f)*amplify);	
+			setFloatSampleInWaveform(i, v + (-1.0f+(frac-0.75f)*4.0f)*amplify);	
 	}
 
 	finishUndo();	
@@ -2958,8 +3092,6 @@ void SampleEditor::tool_generateTriangle(const FilterParameters* par)
 
 void SampleEditor::tool_generateSawtooth(const FilterParameters* par)
 {
-	if (isEmptySample())
-		return;
 		
 	pp_int32 sStart = selectionStart;
 	pp_int32 sEnd = selectionEnd;
@@ -2996,7 +3128,8 @@ void SampleEditor::tool_generateSawtooth(const FilterParameters* par)
 	{
 		float per = (i-sStart)/(float)sLen * numPeriods;
 		float frac = per-(float)floor(per);
-		setFloatSampleInWaveform(i, frac < 0.5f ? (frac*2.0f)*amplify : (-1.0f+((frac-0.5f)*2.0f))*amplify);	
+    float v   = getFloatSampleFromWaveform(i);
+		setFloatSampleInWaveform(i, v + (frac < 0.5f ? (frac*2.0f)*amplify : (-1.0f+((frac-0.5f)*2.0f))*amplify) );	
 	}
 
 	finishUndo();	
@@ -3006,8 +3139,6 @@ void SampleEditor::tool_generateSawtooth(const FilterParameters* par)
 
 void SampleEditor::tool_generateHalfSine(const FilterParameters* par)
 {
-	if (isEmptySample())
-		return;
 
 	pp_int32 sStart = selectionStart;
 	pp_int32 sEnd = selectionEnd;
@@ -3042,12 +3173,14 @@ void SampleEditor::tool_generateHalfSine(const FilterParameters* par)
 	// generate half sine wave here
 	for (i = sStart; i < sStart + sLen / 2; i++)
 	{
+		float v   = getFloatSampleFromWaveform(i);
 		float per = (i - sStart) / (float)sLen * numPeriods;
-		setFloatSampleInWaveform(i, (float)sin(per) * amplify);
+		setFloatSampleInWaveform(i, v + ((float)sin(per) * amplify) );
 	}
 	for (; i < sEnd; i++)
 	{
-		setFloatSampleInWaveform(i, 0);
+		float v   = getFloatSampleFromWaveform(i);
+		setFloatSampleInWaveform(i, 0 + v);
 	}
 
 	finishUndo();
@@ -3057,8 +3190,6 @@ void SampleEditor::tool_generateHalfSine(const FilterParameters* par)
 
 void SampleEditor::tool_generateAbsoluteSine(const FilterParameters* par)
 {
-	if (isEmptySample())
-		return;
 
 	pp_int32 sStart = selectionStart;
 	pp_int32 sEnd = selectionEnd;
@@ -3093,8 +3224,9 @@ void SampleEditor::tool_generateAbsoluteSine(const FilterParameters* par)
 	// generate absolute sine wave here
 	for (i = sStart; i < sEnd; i++)
 	{
+    float v   = getFloatSampleFromWaveform(i);
 		float per = (i - sStart) / (float)sLen * numPeriods;
-		setFloatSampleInWaveform(i, fabs((float)sin(per) * amplify));
+		setFloatSampleInWaveform(i, v + (fabs((float)sin(per) * amplify)) );
 	}
 
 	finishUndo();
@@ -3104,8 +3236,6 @@ void SampleEditor::tool_generateAbsoluteSine(const FilterParameters* par)
 
 void SampleEditor::tool_generateQuarterSine(const FilterParameters* par)
 {
-	if (isEmptySample())
-		return;
 
 	pp_int32 sStart = selectionStart;
 	pp_int32 sEnd = selectionEnd;
@@ -3140,21 +3270,25 @@ void SampleEditor::tool_generateQuarterSine(const FilterParameters* par)
 	// generate quarter sine wave in first and third quarters
 	for (i = sStart; i < sStart + sLen / 4; i++)
 	{
+    float v   = getFloatSampleFromWaveform(i);
 		float per = (i - sStart) / (float)sLen * numPeriods;
-		setFloatSampleInWaveform(i, (float)sin(per) * amplify);
+		setFloatSampleInWaveform(i, v + ((float)sin(per) * amplify) );
 	}
 	for (; i < sStart + sLen / 2; i++)
 	{
-		setFloatSampleInWaveform(i, 0);
+    float v   = getFloatSampleFromWaveform(i);
+		setFloatSampleInWaveform(i, v+0);
 	}
 	for (; i < sStart + sLen * 3 / 4; i++)
 	{
+    float v   = getFloatSampleFromWaveform(i);
 		float per = (i - (sStart + sLen / 2)) / (float)sLen * numPeriods;
-		setFloatSampleInWaveform(i, (float)sin(per) * amplify);
+		setFloatSampleInWaveform(i, v + ((float)sin(per) * amplify) );
 	}
 	for (; i < sEnd; i++)
 	{
-		setFloatSampleInWaveform(i, 0);
+    float v   = getFloatSampleFromWaveform(i);
+		setFloatSampleInWaveform(i, v+0);
 	}
 
 	finishUndo();
@@ -3195,3 +3329,767 @@ pp_uint32 SampleEditor::convertSmpPosToMillis(pp_uint32 pos, pp_int32 relativeNo
 	return (pp_uint32)(((double)pos / c4spd) * 1000.0);
 }
 
+// convolution with clipboard
+void SampleEditor::tool_convolution(const FilterParameters* par)
+{
+	tool_reverb(par);
+}
+
+// convolution reverb (default whitenoise IR, or clipboard)
+void SampleEditor::tool_reverb(const FilterParameters* par)
+{ 
+	if (isEmptySample())
+		return;
+
+	pp_int32 sStart = selectionStart;
+	pp_int32 sEnd = selectionEnd;
+	
+	if (hasValidSelection())
+	{
+		if (sStart >= 0 && sEnd >= 0)
+		{		
+			if (sEnd < sStart)
+			{
+				pp_int32 s = sEnd; sEnd = sStart; sStart = s;
+			}
+		}
+	}
+	else
+	{
+		sStart = 0;
+		sEnd = sample->samplen;
+	}
+	
+	preFilter(&SampleEditor::tool_reverb, par);
+	
+	prepareUndo();
+
+	bool convolveWithClipboard = par->getNumParameters() > 2;
+
+	pp_int32 sLength = sEnd - sStart;
+	float ratio   = par->getParameter(0).floatPart / 100.0f;
+    pp_uint32 size;
+    pp_int32 newSampleSize;
+
+	// default settings for reverb & soothe
+	Convolver::FX fx;
+	fx.convolve   = 100.0f;
+	fx.contrast   = 0.0f;
+	fx.windowsize = 100.0f;
+
+	// create buffers (smpout will be calloc'ed by reverb)
+	float* smpin;
+	float* smpout;
+	float* impulseResponse;
+
+	if( convolveWithClipboard ){
+
+		ClipBoard* clipBoard = ClipBoard::getInstance();
+
+		if (!ClipBoard::getInstance()->isEmpty()){
+			fx.convolve       = par->getParameter(2).floatPart;  // soothe
+			if( par->getNumParameters() > 3 ){
+				fx.contrast       = par->getParameter(3).floatPart; 
+				fx.rotation       = par->getParameter(4).floatPart; 
+				fx.randomphase    = par->getParameter(5).floatPart; 
+				fx.windowsize     = par->getParameter(6).floatPart; 
+			}
+			pp_int32 cSize = clipBoard->getWidth();
+			size = (pp_uint32)( (float(cSize)/100.0f) * par->getParameter(1).floatPart );
+			mp_sbyte *ir = clipBoard->getBuffer();
+			impulseResponse = (float*)malloc(size * sizeof(float));
+			for (pp_int32 i = 0; i < size; i++) {
+			  impulseResponse[i] = getFloatSampleFromWaveform(i, ir );
+			}
+		}
+	}
+ 
+	if( !convolveWithClipboard ){
+		size = 700 * (pp_uint32)par->getParameter(1).floatPart;
+	}
+	newSampleSize = sLength + size;
+
+	smpin = (float*)calloc(newSampleSize,  sizeof(float));
+	for (pp_int32 i = 0; i < newSampleSize; i++) { // copy source (and pad with zeros)
+		smpin[i] = i < sLength ? this->getFloatSampleFromWaveform(i+sStart) : 0.0;
+	}
+
+	int outlength = convolveWithClipboard ? Convolver::reverb( smpin, &smpout, newSampleSize, size, impulseResponse, &fx )
+									      : Convolver::reverb( smpin, &smpout, newSampleSize, size);
+
+	for (pp_int32 i = sStart; i < sStart+outlength; i++) {
+		pp_uint32 pos = i % sEnd;
+		if( pos < sStart ) pos += sStart; // fold back reverb tail to beginning (aid seamless looping)
+		float dry      = this->getFloatSampleFromWaveform( pos ) * ( i < sEnd ?  (1.0-ratio) : 1.0 );
+		float wet      = 1.2 * (smpout[i] * ratio);
+		this->setFloatSampleInWaveform(pos, dry+wet );
+	}
+				
+	finishUndo();	
+	
+	postFilter();
+
+	if( convolveWithClipboard ) free(impulseResponse);
+	free(smpin);
+	free(smpout);
+}
+
+void SampleEditor::tool_MTboostSample(const FilterParameters* par)
+{
+	if (isEmptySample())
+		return;
+
+	pp_int32 sStart = selectionStart;
+	pp_int32 sEnd = selectionEnd;
+
+	if (hasValidSelection())
+	{
+		if (sStart >= 0 && sEnd >= 0)
+		{
+			if (sEnd < sStart)
+			{
+				pp_int32 s = sEnd; sEnd = sStart; sStart = s;
+			}
+		}
+	}
+	else
+	{
+		sStart = 0;
+		sEnd = sample->samplen;
+	}
+
+	pp_int32 sLength = sEnd - sStart;
+
+	preFilter(&SampleEditor::tool_MTboostSample, par);
+
+	prepareUndo();
+
+	pp_int32 i;
+
+	// instead of only distorting highfreqs (PTboost) we 
+	// filter the highfreqs and smear them with a reverb 
+	pp_int32 samplerate = 32000;
+	filter_t hp;
+	Filter::init( (filter_t *)&hp, samplerate );
+    // extract and resonate high end 
+	hp.cutoff = par->getParameter(0).floatPart; //(samplerate/2);
+	hp.q      = 0.01; 
+
+	float* smpin;
+	float* smpout;
+	smpin = (float*)calloc(sLength,  sizeof(float));
+	for (pp_int32 i = 0; i < sLength; i++) { // copy source (and pad with zeros)
+		Filter::process( this->getFloatSampleFromWaveform(i+sStart), (filter_t *)&hp );  // apply HP
+		smpin[i] = hp.out_hp;
+	}
+	// smear and smooth with a phasing roomverb
+	int outlength = Convolver::reverb( smpin, &smpout, sLength, 100 * (int)par->getParameter(1).floatPart );
+	int phase     = (int)( float(samplerate/5000) * par->getParameter(2).floatPart );
+	float wet     = ( par->getParameter(3).floatPart / 100.0f) * 5.0f;
+
+	float in  = 0.0;
+	float out = 0.0;
+
+	pp_int32 pos = 0;
+
+	for (i = 0; i < sLength; i++)
+	{
+        out = i >= phase ? smpout[ i-phase ] : 0.0f;
+		this->setFloatSampleInWaveform(i, this->getFloatSampleFromWaveform(i+sStart) + (out*wet) );
+	}
+
+	finishUndo();
+
+	postFilter();
+}
+
+void SampleEditor::tool_saturate(const FilterParameters* par)
+{
+	if (isEmptySample())
+		return;
+
+	pp_int32 sStart = selectionStart;
+	pp_int32 sEnd = selectionEnd;
+
+	if (hasValidSelection())
+	{
+		if (sStart >= 0 && sEnd >= 0)
+		{
+			if (sEnd < sStart)
+			{
+				pp_int32 s = sEnd; sEnd = sStart; sStart = s;
+			}
+		}
+	}
+	else
+	{
+		sStart = 0;
+		sEnd = sample->samplen;
+	}
+
+	preFilter(&SampleEditor::tool_saturate, par);
+
+	prepareUndo();
+
+	pp_int32 i;
+	float in;
+	float out;
+	float peak = 0.0f;
+	float foldback = par->getParameter(0).floatPart / 5.0;
+	if( foldback < 1.0 ) foldback = 1.0;
+	pp_int32 samplerate = XModule::getc4spd(sample->relnote, sample->finetune);
+	float freq = par->getParameter(1).floatPart / 100.0;
+	freq = (freq*freq*freq) * float(samplerate/2); // curve
+	float dry = fmin( 1.0f - (par->getParameter(3).floatPart / 100.0f  ), 0.5 ) * 2.0f;
+	float wet = ( par->getParameter(3).floatPart / 100.0f);
+	float compand = ( par->getParameter(2).floatPart / 25.0f);
+	float volume  = par->getParameter(4).floatPart / 100.0f;
+	float scale;
+
+	// init filter
+	multifilter_t filter;
+	multifilter_state_t filter0;
+	Filter::multifilter_set(&filter,
+		samplerate,
+	 	freq > 0.05 ? FILTER_BANDPASS: FILTER_NONE,
+		freq, // freq 
+		0.9,  // res 
+		1.5); // gain
+	filter0.x1 = filter0.x2 = filter0.y1 = filter0.y2 = 0.0;
+
+	// find peak value 
+	for (i = sStart; i < sEnd; i++)
+	{
+		float f = getFloatSampleFromWaveform(i);
+		if (ppfabs(f) > peak) peak = ppfabs(f);
+	}
+	scale = 1.0f/peak;
+
+	// process 
+	for (i = sStart; i < sEnd; i++)
+	{
+		in  = getFloatSampleFromWaveform(i);                  // normalized amp input
+		out = Filter::multifilter(&filter, &filter0, in );    // bandpass
+                                                          //
+		if( compand >= 1.0 ){                                 // we average with companded version  
+		  out = (out + tanh( out * compand ))/2.0;            // https://graphtoy.com/?f1(x,t)=(x%20+%20tanh(%20x%20*%205))/2
+		}
+		out = sin( (out*scale) * foldback ) / foldback;       // sinusoid foldback & denormalize 
+		out = (out*wet)  + (in*dry);					      //
+		setFloatSampleInWaveform(i, out * peak * volume );   // full harmonic fold complete
+	}
+
+	finishUndo();
+
+	postFilter();
+}
+
+void SampleEditor::tool_filter(const FilterParameters* par)
+{
+	if (isEmptySample())
+		return;
+
+	pp_int32 sStart = selectionStart;
+	pp_int32 sEnd = selectionEnd;
+
+	if (hasValidSelection())
+	{
+		if (sStart >= 0 && sEnd >= 0)
+		{
+			if (sEnd < sStart)
+			{
+				pp_int32 s = sEnd; sEnd = sStart; sStart = s;
+			}
+		}
+	}
+	else
+	{
+		sStart = 0;
+		sEnd = sample->samplen;
+	}
+
+	preFilter(&SampleEditor::tool_filter, par);
+
+	prepareUndo();
+
+	pp_int32 samplerate = 48000;
+	// static filter (for highpass/lowpass)
+	filter_t lp;
+	filter_t hp;
+	Filter::init( (filter_t *)&lp, samplerate ); 
+	Filter::init( (filter_t *)&hp, samplerate );
+	hp.cutoff  = par->getParameter(0).floatPart;
+	hp.q       = par->getParameter(2).floatPart / 10.0;
+	lp.cutoff  = par->getParameter(1).floatPart;
+	lp.q       = hp.q;
+	float scale  = par->getParameter(4).floatPart / 100.0f;
+
+	// sweeping filter
+	int sweep   = (int)par->getParameter(3).floatPart;
+	multifilter_t filter;
+	multifilter_state_t filter0;
+	multifilter_type_t type;
+	filter0.x1 = filter0.x2 = filter0.y1 = filter0.y2 = 0.0;
+
+	float sweepmin = 150.0f;
+	float sweepmax = 21000.0f;
+	switch( sweep ){
+		case 0: type = FILTER_NONE;    break;
+		case 1: { type = FILTER_LOWPASS; sweepmax = lp.cutoff; sweepmin = hp.cutoff; break; }
+		case 2: { type = FILTER_BANDPASS;sweepmax = lp.cutoff; sweepmin = hp.cutoff; break; }
+		case 3: { type = FILTER_NOTCH;   sweepmax = lp.cutoff; sweepmin = hp.cutoff; break; }
+	}  
+	float sweepadd = sweepmax/float(sample->samplen);
+
+	// lets go
+	pp_int32 i;
+	float in;
+	float out;
+
+	// process 
+	for (i = sStart; i < sEnd; i++)
+	{
+		in = getFloatSampleFromWaveform(i);
+
+		Filter::process( in, (filter_t *)&lp );               // apply LP (+grit)
+		out = lp.out_lp;                                      
+        if( sweep == 0 ){
+			Filter::process( out, (filter_t *)&hp );          // apply HP
+			out = hp.out_hp;
+        }else{												  
+			Filter::multifilter_set(&filter,
+					samplerate,
+					type,
+					sweepmin + (float(i)*sweepadd),            // freq 
+					0.1+hp.q,                                  // res 
+					1.0);                                      // gain
+			out = Filter::multifilter(&filter, &filter0, out );// sweep it!
+        }													   //
+		setFloatSampleInWaveform(i, sin(out * scale) );        // update 
+	}
+
+	finishUndo();
+
+	postFilter();
+}
+
+void SampleEditor::tool_timestretch(const FilterParameters* par)
+{
+	if (isEmptySample())
+		return;
+
+	preFilter(&SampleEditor::tool_timestretch, par);
+
+	prepareUndo();
+
+	pp_uint32 i;
+  pp_uint32 gi      = 0; // index of grain-window (samples)
+  pp_uint32 overlap = 0;
+  pp_uint32 pos  = 0;
+  pp_uint32 end  = 0;
+  float    gin   = 0.0f; // index of grain-window (normalized between 0..1)
+  float *buf;
+  float scale;
+  pp_int32 grain    = (int)par->getParameter(0).floatPart;    // grain size
+  pp_int32 stretch  = 1+(int)par->getParameter(1).floatPart;  // stretch factor
+  pp_int32 sLength2 = sample->samplen * (2+stretch);
+
+  pp_int32 samplerate = XModule::getc4spd(sample->relnote, sample->finetune);
+  buf = (float*)malloc( sLength2 * sizeof(float));
+  for( i = 0; i < sLength2; i++ ) buf[i] = 0.0f;
+
+	// 90s akai-style timestretch algo
+	for (i = 0; i < sample->samplen; i++) {
+    if( gi == 0 ){
+      for( pp_int32 s = 0; s < stretch; s++ ){
+        overlap += (grain/2);
+        for( pp_int32 j = 0; j < grain; j++ ){
+          gin   = (1.0f/(float)grain) * (float)j;   // normalize grainposition
+          scale = sin(gin/M_PI*9.8664);             // apply fade-in fade-out curve
+          pos   = i+j < sample->samplen-1 ? i+j : sample->samplen-1;
+          float f = getFloatSampleFromWaveform(pos);
+          end = j + overlap < sLength2-1 ? j + overlap : sLength2-1;;
+          buf[ end ] = buf[ end ] + (f*scale);
+        } 
+      }
+    }
+    gi = (gi+1) % grain;
+	}
+
+  // write sample
+  mp_ubyte *oldsample = (mp_ubyte*)sample->sample;
+  sample->samplen = end;
+  if( sample->type & 16 ){
+    sample->sample = (mp_sbyte*)module->allocSampleMem(sample->samplen*2);
+    memset(sample->sample, 0, sample->samplen*2);
+  }else{
+    sample->sample = (mp_sbyte*)module->allocSampleMem(sample->samplen);
+    memset(sample->sample, 0, sample->samplen);
+  }
+
+  for( i = 0; i < end; i++ ){
+    this->setFloatSampleInWaveform(i, buf[i] );
+  }
+
+  // free mem
+  free(buf);
+  module->freeSampleMem(oldsample);
+
+	finishUndo();
+
+	postFilter();
+}
+
+void SampleEditor::tool_delay(const FilterParameters* par)
+{
+	if (isEmptySample())
+		return;
+
+	preFilter(&SampleEditor::tool_delay, par);
+
+	prepareUndo();
+
+  // setup params and vars
+	pp_uint32 i;
+  pp_uint32 looptype = getLoopType();
+  pp_uint32 iecho = 0;                                    // current echo
+  pp_uint32 pos   = 0;                                    // sample position
+  pp_int32 delay  = (int)par->getParameter(0).floatPart;  // delay size in samples
+  pp_int32 echos  = (int)par->getParameter(1).floatPart;  // number of echo's 
+  float dry       = fmin( 1.0f - (par->getParameter(5).floatPart / 100.0f  ), 0.5 ) * 2.0f;
+  float wet       = ( par->getParameter(5).floatPart / 100.0f);
+  float detune    = (1.0f + (float)par->getParameter(2).floatPart) / 500.0f;
+  float bandpass  = (float)par->getParameter(3).floatPart;
+  float saturate  = (float)par->getParameter(4).floatPart / 10.0f;
+
+  // only pad sample when not looped, otherwise overflow in case of forward loop
+  pp_int32 sLength2 = looptype == 0 || looptype == 3? sample->samplen + (echos*delay) : sample->samplen;
+  bool overflow     = looptype == 1;
+
+  // setup bandpass filter (actually this is an brickwall filter [lp+hp]) 
+  filter_t lp; 
+  filter_t hp;
+  Filter::init( (filter_t *)&lp, 48000 ); 
+  Filter::init( (filter_t *)&hp, 48000 );
+  hp.cutoff    = bandpass;
+  lp.cutoff    = hp.cutoff + 500;  // 500hz bpf bandwidth
+  lp.q  = hp.q = 0.66;             // with high resonance
+
+  // create temporary sample
+  float *buf;
+  buf = (float*)malloc( sLength2 * sizeof(float));
+  for( i = 0; i < sLength2; i++ ) buf[i] = 0.0f;
+
+	for (i = 0; i < sample->samplen; i++) {
+    buf[i] = getFloatSampleFromWaveform(i) * dry;
+  }
+
+  // lets go
+	for (iecho= 0; iecho < echos; iecho++ ){
+    float fi = 0.0f;
+    for ( i=0;i < sample->samplen; i++ ){
+      fi += 1.0f - detune;
+      pos = ((iecho+1) * delay) + i;
+      if( pos >= sLength2 &&  overflow ) pos = pos % sLength2;
+      if( pos >= sLength2 && !overflow ) break; 
+      float amp = 1.0f - ((float)iecho/(0.8*(float)echos));    // calculate echo fadeout
+      float out = wet * sin( getFloatSampleFromWaveform( (int)fi ) * (1+saturate) )  * amp; // saturate + apply fadeout
+      if( bandpass > 60.0 ){
+        Filter::process( out, (filter_t *)&lp );    // apply LP
+        out = lp.out_lp;                            //
+        Filter::process( out, (filter_t *)&hp );    // apply HP
+        out = hp.out_hp;                            //
+      }                                             //
+      buf[pos] += -out;                             // add phase-inverted so flange effect will be more articulated due to PWM
+    }
+	}
+
+  // write sample
+  mp_ubyte *oldsample = (mp_ubyte*)sample->sample;
+  sample->samplen = sLength2; 
+  if( sample->type & 16 ){
+    sample->sample = (mp_sbyte*)module->allocSampleMem(sample->samplen*2);
+    memset(sample->sample, 0, sample->samplen*2);
+  }else{
+    sample->sample = (mp_sbyte*)module->allocSampleMem(sample->samplen);
+    memset(sample->sample, 0, sample->samplen);
+  }
+  for( i = 0; i < sLength2; i++ ){
+    this->setFloatSampleInWaveform(i, buf[i] );
+  }
+
+  // free mem
+  free(buf);
+  module->freeSampleMem(oldsample);
+
+	finishUndo();
+
+	postFilter();
+}
+
+void SampleEditor::tool_synth(const FilterParameters* par)
+{
+  #ifdef SYNTH
+  prepareUndo();
+  preFilter(&SampleEditor::tool_synth, par);
+
+  if( !isEmptySample() ) clearSample();
+
+  // update controls just to be sure
+  for( int i = 0; i < synth->getMaxParam(); i++ ){
+    synth->setParam(i, (float)par->getParameter(i).floatPart );
+  }
+  
+  // dont affect undo stack when synths call sampleeditor funcs
+  enableUndoStack(false); 
+
+  synth->process( NULL,NULL);
+
+  // serialize synth to samplename 
+  if( !synth->synth->facade ){
+	  PPString preset = synth->ASCIISynthExport();
+	  memcpy( sample->name, preset.getStrBuffer(), MP_MAXTEXT );
+  }
+  enableUndoStack(true);
+
+  finishUndo();
+  postFilter();
+  #endif
+}
+
+
+void SampleEditor::tool_vocodeSample(const FilterParameters* par)
+{
+	if (isEmptySample())
+		return;
+
+	pp_int32 sStart = selectionStart;
+	pp_int32 sEnd = selectionEnd;
+
+	if (hasValidSelection())
+	{
+		if (sStart >= 0 && sEnd >= 0)
+		{
+			if (sEnd < sStart)
+			{
+				pp_int32 s = sEnd; sEnd = sStart; sStart = s;
+			}
+		}
+	}
+	else
+	{
+		sStart = 0;
+		sEnd = sample->samplen;
+	}
+
+	preFilter(&SampleEditor::tool_vocodeSample, par);
+
+	prepareUndo();
+
+	ClipBoard* clipBoard = ClipBoard::getInstance();
+
+	pp_int32 cLength = clipBoard->getWidth();
+	pp_int32 sLength = sEnd - sStart;
+	
+	if (ClipBoard::getInstance()->isEmpty())
+		return;
+
+	///global internal variables
+	pp_int32 i;
+	const pp_int32 bands = 8; // 16 is buggy 
+	pp_int32  swap;   //input channel swap
+	float gain;       //output level
+	float thru = 100.0f / par->getParameter(2).floatPart;
+	float high = 100.0f / par->getParameter(3).floatPart;
+	float q = 100.0f / par->getParameter(4).floatPart;
+	float kout; //downsampled output
+	pp_int32  kval; //downsample counter
+	pp_int32  nbnd; //number of bands
+
+	float param[7];
+	// SANE DEFAULTS
+	param[0] = 0.0f;   //input select
+  param[1] = 0.0;
+	param[2] = par->getParameter(2).floatPart / 100.0f; // 0.40f;  //hi thru
+	param[3] = par->getParameter(3).floatPart / 50.0f; // 0.40f;  // hi freq 
+	param[4] = (1.0f / 9.0)* par->getParameter(0).floatPart; // envelope
+	param[5] = par->getParameter(4).floatPart / 100.0f; // 0.5f;   // filter q
+	param[6] = 1.0f; 
+
+	//filter coeffs and buffers - seems it's faster to leave this global than make local copy 
+	float f[bands][13]; //[0-8][0 1 2 | 0 1 2 3 | 0 1 2 3 | val rate]
+                        //  #   reson | carrier |modulator| envelope
+	// init 
+	double tpofs = 6.2831853 / XModule::getc4spd(sample->relnote, sample->finetune); /* FIXME somehow guess samplerate */
+	double rr, th; //, re;
+	float sh;
+
+	if( bands == 8){
+		nbnd = 8;
+		//re=0.003f;
+		f[1][2] = 3000.0f;
+		f[2][2] = 2200.0f;
+		f[3][2] = 1500.0f;
+		f[4][2] = 1080.0f;
+		f[5][2] = 700.0f;
+		f[6][2] = 390.0f;
+		f[7][2] = 190.0f;
+		param[1] = 0.40f + (param[4] * 0.6);  //output dB
+	}
+	else
+	{
+		nbnd = 16;
+		//re=0.0015f;
+		f[1][2] = 5000.0f; //+1000
+		f[2][2] = 4000.0f; //+750
+		f[3][2] = 3250.0f; //+500
+		f[4][2] = 2750.0f; //+450
+		f[5][2] = 2300.0f; //+300
+		f[6][2] = 2000.0f; //+250
+		f[7][2] = 1750.0f; //+250
+		f[8][2] = 1500.0f; //+250
+		f[9][2] = 1250.0f; //+250
+		f[10][2] = 1000.0f; //+250
+		f[11][2] = 750.0f; //+210
+		f[12][2] = 540.0f; //+190
+		f[13][2] = 350.0f; //+155
+		f[14][2] = 195.0f; //+100
+		f[15][2] = 95.0f;
+		param[1] = 0.40f;  //output dB
+	}
+
+	for (i = 0; i < nbnd; i++) for (int j = 3; j < 12; j++) f[i][j] = 0.0f; //zero band filters and envelopes
+	kout = 0.0f;
+	kval = 0;
+	swap = (int)par->getParameter(1).floatPart; 
+	gain = (float)pow(10.0f, 2.0f * param[1] - 3.0f * param[5] - 2.0f);
+
+	thru = (float)pow(10.0f, 0.5f + 2.0f * param[1]);
+	high = param[3] * param[3] * param[3] * thru;
+	thru *= param[2] * param[2] * param[2];
+
+	float a, b, c, d, o = 0.0f, aa, bb, oo = kout, g = gain, ht = thru, hh = high, tmp;
+	pp_int32 k = kval, sw = swap, nb = nbnd;
+
+	if (param[4] < 0.05f) //freeze
+	{
+		for (i = 0; i < nbnd; i++) f[i][12] = 0.0f;
+	}
+	else
+	{
+		f[0][12] = (float)pow(10.0, -1.7 - 2.7f * param[4]); //envelope speed
+
+		rr = 0.022f / (float)nbnd; //minimum proportional to frequency to stop distortion
+		for (i = 1; i < nbnd; i++)
+		{
+			f[i][12] = (float)(0.025 - rr * (double)i);
+			if (f[0][12] < f[i][12]) f[i][12] = f[0][12];
+		}
+		f[0][12] = 0.5f * f[0][12]; //only top band is at full rate
+	}
+
+	rr = 1.0 - pow(10.0f, -1.0f - 1.2f * param[5]);
+	sh = (float)pow(2.0f, 3.0f * param[6] - 1.0f); //filter bank range shift
+
+	for (i = 1; i < nbnd; i++)
+	{
+		f[i][2] *= sh;
+		th = acos((2.0 * rr * cos(tpofs * f[i][2])) / (1.0 + rr * rr));
+		f[i][0] = (float)(2.0 * rr * cos(th)); //a0
+		f[i][1] = (float)(-rr * rr);           //a1
+					//was .98
+		f[i][2] *= 0.96f; //shift 2nd stage slightly to stop high resonance peaks
+		th = acos((2.0 * rr * cos(tpofs * f[i][2])) / (1.0 + rr * rr));
+		f[i][2] = (float)(2.0 * rr * cos(th));
+	}
+
+	/* process */
+	for (pp_int32 si = 0; si < sLength; si++) {
+		pp_int32 j  = si % clipBoard->getWidth();               // repeat carrier
+		pp_int16 s  = clipBoard->getSampleWord((pp_int32)j);   // get clipboard sample word
+		float fclip = s < 0 ? (s / 32768.0f) : (s / 32767.0f); // convert to float
+
+		a = this->getFloatSampleFromWaveform(si); // carrier/speech
+		b = fclip;                                // modulator/synth 
+		
+		if (sw == 0) { tmp = a; a = b; b = tmp; } //swap channels?
+
+		tmp = a - f[0][7]; //integrate modulator for HF band and filter bank pre-emphasis
+		f[0][7] = a;
+		a = tmp;
+
+		if (tmp < 0.0f) tmp = -tmp;
+		f[0][11] -= f[0][12] * (f[0][11] - tmp);      //high band envelope
+		o = f[0][11] * (ht * a + hh * (b - f[0][3])); //high band + high thru
+
+		f[0][3] = b; //integrate carrier for HF band
+
+		if (++k & 0x1) //this block runs at half sample rate
+		{
+			oo = 0.0f;
+			aa = a + f[0][9] - f[0][8] - f[0][8];  //apply zeros here instead of in each reson
+			f[0][9] = f[0][8];  f[0][8] = a;
+			bb = b + f[0][5] - f[0][4] - f[0][4];
+			f[0][5] = f[0][4];  f[0][4] = b;
+
+			for (i = 1; i < nb; i++) //filter bank: 4th-order band pass
+			{
+				tmp = f[i][0] * f[i][3] + f[i][1] * f[i][4] + bb;
+				f[i][4] = f[i][3];
+				f[i][3] = tmp;
+				tmp += f[i][2] * f[i][5] + f[i][1] * f[i][6];
+				f[i][6] = f[i][5];
+				f[i][5] = tmp;
+
+				tmp = f[i][0] * f[i][7] + f[i][1] * f[i][8] + aa;
+				f[i][8] = f[i][7];
+				f[i][7] = tmp;
+				tmp += f[i][2] * f[i][9] + f[i][1] * f[i][10];
+				f[i][10] = f[i][9];
+				f[i][9] = tmp;
+
+				if (tmp < 0.0f) tmp = -tmp;
+				f[i][11] -= f[i][12] * (f[i][11] - tmp);
+				oo += f[i][5] * f[i][11];
+			}
+		}
+		o += oo * g; //effect of interpolating back up to Fs would be minimal (aliasing >16kHz)
+
+		setFloatSampleInWaveform(si, o * (par->getParameter(5).floatPart / 100.0f) );
+	}
+
+	finishUndo();
+
+	postFilter();
+}
+	
+void SampleEditor::tool_addon(const FilterParameters* par)
+{
+	preFilter(&SampleEditor::tool_addon, par);
+
+	prepareUndo();
+
+	pp_uint8 looptype = getLoopType(); // remember
+	int ret = Addon::runMenuItem(par);
+	setLoopType(looptype);             // revert back (because new wav-file was imported)
+
+	finishUndo();
+
+	postFilter();
+}
+
+void SampleEditor::tool_soundfont(const FilterParameters* par)
+{
+	preFilter(&SampleEditor::tool_addon, par);
+
+	prepareUndo();
+
+	SampleLoaderSF2 *loader;
+	loader = new SampleLoaderSF2( (const SYSCHAR *)SampleLoaderSF2::lastSF2File, *module );
+	loader->loadSampleIndexToSample( sample, 1, (int)par->getParameter(0).floatPart );
+	delete loader;
+
+	finishUndo();
+
+	postFilter();
+}

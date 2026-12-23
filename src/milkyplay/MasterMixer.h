@@ -40,6 +40,7 @@
 
 #include "Mixable.h"
 #include "MixerProxy.h"
+#include "Limiter.h"
 
 class MasterMixer
 {
@@ -96,7 +97,7 @@ public:
 	bool resumeDevice(Mixable* device);
 	bool isDevicePaused(Mixable* device);
 
-	void mixerHandler(mp_sword* buffer, MixerProxy * mixerProxy = 0);
+	void mixerHandler(mp_sword* buffer, MixerProxy * mixerProxy = 0, uint64_t outputTimeUs = 0);
 
 	// allows to control the loudness of the resulting output stream
 	// by bit-shifting the output *right* (dividing by 2^shift)
@@ -118,8 +119,10 @@ public:
 	const class AudioDriverManager* getAudioDriverManager() const;
 
 	mp_sint32 getCurrentSample(mp_sint32 position, mp_sint32 channel);
-	mp_sint32 getCurrentSamplePeak(mp_sint32 position, mp_sint32 channel);
+	mp_sint32 getCurrentSamplePeak(mp_sint32 position, mp_sint32 channel);	
 
+	void setLimiterDrive( mp_uint32 drive ){ this->limiterDrive = drive; }
+			
 private:
 	MasterMixerNotificationListener* listener;
 	mp_uint32 sampleRate;
@@ -130,6 +133,8 @@ private:
 	mp_uint32 numDevices;
 	Mixable* filterHook;
 	MixerProxy * mixDownProxy;
+	mp_uint32 limiterDrive = 0;
+	Limiter masteringLimiter;
 
 	struct DeviceDescriptor
 	{

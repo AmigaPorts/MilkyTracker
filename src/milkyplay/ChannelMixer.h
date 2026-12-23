@@ -41,8 +41,11 @@
 #define __CHANNELMIXER_H__
 
 #include "MilkyPlayCommon.h"
+#include "SamplePool.h"
 #include "AudioDriverBase.h"
 #include "Mixable.h"
+
+struct TXMHeader;
 
 #define MP_FP_CEIL(x)			(((x)+65535)>>16)
 #define MP_FP_MUL(a, b)			((mp_sint32)(((mp_int64)(a)*(mp_int64)(b))>>16))
@@ -107,6 +110,13 @@ public:
 		MIXER_INVALID
 	};
 
+	enum RampTypes 
+	{
+		NONE,
+		OUT_ONLY,
+		IN_OUT_FT2  // FT2 adds 5ms fade-in to sample-start
+	};
+
 	enum
 	{
 		// pretty large buffer for most systems
@@ -126,6 +136,7 @@ public:
 		// period in samples for MP_TIMERFREQ
 		MP_BEATLENGTH		= (MP_BASEFREQ/MP_TIMERFREQ),
 		// mixer state flags
+		MP_SAMPLE_WAVECHANGE = 262144, // replace a running loop on its next DMA reload
 		MP_SAMPLE_RESTART   = 131072,
 		MP_SAMPLE_FILTERLP	= 65536,
 		MP_SAMPLE_MUTE		= 32768,
@@ -154,7 +165,7 @@ public:
 													// bit 12 = scheduled to stop
 													// bit 13 = one shot looping
 													// bit 15 = mute channel
-		const mp_sbyte*		sample;					// pointer to sample
+		SamplePool::Handle sample;
 		mp_sint32			smppos;					// 32 bit integer part of sample position
 		mp_sint32			volPan;					// 32 bits, upper 16 bits = pan, lower 16 bits = vol
 		mp_sint32			smplen;
@@ -189,7 +200,7 @@ public:
 													// bit 12 = scheduled to stop
 													// bit 13 = one shot looping
 													// bit 15 = mute channel
-		const mp_sbyte*		sample;					// pointer to sample
+		SamplePool::Handle sample;
 		mp_sint32			smplen;
 		mp_sint32			smppos;					// 32 bit integer part of sample position
 		mp_sint32			smpposfrac;				// 16 bit fractional part of sample position
@@ -291,16 +302,16 @@ public:
 	{
 	private:
 		// add channels without volume ramping
-		void addChannelsNormal(ChannelMixer* mixer, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength);
+		void addChannelsNormal(ChannelMixer* mixer, mp_uint32 first, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength);
 		// add channels with volume ramping
-		void addChannelsRamping(ChannelMixer* mixer, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength);
+		void addChannelsRamping(ChannelMixer* mixer, mp_uint32 first, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength);
 
 	public:
 		virtual ~ResamplerBase()
 		{
 		}
 
-		void addChannels(ChannelMixer* mixer, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength);
+		void addChannels(ChannelMixer* mixer, mp_uint32 first, mp_uint32 numChannels, mp_sint32* buffer32,mp_sint32 beatNum, mp_sint32 beatlength);
 		void addChannel(TMixerChannel* chn, mp_sint32* buffer32, const mp_sint32 beatlength, const mp_sint32 beatSize);
 		void directOutChannel(ChannelMixer* mixer, mp_uint32 c, mp_sword* buffer, mp_sint32 beatNum, mp_sint32 beatlength);
 
@@ -357,6 +368,7 @@ private:
 	mp_uint32	mixerLastNumAllocatedChannels;
 
 	mp_uint32	mixFrequency;				// Mixing frequency
+	mp_uint32	palStep;                 // 16.16 step numerator for quarter-periods
 	mp_uint32	rMixFrequency;				// 0x7FFFFFFF/mixFrequency
 
 	mp_sint32* 	mixbuffBeatPacket;
@@ -376,19 +388,23 @@ private:
 	ResamplerTypes	resamplerType;
 	TSetFreq		setFreqFuncTable[NUMRESAMPLERTYPES];			// If different precisions are used, use other frequency calculation procedures
 	ResamplerBase*  resamplerTable[NUMRESAMPLERTYPES];
-
+	
+	bool			rampin;                 // opt-in/out FT2 ramp-in
 	bool			paused;
 	bool			disableMixing;
 	bool			allowFilters;
 
 	void			setFrequency(mp_sint32 frequency);
 
-	void			mixBeatPacket(mp_uint32 numChannels,
+	void			mixBeatPacket(MixerProxy *proxy, mp_uint32 numChannels,
 								  mp_sint32* buffer32,
 								  mp_sint32 beatPacketIndex,
 								  mp_sint32 beatPacketSize)
 	{
-		resamplerTable[resamplerType]->addChannels(this, numChannels, buffer32, beatPacketIndex, beatPacketSize);
+		const mp_uint32 first = proxy->hardwareChannels();
+		for (mp_uint32 i = 0; i < first && i < numChannels; ++i)
+			hardwareOutChannel(proxy, i);
+		resamplerTable[resamplerType]->addChannels(this, first, numChannels, buffer32, beatPacketIndex, beatPacketSize);
 	}
 
 	inline void		timer(mp_uint32 beatIndex)
@@ -406,11 +422,23 @@ public:
 	virtual			~ChannelMixer();
 
 	mp_uint32		getMixBufferSize() const { return mixBufferSize; }
+	mp_uint32		getBufferedFrames() const { return lastBeatRemainder; }
 
+	// A player with a sample clock can end a slice inside a beat packet.
+	// The packet index used by position and envelope displays stays fixed.
+	virtual mp_uint32 mixTick(mp_uint32 index, mp_uint32 frames)
+	{
+		timer(index);
+		return frames;
+	}
+	void mixPacket(MixerProxy *proxy, mp_sint32 *buffer, mp_uint32 index);
 	void			mixDown(MixerProxy * mixerProxy);
 	void			directOut(MixerProxy * mixerProxy);
 	void			hardwareOutChannel(MixerProxy * mixerProxy, mp_uint32 c);
 	void			hardwareOut(MixerProxy * mixerProxy);
+	virtual const TXMHeader *hardwareSong() const { return NULL; }
+	virtual unsigned hardwareTempo() const { return 0; }
+	virtual void hardwareTick() { timer(0); }
 
 	virtual void	mix(MixerProxy * mixerProxy);
 
@@ -434,7 +462,8 @@ public:
 	void			setResamplerType(ResamplerTypes type);
 	ResamplerTypes	getResamplerType() const { return resamplerType; }
 	bool			isRamping()  const { return resamplerTable[resamplerType]->isRamping(); }
-
+	void			setRamp(bool in){ rampin = in; }
+	
 	virtual mp_sint32 adjustFrequency(mp_uint32 frequency);
 	mp_sint32		getMixFrequency() { return mixFrequency; }
 
@@ -464,6 +493,7 @@ public:
 	ResamplerBase*  getCurrentResampler() const { return resamplerTable[resamplerType]; }
 
 protected:
+	bool			amigaFilter=false; // live hardware filter state, separate from the song default
 	bool			initialized;
 	bool			startPlay;
 
@@ -486,13 +516,20 @@ public:
 		(this->*setFreqFuncTable[resamplerType])(c, f, per);
 	}
 
+	void setPALPeriod(mp_sint32 c, mp_sint32 per)
+	{
+		const mp_uint32 quarterPeriod=per>>8;
+		setSampleStep(c,(palStep+quarterPeriod/2)/quarterPeriod,per);
+	}
+	void setSampleStep(mp_sint32 c, mp_sint32 step, mp_sint32 per);
+
 	// Default low precision calculations
 	void			setChannelFrequency(mp_sint32 c, mp_sint32 f, mp_sint32 per);
 
 	void			setFilterAttributes(mp_sint32 c, mp_sint32 cutoff, mp_sint32 resonance);
 
 	void			playSample(mp_sint32 c, // channel
-							   mp_sbyte* smp, // sample buffer
+							   SamplePool::Handle smp,
 							   mp_sint32 smplen, // sample size
 							   mp_sint32 smpoffs, // sample offset
 							   mp_sint32 smpoffsfrac,

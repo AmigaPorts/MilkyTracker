@@ -31,6 +31,10 @@
 #include "BasicTypes.h"
 #include "TrackerSettingsDatabase.h"
 #include "XMFile.h"
+#if defined(__linux__) || defined(__APPLE__)
+#include <string>
+#include <unistd.h>
+#endif
 
 TrackerSettingsDatabase::TrackerSettingsDatabase(const TrackerSettingsDatabase& source) :
 	dictionary(source.dictionary),
@@ -69,28 +73,65 @@ PPDictionaryKey* TrackerSettingsDatabase::restore(const PPString& key)
 	return dictionary.restore(key);
 }
 
+// Keep the same little-endian wire format for files and stream exports.
+template<class Write>
+static bool writeSettings(PPDictionary& dictionary, Write write)
+{
+	auto number = [&](pp_uint32 n) {
+		const pp_uint8 bytes[] = {pp_uint8(n), pp_uint8(n >> 8), pp_uint8(n >> 16), pp_uint8(n >> 24)};
+		return write(bytes, 4);
+	};
+	auto field = [&](const PPString& text) {
+		return number(text.length()) && write((const char*)text, text.length());
+	};
+	if (!number(dictionary.size())) return false;
+	for (auto* key = dictionary.getFirstKey(); key; key = dictionary.getNextKey())
+	{
+		if (!field(key->getKey()) || !field(key->getStringValue()))
+		{
+			dictionary.stopEnumeration();
+			return false;
+		}
+	}
+	return true;
+}
+
+bool TrackerSettingsDatabase::save(const SYSCHAR* path)
+{
+	if (maxKeys >= 0 && dictionary.size() > maxKeys) return false;
+#if defined(__linux__) || defined(__APPLE__)
+	// Apply and OK must survive stopping the app from an IDE. Replace the
+	// previous config only after the new file has been completely written.
+	std::string temp = std::string(path) + ".XXXXXX";
+	int fd = mkstemp(&temp[0]);
+	if (fd < 0) return false;
+	FILE* out = fdopen(fd, "wb");
+	if (out)
+	{
+		bool written = writeSettings(dictionary, [out](const void* data, size_t size) {
+			return fwrite(data, 1, size, out) == size;
+		});
+		if (fclose(out) == 0 && written && rename(temp.c_str(), path) == 0)
+			return true;
+	}
+	else close(fd);
+	unlink(temp.c_str());
+	return false;
+#else
+	XMFile out(path, true);
+	return out.isOpenForWriting() && serialize(out);
+#endif
+}
+
 bool TrackerSettingsDatabase::serialize(XMFile& f)
 {
 	if (f.isOpenForWriting())
 	{
 		if (maxKeys >= 0 && dictionary.size() > maxKeys)
 			return false;
-	
-		f.writeDword(dictionary.size());
-
-		const PPDictionaryKey* theKey = dictionary.getFirstKey();
-		
-		while (theKey)
-		{
-			f.writeDword(theKey->getKey().length());
-			f.write(theKey->getKey(), 1, theKey->getKey().length());
-
-			f.writeDword(theKey->getStringValue().length());
-			f.write(theKey->getStringValue(), 1, theKey->getStringValue().length());
-
-			theKey = dictionary.getNextKey();
-		}
-		
+		return writeSettings(dictionary, [&f](const void* data, pp_int32 size) {
+			return f.write(data, 1, size) == size;
+		});
 	}
 	else
 	{

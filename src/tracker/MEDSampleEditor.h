@@ -1,0 +1,146 @@
+#ifndef TRACKER_MED_SAMPLE_EDITOR_H
+#define TRACKER_MED_SAMPLE_EDITOR_H
+
+#include "TrackerActions.h"
+#include "TrackerUI.h"
+#include "MEDRecorder.h"
+
+class ModuleEditor;
+class PlayerController;
+struct TXMSample;
+struct MEDWave;
+
+// The UI never retains the sample's PCM buffer. The original waveform
+// uses one signed byte per column and y=109 as its zero line.
+struct MEDSampleView {
+	enum { Width=640, Height=64 };
+	const char *notice;
+	MEDRecorder::Mode mode;
+	int length,offset,span,start,end,loopStart,loopEnd;
+	int gain,gainEnd,delay,decay,echoCount,depth,phase,noiseLevel;
+	int pitch,destination,picking;
+	bool loop,editEnd,dots,freehand,undo,redo,clipboard,synth;
+	unsigned char y[Width];
+
+	static int position(int offset,int span,int x)
+	{
+		return offset+int(static_cast<long long>(span)*x/Width);
+	}
+	int column(int pos) const
+	{
+		if (pos<=offset) return 0;
+		if (pos>=offset+span) return Width;
+		if (span==Width) return pos-offset;
+		return int((static_cast<long long>(pos-offset)*Width+span-1)/span);
+	}
+	void update(TrackerUIUpdates &ui) const;
+	template<class Paint> void plot(Paint &p) const
+	{
+		if (mode>=MEDRecorder::Monitor) { p.signal(y,true); return; }
+		if (!length) return;
+		const int left=column(start),right=column(end+1);
+		if (left<right) p.range(left,right);
+		p.baseline();
+		if (loop) {
+			if (loopStart>=offset && loopStart<offset+span) {
+				const int x=column(loopStart);
+				p.marker(x<Width ? x : Width-1);
+			}
+			if (loopEnd>offset && loopEnd<=offset+span) p.marker(column(loopEnd)-1);
+		}
+		p.signal(y,dots || freehand);
+		p.overview(int(static_cast<long long>(offset)*639/length),
+		           int(static_cast<long long>(offset+span)*639/length));
+	}
+};
+
+// Keep the preview independent of the live sample. A drag can reverse
+// direction many times and still commits as a single undo operation.
+class MEDSampleStroke {
+	int anchor=0,previous=0,level=0;
+public:
+	MEDSampleView preview={};
+	bool active=false;
+	int first=0,last=0,left=0,right=0;
+
+	bool begin(const MEDSampleView &v,int x,int y)
+	{
+		active=false;
+		if (v.span<=0 || (v.freehand && v.span>v.Width) || x<0 || x>=v.Width || y<0 || y>=v.Height) return false;
+		preview=v;
+		active=true;
+		first=last=anchor=previous=MEDSampleView::position(v.offset,v.span,x);
+		level=y;
+		move(x,y);
+		return true;
+	}
+	bool move(int x,int y)
+	{
+		if (!active) return false;
+		auto &v=preview;
+		x=x<0 ? 0 : x>=v.Width ? v.Width-1 : x;
+		y=y<0 ? 0 : y>=v.Height ? v.Height-1 : y;
+		const int pos=MEDSampleView::position(v.offset,v.span,x);
+		if (!v.freehand) {
+			first=pos<anchor ? pos : anchor;
+			last=pos>anchor ? pos : anchor;
+			if (first==v.start && last==v.end) return false;
+			v.start=first;
+			v.end=last;
+			left=0;
+			right=v.Width;
+			return true;
+		}
+		// Hunk 32+$24c2 writes all columns for the touched sample.
+		// Fill skipped samples between pointer events on slower displays.
+		const int a=pos<previous ? pos : previous,b=pos>previous ? pos : previous;
+		left=v.column(a);
+		right=v.column(b+1);
+		if (a==b && v.y[left]==y) return false;
+		if (a<first) first=a;
+		if (b>last) last=b;
+		int column=left;
+		for (int i=a;i<=b;++i) {
+			const int row=a==b ? y : level+(y-level)*(i-previous)/(pos-previous);
+			const int end=v.span==v.Width ? column+1 : v.column(i+1);
+			while (column<end) v.y[column++]=static_cast<unsigned char>(row);
+		}
+		previous=pos;
+		level=y;
+		return true;
+	}
+	bool finish(int x,int y)
+	{
+		if (!active) return false;
+		move(x,y);
+		active=false;
+		return true;
+	}
+};
+
+class MEDSampleEditor {
+	using Action=TrackerActions::Action;
+	const TXMSample *source=nullptr;
+	const void *original=nullptr;
+	MEDRecorder recorder;
+	const char *notice=nullptr;
+	int length=0,offset=0,span=0;
+	int gain=200,gainEnd=200,delay=400,decay=0,echoCount=2,depth=16,phase=1;
+	int noiseLevel=20;
+	int pitch=428,destination=428,picking=0;
+	bool editEnd=false,dots=false,freehand=false;
+public:
+	void reset() { source=nullptr; length=span=offset=0; leave(); }
+	void leave() { recorder.close(); picking=0; notice=nullptr; }
+	MEDRecorder::Mode mode() const { return recorder.mode(); }
+	bool live() const { return recorder.live(); }
+	Action poll(unsigned now) { return recorder.poll(now); }
+	bool pickingNote() const { return picking!=0; }
+	void pickNote(int note);
+	bool changesAudio(Action a) const;
+	static bool number(const char *text,int &value);
+	void refresh(ModuleEditor &doc,MEDSampleView &v);
+	const char *command(ModuleEditor &doc,PlayerController &player,MEDWave &work,Action a,int value,
+	                    const MEDSampleStroke *stroke=nullptr);
+};
+#endif

@@ -50,11 +50,14 @@ void SectionUpperLeft::showSection(bool bShow)
 
 void SectionUpperLeft::init()
 {
-#ifndef __LOWRES__
-	init(0,0);
-#else
-	init(0,tracker.screen->getHeight()-UPPERLEFTSECTIONHEIGHT);
-#endif
+	if (!tracker.isSmall())
+	{
+		init(0,0);
+	}
+	else
+	{
+		init(0,tracker.screen->getHeight()-UPPERLEFTSECTIONHEIGHT);
+	}
 }
 
 void SectionUpperLeft::show(bool bShow)
@@ -74,18 +77,19 @@ void SectionUpperLeft::show(bool bShow)
 		{
 			tracker.showMainMenu(false, false);
 			update(false);
-#ifdef __LOWRES__
-			// resize pattern editor control
-			PatternEditorControl* control = tracker.getPatternEditorControl();
-			if (control)
+			if (tracker.isSmall())
 			{
-				control->setLocation(PPPoint(0, 0));
+				// resize pattern editor control
+				PatternEditorControl* control = tracker.getPatternEditorControl();
+				if (control)
+				{
+					control->setLocation(PPPoint(0, 0));
 
-				pp_int32 offsety = tracker.inputContainerCurrent->isVisible() ? tracker.inputContainerCurrent->getSize().height : 0;
+					pp_int32 offsety = tracker.inputContainerCurrent->isVisible() ? tracker.inputContainerCurrent->getSize().height : 0;
 
-				control->setSize(PPSize(screen->getWidth(),screen->getHeight()-(UPPERLEFTSECTIONHEIGHT+offsety)));
+					control->setSize(PPSize(screen->getWidth(),screen->getHeight()-(UPPERLEFTSECTIONHEIGHT+offsety)));
+				}
 			}
-#endif
 		}
 		else
 		{

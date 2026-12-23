@@ -40,9 +40,11 @@ typedef signed int		pp_int32;
 #endif
 
 #if !defined(__PPUI_WINDOWS__)
+	#include <cstdio>
+	#include <cstdlib>
+	#include <cstring>
 	#include <stdio.h>
 	#include <stdlib.h>
-	#include <cstring>
 	#include <string.h>
 	#include <strings.h>
 	#include "VirtualKeys.h"
@@ -128,6 +130,11 @@ struct PPRect
 	pp_int32 width() const { return x2-x1; }
 	pp_int32 height() const { return y2-y1; }
 
+	void dump(const char * name)
+	{
+		printf("Rect %s @ %d, %d (%d * %d)\n", name, x1, y1, width(), height());
+	}
+
 	void scale(pp_int32 scaleFactor)
 	{
 		x1 *= scaleFactor;
@@ -171,8 +178,26 @@ struct PPColor
 		r(red), g(green), b(blue)
 	{}
 
-	PPColor()
+	PPColor() :
+		r(), g(), b()
 	{}
+
+	pp_uint32 getRGB888() const
+	{
+		return (r<<16) | (g<<8) | b;
+	}
+
+	pp_uint32 getRGB444() const
+	{
+		return ((r&0xf0)<<4) | (g&0xf0) | ((b&0xf0)>>4);
+	}
+
+	void reduceToRGB444()
+	{
+		r = r & 0xf0;
+		g = g & 0xf0;
+		b = b & 0xf0;
+	}
 
 	void validate()
 	{
@@ -317,7 +342,7 @@ public:
 		strBuffer(new char[length + 1]),
 		allocatedSize(length + 1)
 	{
-		memcpy(strBuffer, (const char*)str, length);
+		memcpy(strBuffer, str, length);
 		strBuffer[length] = 0;
 	}
 
@@ -501,6 +526,32 @@ public:
 		allocatedSize = str.allocatedSize;
 	}
 
+	void search_replace( const char *old, const char *replace) {
+		char *pos = strstr(strBuffer, old); // Find "old" in str
+		if (!pos) return; // If not found, return
+
+		size_t old_len = strlen(old);
+		size_t new_len = strlen(replace);
+		size_t tail_len = strlen(pos + old_len) + 1; // +1 for null terminator
+
+		if (new_len <= old_len) {
+			// Case 1: `new` is shorter or same size, overwrite and shift left if needed
+			memcpy(pos, replace, new_len);
+			memmove(pos + new_len, pos + old_len, tail_len);
+		} else {
+			// Case 2: `new` is longer, shift right to make space
+			// Check if the buffer has enough space
+			size_t buffer_len = strlen(strBuffer);
+			if (buffer_len + new_len - old_len >= buffer_len) {
+				memmove(pos + new_len, pos + old_len, tail_len);
+				memcpy(pos, replace, new_len);
+			} else {
+				// Handle the case when the buffer is not large enough
+				printf("Buffer is not large enough to hold the modified string\n");
+			}
+		}		
+	}
+
 	pp_int32 getIntValue() const
 	{
 		pp_uint32 v;
@@ -521,6 +572,19 @@ public:
 		return numLines;
 	}
 
+	pp_int32 matches(const char *str) {
+		pp_int32 count = 0;
+		const char *pos = strBuffer;
+
+		while ((pos = strstr(pos, str)) != NULL) {
+			count++;
+			pos += strlen(str); // Move past the found occurrence
+		}
+
+		return count;
+	}
+
+
 	void toUpper()
 	{
 		for (pp_uint32 i = 0; i < length(); i++)
@@ -528,6 +592,15 @@ public:
 				strBuffer[i] <= 'z')
 				strBuffer[i] -= 'a'-'A';
 	}
+
+	void toLower()
+	{
+		for (pp_uint32 i = 0; i < length(); i++)
+			if (strBuffer[i] >= 'A' && 
+				strBuffer[i] <= 'Z')
+				strBuffer[i] += 'a'-'A';
+	}
+	
 
 	PPString stripPath() const
 	{

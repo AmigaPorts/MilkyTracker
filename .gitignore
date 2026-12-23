@@ -11,7 +11,8 @@ resources/pictures/docicons/osx/MilkyTracker-*.icns
 resources/pictures/docicons/osx/docerator/
 
 # Editor config files
-.vscode/
+#.vscode/
+#.vs/
 
 # Don't include objects
 *.o
@@ -32,3 +33,15 @@ build-*/
 cmake-*
 src/submodules/*SDL*
 src/submodules/*sdl*
+build-debug/
+
+# Editor config files
+.vscode/
+.vs/
+
+# Audio files
+*.wav
+*.wav.asd
+
+# CPM source cache
+/external/

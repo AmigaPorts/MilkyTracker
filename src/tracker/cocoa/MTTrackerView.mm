@@ -21,6 +21,7 @@
  */
 
 #import "MTTrackerView.h"
+#include "PPUIKeyEvent.h"
 
 // Nice macro for in-lining shader source
 #define GLSL(src) "#version 150 core\n" #src
@@ -96,7 +97,7 @@ static BOOL drawFocusRing;
 // ---------------------------------------------
 //  Sets up OpenGL context upon UI construction
 // ---------------------------------------------
-- (void)awakeFromNib
+- (instancetype)initWithFrame:(NSRect)frame
 {
 	NSLog(@"Creating OpenGL context...");
 	
@@ -113,18 +114,15 @@ static BOOL drawFocusRing;
 	
 	NSOpenGLPixelFormat *pf = [[NSOpenGLPixelFormat alloc] initWithAttributes:attrs];
 	
-	if (!pf)
-		NSLog(@"Failed to create OpenGL pixel format!");
-	
-	NSOpenGLContext* context = [[NSOpenGLContext alloc] initWithFormat:pf shareContext:nil];
-	
-	// Crash on legacy OpenGL function calls; assists with debugging
-	CGLEnable((CGLContextObj) [context CGLContextObj], kCGLCECrashOnRemovedFunctions);
+	if (!pf) return nil;
+	self = [super initWithFrame:frame pixelFormat:pf];
+	if (!self) return nil;
 
-	// Apply pixel format and context
-	[self setPixelFormat:pf];
-	[self setOpenGLContext:context];
-	
+	NSOpenGLContext *context = [self openGLContext];
+	if (!context) return nil;
+	[context makeCurrentContext];
+	CGLEnable((CGLContextObj)[context CGLContextObj], kCGLCECrashOnRemovedFunctions);
+
 	// Enable Retina awareness
 	[self setWantsBestResolutionOpenGLSurface:YES];
 	
@@ -137,6 +135,7 @@ static BOOL drawFocusRing;
 											 selector:@selector(frameDidChangeNotification:)
 												 name:NSViewFrameDidChangeNotification
 											   object:self];
+	return self;
 }
 
 // --------------------------------------------------
@@ -283,6 +282,7 @@ static BOOL drawFocusRing;
 // --------------------------------------------------------
 - (void)initTexture
 {
+	[[self openGLContext] makeCurrentContext];
 	// Generate a texture for display
 	glActiveTexture(GL_TEXTURE0);
 	glGenTextures(1, &uiTextureName);
@@ -591,7 +591,7 @@ static BOOL drawFocusRing;
 		PPEvent myEvent(eKeyChar, &chr[2], sizeof(pp_uint16));
 		RaiseEventSynchronized(&myEvent);
 	}
-	PPEvent myEvent(eKeyDown, &chr, sizeof(chr));
+	PPEvent myEvent=ppKeyDown(chr,(theEvent.modifierFlags&NSEventModifierFlagCapsLock)!=0);
 	RaiseEventSynchronized(&myEvent);
 }
 
@@ -599,7 +599,7 @@ static BOOL drawFocusRing;
 {
 	pp_uint16 chr[] = { [MTKeyTranslator toVK:theEvent.keyCode],
 						[MTKeyTranslator toSC:theEvent.keyCode],
-						theEvent.characters.length > 0 ? [theEvent.characters characterAtIndex:0] : 0 };
+						static_cast<pp_uint16>(theEvent.characters.length > 0 ? [theEvent.characters characterAtIndex:0] : 0) };
 #if DEBUG
 	NSLog(@"Key released: Keycode=%d, VK=%d, SC=%d, Char=%c", theEvent.keyCode, chr[0], chr[1], chr[2]);
 #endif
@@ -640,7 +640,16 @@ static BOOL drawFocusRing;
 		case kVK_RightCommand:
 			keyDown = flags & NSCommandKeyMask ? YES : NO;
 			break;
-			
+
+		// Control could RightControl if mapped to an alternative key (ie, Caps-Lock)
+		case kVK_Control:
+		case kVK_RightControl:
+			if (flags & NSEventModifierFlagControl)
+				setKeyModifier(KeyModifierCTRL);
+			else
+				clearKeyModifier(KeyModifierCTRL);
+			break;
+
 		// Only Left Option is used as a modifier
 		case kVK_Option:
 			if (flags & NSAlternateKeyMask)

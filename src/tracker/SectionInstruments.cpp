@@ -394,7 +394,8 @@ pp_int32 SectionInstruments::handleEvent(PPObject* sender, PPEvent* event)
 				if (event->getID() != eCommand)
 					break;
 
-				tracker.loadType(FileTypes::FileTypeSongAllInstruments);
+				if (tracker.medLayout) tracker.medAction(TrackerActions::LoadInstrument);
+				else tracker.loadType(FileTypes::FileTypeSongAllInstruments);
 				break;
 			}
 
@@ -404,7 +405,8 @@ pp_int32 SectionInstruments::handleEvent(PPObject* sender, PPEvent* event)
 				if (event->getID() != eCommand)
 					break;
 
-				tracker.saveType(FileTypes::FileTypeInstrumentXI);
+				if (tracker.medLayout) tracker.medAction(TrackerActions::SaveInstrument);
+				else tracker.saveType(FileTypes::FileTypeInstrumentXI);
 				break;
 			}
 
@@ -504,42 +506,19 @@ pp_int32 SectionInstruments::handleEvent(PPObject* sender, PPEvent* event)
 			}
 
 			case SLIDER_SAMPLE_VOLFADE:
-			{
-				tracker.setChanged();
-				ins = moduleEditor->getInstrumentInfo(tracker.listBoxInstruments->getSelectedIndex());
-				ins->volfade = (pp_uint16)(reinterpret_cast<PPSlider*>(sender)->getCurrentValue());
-				if (ins->volfade == 0x1000) ins->volfade = 32767;
-				moduleEditor->updateInstrumentData(tracker.listBoxInstruments->getSelectedIndex());
-				updateInstrumentSliders();
-				break;
-			}
-
 			case SLIDER_SAMPLE_VIBSPEED:
-			{
-				tracker.setChanged();
-				ins = moduleEditor->getInstrumentInfo(tracker.listBoxInstruments->getSelectedIndex());
-				ins->vibrate = (pp_uint8)(reinterpret_cast<PPSlider*>(sender)->getCurrentValue());
-				moduleEditor->updateInstrumentData(tracker.listBoxInstruments->getSelectedIndex());
-				updateInstrumentSliders();
-				break;
-			}
-
 			case SLIDER_SAMPLE_VIBDEPTH:
-			{
-				tracker.setChanged();
-				ins = moduleEditor->getInstrumentInfo(tracker.listBoxInstruments->getSelectedIndex());
-				ins->vibdepth = (pp_uint8)(reinterpret_cast<PPSlider*>(sender)->getCurrentValue());
-				moduleEditor->updateInstrumentData(tracker.listBoxInstruments->getSelectedIndex());
-				updateInstrumentSliders();
-				break;
-			}
-
 			case SLIDER_SAMPLE_VIBSWEEP:
 			{
+				using Parameter = ModuleEditor::InstrumentParameter;
+				PPSlider* slider = reinterpret_cast<PPSlider*>(sender);
+				const int id = slider->getID();
+				Parameter parameter = id == SLIDER_SAMPLE_VOLFADE ? Parameter::Fadeout :
+				                      id == SLIDER_SAMPLE_VIBSPEED ? Parameter::VibratoSpeed :
+				                      id == SLIDER_SAMPLE_VIBDEPTH ? Parameter::VibratoDepth : Parameter::VibratoSweep;
 				tracker.setChanged();
-				ins = moduleEditor->getInstrumentInfo(tracker.listBoxInstruments->getSelectedIndex());
-				ins->vibsweep = (pp_uint8)(reinterpret_cast<PPSlider*>(sender)->getCurrentValue());
-				moduleEditor->updateInstrumentData(tracker.listBoxInstruments->getSelectedIndex());
+				moduleEditor->setInstrumentParameter(tracker.listBoxInstruments->getSelectedIndex(),
+				                                     parameter, slider->getCurrentValue());
 				updateInstrumentSliders();
 				break;
 			}
@@ -581,7 +560,21 @@ void SectionInstruments::init(pp_int32 x, pp_int32 y)
 	containerEntire = new PPTransparentContainer(CONTAINER_ENTIREINSSECTION, screen, this,
 												 PPPoint(0, 0), PPSize(screen->getWidth(), screen->getHeight()));
 
-#ifndef __LOWRES__
+	if (tracker.isSmall())
+		initSmallControls(x,y);
+	else
+		initDesktopControls(x,y);
+	containerEntire->adjustContainerSize();
+	screen->addControl(containerEntire);
+
+	initialised = true;
+
+	showSection(false);
+}
+
+void SectionInstruments::initDesktopControls(pp_int32 x, pp_int32 y)
+{
+	PPScreen* screen = tracker.screen;
 	// envelope stuff
 	pp_int32 w4 = 165;
 	pp_int32 w3 = 39;
@@ -816,7 +809,10 @@ void SectionInstruments::init(pp_int32 x, pp_int32 y)
 	containerEntire->addControl(container);
 	container->setColor(TrackerConfig::colorThemeMain);
 
-	button = new PPButton(BUTTON_INSTRUMENTEDITOR_EXIT, screen, &tracker, PPPoint(nx + 2, y + 2), PPSize(34, 34));
+	button = new PPButton(BUTTON_INSTRUMENT_MIDI, screen, &tracker, PPPoint(nx + 2, y + 2), PPSize(34, 16));
+	button->setText("MIDI");
+	container->addControl(button);
+	button = new PPButton(BUTTON_INSTRUMENTEDITOR_EXIT, screen, &tracker, PPPoint(nx + 2, y + 19), PPSize(34, 17));
 	button->setText("Exit");
 
 	container->addControl(button);
@@ -977,7 +973,11 @@ void SectionInstruments::init(pp_int32 x, pp_int32 y)
 	button = new PPButton(BUTTON_SAMPLE_PLAY_STOP, screen, this, PPPoint(2, y+1+2*20), PPSize(36+dx, 20));
 	button->setText("Stop");
 	pianoContainer->addControl(button);
-#else
+}
+
+void SectionInstruments::initSmallControls(pp_int32 x, pp_int32 y)
+{
+	PPScreen* screen = tracker.screen;
 	// envelope stuff
 	containerEnvelopes = new PPContainer(CONTAINER_ENVELOPES, screen, this, PPPoint(x, y), PPSize(320,69+4), false);
 	containerEntire->addControl(containerEnvelopes);
@@ -1261,12 +1261,17 @@ void SectionInstruments::init(pp_int32 x, pp_int32 y)
 	containerEntire->addControl(container);
 	container->setColor(TrackerConfig::colorThemeMain);
 
-	button = new PPButton(MAINMENU_SMPEDIT, screen, &tracker, PPPoint(nx + 2, y + 2), PPSize(34, 12));
+	button = new PPButton(BUTTON_INSTRUMENT_MIDI, screen, &tracker, PPPoint(nx + 2, y + 1), PPSize(34, 8));
+	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
+	button->setText("MIDI");
+	container->addControl(button);
+	button = new PPButton(MAINMENU_SMPEDIT, screen, &tracker, PPPoint(nx + 2, y + 10), PPSize(34, 8));
 	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
 	button->setText("Smp.Ed.");
 	container->addControl(button);
 
-	button = new PPButton(BUTTON_INSTRUMENTEDITOR_EXIT, screen, &tracker, PPPoint(nx + 2, y + 2+13), PPSize(34, 12));
+	button = new PPButton(BUTTON_INSTRUMENTEDITOR_EXIT, screen, &tracker, PPPoint(nx + 2, y + 19), PPSize(34, 8));
+	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
 	button->setText("Exit");
 	container->addControl(button);
 
@@ -1307,15 +1312,8 @@ void SectionInstruments::init(pp_int32 x, pp_int32 y)
 	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
 	button->setText("Stop");
 	pianoContainer->addControl(button);
-
-#endif
-	containerEntire->adjustContainerSize();
-	screen->addControl(containerEntire);
-
-	initialised = true;
-
-	showSection(false);
 }
+
 
 void SectionInstruments::realign()
 {
@@ -1344,10 +1342,8 @@ void SectionInstruments::realign()
 
 void SectionInstruments::show(bool bShow)
 {
-#ifdef __LOWRES__
 	PPScreen* screen = tracker.screen;
-	screen->pauseUpdate(true);
-#endif
+	if (tracker.isSmall()) screen->pauseUpdate(true);
 	SectionAbstract::show(bShow);
 
 	visible = bShow;
@@ -1362,18 +1358,20 @@ void SectionInstruments::show(bool bShow)
 	{
 		PatternEditorControl* control = tracker.getPatternEditorControl();
 
-#ifndef __LOWRES__
-		realign();
-#endif
+		if (!tracker.isSmall())
+		{
+			realign();
+		}
 
 		if (bShow)
 		{
 			if (control)
 			{
-#ifdef __LOWRES__
-				control->show(false);
-				replaceInstrumentListBoxes(true);
-#endif
+				if (tracker.isSmall())
+				{
+					control->show(false);
+					replaceInstrumentListBoxes(true);
+				}
 				tracker.hideInputControl();
 			}
 
@@ -1381,29 +1379,31 @@ void SectionInstruments::show(bool bShow)
 		}
 		else if (control)
 		{
-#ifdef __LOWRES__
-			control->show(true);
-			replaceInstrumentListBoxes(false);
-#endif
+			if (tracker.isSmall())
+			{
+				control->show(true);
+				replaceInstrumentListBoxes(false);
+			}
 		}
 
 		showSection(bShow);
 	}
 
-#ifdef __LOWRES__
-	// If instrument section is shown (bShow = true)
-	// set focus to the Instrumentlist container (instrument listbox)
-	// but before disable screen updates to prevent flickering
-	if (bShow)
+	if (tracker.isSmall())
 	{
-		screen->setFocus(screen->getControlByID(CONTAINER_INSTRUMENTLIST));
+		// If instrument section is shown (bShow = true)
+		// set focus to the Instrumentlist container (instrument listbox)
+		// but before disable screen updates to prevent flickering
+		if (bShow)
+		{
+			screen->setFocus(screen->getControlByID(CONTAINER_INSTRUMENTLIST));
+		}
+		screen->pauseUpdate(false);
+		if (!bShow)
+		{
+			screen->update();
+		}
 	}
-	screen->pauseUpdate(false);
-	if (!bShow)
-	{
-		screen->update();
-	}
-#endif
 }
 
 void SectionInstruments::updateSampleSliders(bool repaint/* = true*/)
@@ -1501,15 +1501,18 @@ void SectionInstruments::update(bool repaint)
 	char noteName[40];
 	SampleEditor* sampleEditor = tracker.getSampleEditor();
 
-#ifndef __LOWRES__
-	if (sampleEditor->getRelNoteNum() > 0)
-		sprintf(noteName,"    (+%i)",(pp_int32)sampleEditor->getRelNoteNum());
+	if (!tracker.isSmall())
+	{
+		if (sampleEditor->getRelNoteNum() > 0)
+			sprintf(noteName,"    (+%i)",(pp_int32)sampleEditor->getRelNoteNum());
+		else
+			sprintf(noteName,"    (%i)",(pp_int32)sampleEditor->getRelNoteNum());
+		PatternTools::getNoteName(noteName, sampleEditor->getRelNoteNum() + 4*12 + 1, false);
+	}
 	else
-		sprintf(noteName,"    (%i)",(pp_int32)sampleEditor->getRelNoteNum());
-	PatternTools::getNoteName(noteName, sampleEditor->getRelNoteNum() + 4*12 + 1, false);
-#else
-	PatternTools::getNoteName(noteName, sampleEditor->getRelNoteNum() + 4*12 + 1);
-#endif
+	{
+		PatternTools::getNoteName(noteName, sampleEditor->getRelNoteNum() + 4*12 + 1);
+	}
 
 	static_cast<PPStaticText*>(container3->getControlByID(STATICTEXT_SAMPLE_RELNOTE))->setText(noteName);
 
@@ -1592,22 +1595,14 @@ void SectionInstruments::updateEnvelopeEditor(bool repaint/* = true*/, bool reAt
 		tracker.moduleEditor->reloadEnvelope(tracker.listBoxInstruments->getSelectedIndex(),
 											 tracker.listBoxSamples->getSelectedIndex(), envIndex);
 
-#ifdef __LOWRES__
-	// these buttons are always there
-	static_cast<PPButton*>(container->getControlByID(BUTTON_ENVELOPE_UNDO))->setClickable(envelopeEditor->canUndo());
-	static_cast<PPButton*>(container->getControlByID(BUTTON_ENVELOPE_REDO))->setClickable(envelopeEditor->canRedo());
-	static_cast<PPButton*>(container->getControlByID(BUTTON_ENVELOPE_COPY))->setClickable(envelopeEditor->canCopy());
-	static_cast<PPButton*>(container->getControlByID(BUTTON_ENVELOPE_PASTE))->setClickable(envelopeEditor->canPaste());
-#else
-	// these buttons only exist with screen width >= 800
-	if (screen->getWidth() >= 800)
+	// Small and wide layouts include the envelope clipboard buttons.
+	if (tracker.isSmall() || screen->getWidth() >= 800)
 	{
 		static_cast<PPButton*>(container->getControlByID(BUTTON_ENVELOPE_UNDO))->setClickable(envelopeEditor->canUndo());
 		static_cast<PPButton*>(container->getControlByID(BUTTON_ENVELOPE_REDO))->setClickable(envelopeEditor->canRedo());
 		static_cast<PPButton*>(container->getControlByID(BUTTON_ENVELOPE_COPY))->setClickable(envelopeEditor->canCopy());
 		static_cast<PPButton*>(container->getControlByID(BUTTON_ENVELOPE_PASTE))->setClickable(envelopeEditor->canPaste());
 	}
-#endif
 
 	static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_ENVELOPE_ON))->enable(envelopeEditor->isValidEnvelope());
 	static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_ENVELOPE_SUSTAIN))->enable(envelopeEditor->isValidEnvelope());

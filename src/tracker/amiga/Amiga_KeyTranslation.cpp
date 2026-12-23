@@ -107,6 +107,8 @@ pp_uint16 toSC(const AmigaKeyInputData& key)
     //
 
 	switch (key.code) {
+    case 0x5a: return SC_KP_LEFTPAREN;
+    case 0x5b: return SC_KP_RIGHTPAREN;
     case 0x00: return SC_WTF;
     case 0x01: return SC_1;
     case 0x02: return SC_2;

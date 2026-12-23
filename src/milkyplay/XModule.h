@@ -37,16 +37,93 @@
 #define __XMODULE_H__
 
 #include "XMFile.h"
+#include "SamplePool.h"
+#include "MEDSynth.h"
+#include "MidiRoute.h"
+#include "MEDMidiDump.h"
+#include "MEDNotation.h"
+#include <vector>
 
-#ifdef __AMIGA__
+#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
 #	include <proto/exec.h>
 #endif
 #include "tmm.h"
 
 #define MP_MAXTEXT 32
 #define MP_MAXORDERS 256
+#define MP_MAXPATTERNS 256
 #define MP_MAXINS 255
 #define MP_MAXINSSAMPS 96
+
+// The OctaMED PLAY mode is independent of the number of columns in a block.
+struct MEDSettings
+{
+	mp_ubyte channels; // zero selects automatic routing for other module formats
+	mp_ubyte rawSpeed; // v4 tempo field, before timer conversion
+	mp_sword noteOffset; // Base octave of the source pattern format
+	mp_sbyte playTranspose; // Song setting, independent of the stored notes
+
+	int playbackNote(int note) const
+	{
+		if (!note || note>120 || !playTranspose) return note;
+		note+=playTranspose;
+		while (note>120) note-=12;
+		return note<1 ? 1 : note;
+	}
+	mp_ubyte savedBeat; // BPM beat grouping retained in SPD mode
+	mp_ubyte detectedRows; // regular pulse in the opening SPD block, never serialized
+	bool spd;
+	mp_uword beforeSplit;
+	bool highQuality, hasPalette;
+	// Inverted defaults keep unmarked modules on the usual XM/PT slide
+	// timing and hexadecimal volume notation when exporting as MED.
+	bool filterOn, decimalVolume, slideFirstTick;
+	mp_uword colors[8];
+	MEDHoldDecay sampleGate[63];
+	MidiRoute midi[63];
+	bool midiOnly(unsigned instrument) const
+	{
+		return instrument && instrument<=63 && midi[instrument-1].externalOnly();
+	}
+	MEDNotation notation;
+
+	enum { maxBPM = 624 };
+
+	// PAL CIA timer periods for the ten fixed v4 speeds. Above 10 the
+	// player divides 470000 by the speed before programming the timer.
+	static unsigned ciaPeriod(unsigned speed)
+	{
+		static const mp_uword periods[] = {2417,4833,7250,9666,12083,14500,16916,19332,21436,24163};
+		if (!speed || speed>240) return 0;
+		return speed<=10 ? periods[speed-1] : 470000/speed;
+	}
+
+	static unsigned ciaBPM(unsigned speed)
+	{
+		unsigned period=ciaPeriod(speed);
+		if (!period) return 125;
+		unsigned result=(1773447+period/2)/period;
+		return result>maxBPM ? maxBPM : result;
+	}
+
+	static unsigned frames(unsigned speed, bool hq)
+	{
+		// The v4 mixer uses 110..200 words and doubles the length in HQ.
+		return (100 + 10 * (speed && speed<10 ? speed : 10)) * (hq ? 4 : 2);
+	}
+
+	static unsigned bpm(unsigned speed)
+	{
+		unsigned cycles = frames(speed,false) * 227;
+		return (3546895u * 5 / 2 + cycles / 2) / cycles;
+	}
+
+	static unsigned speedFor(unsigned tempo)
+	{
+		for (unsigned s=1; s<=10; ++s) if (bpm(s)==tempo) return s;
+		return 0;
+	}
+};
 
 struct TXMHeader
 {
@@ -76,6 +153,82 @@ struct TXMHeader
 	mp_uword	mainvol;
 	mp_ubyte	ord[MP_MAXORDERS];
 	mp_ubyte	pan[256];
+	MEDSettings med;
+	mp_uword	medBPM;
+	mp_ubyte	medRowsPerBeat; // Zero outside MED BPM mode. Independent of ticks per line.
+	mp_ubyte	trackGain[64]; // MED volume + 1. Zero means no per-track setting.
+
+	unsigned trackVolume(unsigned channel) const
+	{
+		return channel<64 && trackGain[channel] ? trackGain[channel]-1 : 64;
+	}
+
+	// A MED beat spans rows, not a fixed 24 tracker ticks. In SPD mode
+	// the stored grouping is a starting point and may need a user override.
+	unsigned syncRows() const
+	{
+		if (medRowsPerBeat) return medRowsPerBeat;
+		if (med.spd && med.detectedRows) return med.detectedRows;
+		return med.spd && med.savedBeat ? med.savedBeat : 4;
+	}
+
+	unsigned syncTicks(unsigned ticks,unsigned rows=0) const
+	{
+		if (!rows) rows=syncRows();
+		return ticks ? rows*ticks : 24;
+	}
+
+	unsigned syncPeriod(unsigned bpm,unsigned ticks,unsigned rows=0,unsigned cycles=0) const
+	{
+		const unsigned length=syncTicks(ticks,rows);
+		if (!cycles && med.channels==4 && med.rawSpeed && medTempo(med.rawSpeed)==bpm) {
+			if (med.spd) cycles=MEDSettings::ciaPeriod(med.rawSpeed)+1;
+			else if (medRowsPerBeat) cycles=4*(1773447u/(med.rawSpeed*medRowsPerBeat)+1);
+		}
+		if (cycles) {
+			return unsigned((mp_int64(cycles)*length*1000000+709379/2)/709379);
+		}
+		return bpm ? unsigned((mp_int64(2500000)*length+bpm/2)/bpm) : 0;
+	}
+
+	bool medSPD() const { return med.spd || (med.channels>4 && !medRowsPerBeat); }
+
+	unsigned medTempo(unsigned value) const
+	{
+		if (med.channels>4 && medSPD()) return MEDSettings::bpm(value);
+		if (med.spd) return MEDSettings::ciaBPM(value);
+		unsigned beat=medRowsPerBeat ? medRowsPerBeat : 4;
+		unsigned result=(value*beat+2)/4;
+		return result>MEDSettings::maxBPM ? MEDSettings::maxBPM : result ? result : 1;
+	}
+
+	// Both controls refer to the same tempo word. Ticks per row stay
+	// independent of the beat grouping while switching modes.
+	void setMEDTempo(unsigned value, unsigned beat)
+	{
+		if (medRowsPerBeat) med.savedBeat=medRowsPerBeat;
+		med.spd=!beat;
+		med.rawSpeed=value<=240 ? value : 0;
+		medRowsPerBeat=beat;
+		medBPM=beat ? value : 0;
+		speed=medTempo(value);
+	}
+
+	mp_ubyte medXMTempo(unsigned value) const
+	{
+		unsigned result=medTempo(value);
+		return result<32 ? 32 : result>255 ? 255 : result;
+	}
+
+	// Inverse for imported commands and edits made in effective BPM.
+	unsigned medSpeedFor(unsigned effective) const
+	{
+		if (med.channels>4) return MEDSettings::speedFor(effective);
+		for (unsigned s=1;s<=10;++s)
+			if (MEDSettings::ciaBPM(s)==effective) return s;
+		unsigned value=(effective*470000+886723)/1773447;
+		return value>10 && value<=240 && MEDSettings::ciaBPM(value)==effective ? value : 0;
+	}
 };
 
 // ** BEWARE :) **
@@ -200,13 +353,8 @@ public:
 
 	static mp_ubyte* allocPaddedMem(mp_uint32 size)
 	{
-#ifdef __AMIGA__
-		extern APTR AllocSample(ULONG size);
-		mp_ubyte* result = (mp_ubyte *)AllocSample(getPaddedSize(size));
-#else
-		mp_ubyte* result = new mp_ubyte[getPaddedSize(size)];
-#endif
-
+		if (size > mp_uint32(-1) - PaddingSpace) return NULL;
+		mp_ubyte *result = SamplePool::allocate(getPaddedSize(size), LeadingPadding);
 		if (result == NULL)
 			return NULL;
 
@@ -220,25 +368,28 @@ public:
 		return result + TXMSample::LeadingPadding;
 	}
 
+	static SamplePool::Entry *entry(mp_ubyte *mem)
+	{
+		return mem ? SamplePool::fromPadded(getPadStartAddr(mem)) : NULL;
+	}
+
+	SamplePool::Handle handle() const { return entry((mp_ubyte *)sample); }
+
 	static void freePaddedMem(mp_ubyte* mem)
 	{
-		// behave safely on NULL
-		if (mem == NULL)
-			return;
-
-#ifdef __AMIGA__
-		extern void FreeSample(APTR mem);
-		FreeSample(getPadStartAddr(mem));
-#else
-		delete[] getPadStartAddr(mem);
-#endif
+		SamplePool::release(entry(mem));
 	}
 
 	static void copyPaddedMem(void* dst, const void* src, mp_uint32 size)
 	{
 		mp_ubyte* _src = ((mp_ubyte*)src) - TXMSample::LeadingPadding;
 		mp_ubyte* _dst = ((mp_ubyte*)dst) - TXMSample::LeadingPadding;
+		// A shortened MED loop can retain a longer allocation. An undo
+		// or instrument copy owns only its own destination capacity.
+		auto *props = reinterpret_cast<TLoopDoubleBuffProps *>(_dst);
+		const mp_uint32 capacity = props->samplesize;
 		memcpy(_dst, _src, getPaddedSize(size));
+		props->samplesize = capacity;
 	}
 
 	static mp_uint32 getSampleSizeInBytes(mp_ubyte* mem)
@@ -293,8 +444,30 @@ struct TXMPattern
 	mp_uword	rows;
 	mp_ubyte	effnum;
 	mp_ubyte	channum;
+	mp_ubyte	medPages;  // extra SoundStudio command pages, including empty ones
+	mp_ubyte	medTracks; // logical MED block width before expansion in the editor
 	mp_uword	patdata;
 	mp_ubyte*   patternData;
+
+	// Only infer a beat when the whole block repeats the same onset
+	// interval at least four times, including across its end.
+	unsigned regularPulse() const
+	{
+		if (!patternData) return 0;
+		const unsigned stride=2+2*effnum;
+		unsigned count=0,interval=0;
+		for (unsigned r=0;r<rows;++r) {
+			for (unsigned c=0;c<channum;++c) {
+				const unsigned note=patternData[(r*channum+c)*stride];
+				if (!note || note>120) continue;
+				if (count==1) interval=r;
+				if (r!=count*interval) return 0;
+				++count;
+				break;
+			}
+		}
+		return count>=4 && count*interval==rows && interval<=32 ? interval : 0;
+	}
 
 	mp_sint32 compress(mp_ubyte* dest) const;
 	mp_sint32 decompress(mp_ubyte* src, mp_sint32 len);
@@ -312,6 +485,8 @@ struct TXMPattern
 //////////////////////////////////////////////////////////////////////////
 // This is the class which handles a MilkyPlay module					//
 //////////////////////////////////////////////////////////////////////////
+class MEDCollection;
+
 class XModule
 {
 public:
@@ -356,6 +531,7 @@ public:
 		ModuleType_IT,
 		ModuleType_MDL,
 		ModuleType_MOD,
+		ModuleType_MED,
 		ModuleType_MTM,
 		ModuleType_MXM,
 		ModuleType_OKT,
@@ -496,7 +672,7 @@ private:
 	bool			moduleLoaded;
 
 	// each module comes with it's own sample-memory management (MILKYPLAY_MAXSAMPLES samples max.)
-	mp_ubyte*		samplePool[MP_MAXSAMPLES];
+	SamplePool::Entry* samplePool[MP_MAXSAMPLES];
 	mp_uint32		samplePointerIndex;
 
 	// song message retrieving
@@ -525,7 +701,7 @@ private:
 		void registerLoader(LoaderInterface* loader, ModuleTypes type);
 
 	public:
-		LoaderManager();
+		explicit LoaderManager(unsigned medSong = 0);
 		~LoaderManager();
 
 		TLoaderInfo* getFirstLoaderInfo();
@@ -558,7 +734,11 @@ public:
 		MODULE_ITNEWGXX					= 16384,
 		MODULE_ITLINKPORTAMEM			= 32768,
 		MODULE_ITTEMPOSLIDE				= 65536,
+		MODULE_MEDTIMING                = 131072,
 	};
+
+	// The 250 Hz player clock must be faster than the song tick rate.
+	enum { MED_MAX_BPM = MEDSettings::maxBPM };
 
 	enum
 	{
@@ -567,10 +747,28 @@ public:
 		NOTE_CUT	= 122,
 		NOTE_FADE	= 123,
 
+		MEDTempo = 0x2E, // F01..FF0, interpreted using the current PLAY mode
+		MEDSynthJump = 0x2F,
 		SubSongMarkEffect	= 0x1E,
 		SubSongMarkOperand	= 0xFF,
 	};
 
+	std::unique_ptr<MEDBank> medBank;
+	std::vector<MEDMidiDump> medDumps;
+	bool sendMEDDumps=false; // per-document opt-in, never persisted
+	// MMD1+ BlockInfo stores one bit per row, least significant bit first.
+	// Keep optional masks out of the byte-copied TXMPattern descriptors.
+	typedef std::vector<mp_uint32> MEDMask;
+	std::vector<MEDMask> medHighlights;
+	bool highlighted(unsigned block,unsigned row) const
+	{
+		return block<medHighlights.size() && row/32<medHighlights[block].size() &&
+		       (medHighlights[block][row/32] & (mp_uint32(1)<<(row%32)));
+	}
+	void clearHighlights(unsigned block)
+	{
+		if (block<medHighlights.size()) medHighlights[block].clear();
+	}
 	TXMHeader		header;		// module header
 	TXMInstrument*	instr;		// all instruments (256 of them)
 	TXMSample*		smp;		// all samples (256 of them, only 255 can be used)
@@ -652,12 +850,17 @@ public:
 	///////////////////////////////////////////////////
 	// generic module loader						 //
 	///////////////////////////////////////////////////
-	mp_sint32		loadModule(XMFileBase& f, bool scanForSubSongs = false);
-	mp_sint32		loadModule(const SYSCHAR* fileName, bool scanForSubSongs = false);
+	mp_sint32		loadModule(XMFileBase& f, bool scanForSubSongs = false, unsigned medSong = 0);
+	mp_sint32		loadModule(const SYSCHAR* fileName, bool scanForSubSongs = false, unsigned medSong = 0);
+
+	// Expand a freshly loaded MED into the tracker's instrument and pattern layout.
+	bool prepareMEDEditor(unsigned channels);
 
 	///////////////////////////////////////////////////
 	// Module exporters								 //
 	///////////////////////////////////////////////////
+	mp_sint32		saveMEDModule(const SYSCHAR* fileName, bool includeInfo=true, bool stripPaths=false,
+								  const MEDCollection* collection=NULL);
 	mp_sint32		saveExtendedModule(const SYSCHAR* fileName, bool isMagic = false, const char* trackerString = NULL);	// FT2 (.XM)
 	mp_sint32		saveProtrackerModule(const SYSCHAR* fileName, bool isMagic = false); 									// Protracker compatible (.MOD)
 	mp_sint32		saveMagicalModule(const SYSCHAR* fileName, bool isExtended = true);										// Titan's Magic Module (.TMM)

@@ -32,6 +32,7 @@
 #define __RECORDERLOGIC_H__
 
 #include "BasicTypes.h"
+#include "MEDInputMap.h"
 
 class PPEvent;
 class PatternEditorControl;
@@ -43,9 +44,10 @@ private:
 	
 	struct TKeyInfo
 	{
-		pp_int32 note, ins;
+		pp_int32 note, ins, source;
 		pp_int32 channel, pos, row;
 		class PlayerController* playerController;
+		pp_uint32 generation;
 	};
 	
 	TKeyInfo* keys;
@@ -55,6 +57,7 @@ private:
 	bool recordMode;
 	bool recordKeyOff;
 	bool recordNoteDelay;
+	bool roundToClosestRow;
 
 public:
 	RecorderLogic(Tracker& tracker);
@@ -71,10 +74,15 @@ public:
 	void setRecordNoteDelay(bool recordNoteDelay) { this->recordNoteDelay = recordNoteDelay; }
 	bool setRecordNoteDelay() const { return recordNoteDelay; }
 	
+	void setRoundToClosestRow(bool roundToClosestRow) { this->roundToClosestRow = roundToClosestRow; }
+	bool getRoundToClosestRow() const { return roundToClosestRow; }
+	
 	void reset();
 	
-	void sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, PatternEditorControl* patternEditorControl);
-	void sendNoteUpToPatternEditor(PPEvent* event, pp_int32 note, PatternEditorControl* patternEditorControl);
+	void sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, PatternEditorControl* patternEditorControl,
+	                                 const MEDInputMap::Entry *binding=nullptr, int source=-1);
+	void sendNoteUpToPatternEditor(PPEvent* event, pp_int32 note, PatternEditorControl* patternEditorControl,
+	                               int source=-1);
 	
 	void init();
 	void initToggleEdit();

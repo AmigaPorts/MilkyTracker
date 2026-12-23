@@ -1,0 +1,172 @@
+#ifndef TRACKER_MED_PLAY_LAYOUT_H
+#define TRACKER_MED_PLAY_LAYOUT_H
+
+#include "TrackerActions.h"
+#include "TrackerUI.h"
+#include "TempoReadout.h"
+
+// Shared control rectangles for the v4 page selector and track switches.
+TrackerUI::Item medToolbarPanel();
+TrackerUI::Item medPageKey(int index);
+TrackerUI::Item medMuteKey(int channel);
+
+// FILES keeps the pending operation separate from the two format choices.
+// Both Return in FILE and a confirmed list entry use this operation.
+struct MEDFileView {
+	using Action=TrackerActions::Action;
+	enum { DirectorySize=512, FileSize=256 };
+	static void describeEntry(char (&line)[100],const char *name,long long size,bool directory);
+	static void describeDisk(char (&line)[100],long long blocks,long long used,long long freeBytes);
+	Action command=TrackerActions::Open,format=TrackerActions::FormatMED,sample=TrackerActions::SampleWAV;
+	static bool operation(Action a);
+	bool choose(Action a);
+	bool saving() const;
+	const char *extension() const;
+	void update(TrackerUIUpdates &ui) const;
+};
+
+// MISC snapshots the eight RGB4 words on entry, independently of
+// the display's available pens or the desktop's 24-bit user theme.
+struct MEDMiscView {
+	unsigned short colors[8]={},original[8]={};
+	int selected=0;
+	bool embedded=false;
+	TrackerActions::Action armed=TrackerActions::None;
+
+	void begin(const unsigned short *rgb,bool hasPalette);
+	bool change(TrackerActions::Action action,int value);
+	void updateColors(TrackerUIUpdates &ui) const;
+	void updateChoices(TrackerUIUpdates &ui) const;
+	static void updateOptions(TrackerUIUpdates &ui,const TrackerActions::ClassicOptions &options,
+	                          const TrackerActions::ClassicOptions *old=nullptr);
+	const char *warning() const { return armed==TrackerActions::None ? "" : "Changes will be lost!"; }
+};
+
+// Single-command version of BLOCK for the standard layout. The same
+// command IDs feed the classic page and the compact dialog.
+struct MEDBlockMenu {
+	using Action=TrackerActions::Action;
+	enum { Width=308, Height=204, RowCount=9, MaxItems=8 };
+	int block,rows,tracks,factor;
+	Action action;
+	int value;
+	char rowText[12],factorText[12];
+
+	MEDBlockMenu(int index=0,int length=0,int width=0,int scale=2)
+		:block(index),rows(length),tracks(width),factor(scale),action(TrackerActions::None),value(0),
+		 rowText{},factorText{} {}
+	void build(TrackerUI &ui);
+	const char *choose(Action key,const char *lines,const char *scale);
+	static Action entryAction(int id)
+	{
+		return id==TrackerActions::BlockRowsValue ? TrackerActions::SetBlockRows : TrackerActions::SetFactor;
+	}
+};
+
+struct MEDInstrumentView {
+	enum { NameLength=22, NumericLength=10 };
+	int number;
+	const char *name;
+	TrackerActions::InstrumentView details;
+	void update(TrackerUIUpdates &ui,const MEDInstrumentView *old=nullptr) const;
+	bool hasLoopFields() const { return details.length && details.kind!=TrackerActions::InstrumentView::Synth; }
+	void buildFields(TrackerUI &ui) const;
+	bool focusField(TrackerUIEntries &ui,TrackerActions::Action key) const;
+	const char *validateLoop(const char *newStart,const char *newLength,int &offset,int &count) const;
+	static bool repeats(int action);
+	static int pitchStep(bool shift) { return shift ? 12 : 1; }
+};
+
+// The v4 numeric fields sit inside the frame. Their text baseline and
+// capacity are independent of the platform's preferred control height.
+struct MEDNumberField {
+	int left,top,width,digits;
+	explicit MEDNumberField(const TrackerUI::Item &item)
+	{
+		left=item.style&TrackerUI::Padded ? 4 : 2;
+		top=item.height-9;
+		width=item.width-2*left;
+		digits=item.id>=TrackerActions::PCMLength && item.id<=TrackerActions::PCMPhase ? width/8 :
+		       item.id>=TrackerActions::LoopStart && item.id<=TrackerActions::SampleDecay ? int(MEDInstrumentView::NumericLength) :
+		       item.id==TrackerActions::SetBlockRows ? 4 :
+		       (item.id>=TrackerActions::ScoreTranspose && item.id<=TrackerActions::ScoreEnd) ? 3 :
+		       item.id==TrackerActions::EchoDistance || item.id==TrackerActions::EchoMinimum ? 3 : 2;
+	}
+};
+
+struct MEDPlayView {
+	TempoReadout link;
+	unsigned char orders[256];
+	int order,orderCount,soundMode,bpm,ticks;
+	bool filter,stSlides,splitHQ,spd,playing,patternPlay,decimal;
+};
+
+struct MEDStatusView : MEDPlayView {
+	int block,blockCount,ins,octave,step;
+	unsigned songNumber,songCount;
+	bool entry,chord;
+	char instrument[24];
+};
+
+void buildMEDStatusLayout(TrackerUI &ui);
+void updateMEDStatusLayout(TrackerUIUpdates &ui,const MEDStatusView &view,const MEDStatusView *previous);
+
+struct MEDTransposeView : TrackerActions::TransposeView {
+	enum { AnnotationLength=70, MaxShift=12 };
+	int amount;
+	char notes[2][4],annotation[AnnotationLength+1];
+	void update(TrackerUIUpdates &ui,const MEDTransposeView *previous=nullptr) const;
+};
+
+struct MEDVolumeView {
+	int bank,selected,master;
+	unsigned char levels[16];
+	// The MED mixer stores 64 track gains, including unused tracks.
+	bool hasLevels() const { return bank<64; }
+	static int arrow(int id);
+	static int step(int id);
+	static int clamp(int n) { return n<1 ? 1 : n>64 ? 64 : n; }
+	void update(TrackerUIUpdates &ui,const MEDVolumeView *previous=nullptr) const;
+};
+
+struct MEDRangeView {
+	int bank,firstTrack,lastTrack,firstRow,lastRow;
+	unsigned selected;
+	bool chord,reset;
+	int distance,minimum;
+	static int echoLimit(int id) { return id==TrackerActions::EchoDistance ? 999 : 64; }
+	static int echoValue(int id,int n)
+	{
+		return n<1 ? 1 : n>echoLimit(id) ? echoLimit(id) : n;
+	}
+	void update(TrackerUIUpdates &ui,const MEDRangeView *previous=nullptr) const;
+};
+
+struct MEDPlayOptions {
+	bool effects[4];
+	TrackerActions::Action resolve(TrackerActions::Action action,int &input,const MEDPlayView &view);
+};
+
+void buildMEDWelcomeLayout(TrackerUI &ui);
+void buildMEDSynthEmpty(TrackerUI &ui);
+void buildMEDSampleLayout(TrackerUI &ui);
+void buildMEDSynthLayout(TrackerUI &ui);
+struct MEDScoreDialog {
+	enum { Width=308, WideWidth=636, Height=232, RowCount=11, MaxItems=17 };
+	static void build(TrackerUI &ui,bool compact);
+};
+
+struct MEDLibraryDialog {
+	enum { Width=308, Height=206, RowCount=4, MaxItems=5 };
+	static void build(TrackerUI &ui,bool amigaPaths);
+};
+
+void buildMEDLibraryLayout(TrackerUI &ui,bool scrollGadgets,bool amigaPaths);
+void buildMEDBrowserLayout(TrackerUI &ui,int x,int y,int width,int height);
+void buildMEDPageLayout(TrackerUI &ui,TrackerActions::Action page);
+void buildMEDEditorLayout(TrackerUI &ui,int width,const char *title);
+void buildMEDPlayLayout(TrackerUI &ui);
+void updateMEDPlayLayout(TrackerUIUpdates &ui,const MEDPlayOptions &options,
+                         const MEDPlayView &view,const MEDPlayView *previous);
+
+#endif

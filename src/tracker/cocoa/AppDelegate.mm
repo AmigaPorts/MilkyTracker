@@ -30,8 +30,63 @@
 #import "PPMutex.h"
 #import "Screen.h"
 #import "Tracker.h"
+#import "CLIParser.h"
+#include <cstdlib>
+
+static NSMenu *addMenu(NSMenu *parent, NSString *title)
+{
+	NSMenuItem *item = [parent addItemWithTitle:title action:NULL keyEquivalent:@""];
+	NSMenu *menu = [[NSMenu alloc] initWithTitle:title];
+	[item setSubmenu:menu];
+	return menu;
+}
+
+static void installMainMenu()
+{
+	NSMenu *bar = [[NSMenu alloc] initWithTitle:@"Main Menu"];
+	NSMenu *app = addMenu(bar, @"MilkyTracker");
+	[app addItemWithTitle:@"About MilkyTracker" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+	[app addItem:[NSMenuItem separatorItem]];
+	[app addItemWithTitle:@"Preferences…" action:NULL keyEquivalent:@","];
+	[app addItem:[NSMenuItem separatorItem]];
+	[NSApp setServicesMenu:addMenu(app, @"Services")];
+	[app addItem:[NSMenuItem separatorItem]];
+	[app addItemWithTitle:@"Hide MilkyTracker" action:@selector(hide:) keyEquivalent:@"h"];
+	NSMenuItem *hideOthers = [app addItemWithTitle:@"Hide Others" action:@selector(hideOtherApplications:) keyEquivalent:@"h"];
+	[hideOthers setKeyEquivalentModifierMask:NSEventModifierFlagOption | NSEventModifierFlagCommand];
+	[app addItemWithTitle:@"Show All" action:@selector(unhideAllApplications:) keyEquivalent:@""];
+	[app addItem:[NSMenuItem separatorItem]];
+	[app addItemWithTitle:@"Quit MilkyTracker" action:@selector(terminate:) keyEquivalent:@"q"];
+
+	NSMenu *view = addMenu(bar, @"View");
+	NSMenuItem *fullScreen = [view addItemWithTitle:@"Enter Full Screen" action:@selector(toggleFullScreen:) keyEquivalent:@"f"];
+	[fullScreen setKeyEquivalentModifierMask:NSEventModifierFlagControl | NSEventModifierFlagCommand];
+
+	NSMenu *window = addMenu(bar, @"Window");
+	[window addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+	[window addItemWithTitle:@"Zoom" action:@selector(performZoom:) keyEquivalent:@""];
+	[window addItem:[NSMenuItem separatorItem]];
+	[window addItemWithTitle:@"Bring All to Front" action:@selector(arrangeInFront:) keyEquivalent:@""];
+
+	NSMenu *help = addMenu(bar, @"Help");
+	[help addItemWithTitle:@"MilkyTracker Help" action:@selector(showHelp:) keyEquivalent:@"?"];
+	[NSApp setMainMenu:bar];
+	[NSApp setWindowsMenu:window];
+	[NSApp setHelpMenu:help];
+}
 
 @implementation AppDelegate
+
+// Static CLI parser instance
+static CLIParser* sharedCLIParser = nullptr;
+
++ (void)setSharedCLIParser:(CLIParser*)parser {
+	sharedCLIParser = parser;
+}
+
++ (CLIParser*)sharedCLIParser {
+	return sharedCLIParser;
+}
 
 // ---------- Display ---------
 @synthesize myWindow;
@@ -47,11 +102,11 @@ static MidiReceiver*		myMidiReceiver;
 
 static PPMutex*				globalMutex;
 
-static BOOL					startupAfterFullScreen;
 static BOOL					startupComplete;
 static NSMutableArray*		filesToLoad;
 
 static CVDisplayLinkRef		displayLink;
+static NSTimer*				displayTimer;
 
 // TODO: Crash handler
 
@@ -81,6 +136,46 @@ static CVReturn DisplayLinkCallback(CVDisplayLinkRef displayLink, const CVTimeSt
 	return kCVReturnSuccess;
 }
 
+- (void)applicationWillFinishLaunching:(NSNotification *)notification
+{
+	installMainMenu();
+
+	NSRect frame = NSMakeRect(0, 0, 640, 480);
+	myWindow = [[NSWindow alloc] initWithContentRect:frame
+		styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+		          NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
+		backing:NSBackingStoreBuffered defer:NO];
+	[myWindow setReleasedWhenClosed:NO];
+	[myWindow setRestorable:NO];
+	[myWindow setCollectionBehavior:NSWindowCollectionBehaviorFullScreenPrimary];
+	[myWindow setDelegate:self];
+	[myWindow center];
+	[myWindow setFrameAutosaveName:@"MilkyTracker"];
+	myTrackerView = [[MTTrackerView alloc] initWithFrame:frame];
+	if (myTrackerView) [myWindow setContentView:myTrackerView];
+}
+
+- (void)createProgressPanel
+{
+	myProgressWindow = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 320, 83)
+		styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskUtilityWindow
+		backing:NSBackingStoreBuffered defer:NO];
+	[myProgressWindow setReleasedWhenClosed:NO];
+	[myProgressWindow center];
+
+	NSTextField *label = [[NSTextField alloc] initWithFrame:NSMakeRect(18, 46, 284, 17)];
+	[label setEditable:NO];
+	[label setSelectable:NO];
+	[label setBordered:NO];
+	[label setDrawsBackground:NO];
+	[label setStringValue:@"Please wait..."];
+	[[myProgressWindow contentView] addSubview:label];
+
+	myProgressIndicator = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(20, 19, 280, 20)];
+	[myProgressIndicator setIndeterminate:YES];
+	[[myProgressWindow contentView] addSubview:myProgressIndicator];
+}
+
 - (void)initTracker
 {
 	[myWindow setTitle:@"Loading MilkyTracker..."];
@@ -92,7 +187,6 @@ static CVReturn DisplayLinkCallback(CVDisplayLinkRef displayLink, const CVTimeSt
 	// Retrieve and apply display settings
 	PPSize windowSize = myTracker->getWindowSizeFromDatabase();
 	pp_int32 scaleFactor = myTracker->getScreenScaleFactorFromDatabase();
-	bool fullScreen = myTracker->getFullScreenFlagFromDatabase();
 	
 	// Bring up display device
 	myDisplayDevice = new PPDisplayDevice(myWindow,
@@ -102,19 +196,9 @@ static CVReturn DisplayLinkCallback(CVDisplayLinkRef displayLink, const CVTimeSt
 										  scaleFactor,
 										  32);
 	
-	// Enable fullscreen mode if necessary
-	myDisplayDevice->goFullScreen(fullScreen);
-	
-	// Should we wait for fullscreen transition before completing startup?
-	startupAfterFullScreen = fullScreen;
-	
 	// Attach display to tracker
 	myTrackerScreen = new PPScreen(myDisplayDevice, myTracker);
 	myTracker->setScreen(myTrackerScreen);
-
-	// Init MIDI
-	myMidiReceiver = new MidiReceiver(*myTracker, *globalMutex);
-	myMidiReceiver->init();
 }
 
 - (void)trackerStartUp
@@ -127,19 +211,41 @@ static CVReturn DisplayLinkCallback(CVDisplayLinkRef displayLink, const CVTimeSt
 	
 	// Allow Cocoa to handle refresh again (keeps event processing smooth and responsive)
 	myDisplayDevice->setImmediateUpdates(false);
+
+	// CoreMIDI can deliver a note immediately after connecting a source.
+	// Do not expose the tracker to those callbacks before its editor exists.
+	myMidiReceiver = new MidiReceiver(*myTracker, *globalMutex);
+	myMidiReceiver->init();
 	
 	// CVDisplayLink gives us a callback synchronised with vertical blanking
-	CVDisplayLinkCreateWithActiveCGDisplays(&displayLink);
-	CVDisplayLinkSetOutputCallback(displayLink, &DisplayLinkCallback, NULL);
-	CVDisplayLinkStart(displayLink);
+	if (CVDisplayLinkCreateWithActiveCGDisplays(&displayLink) != kCVReturnSuccess ||
+		!displayLink ||
+		CVDisplayLinkSetOutputCallback(displayLink, &DisplayLinkCallback, NULL) != kCVReturnSuccess ||
+		CVDisplayLinkStart(displayLink) != kCVReturnSuccess)
+	{
+		NSLog(@"MilkyTracker could not start the display link. Using a timer.");
+		if (displayLink) CVDisplayLinkRelease(displayLink);
+		displayLink = nullptr;
+		displayTimer = [NSTimer scheduledTimerWithTimeInterval:1.0/60 target:self
+			selector:@selector(timerCallback:) userInfo:nil repeats:YES];
+	}
 
 	// Signal startup complete
 	startupComplete = YES;
+	NSLog(@"MilkyTracker editor ready");
 	
-	// Handle deferred file loading
-	for (NSString* filename in filesToLoad)
-		[self application: NSApp openFile:filename];
+	// First try to load file from CLI if specified
+	if (CLIParser* parser = [AppDelegate sharedCLIParser]) {
+		if (const char* inputFile = parser->getPositionalArg(0)) {			
+			NSString* filename = [NSString stringWithUTF8String:inputFile];
+			[self application:NSApp openFile:filename];
+		}
+	}
 	
+	// Then handle any files that were queued during startup
+	for (NSString* filename in filesToLoad) {
+		[self application:NSApp openFile:filename];
+	}
 	[filesToLoad removeAllObjects];
 	filesToLoad = nil;
 }
@@ -153,14 +259,30 @@ static CVReturn DisplayLinkCallback(CVDisplayLinkRef displayLink, const CVTimeSt
 	RaiseEventSynchronized(&e);
 }
 
+- (BOOL)startupComplete
+{
+	return startupComplete;
+}
+
 - (void)applicationDidFinishLaunching:(NSNotification *)aNotification
 {
+	if (!myWindow || !myTrackerView) {
+		NSAlert *alert = [[NSAlert alloc] init];
+		NSString *reason = myWindow ? @"MilkyTracker could not create an OpenGL 3.2 view."
+		                            : @"MilkyTracker could not create its main window.";
+		NSLog(@"%@", reason);
+		[alert setMessageText:reason];
+		[alert runModal];
+		std::exit(EXIT_FAILURE);
+	}
+
 	// Initialisation
 	globalMutex = new PPMutex();
 	[self initTracker];
-	
-	if (!startupAfterFullScreen)
-		[self trackerStartUp];
+
+	// startUp applies the saved fullscreen setting after creating the
+	// editor. A window animation must never gate tracker initialization.
+	[self trackerStartUp];
 }
 
 #pragma mark Progress window
@@ -168,6 +290,7 @@ static CVReturn DisplayLinkCallback(CVDisplayLinkRef displayLink, const CVTimeSt
 {
 	if (yes)
 	{
+		if (!myProgressWindow) [self createProgressPanel];
 		[myProgressWindow makeKeyAndOrderFront:nil];
 		[myProgressIndicator startAnimation:nil];
 	}
@@ -181,16 +304,23 @@ static CVReturn DisplayLinkCallback(CVDisplayLinkRef displayLink, const CVTimeSt
 #pragma mark Application events
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender
 {
+	if (!startupComplete) {
+		NSLog(@"MilkyTracker received a quit request before startup completed");
+		return NSTerminateNow;
+	}
 	return myTracker->shutDown() ? NSTerminateNow : NSTerminateCancel;
 }
 
 - (void)applicationWillTerminate:(NSNotification *)aNotification
 {
-	myMidiReceiver->close();
+	[displayTimer invalidate];
+	if (myMidiReceiver) myMidiReceiver->close();
 	delete myMidiReceiver;
 
-	CVDisplayLinkStop(displayLink);
-	CVDisplayLinkRelease(displayLink);
+	if (displayLink) {
+		CVDisplayLinkStop(displayLink);
+		CVDisplayLinkRelease(displayLink);
+	}
 
 	delete myTracker;
 	delete myTrackerScreen;
@@ -251,24 +381,35 @@ static CVReturn DisplayLinkCallback(CVDisplayLinkRef displayLink, const CVTimeSt
 	clearKeyModifier(KeyModifierSHIFT);
 }
 
-- (void)windowWillEnterFullScreen:(NSNotification *)notification
+- (void)syncFullScreenState
 {
+	if (!startupComplete || !myDisplayDevice) return;
+	bool actual = (myWindow.styleMask & NSWindowStyleMaskFullScreen) != 0;
+	if (myDisplayDevice->isFullScreen() == actual) return;
 	PPEvent event(eFullScreen);
 	RaiseEventSynchronized(&event);
 }
 
-- (void)windowWillExitFullScreen:(NSNotification *)notification
+- (void)windowDidExitFullScreen:(NSNotification *)notification
 {
-	PPEvent event(eFullScreen);
-	RaiseEventSynchronized(&event);
+	[self syncFullScreenState];
 }
 
 - (void)windowDidEnterFullScreen:(NSNotification *)notification
 {
-	if (startupAfterFullScreen)
-	{
-		[self trackerStartUp];
-		startupAfterFullScreen = NO;
-	}
+	[self syncFullScreenState];
+}
+
+- (void)windowDidFailToEnterFullScreen:(NSWindow *)window
+{
+	NSLog(@"MilkyTracker could not enter fullscreen. Continuing in a window.");
+	[window makeKeyAndOrderFront:nil];
+	// A synchronous refusal can occur while startUp is applying settings.
+	dispatch_async(dispatch_get_main_queue(), ^{ [self syncFullScreenState]; });
+}
+
+- (void)windowDidFailToExitFullScreen:(NSWindow *)window
+{
+	[self syncFullScreenState];
 }
 @end

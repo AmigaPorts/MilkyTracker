@@ -27,6 +27,7 @@ add_library(milkyplay STATIC
     AudioDriver_WAVWriter.cpp
     ChannelMixer.cpp
     ExporterXM.cpp
+    ExporterMED.cpp
     LittleEndian.cpp
     Loader669.cpp
     LoaderAMF.cpp
@@ -42,6 +43,10 @@ add_library(milkyplay STATIC
     LoaderIT.cpp
     LoaderMDL.cpp
     LoaderMOD.cpp
+    LoaderMED.cpp
+    MEDSynth.cpp
+    SamplePool.cpp
+    MEDSynth.h
     LoaderMTM.cpp
     LoaderMXM.cpp
     LoaderOKT.cpp
@@ -68,6 +73,7 @@ add_library(milkyplay STATIC
     SampleLoaderGeneric.cpp
     SampleLoaderIFF.cpp
     SampleLoaderWAV.cpp
+	SampleLoaderSF2.cpp
     XIInstrument.cpp
     XMFile.cpp
     XModule.cpp
@@ -81,6 +87,7 @@ add_library(milkyplay STATIC
     ChannelMixer.h
     LittleEndian.h
     Loaders.h
+    MEDSongList.h
     MasterMixer.h
     MilkyPlay.h
     MilkyPlayCommon.h
@@ -122,7 +129,7 @@ target_include_directories(milkyplay
 )
 
 target_link_libraries(milkyplay
-    PRIVATE
+    PUBLIC
         tmm
 )
 
@@ -141,7 +148,7 @@ if(APPLE)
             drivers/osx
     )
     target_link_libraries(milkyplay
-        PRIVATE
+        PUBLIC
             ${COCOA_LIBRARY}
             ${CORE_AUDIO_LIBRARY}
             ${CORE_FOUNDATION_LIBRARY}
@@ -155,6 +162,7 @@ elseif(AROS OR AMIGA)
         	PRIVATE
             	# Sources
             	drivers/amiga/AudioDriver_Amiga.cpp
+                drivers/amiga/AudioDriver_AHI.cpp
             	drivers/amiga/AudioDriver_Arne.cpp
             	drivers/amiga/AudioDriver_Paula.cpp
 
@@ -166,9 +174,15 @@ elseif(AROS OR AMIGA)
             	drivers/amiga/AudioDriver_Arne.h
             	drivers/amiga/AudioDriver_Paula.h
         	)
-		message(STATUS "[m68k-amigaos] Enabled Paula and Arne")
+		option(MILKY_AUDIO_TRACE "Report completed AHI packets and Paula DMA state" OFF)
+		if(MILKY_AUDIO_TRACE)
+			target_compile_definitions(milkyplay PRIVATE MILKY_AUDIO_TRACE)
+		endif()
+		message(STATUS "[m68k-amigaos] Enabled Paula, AHI, Paula + AHI and Arne")
 	else()
-		message(STATUS "[*-amigaos] Enabled AHI")
+		target_sources(milkyplay PRIVATE drivers/sdl/AudioDriver_SDL.cpp)
+		target_include_directories(milkyplay PUBLIC drivers/sdl ${SDL_INCLUDE_DIRS})
+		message(STATUS "Enabled SDL audio (AHI backend)")
 	endif()
 
     target_include_directories(milkyplay PRIVATE
@@ -235,6 +249,24 @@ elseif(WIN32)
         message("RtAudio support disabled (RtAudio unavailable)")
     endif()
     target_link_libraries(milkyplay PRIVATE winmm dsound)
+elseif(HAIKU)
+    target_sources(milkyplay
+        PRIVATE
+            # Sources
+            drivers/haiku/AudioDriver_Haiku.cpp
+
+            # Headers
+            drivers/haiku/AudioDriver_Haiku.h
+    )
+    target_include_directories(milkyplay
+        PRIVATE
+            drivers/haiku
+    )
+    target_link_libraries(milkyplay
+        PUBLIC
+            media
+    )
+    message(STATUS "Enabled Haiku Audio support")
 else()
     target_compile_definitions(milkyplay PRIVATE -DDRIVER_UNIX)
 
@@ -290,6 +322,10 @@ else()
         if(TARGET SDL2::SDL2)
             # If the distro built SDL2 with CMake, we can just link to an exported target
             target_link_libraries(milkyplay PUBLIC SDL2::SDL2)
+
+            if(MINGW)
+                target_link_libraries(milkyplay PUBLIC SDL2::SDL2main)
+            endif()
         else()
             # Otherwise we need to do things the old-fashioned way for compatibility
             target_include_directories(milkyplay PUBLIC ${SDL2_INCLUDE_DIRS})

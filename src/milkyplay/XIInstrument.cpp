@@ -69,6 +69,8 @@ XIInstrument::XIInstrument(const XIInstrument& source) :
 	memcpy(tracker, source.tracker, sizeof(tracker));
 	memcpy(nbu, source.nbu, sizeof(nbu));
 	
+	medGate = source.medGate;
+	midi = source.midi;
 	venv = source.venv;
 	penv = source.penv;
 	
@@ -167,6 +169,8 @@ void XIInstrument::clean()
 
 mp_sint32 XIInstrument::load(const SYSCHAR* fileName)
 {
+	medGate = {};
+	midi = {};
 	XMFile f(fileName);
 	
 	f.read(sig, 1, 21);
@@ -601,6 +605,8 @@ mp_sint32 XIInstrument::save(const SYSCHAR* fileName)
 	clean();
 
 	XMFile f(fileName, true);
+	if (!f.isOpenForWriting())
+		return MP_DEVICE_ERROR;
 	
 	f.write("Extended Instrument: ", 1, 21);
 
@@ -742,6 +748,8 @@ XIInstrument& XIInstrument::operator=(const XIInstrument& source)
 		memcpy(tracker, source.tracker, sizeof(tracker));
 		memcpy(nbu, source.nbu, sizeof(nbu));
 		
+		medGate = source.medGate;
+		midi = source.midi;
 		venv = source.venv;
 		penv = source.penv;
 		

@@ -33,8 +33,16 @@
 
 #include "MilkyPlayCommon.h"
 #include "TrackerConfig.h"
+#include "AuditionChannels.h"
+#include "TempoReadout.h"
+#include "SongGrid.h"
+#ifdef MILKY_LINK
+#include "LiveArrangement.h"
+#endif
 
 class XModule;
+class NoteEvents;
+class MidiStream;
 struct TXMSample;
 struct TEnvelope;
 
@@ -48,7 +56,8 @@ public:
 		PlayMode_ProTracker3,
 		PlayMode_ScreamTracker3,
 		PlayMode_FastTracker2,
-		PlayMode_ImpulseTracker
+		PlayMode_ImpulseTracker,
+		PlayMode_OctaMED4
 	};	
 
 	enum PlayModeOptions
@@ -62,7 +71,13 @@ public:
 private:
 	class MasterMixer* mixer;
 	class PlayerSTD* player;
-	class ModuleEditor* moduleEditor;
+	NoteEvents *displayNotes=nullptr;
+	MidiStream *midi=nullptr;
+#ifdef MILKY_LINK
+	bool linkStarted=false;
+	unsigned liveScale=0;
+#endif
+	class ModuleEditor* moduleEditor=nullptr;
 	XModule* module;
 	class PlayerCriticalSection* criticalSection;
 	class PlayerStatusTracker* playerStatusTracker;
@@ -74,7 +89,8 @@ private:
 	mp_sint32 nextPatternIndexToPlay;
 
 	mp_sint32 lastPosition, lastRow;
-	bool wasPlayingPattern;
+	unsigned midiResumeTick=0,midiResumeOffset=0;
+	bool wasPlayingPattern=false;
 	bool suspended;
 	
 	mp_ubyte panning[TrackerConfig::MAXCHANNELS];
@@ -96,7 +112,8 @@ private:
 	mp_sint32* mixerDataCache;
 
 	void assureNotSuspended();
-	void continuePlaying(bool assureNotSuspended);
+	enum class TransportSource { Internal, UI, MIDI };
+	void continuePlaying(bool assureNotSuspended,TransportSource source=TransportSource::Internal);
 	
 	// no construction outside
 	PlayerController(class MasterMixer* mixer, bool fakeScopes);
@@ -104,6 +121,8 @@ private:
 	bool detachDevice();
 
 	void reset();
+	void stopInternal(bool resetVolume,TransportSource source);
+	void playSongAt(mp_sint32 order,mp_sint32 row,bool *muted,const SongGrid::Position &loop,int midiQuarter);
 	
 public:
 	~PlayerController();
@@ -113,8 +132,14 @@ public:
 	ModuleEditor* getModuleEditor() { return moduleEditor; }
 	
 	PlayerCriticalSection* getCriticalSection() { return criticalSection; }
+
+	// Explicit transport commands from any UI. Repositioning, previews and
+	// remote events use the local playback operations below.
+	void playSongFromUI(mp_sint32 order,mp_sint32 row,bool *muted);
+	void playPatternFromUI(mp_sint32 pattern,mp_sint32 order,mp_sint32 row,bool *muted);
+	void stopFromUI();
 	
-	void playSong(mp_sint32 startIndex, mp_sint32 rowPosition, bool* muteChannels);
+	void playSong(mp_sint32 startIndex, mp_sint32 rowPosition, bool* muteChannels, const SongGrid::Position &loop={});
 	void playPattern(mp_sint32 index, mp_sint32 songPosition, mp_sint32 rowPosition, bool* muteChannels, bool playRowOnly = false);
 	void setCurrentPatternIndex(mp_sint32 index);
 	void stop(bool bResetMainVolume = true);
@@ -139,13 +164,15 @@ public:
 	void unpause();
 	bool isPaused() const;
 
+	bool getAmigaFilter() const;
+	void setAmigaFilter(bool enabled);
 	void getSpeed(mp_sint32& BPM, mp_sint32& speed);
 	void setSpeed(mp_sint32 BPM, mp_sint32 speed, bool adjustModuleHeader = true);
 	
 	void readjustSpeed(bool adjustModuleHeader = true);
 	
 	void playSample(const TXMSample& sample, mp_sint32 currentSamplePlayNote, 
-					mp_sint32 rangeStart = -1, mp_sint32 rangeEnd = -1);
+					mp_sint32 rangeStart = -1, mp_sint32 rangeEnd = -1, mp_uint32 paulaPeriod = 0);
 	void stopSample();
 	
 	void stopInstrument(mp_sint32 insIndex);
@@ -156,8 +183,37 @@ public:
 	void suspendPlayer(bool bResetMainVolume = true, bool stopPlaying = true);	
 	void resumePlayer(bool continuePlaying);
 
+	MidiStream *midiStream() { return midi; }
+	bool followsExternalClock() const;
+	// UI thread. Zero until the external clock has a tempo.
+	unsigned externalBPM() const;
+	unsigned songPeriod(int rows=-1);
+	unsigned linkPeriod() const;
+	TempoReadout linkTempo();
+	bool linkActive() const;
+#ifdef MILKY_LINK
+	void followLink(bool enable);
+	struct LinkLaunch {
+		unsigned quantum=4,firstBeat=0,loopBeats=0;
+	};
+	LinkLaunch linkLaunch;
+	LiveArrangement live;
+	bool invalidLiveRange=false;
+	void updateArrangement(const LiveArrangement &range,unsigned resolution);
+	bool linkPreroll=false;
+	bool linkRegion(const LinkLaunch &launch,unsigned rows,unsigned resolution) const;
+	void startLinkSong(unsigned resolution);
+#endif
+	int midiPosition=-1;
+	void clearSongPosition();
+	void startExternalSong() { midiPosition=-1; playSong(0,0,muteChannels); }
+	void continueExternalSong();
+	void stopExternalSong();
+	void setNoteEvents(NoteEvents *events);
+	NoteEvents &displayNoteEvents();
 	void muteChannel(mp_sint32 c, bool m);
 	bool isChannelMuted(mp_sint32 c);
+	mp_sint32 getChannelLevel(mp_sint32 c, signed char *trace = NULL, int *pan = NULL) const;
 
 	void recordChannel(mp_sint32 c, bool m);
 	bool isChannelRecording(mp_sint32 c);
@@ -171,13 +227,22 @@ private:
 
 public:
 	void resetFirstPlayingChannel();
-	mp_sint32 getNextPlayingChannel(mp_sint32 currentChannel);
+	mp_sint32 getNextPlayingChannel(mp_sint32 currentChannel,const AuditionChannels::Held &held);
+#ifdef MILKY_CAMD
+	int auditionMidi(unsigned key,int track,int note,int instrument,int volume,int recordRow=-1,int recordOrder=-1);
+	AuditionChannels::MidiKeys::Voice releaseMidi(unsigned key);
+#endif
 	
+	pp_uint32 auditionGeneration() const;
 	void initRecording();
-	mp_sint32 getNextRecordingChannel(mp_sint32 currentChannel);
+	mp_sint32 getNextRecordingChannel(mp_sint32 currentChannel,int tracks,
+	                                  const AuditionChannels::Held &held={});
+	bool toggleRecordingChannel(int track);
 	
 	mp_sint32 getSongMainVolume();
 	void resetMainVolume();
+	// Re-read a document volume at the next player tick. -1 selects the master.
+	void queueVolumeUpdate(mp_sint32 channel = -1);
 	
 	// in seconds
 	void resetPlayTimeCounter();

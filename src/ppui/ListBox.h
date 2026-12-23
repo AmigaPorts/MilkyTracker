@@ -46,6 +46,7 @@ private:
 	const PPColor* borderColor;
 	const PPColor* backGroundButtonColor;
 	const PPColor* textColor;
+	const PPColor* indexColor;
 
 	bool editable;
 	bool scrollable;
@@ -53,6 +54,7 @@ private:
 	bool autoHideHScroll;
 
 	bool showIndex;
+  bool hexIndex;
 	pp_int32 indexBaseCount;
 
 	bool showSelectionAlways;
@@ -99,6 +101,9 @@ private:
 	pp_int32 lastSelectionIndex;
 	bool hadVScrollbar;
 	bool hadHScrollbar;
+
+	pp_int32 highLightRangeStart;
+	pp_int32 highLightRangeStop;
 	
 public:
 	class ColorQueryListener
@@ -124,11 +129,19 @@ public:
 	PPFont* getFont() const { return font; }
 
 	void setBorderColor(const PPColor& color) { this->borderColor = &color; }
+	void setIndexColor(const PPColor& color) { this->indexColor = &color; }
+	void setTextColor(const PPColor& color) { this->textColor = &color; }
 
 	void setAutoHideVScroll(bool b) { autoHideVScroll = b; }
 	void setAutoHideHScroll(bool b) { autoHideHScroll = b; }
 
+  void highlightRange( pp_int32 start, pp_int32 end ){ 
+    highLightRangeStart = start < end   ? start : end;
+    highLightRangeStop  = end   > start ? end   : start;
+  }
+
 	void setShowIndex(bool showIndex);
+	void setHexIndex(bool hexIndex){ this->hexIndex = hexIndex; }
 
 	void showSelection(bool b) { selectionVisible = b; }
 	
@@ -155,6 +168,9 @@ public:
 	void updateItem(pp_int32 index, const PPString& item);
 
 	pp_int32 getNumItems() const { return items->size(); }
+	pp_uint32 getStartIndex(){ return startIndex; }
+	pp_int32 getNumVisibleItems() const;
+	void setStartIndex(pp_int32 index);
 
 	void clear();
 
@@ -167,6 +183,8 @@ public:
 	bool isFirstEntry() const { return selectionIndex == 0; }
 
 	bool isEditing() const { return columnSelectionStart>=0; }
+	pp_int32 getEditColumn() const { return columnSelectionStart; }
+	pp_int32 getFirstVisibleColumn() const { return startPos; }
 	
 	void placeCursorAtEnd();
 	void placeCursorAtStart();
@@ -219,7 +237,6 @@ private:
 	// new stuff
 	PPRect getVisibleRect() const;	
 	pp_int32 getItemHeight() const;
-	pp_int32 getNumVisibleItems() const;
 	pp_uint32 getMaxWidth() const;	
 };
 

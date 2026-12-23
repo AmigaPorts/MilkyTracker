@@ -68,13 +68,29 @@
 #include <errno.h>
 
 #include <SDL.h>
+#ifdef MILKY_AMIGA_PPC
+#include "amigaversion.h"
+#endif
 #include "SDL_KeyTranslation.h"
+
+#ifdef __amigaos4__
+#include <proto/exec.h>
+#endif
+
+#include <ModuleServices.h>
+#include <ModuleEditor.h>
+#include <XModule.h>
+#include <WAVExporter.h>
 // ---------------------------- Tracker includes ----------------------------
 #include "PPUI.h"
 #include "DisplayDevice_SDL.h"
 #include "DisplayDeviceFB_SDL.h"
 #include "Screen.h"
 #include "Tracker.h"
+#include "PPUIKeyEvent.h"
+#ifdef MILKY_MUI
+#include "../amiga/MUIInterface.h"
+#endif
 #include "PPMutex.h"
 #include "PPSystem_POSIX.h"
 #include "PPPath_POSIX.h"
@@ -82,10 +98,11 @@
 #ifdef HAVE_LIBRTMIDI
 #include "../midi/posix/MidiReceiver_pthread.h"
 #endif
+#include <CLIParser.h>
 // --------------------------------------------------------------------------
 
 #ifdef __AMIGA__
-static 
+static
 #endif
 SDL_TimerID			timer;
 
@@ -103,6 +120,10 @@ PPMutex*			globalMutex		= NULL;
 static PPMutex*			timerMutex		= NULL;
 #endif
 static bool			ticking			= false;
+
+#ifdef __MINGW32__
+#	define realpath(N,R) _fullpath((R),(N),_MAX_PATH)
+#endif
 
 struct MouseState {
 	pp_uint32 myTime;
@@ -288,7 +309,11 @@ void StartMidiRecording(unsigned int devID)
 
 void InitMidi()
 {
-	StartMidiRecording(0);
+	unsigned int portId = 0;
+	if(const char* port = std::getenv("MIDI_IN")) portId = atoi(port);
+	StartMidiRecording(portId);
+	printf("MIDI: selecting MIDI-in port: %i\n",portId);
+	printf("MIDI: run `MIDI_IN=x ./milkytracker` to select different port)\n", portId);
 }
 #endif
 
@@ -619,7 +644,7 @@ void translateKeyDownEvent(const SDL_Event& event)
 
 	pp_uint16 chr[3] = {toVK(keysym), toSC(keysym), static_cast<pp_uint16> (keysym.sym)};
 
-	PPEvent myEvent(eKeyDown, &chr, sizeof(chr));
+	PPEvent myEvent=ppKeyDown(chr,(keysym.mod&KMOD_CAPS)!=0);
 	RaiseEventSerialized(&myEvent);
 }
 
@@ -780,7 +805,7 @@ void crashHandler(int signum)
 #endif
 
 void initTracker(pp_uint32 bpp, PPDisplayDevice::Orientations orientation,
-				 bool swapRedBlue, bool noSplash)
+				 bool swapRedBlue, bool noSplash, int requestedFullscreen)
 {
 	// Initialize SDL
 	if ( SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) < 0 )
@@ -813,7 +838,7 @@ void initTracker(pp_uint32 bpp, PPDisplayDevice::Orientations orientation,
 	myTracker = new Tracker();
 
 	PPSize windowSize = myTracker->getWindowSizeFromDatabase();
-	bool fullScreen = myTracker->getFullScreenFlagFromDatabase();
+	bool fullScreen = requestedFullscreen < 0 ? myTracker->getFullScreenFlagFromDatabase() : requestedFullscreen != 0;
 	pp_int32 scaleFactor = myTracker->getScreenScaleFactorFromDatabase();
 
 #ifdef __LOWRES__
@@ -830,11 +855,8 @@ myDisplayDevice = new PPDisplayDeviceFB(windowSize.width, windowSize.height, sca
 	myTrackerScreen = new PPScreen(myDisplayDevice, myTracker);
 	myTracker->setScreen(myTrackerScreen);
 
-	// Kickstart SDL event loop early so that the splash screen is made visible
-	SDL_PumpEvents();
-
 	// Startup procedure
-	myTracker->startUp(noSplash);
+	myTracker->startUp(noSplash, static_cast<pp_int32>(bpp)<=8);
 
 #ifdef HAVE_LIBRTMIDI
 	InitMidi();
@@ -845,6 +867,11 @@ myDisplayDevice = new PPDisplayDeviceFB(windowSize.width, windowSize.height, sca
 
 	// Start capturing text input events
 	SDL_StartTextInput();
+
+
+	// Kickstart SDL event loop last to prevent overflowing message-queue on lowmem systems 
+  // splash screen will still be visible
+	SDL_PumpEvents();
 
 	ticking = true;
 }
@@ -880,6 +907,41 @@ void SendFile(char *file)
 	RaiseEventSerialized(&event);
 }
 
+#ifdef __amigaos4__
+static void checkStack()
+{
+        auto task = IExec->FindTask(nullptr);
+        auto upper = static_cast<uint32 *>(task->tc_SPUpper);
+        auto lower = static_cast<uint32 *>(task->tc_SPLower);
+
+        for (auto ptr = lower; ptr <= upper; ptr++) {
+                if (*ptr != 0 && *ptr != 0xbad1bad3) {
+                        printf("%u bytes left on stack, used %u\n", (ptr - lower) * 4, (upper - ptr) * 4);
+                        return;
+                }
+        }
+}
+
+
+
+#include "SDL_syswm.h"
+
+struct Window * getNativeWindow(void) {
+    struct Window *syswin = NULL;
+    SDL_Window *sdlwin = myDisplayDevice->getWindow();
+
+    SDL_SysWMinfo info;
+
+    SDL_VERSION(&info.version);
+
+    if (SDL_GetWindowWMInfo(sdlwin, &info)) {
+        syswin = info.info.os4.window;
+    }
+
+    return syswin;
+}
+#endif
+
 #if defined(__PSP__)
 extern "C" int SDL_main(int argc, char *argv[])
 #else
@@ -888,6 +950,7 @@ int main(int argc, char *argv[])
 {
 	SDL_Event event;
 	char *loadFile = 0;
+	char *outputWAVFile = 0;
 	char loadFileAbsPath[PATH_MAX];
 
 	pp_int32 defaultBPP = -1;
@@ -896,77 +959,126 @@ int main(int argc, char *argv[])
 	bool recVelocity = false;
 
 	// Parse command line
-	while ( argc > 1 )
-	{
-		--argc;
+	CLIParser parser(argc, argv, {"-help"});
 
-#ifdef __APPLE__
-		// OSX: Swallow "-psn_xxx" argument passed by Finder on OSX <10.9
-		if ( strncmp(argv[argc], "-psn", 4) == 0 )
-		{
-			continue;
-		}
-		else
+	// Add optional input file argument
+	parser.addPositionalArg("input", "Input module file (.xm)", false);
+	
+	// Register all command line options
+#ifdef MILKY_AMIGA_PPC
+	parser.addOption("-windowed",false,"Open a desktop window");
+	parser.addOption("-fullscreen",false,"Use the entire screen");
 #endif
-		if ( strcmp(argv[argc-1], "-bpp") == 0 )
-		{
-			defaultBPP = atoi(argv[argc]);
-			--argc;
+#ifdef MILKY_MUI
+	parser.addOption("-medkeys", false, "Use OctaMED keyboard shortcuts in MUI");
+#endif
+#ifdef MILKY_MUI_STANDARD
+	parser.addOption("-mui", false, "Show MUI controls");
+#endif
+#ifdef MILKY_MUI_OCTAMED
+	parser.addOption("-octamed", false, "Show the OctaMED-style MUI panel");
+#endif
+	parser.addOption("-bpp", true, "Set bits per pixel");
+	parser.addOption("-nosplash", false, "Skip splash screen");
+	parser.addOption("-swap", false, "Swap red and blue colors");
+	parser.addOption("-orientation", true, "Set screen orientation", {"NORMAL", "ROTATE90CCW", "ROTATE90CW"});
+	parser.addOption("-recvelocity", false, "Enable recording velocity");
+	parser.addOption("-headless", false, "Run in headless mode");
+	
+	auto exporter = WAVExporter::createFromParser(parser);
+
+	if (exporter->hasParseError()) {
+		parser.printUsage();
+		fprintf(stderr, "Error: %s\n", exporter->getErrorMessage());
+		return 1;
+	}
+
+	// Process options
+	if (parser.hasOption("-bpp")) {
+		defaultBPP = parser.getIntOptionValue("-bpp", defaultBPP);
+	}
+	
+	if (parser.hasOption("-nosplash")) {
+		noSplash = true;
+	}
+	
+	if (parser.hasOption("-swap")) {
+		swapRedBlue = true;
+	}
+	
+	if (parser.hasOption("-orientation")) {
+		const char* orientStr = parser.getOptionValue("-orientation");
+		// No need to validate values anymore since CLIParser does it for us
+		if (strcmp(orientStr, "NORMAL") == 0) {
+			orientation = PPDisplayDevice::ORIENTATION_NORMAL;
 		}
-		else if ( strcmp(argv[argc], "-nosplash") == 0 )
-		{
-			noSplash = true;
+		else if (strcmp(orientStr, "ROTATE90CCW") == 0) {
+			orientation = PPDisplayDevice::ORIENTATION_ROTATE90CCW;
 		}
-		else if ( strcmp(argv[argc], "-swap") == 0 )
-		{
-			swapRedBlue = true;
+		else if (strcmp(orientStr, "ROTATE90CW") == 0) {
+			orientation = PPDisplayDevice::ORIENTATION_ROTATE90CW;
 		}
-		else if ( strcmp(argv[argc-1], "-orientation") == 0 )
-		{
-			if (strcmp(argv[argc], "NORMAL") == 0)
-			{
-				orientation = PPDisplayDevice::ORIENTATION_NORMAL;
-			}
-			else if (strcmp(argv[argc], "ROTATE90CCW") == 0)
-			{
-				orientation = PPDisplayDevice::ORIENTATION_ROTATE90CCW;
-			}
-			else if (strcmp(argv[argc], "ROTATE90CW") == 0)
-			{
-				orientation = PPDisplayDevice::ORIENTATION_ROTATE90CW;
-			}
-			else
-				goto unrecognizedCommandLineSwitch;
-			--argc;
+	}
+	
+	if (parser.hasOption("-recvelocity")) {
+		recVelocity = true;
+	}
+
+	if (parser.hasOption("-output")) {
+		outputWAVFile = strdup(parser.getOptionValue("-output")); // Use strdup to create a non-const copy
+	}
+
+	if (parser.getPositionalArgCount() > 0) {
+		loadFile = strdup(parser.getPositionalArg(0)); // Use strdup to create a non-const copy
+	}
+
+	if (loadFile && outputWAVFile) {
+		if (exporter->hasArgumentError()) {
+			parser.printUsage();
+			fprintf(stderr, "Error: %s\n", exporter->getErrorMessage());
+			return 1;
 		}
-		else if ( strcmp(argv[argc], "-recvelocity") == 0)
-		{
-			recVelocity = true;
-		}
-		else
-		{
-unrecognizedCommandLineSwitch:
-			if (argv[argc][0] == '-')
-			{
-				fprintf(stderr,
-						"Usage: %s [-bpp N] [-swap] [-orientation NORMAL|ROTATE90CCW|ROTATE90CW] [-nosplash] [-recvelocity]\n", argv[0]);
-				exit(1);
-			}
-			else
-			{
-				loadFile = argv[argc];
-			}
+
+		if (exporter->performExport() != 0) {
+			fprintf(stderr, "Error: %s\n", exporter->getErrorMessage());
+			return 1;
 		}
 	}
 
+	if (parser.hasOption("-headless")) {
+		return 0;
+	}
+
+#ifdef MILKY_AMIGA_PPC
+	if (parser.hasOption("-windowed") && parser.hasOption("-fullscreen")) {
+		fprintf(stderr, "Choose -windowed or -fullscreen.\n");
+		free(loadFile);
+		return 1;
+	}
+#endif
 	globalMutex = new PPMutex();
+#ifdef MILKY_MUI
+	if (parser.hasOption("-mui") || parser.hasOption("-octamed")) {
+		MUIInterface::configure(parser.hasOption("-mui"),parser.hasOption("-octamed"),parser.hasOption("-windowed"),parser.hasOption("-medkeys"));
+		int result=MUIInterface::enabled() ? MUIInterface::run(loadFile) : -1;
+		MUIInterface::dispose();
+		free(loadFile);
+		delete globalMutex;
+		return result;
+	}
+#endif
 
 	// Store current working path (init routine is likely to change it)
 	PPPath_POSIX path;
 	PPSystemString oldCwd = path.getCurrent();
 
 	globalMutex->lock();
-	initTracker(defaultBPP, orientation, swapRedBlue, noSplash);
+	int requestedFullscreen=-1;
+#ifdef MILKY_AMIGA_PPC
+	if (parser.hasOption("-windowed")) requestedFullscreen=0;
+	if (parser.hasOption("-fullscreen")) requestedFullscreen=1;
+#endif
+	initTracker(defaultBPP, orientation, swapRedBlue, noSplash, requestedFullscreen);
 	globalMutex->unlock();
 
 #ifdef HAVE_LIBRTMIDI
@@ -978,27 +1090,40 @@ unrecognizedCommandLineSwitch:
 
 	if (loadFile)
 	{
+		PPSystemString newCwd = path.getCurrent();
+		path.change(oldCwd);
+		
 		struct stat statBuf;
-		if (stat(loadFile, &statBuf) != 0)
+
+#ifdef MILKY_AMIGA_PPC
+		// DOS paths are relative to oldCwd until the synchronous file event returns.
+		char *resolved = loadFile;
+#else
+		char *resolved = realpath(loadFile, loadFileAbsPath);
+#endif
+		if (!resolved || stat(resolved, &statBuf) != 0)
 		{
 			fprintf(stderr, "could not open %s: %s\n", loadFile, strerror(errno));
 		}
 		else
 		{
-			PPSystemString newCwd = path.getCurrent();
-			path.change(oldCwd);
-			SendFile(realpath(loadFile, loadFileAbsPath));
-			path.change(newCwd);
+			SendFile(resolved);
 			pp_uint16 chr[3] = {VK_RETURN, 0, 0};
 			PPEvent event(eKeyDown, &chr, sizeof(chr));
 			RaiseEventSerialized(&event);
 		}
+		path.change(newCwd);
+		free(loadFile);
 	}
+
+	// enable system screensaver
+	SDL_EnableScreenSaver();
 
 	// Main event loop
 	done = 0;
-	while (!done && SDL_WaitEvent(&event))
+	while (!done)
 	{
+		if (!SDL_WaitEvent(&event)) break;
 		switch (event.type)
 		{
 			case SDL_QUIT:
@@ -1062,6 +1187,10 @@ unrecognizedCommandLineSwitch:
 	globalMutex->unlock();
 	SDL_Quit();
 	delete globalMutex;
+
+#ifdef __amigaos4__
+	checkStack();
+#endif
 
 	return 0;
 }

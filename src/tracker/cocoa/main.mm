@@ -27,6 +27,14 @@
 
 // ---------- Tracker ---------
 #import "BasicTypes.h"
+#import "Tracker.h"
+#import "ModuleServices.h"
+#import <XModule.h>
+#import <WAVExporter.h>
+#import <CLIParser.h>
+#import "AppDelegate.h"
+#include <cstdio>
+#include <cstdlib>
 
 // ----------------------------------------------------------
 //  Returns number of milliseconds elapsed since last reboot
@@ -58,5 +66,63 @@ void QueryKeyModifiers() { }
 // --------------------------------------
 int main(int argc, const char * argv[])
 {
-	return NSApplicationMain(argc, argv);
+	static CLIParser parser(argc, argv);
+	parser.addPositionalArg("input", "Input module file (.xm)", false);
+	parser.addOption("-headless", false, "Run in headless mode");
+
+	auto exporter = WAVExporter::createFromParser(parser);
+
+	if (exporter->hasParseError()) {
+		parser.printUsage();
+		fprintf(stderr, "Error: %s\n", exporter->getErrorMessage());
+		return 1;
+	}
+
+	const char* inputFile = parser.getPositionalArg(0);
+	const char* outputWAVFile = parser.getOptionValue("-output");
+
+	if (inputFile && outputWAVFile) {
+		if (exporter->hasArgumentError()) {
+			parser.printUsage();
+			fprintf(stderr, "Error: %s\n", exporter->getErrorMessage());
+			return 1;
+		}
+
+		if (exporter->performExport() != 0) {
+			fprintf(stderr, "Error: %s\n", exporter->getErrorMessage());
+			return 1;
+		}
+	}
+
+	if (parser.hasOption("-headless")) {
+		if (!outputWAVFile)
+			std::fprintf(stderr, "MilkyTracker received -headless without an export. No window will open.\n");
+		return 0;
+	}
+
+	@autoreleasepool {
+		// Resolve a relative path before Cocoa changes the working directory.
+		if (inputFile) {
+			NSString *path = [NSString stringWithUTF8String:inputFile];
+			if (![path isAbsolutePath]) {
+				NSString *cwd = [[NSFileManager defaultManager] currentDirectoryPath];
+				NSString *absolutePath = [[cwd stringByAppendingPathComponent:path] stringByStandardizingPath];
+				parser.setPositionalArgValue(0, [absolutePath UTF8String]);
+			}
+		}
+
+		[AppDelegate setSharedCLIParser:&parser];
+		std::fprintf(stderr, "MilkyTracker starting Cocoa application\n");
+		NSApplication *application = [NSApplication sharedApplication];
+		[application setActivationPolicy:NSApplicationActivationPolicyRegular];
+		// NSApplication does not retain its delegate.
+		__attribute__((objc_precise_lifetime)) AppDelegate *delegate = [[AppDelegate alloc] init];
+		[application setDelegate:delegate];
+		[application run];
+		if (![delegate startupComplete]) {
+			std::fprintf(stderr, "MilkyTracker left the Cocoa event loop before startup completed.\n");
+			return EXIT_FAILURE;
+		}
+	}
+	return 0;
 }

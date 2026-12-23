@@ -4,6 +4,7 @@
 #include "BasicTypes.h"
 
 #include <exec/exec.h>
+#include <exec/execbase.h>
 #include <intuition/intuition.h>
 #include <workbench/startup.h>
 #include <workbench/workbench.h>
@@ -25,8 +26,10 @@
 #include <clib/vampire_protos.h>
 #include <clib/icon_protos.h>
 #include <clib/gadtools_protos.h>
+#include <clib/alib_protos.h>
 
 #include <hardware/intbits.h>
+#include <graphics/modeid.h>
 
 class Tracker;
 class DisplayDevice_Amiga;
@@ -37,9 +40,30 @@ class AudioDriverInterface;
 class AmigaApplication
 {
 public:
+    // The Amiga display ID alone cannot distinguish four and eight planes.
+    static const LONG AGA_MODE = 0x7fff0008, AGA_SMALL = 0x7fff0108;
+    static const LONG SDL_FULL = -5, SDL_WINDOW = -6;
+    static const LONG PLANAR_WINDOW = -7, AGA_WINDOW = -8;
+    static const LONG SMALL_WINDOW = -9, SMALL_AGA_WINDOW = -10;
+    static LONG planarMode(bool aga, bool small, bool windowed) {
+        if (windowed)
+            return small ? (aga ? SMALL_AGA_WINDOW : SMALL_WINDOW) : (aga ? AGA_WINDOW : PLANAR_WINDOW);
+        return small ? (aga ? AGA_SMALL : LORES_KEY) : (aga ? AGA_MODE : HIRESLACE_KEY);
+    }
+    static bool planarWindow(LONG id) {
+        return id==PLANAR_WINDOW || id==AGA_WINDOW || id==SMALL_WINDOW || id==SMALL_AGA_WINDOW;
+    }
+    static bool planarScreen(LONG id) {
+        return id==LORES_KEY || id==HIRESLACE_KEY || id==AGA_SMALL || id==AGA_MODE;
+    }
+    bool isPlanarWindow() const { return planarWindow(displayID); }
+    bool isPlanar() const { return isPlanarWindow() || planarScreen(displayID); }
+
     enum AudioDriver {
         Paula = 0,
-        Arne
+        Arne,
+        AHI,
+        PaulaAHI
     };
 
     enum AudioMixer {
@@ -48,6 +72,7 @@ public:
         MixDown
     };
 private:
+    unsigned                dmaDelay = 2, dmaLevel = 50;
     int                     cpuType;
     bool                    hasFPU;
     bool                    hasAMMX;
@@ -78,7 +103,7 @@ private:
     struct Screen *         pubScreen;
     struct Task *           task;
 
-    struct Interrupt *      irqVerticalBlank;
+    struct Interrupt *      irqVerticalBlank = NULL;
     pp_int32                vbSignal;
     pp_uint32               vbMask;
     pp_uint32               vbCount;
@@ -110,10 +135,12 @@ private:
     pp_int32                verticalBlank();
 public:
     int                     start();
+    void                    serviceMidi();
     void                    loop();
     int                     stop();
 
-    bool                    isFullScreen() const { return displayID != -1; }
+    bool                    isFullScreen() const { return displayID >= 0 || displayID == SDL_FULL; }
+    void                    setHybridTiming(unsigned frames, unsigned level) { dmaDelay=frames; dmaLevel=level; }
     bool                    isAMMX() const { return hasAMMX; }
     bool                    isSAGA() const { return useSAGA; }
     bool                    isV4() const { return isV4Core; }
@@ -125,9 +152,11 @@ public:
 
     const PPSize&           getWindowSize() const { return windowSize; }
     pp_uint32               getBpp() const { return bpp; }
+    void                    resolveAudio();
     AudioDriverInterface *  createAudioDriver();
     AudioDriver             getAudioDriver() const { return audioDriver; }
     AudioMixer              getAudioMixer() const { return audioMixer; }
+    LONG                    getDisplayID() const { return displayID; }
 
     void                    setRunning(bool running) { this->running = running; }
     void                    setCpuType(int cpuType) { this->cpuType = cpuType; }

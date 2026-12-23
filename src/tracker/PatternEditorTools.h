@@ -197,9 +197,10 @@ public:
 	
 	void normalize();
 	
-	static void slotCopy(mp_ubyte* dst, mp_ubyte* src, pp_int32 from, pp_int32 to);
+	static void slotCopy(mp_ubyte* dst, mp_ubyte* src, pp_int32 from, pp_int32 to,
+	                     pp_int32 dstSize, pp_int32 srcSize, bool transparent=false);
 	static void slotTransparentCopy(mp_ubyte* dst, mp_ubyte* src, pp_int32 from, pp_int32 to);
-	static void slotClear(mp_ubyte* dst, pp_int32 from, pp_int32 to);
+	static void slotClear(mp_ubyte* dst, pp_int32 from, pp_int32 to, pp_int32 size);
 
 	static bool selectionContains(const TXMPattern* pattern, const Position& ss, const Position& se, const Position& pos);
 	static bool hasValidSelection(const TXMPattern* pattern, const Position& ss, const Position& se, pp_int32 numVisibleChannels = -1);

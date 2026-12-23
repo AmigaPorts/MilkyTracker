@@ -228,7 +228,7 @@ public:
 		if (chn->flags & 4)
 		{
 			// 16 bit
-			const mp_sword* sample = ((const mp_sword*) chn->sample) + smppos;
+			const mp_sword* sample = ((const mp_sword*) SamplePool::pcm(chn->sample)) + smppos;
 			smppos = smpposfrac;
 			
 			while (count--)
@@ -247,7 +247,7 @@ public:
 		else 
 		{
 			// 8 bit
-			const mp_sbyte* sample = &chn->sample[smppos];
+			const mp_sbyte* sample = &SamplePool::pcm(chn->sample)[smppos];
 			smppos = smpposfrac;
 			
 			while (count--)

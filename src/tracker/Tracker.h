@@ -23,11 +23,15 @@
 #ifndef TRACKER__H
 #define TRACKER__H
 
+#include <memory>
 #include "BasicTypes.h"
 #include "Event.h"
 #include "EditModes.h"
+#include "MEDPlayLayout.h"
+#include "MEDChordEntry.h"
 #include "FileTypes.h"
 #include "XModule.h"
+#include "ASCIISTEP16.h"
 
 #define INPUTCONTAINERHEIGHT_DEFAULT	(25+SCROLLBUTTONSIZE+4)
 #define INPUTCONTAINERHEIGHT_EXTENDED	(25+SCROLLBUTTONSIZE+4+13)
@@ -35,6 +39,8 @@
 template<class Type>
 class PPSimpleVector;
 
+enum class MEDSaveScope;
+struct MEDPageState;
 class PPScreen;
 class ModuleEditor;
 class PatternEditor;
@@ -43,7 +49,6 @@ class EnvelopeEditor;
 class PlayerController;
 class PlayerMaster;
 class TabManager;
-class PatternEditorControl;
 class PPListBox;
 class PPStaticText;
 class EnvelopeEditorControl;
@@ -57,6 +62,7 @@ class TrackerSettingsDatabase;
 class PPDictionaryKey;
 class PPFont;
 class PPButton;
+class PatternEditorControl;
 
 // OS Interfaces
 class PPSavePanel;
@@ -93,25 +99,25 @@ class PPKeyBindings;
 class Tracker : public EventListenerInterface
 {
 private:
+	enum PanelRotate
+	{
+		PanelTop,
+		PanelTop_Sample,
+		PanelTop_Instrument
+	};
+	PanelRotate panelrotate = PanelTop;
+
 	// I've replaced some constants
-#ifndef __LOWRES__
 	pp_int32 SCOPESHEIGHT();
 	pp_int32 CURRENTSCOPESHEIGHT();
 	pp_int32 UPPERSECTIONDEFAULTHEIGHTWOINS()	{ return 54+64; }
-	pp_int32 UPPERSECTIONDEFAULTHEIGHT()		{ return ((UPPERSECTIONDEFAULTHEIGHTWOINS())+(CURRENTSCOPESHEIGHT())); }
-	pp_int32 INSTRUMENTSECTIONDEFAULTHEIGHT()	{ return 206; }
+	pp_int32 UPPERSECTIONDEFAULTHEIGHT()		{ return smallLayout ? 80 : UPPERSECTIONDEFAULTHEIGHTWOINS()+CURRENTSCOPESHEIGHT(); }
+	pp_int32 INSTRUMENTSECTIONDEFAULTHEIGHT()	{ return smallLayout ? 188 : 206; }
 	pp_int32 SAMPLESECTIONDEFAULTHEIGHT();
 	pp_int32 TABHEADERHEIGHT()					{ return 16; }
 	pp_int32 MAXEDITORHEIGHT();
-#else
-	pp_int32 SCOPESHEIGHT()						{ return 64; }
-	pp_int32 SCOPESWIDTH()						{ return 320-26; }
-	pp_int32 UPPERSECTIONDEFAULTHEIGHT()		{ return (64+16); }
-	pp_int32 INSTRUMENTSECTIONDEFAULTHEIGHT()	{ return 188; }
-	pp_int32 SAMPLESECTIONDEFAULTHEIGHT()		{ return 184; }
-	pp_int32 NUMSUBMENUS()						{ return 5; }
-	pp_int32 MAXEDITORHEIGHT();
-#endif
+	pp_int32 NUMSUBMENUS() { return 5; }
+	const bool smallLayout;
 
 	bool* muteChannels;
 
@@ -167,7 +173,7 @@ private:
 	bool useClassicBrowser;
 
 	// Titan's magic toolbox
-	PPButton* magicButton;
+	PPButton* magicButton = NULL;
 	bool specialMagic;
 
 	// - Keyboard bindings -----------------------------------------------------
@@ -193,11 +199,8 @@ private:
 	PPListBox* listBoxSamples;
 
 	// - build UI parts --------------------------------------------------------
-	void initSectionOrderlist(pp_int32 x, pp_int32 y);
-	void initSectionSpeed(pp_int32 x, pp_int32 y);
-	void initSectionPattern(pp_int32 x, pp_int32 y);
-	void initSectionMainOptions(pp_int32 x, pp_int32 y);
-	void initListboxesSection(pp_int32 x, pp_int32 y);
+	friend class PPUIBackend;
+	void initMainEditor();
 
 	// - instrument selector dialog --------------------------------------------
 	void initAdvEdit();
@@ -240,12 +243,11 @@ private:
 
 	// - GUI refreshing --------------------------------------------------------
 	void updateAboutToggleButton(pp_int32 id, bool b, bool repaint = true);
+	void updatePlayButtons(pp_int32 id, bool b, bool repaint = true);
 
 	void updateSongTitle(bool repaint = true);
 
-#ifdef __LOWRES__
 	void updateJamMenuOrder(bool repaint = true);
-#endif
 	void updateOrderlist(bool repaint = true);
 	void updateSongLength(bool repaint = true);
 	void updateSongRepeat(bool repaint = true);
@@ -261,6 +263,7 @@ private:
 	void updateSamplesListBox(bool repaint = true);
 	void updateInstrumentsListBox(bool repaint = true);
 
+	void updateSongPalette();
 	void updateSongInfo(bool repaint = true);
 
 	void updateTabTitle();
@@ -277,23 +280,57 @@ private:
 	void updateAfterLoad(bool loadResult, bool wasPlaying, bool wasPlayingPattern);
 	void updateAfterTabSwitch();
 
+	void updateRoundRobin(bool buttonPress);
+
 	// - show hide GUI sections ------------------------------------------------
 	// Show/hide main section (song settings + main menu)
 	void showSongSettings(bool show);
 	void showMainOptions(bool show);
 
-#ifdef __LOWRES__
 	void selectScopesControl(pp_int32 ctrlType);
 	void updateScopesControlButtons();
 	void toggleJamMenuPianoSize();
 	void flipInstrumentListBoxes();
-#endif
 
+	class MEDPanel;
+	class BlockDialog;
+	class ScoreDialog;
+	void openScore();
+	class LibraryDialog;
+	class LibraryCommand;
+	void openSampleList();
+	void openBlockMenu();
+	void refreshMEDEdit(TrackerActions::Action action);
+	class InstrumentDialog;
+	void openInstrumentFields(TrackerActions::Action key);
+#ifdef SYNTH
+	void configureSynthBrowser(class DialogInstrumentSynth &editor);
+#endif
+	MEDPanel *medPanel = nullptr;
+	std::unique_ptr<MEDPageState> medCommands;
+	MEDPageState &medState();
+	unsigned medCommandHeld=0x7f;
+	bool medMarkHeld=false;
+	bool editingMEDField() const;
+	int chordTrack(int source,bool pressed);
+	void setChordMode(bool enabled);
+	void resetMEDDocument();
+	bool handleMEDPanelInput(PPEvent *event);
+	TrackerActions::Action medPad(unsigned raw) const;
+	bool medLayout = false;
+	TrackerActions::ClassicOptions medOptions;
+	void showMidiPage(bool instrument);
+	void showMEDPanel(bool show);
+	void advanceMEDMeters();
+	void updateMEDPanel();
+	void disposeMEDPanel();
 	void showMainMenu(bool show, bool showInstrumentSelector);
 
+	bool layoutScopes(bool visible);
 	void showScopes(bool visible, pp_uint32 style);
 	// - misc. -----------------------------------------------------------------
 	pp_int32 lastPos, lastRow;
+	bool showingLinkTempo=false;
 	pp_int32 lastSpeed, lastBPM, lastMainVol;
 	void resetStateMemories()
 	{
@@ -307,11 +344,11 @@ private:
 	void doFollowSong();
 
 	PatternEditorControl* getPatternEditorControl() { return patternEditorControl; }
-	void updatePatternEditorControl(bool repaint = true, bool fast = false);
 	PatternEditor* getPatternEditor();
 	SampleEditor* getSampleEditor();
 	EnvelopeEditor* getEnvelopeEditor();
 
+	void updatePatternEditorControl(bool repaint = true, bool fast = false);
 	pp_int32 getOrderListBoxIndex();
 	void setOrderListIndex(pp_int32 index);
 	bool isEditingCurrentOrderlistPattern();
@@ -320,6 +357,14 @@ private:
 	void setNumChannels(pp_int32 numChannels, bool repaint = true);
 
 	bool isActiveEditing();
+	bool pressMappedKey(int source,int key,int pitch,int volume);
+	bool releaseMappedKey(int source);
+	bool forwardingMidi=false;
+	bool mapChord=false;
+	int mapSpacing=1;
+	// Physical scan codes and MIDI notes have separate release identities.
+	pp_uint8 mapHeld[MEDChordEntry::Sources]={};
+	MEDChordEntry mapEntry;
 
 	void ensureSongStopped(bool bResetMainVolume, bool suspend);
 	void ensureSongPlaying(bool continuePlaying);
@@ -336,6 +381,9 @@ private:
 	bool getCursorWrapAround();
 	void setCursorWrapAround(bool b, bool repaint = true);
 
+	bool getAdvancedDnd();
+	void setAdvancedDnd(bool b, bool repaint = true);
+
 	void setLiveSwitch(bool b, bool repaint = true);
 
 	void updateSongRow(bool checkFollowSong = true);
@@ -344,7 +392,8 @@ private:
 	void fillInstrumentListBox(PPListBox* listBox, ModuleEditor* moduleEditor = NULL);
 	void fillSampleListBox(PPListBox* listBox, pp_int32 insIndex, ModuleEditor* moduleEditor = NULL);
 	void fillModuleListBox(PPListBox* listBox);
-
+	void doASCIISTEP16( pp_uint8 character, bool chselect );
+	
 	void setChanged();
 
 	bool checkForChanges(ModuleEditor* module = NULL);
@@ -403,7 +452,7 @@ private:
 	void prepareLoadSaveUI();
 	void finishLoadSaveUI();
 
-	bool loadGenericFileType(const PPSystemString& fileName);
+	bool loadGenericFileType(const PPSystemString& fileName, bool autoplay = false);
 
 	bool prepareLoading(FileTypes eType,
 						const PPSystemString& fileName,
@@ -411,13 +460,20 @@ private:
 						bool repaint, bool
 						saveCheck);
 
+	class MEDSongDialog;
+	class SaveDialog;
+	void saveBrowserFile(FileTypes type, const PPSystemString &file, EventListenerInterface *listener);
+	bool writeFile(FileTypes type, const PPSystemString &file, EventListenerInterface *listener, MEDSaveScope scope);
+	bool runSavePanel(FileTypes type, EventListenerInterface *listener, MEDSaveScope scope);
+	bool loadSelectedSong(int index, bool autoplay);
 	bool finishLoading();
 
 	bool loadTypeFromFile(FileTypes eType,
 						  const PPSystemString& fileName,
 						  bool suspendPlayer = true,
 						  bool repaint = true,
-						  bool saveCheck = true);
+						  bool saveCheck = true,
+						  bool autoplay = false);
 
 	bool loadTypeWithDialog(FileTypes eType,
 							bool suspendPlayer = true,
@@ -437,7 +493,12 @@ private:
 	void estimateSongLength(bool signalWait = false);
 
 public:
-	Tracker();
+#ifdef __LOWRES__
+	explicit Tracker(bool small = true);
+#else
+	explicit Tracker(bool small = false);
+#endif
+	bool isSmall() const { return smallLayout; }
 
 	virtual ~Tracker();
 
@@ -460,22 +521,27 @@ public:
 	void hideSplash();
 
 	// Tracker startup
-	void startUp(bool forceNoSplash = false);
+	void startUp(bool forceNoSplash = false, bool skipSplashWindow = false);
 
 	// Tracker shutdown
 	bool shutDown();
 
 	mp_sint32 saveModule(const PPSystemString& fileName);
 
+	void sendMidiKey(int key,int volume);
 	void sendNoteDown(pp_int32 note, pp_int32 volume = -1);
 	void sendNoteUp(pp_int32 note);
 
-	class ModuleEditor* getModuleEditor() { return this->moduleEditor; }
+	ModuleEditor* getModuleEditor(){ return moduleEditor; }
+	PPListBox* getListBoxInstruments() { return listBoxInstruments; }
+	PPListBox* getListBoxSamples() { return listBoxSamples; }
 
 private:
 	void switchEditMode(EditModes mode);
 
 	// Process keyboard events according to current edit mode
+	bool processMEDShortcut(PPEvent* event);
+	bool medAction(TrackerActions::Action action, int value = 0);
 	void processShortcuts(PPEvent* event);
 
 	// Process messagebox shortcuts (RETURN & ESC)
@@ -488,7 +554,8 @@ private:
 
 	void selectNextInstrument();
 	void selectPreviousInstrument();
-
+	void backtraceInstrument(pp_uint8 channelIncrement, bool currentPosOnly );
+	
 	void processShortcutsFastTracker(PPEvent* event);
 
 	// - Keyboard bindings -----------------------------------------------------
@@ -521,6 +588,7 @@ private:
 	void eventKeyDownBinding_PlayPatternFromSECONDQUARTER();
 	void eventKeyDownBinding_PlayPatternFromTHIRDQUARTER();
 	void eventKeyDownBinding_PlayRow();
+	void eventKeyDownBinding_RotatePanels();
 	void eventKeyDownBinding_PlayTrace();
 	void eventKeyDownBinding_Stop();
 	void eventKeyDownBinding_Edit();
@@ -550,6 +618,7 @@ private:
 	// Some handy shortcuts
 	void eventKeyDownBinding_ToggleFT2Edit();
 	void eventKeyDownBinding_ToggleFollowSong();
+	void eventKeyDownBinding_ToggleSharpFlat();
 	void eventKeyDownBinding_ToggleProspectiveMode();
 	void eventKeyDownBinding_ToggleCursorWrapAround();
 	void eventKeyDownBinding_ToggleLiveSwitch();
@@ -590,7 +659,17 @@ private:
     void eventKeyDownBinding_IncCurOrderPattern();
 
 	void eventKeyDownBinding_InvokePatternCapture();
+	void eventKeyDownBinding_InvokePatternCaptureOverdub();
+	void eventKeyDownBinding_InvokeHelp();
 
+  // brujo sauce
+  void eventKeyDownBinding_BpmPlus();
+  void eventKeyDownBinding_BpmMinus();
+  void eventKeyDownBinding_CoarseBpmPlus();
+  void eventKeyDownBinding_CoarseBpmMinus();
+  void eventKeyDownBinding_AddPlus();
+  void eventKeyDownBinding_AddMinus();
+  void eventKeyDownBinding_LoadInstrument();
 
 private:
 	// - friend classes --------------------------------------------------------
@@ -627,6 +706,8 @@ private:
 	friend class PatternEditorControl;
 	friend class DialogSynth;
 	friend class SampleEditorControl;
+	friend class Synth;
+	friend class Addon;
 };
 
 #endif

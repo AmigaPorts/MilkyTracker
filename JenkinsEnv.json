@@ -1,31 +1,30 @@
 {
     "builds": [
         {
-            "DockerRoot": "amigadev",
-            "DockerImage": "crosstools",
             "DockerTag": "m68k-amigaos",
-            "Dockerfile": "",
-            "BuildIfSuccessful": "",
-            "BuildParam": "-DM68K_CRT=nix20 -DM68K_CPU=68040 -DM68K_FPU=hard",
-            "ReleaseSuffix": "-68040"
+            "ReleaseSuffix": "-68020",
+            "BuildParam": "-DM68K_CRT=newlib -DM68K_CPU=68020 -DM68K_FPU=soft"
         },
         {
-            "DockerRoot": "amigadev",
-            "DockerImage": "crosstools",
             "DockerTag": "m68k-amigaos",
-            "Dockerfile": "",
-            "BuildIfSuccessful": "",
-            "BuildParam": "-DM68K_CRT=nix20 -DM68K_CPU=68080 -DM68K_FPU=hard",
-            "ReleaseSuffix": "-68080"
+            "ReleaseSuffix": "-68040",
+            "BuildParam": "-DM68K_CRT=newlib -DM68K_CPU=68040 -DM68K_FPU=hard"
         },
         {
-            "DockerRoot": "amigadev",
-            "DockerImage": "crosstools",
+            "DockerTag": "ppc-amigaos",
+            "ReleaseSuffix": "",
+            "BuildParam": "-DPPC_CRT=newlib -DAMIGA_FETCH_PPC_SDK=ON"
+        },
+        {
+            "DockerTag": "ppc-morphos",
+            "ReleaseSuffix": "",
+            "BuildParam": "-DAMIGA_FETCH_PPC_SDK=ON"
+        },
+        {
             "DockerTag": "x86_64-linux",
-            "Dockerfile": "",
-            "BuildIfSuccessful": "",
-            "BuildParam": "-DSDL2_DIR=/tmp/libs/lib/cmake/SDL2/",
-            "ReleaseSuffix": ""
+            "AgentLabel": "linux && amd64 && docker",
+            "ReleaseSuffix": "",
+            "BuildParam": "-DSDL2_DIR=/tmp/libs/lib/cmake/SDL2/"
         }
     ]
 }

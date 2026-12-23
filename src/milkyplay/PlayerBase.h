@@ -68,7 +68,8 @@ public:
 		PlayMode_ProTracker3,
 		PlayMode_ScreamTracker3,
 		PlayMode_FastTracker2,
-		PlayMode_ImpulseTracker
+		PlayMode_ImpulseTracker,
+		PlayMode_OctaMED4
 	};
 
 	enum PlayModeOptions
@@ -92,31 +93,16 @@ class PlayerBase : public ChannelMixer, public PlayModeSettings
 private:
 	struct TimeRecord
 	{
-		enum BITPOSITIONS
-		{
-			BITPOS_POS = 0,
-			BITPOS_ROW = 8,
-			BITPOS_TEMPO = 16,
-			BITPOS_SPEED = 24,
+		// Keep the snapshot at eight bytes. Long MED blocks and tempos
+		// above 255 need their own words, isolated from the other fields.
+		mp_uword row, tempo;
+		mp_ubyte pos, speed, mainVol, ticker;
 
-			BITPOS_MAINVOL = 0,
-			BITPOS_TICKER = 8
-		};
+		TimeRecord() = default;
 
-		mp_uint32 posRowTempoSpeed;
-		mp_sint32 mainVolumeTicker;
-
-		TimeRecord()
-		{
-		}
-
-		TimeRecord(mp_uint32 pos, mp_uint32 row, mp_uint32 tempo, mp_uint32 speed, mp_sint32 mainVol, mp_sint32 ticker) :
-			posRowTempoSpeed((pos << BITPOS_POS) +
-							 (row << BITPOS_ROW) +
-							 (tempo << BITPOS_TEMPO) +
-							 (speed << BITPOS_SPEED)),
-			mainVolumeTicker((mainVol << BITPOS_MAINVOL) +
-							 (ticker << BITPOS_TICKER))
+		TimeRecord(mp_uint32 order, mp_uint32 line, mp_uint32 bpm, mp_uint32 ticks,
+		           mp_sint32 volume, mp_sint32 tick) :
+			row(line), tempo(bpm), pos(order), speed(ticks), mainVol(volume), ticker(tick)
 		{
 		}
 	};
@@ -131,6 +117,7 @@ private:
 		updateTimeRecord();
 	}
 
+protected:
 	void updateTimeRecord()
 	{
 		for (mp_uint32 i = 0; i < getNumBeatPackets()+1; i++)
@@ -155,6 +142,7 @@ public:
 
 protected:
 	XModule*		module;
+	const TXMHeader *hardwareSong() const override;
 
 	bool			paused;					// Player is paused
 	bool			halted;					// Playing has been stopped (song is over)
@@ -172,7 +160,7 @@ protected:
 	mp_sint32		tickSpeed;				// our tickspeed
 	mp_sint32		baseBpm;				// Support digibooster REAL BPM value
 	mp_sint32		bpm;					// BPM speed
-	mp_sint32		ticker;					// runs from 0 to tickspeed-1
+	mp_sint32		ticker = 0;					// runs from 0 to tickspeed-1
 
 	mp_sint32		rowcnt;					// counts through each row in a pattern
 	mp_sint32		poscnt;					// counts through each index the pattern index table
@@ -261,7 +249,7 @@ public:
 	void			setSongMainVolume(mp_ubyte volume) { mainVolume = volume; }
 	mp_sint32		getSongMainVolume(mp_uint32 i = 0) const
 	{
-		return (timeRecord[i].mainVolumeTicker >> TimeRecord::BITPOS_MAINVOL) & 255;
+		return timeRecord[i].mainVol;
 	}
 
 	// Reset sound mixer on song stop
@@ -271,27 +259,27 @@ public:
 
 	virtual mp_sint32		getOrder(mp_uint32 i = 0) const
 	{
-		return (timeRecord[i].posRowTempoSpeed >> TimeRecord::BITPOS_POS) & 255;
+		return timeRecord[i].pos;
 	}
 
 	virtual mp_sint32		getRow(mp_uint32 i = 0) const
 	{
-		return (timeRecord[i].posRowTempoSpeed >> TimeRecord::BITPOS_ROW) & 255;
+		return timeRecord[i].row;
 	}
 
 	virtual void		getPosition(mp_sint32& order, mp_sint32& row, mp_uint32 i = 0) const
 	{
-		order = (timeRecord[i].posRowTempoSpeed >> TimeRecord::BITPOS_POS) & 255;
-		row = (timeRecord[i].posRowTempoSpeed >> TimeRecord::BITPOS_ROW) & 255;
+		order = timeRecord[i].pos;
+		row = timeRecord[i].row;
 	}
 
 	virtual mp_sint32	getLastUnvisitedPosition() const { return lastUnvisitedPos; }
 
 	virtual void		getPosition(mp_sint32& order, mp_sint32& row, mp_sint32& ticker, mp_uint32 i = 0) const
 	{
-		order = (timeRecord[i].posRowTempoSpeed >> TimeRecord::BITPOS_POS) & 255;
-		row = (timeRecord[i].posRowTempoSpeed >> TimeRecord::BITPOS_ROW) & 255;
-		ticker = (timeRecord[i].mainVolumeTicker >> TimeRecord::BITPOS_TICKER) & 255;
+		order = timeRecord[i].pos;
+		row = timeRecord[i].row;
+		ticker = timeRecord[i].ticker;
 	}
 
 	virtual mp_int64		getSyncCount() const { return synccnt; }
@@ -323,7 +311,7 @@ public:
 	{
 		if (isPlaying() && !isIdle())
 		{
-			return (timeRecord[i].posRowTempoSpeed >> TimeRecord::BITPOS_TEMPO) & 255;
+			return timeRecord[i].tempo;
 		}
 		return bpm;
 	}
@@ -332,7 +320,7 @@ public:
 	{
 		if (isPlaying() && !isIdle())
 		{
-			return (timeRecord[i].posRowTempoSpeed >> TimeRecord::BITPOS_SPEED) & 255;
+			return timeRecord[i].speed;
 		}
 		return tickSpeed;
 	}

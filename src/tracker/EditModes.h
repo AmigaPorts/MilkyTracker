@@ -34,7 +34,8 @@
 enum EditModes
 {
 	EditModeMilkyTracker,
-	EditModeFastTracker
+	EditModeFastTracker,
+	EditModeOctaMED4
 };
 
 enum ScrollModes

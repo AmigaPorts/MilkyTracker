@@ -29,6 +29,9 @@
 #include "SongLengthEstimator.h"
 #include "PlayerController.h"
 #include "DialogSynth.h"
+#include "MEDInputMap.h"
+#include "MidiInputFilter.h"
+#include "MEDSongList.h"
 
 class XIInstrument;
 class PatternEditor;
@@ -37,10 +40,15 @@ class EnvelopeEditor;
 class ModuleServices;
 class PlayerCriticalSection;
 class Tracker;
+enum class MEDWaveEdit;
+
+namespace BlockEditor { enum class Structure; }
 
 class ModuleEditor
 {
 public:
+	MEDInputMap inputMap;
+	MidiInputFilter midiInput;
 	enum
 	{
 		// FT2 noterange
@@ -90,7 +98,8 @@ public:
 		ModSaveTypeDefault = -1,
 		ModSaveTypeXM,
 		ModSaveTypeMOD,
-		ModSaveTypeTMM
+		ModSaveTypeTMM,
+		ModSaveTypeMED
 	};
 
 private:
@@ -105,6 +114,7 @@ private:
 
 	bool changed;
 
+	MEDCollection medCollection;
 	PPSystemString moduleFileName;
 	PPSystemString sampleFileName;
 	PPSystemString instrumentFileName;
@@ -145,7 +155,7 @@ private:
 
 	DialogSynth * dialogSynth;
 public:
-	ModuleEditor();
+	ModuleEditor(mp_uword numChannels = 8, ModSaveTypes format = ModSaveTypeXM);
 	~ModuleEditor();
 
 	XModule* getModule() { return module; }
@@ -170,7 +180,10 @@ public:
 	void setCurrentPatternIndex(mp_sint32 index) { currentPatternIndex = index; }
 	mp_sint32 getCurrentPatternIndex() const { return currentPatternIndex; }
 
-	void setCurrentInstrumentIndex(mp_sint32 index) { currentInstrumentIndex = index; }
+	void setCurrentInstrumentIndex(mp_sint32 index) { 
+    if( index < 0 ) return;
+    currentInstrumentIndex = index; 
+  }
 	mp_sint32 getCurrentInstrumentIndex() const { return currentInstrumentIndex; }
 
 	void setCurrentSampleIndex(mp_sint32 index) { currentSampleIndex = index; }
@@ -182,12 +195,22 @@ public:
 	void setChanged() { changed = true; }
 	bool hasChanged() const { return changed; }
 
+	bool setMEDProgram(int index,TXMSample &base,const MEDProgram::Table &volume,
+	                   const MEDProgram::Table &waveform,unsigned hold,unsigned decay,
+	                   MEDProgram::Type type=MEDProgram::Type::Automatic);
+	bool editMEDWaveBank(int index,TXMSample &base,MEDWaveEdit op,unsigned pos,unsigned arg);
+	void applyMidiMessages(class MEDMessageEditor &draft);
+	bool setMidiRoute(int index,MidiRoute route);
+	bool setMEDWave(int index,TXMSample &base,unsigned number,const struct MEDWave &wave);
+	bool setMEDHoldDecay(int index,TXMSample &base,MEDHoldDecay gate);
 	void reloadCurrentPattern();
 	void reloadSample(mp_sint32 insIndex, mp_sint32 smpIndex);
 	void reloadEnvelope(mp_sint32 insIndex, mp_sint32 smpIndex, mp_sint32 type);
 
 	// --------- Access to module information/module data ---------------------------
 	void setNumChannels(mp_uint32 channels);
+	void extendBlockWidth(unsigned width);
+	bool editBlocks(BlockEditor::Structure operation, unsigned defaultWidth=0);
 	mp_uint32 getNumChannels() const { return module->header.channum; }
 
 	void setTitle(const char* name, mp_uint32 length);
@@ -205,7 +228,15 @@ public:
 		FrequencyLinear = 1
 	};
 	void setFrequency(Frequencies frequency);
-	Frequencies getFrequency() const { return (Frequencies)(module->header.freqtab & 1); }
+	Frequencies getFrequency() const { 
+#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
+		extern bool ForceLogPeriod();
+		if(ForceLogPeriod()) {
+			return FrequencyAmiga;
+		}
+#endif
+		return (Frequencies)(module->header.freqtab & 1); 
+	}
 
 	mp_sint32 getSongBPM() const { return module->header.speed; }
 	mp_sint32 getSongTickSpeed() const { return module->header.tempo; }
@@ -241,12 +272,17 @@ public:
 
 	TEnvelope* getEnvelope(mp_sint32 insIndex, mp_sint32 smpIndex, mp_sint32 type);
 
-	bool createNewSong(mp_uword numChannels = 8);
+	bool createNewSong(mp_uword numChannels = 8, ModSaveTypes format = ModSaveTypeXM);
 	void createEmptySong(bool clearPatterns = true, bool clearInstruments = true, mp_sint32 numChannels = 8);
 	bool isEmpty() const;
 
-	bool openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFileName = NULL);
-	bool saveSong(const SYSCHAR* fileName, ModSaveTypes saveType = ModSaveTypeXM);
+	// A nonnegative index imports one song from a linked MED collection.
+	bool openSong(const SYSCHAR* fileName, const SYSCHAR* preferredFileName = NULL, int medSong = -1);
+	const MEDCollection &getMEDCollection() const { return medCollection; }
+	bool hasMEDCollection() const { return medCollection.isLinked(); }
+	bool canSaveAllMEDSongs() const { return medCollection.available(); }
+	bool saveSong(const SYSCHAR* fileName, ModSaveTypes saveType = ModSaveTypeXM, bool includeInfo=true,
+	              bool stripPaths=false, MEDSaveScope scope=MEDSaveScope::CurrentSong);
 	mp_sint32 saveBackup(const SYSCHAR* fileName);
 
 	void increaseSongLength();
@@ -325,7 +361,7 @@ public:
 	void freeInstrument();
 
 	// load instrument
-	bool loadInstrument(const SYSCHAR* fileName, mp_sint32 index);
+	bool loadInstrument(const SYSCHAR* fileName, mp_sint32 index );
 	// save instrument
 	bool saveInstrument(const SYSCHAR* fileName, mp_sint32 index);
 
@@ -358,11 +394,14 @@ public:
 
 	// update instrument autovibrato / volume fadeout stuff
 	void updateInstrumentData(mp_sint32 index);
+	enum class InstrumentParameter { Fadeout, VibratoSpeed, VibratoDepth, VibratoSweep };
+	void setInstrumentParameter(mp_sint32 index, InstrumentParameter parameter, mp_sint32 value);
 
 	// remap instruments in entire song
 	pp_int32 insRemapSong(pp_int32 oldIns, pp_int32 newIns);
 
 	// transpose notes in entire song
+	bool transformSong(const struct MEDTranspose &operation);
 	pp_int32 noteTransposeSong(const PatternEditorTools::TransposeParameters& transposeParameters, bool evaluate = false);
 
 	// panning effect conversion
@@ -394,7 +433,7 @@ public:
 						 bool evaluate);
 
 	void adjustSampleOffsetCommandAfterSampleSizeChange(TXMSample *sample, pp_int32 oldSize);
-						 
+
 public:
 	static void insertText(char* dst, const char* src, mp_sint32 max);
 
@@ -403,6 +442,8 @@ public:
 	friend class ChangesListener;
 	friend class DialogSynth;
 	friend class Tracker;
+	friend class SectionSamples;
+
 };
 
 #endif

@@ -48,6 +48,13 @@ const char* FileExtProvider::moduleExtensions[] =
 	"it","Impulse Tracker",
 	"mdl","Digitrakker",
 	"mod","Protracker",
+	"med","OctaMED",
+	"mmd0","MED",
+	"mmd1","OctaMED Pro",
+	"mmd2","OctaMED",
+	"mmd3","MED SoundStudio",
+	"mmdc","MED compressed",
+	"oss","MED SoundStudio",
 	"mtm","Multitracker",
 	"mxm","Cubic Tiny XM",
 	"okt","Oktalyzer",
@@ -68,6 +75,7 @@ const char* FileExtProvider::instrumentExtensions[] =
 	"xi","FT2 Instruments",
 	"tmi","Titan's Magic Instruments",
 	"pat","GUS Patches",
+	"sf2","SoundFont 2.0",
 	NULL, NULL
 };
 
@@ -78,6 +86,7 @@ const char* FileExtProvider::sampleExtensions[] =
 	"8svx","IFF (un)compressed",
 	"aif","Apple AIFF uncompressed",
 	"aiff","Apple AIFF uncompressed",
+	"sf2","SoundFont 2.0",
 	NULL, NULL
 };
 

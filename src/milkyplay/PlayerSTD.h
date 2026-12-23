@@ -41,9 +41,21 @@
 #include "PlayerBase.h"
 #include "XModule.h"
 
+class NoteEvents;
+
+class MidiStream;
+
 class PlayerSTD : public PlayerBase
 {
 public:
+	static mp_sint32 getMEDPeriod(int note, int fine);
+
+	// Pattern slide commands change the period by four units per tick.
+	static mp_sint32 slidePeriod(int note,int relnote,int fine,bool linear)
+	{
+		return (linear ? getlinperiod(note,relnote,fine) : getlogperiod(note,relnote,fine))/4;
+	}
+
 	struct StatusEventListener
 	{
 		virtual ~StatusEventListener() { }
@@ -129,6 +141,7 @@ private:
 
 	struct TModuleChannel
 	{
+		MEDVoice med;
 		mp_uint32		flags;
 		mp_sint32		ins;
 		mp_sint32		smp;
@@ -183,6 +196,7 @@ private:
 
 		void clear()
 		{
+			med.instrument = 0;
 			flags = 0;
 			ins = 0;
 			smp = 0;
@@ -252,6 +266,13 @@ private:
 	static const mp_uint32	logtab[];
 
 	StatusEventListener* statusEventListener;
+	NoteEvents *noteEvents = nullptr;
+	MidiStream *midi = nullptr;
+	// An external transport loop spans rows, even across orders. All
+	// counters are owned by the mixer and reset on every restart.
+	struct RowLoop {
+		mp_uint32 order,row,length,remaining;
+	} rowLoop={};
 
 	TModuleChannel*	chninfo;				// our channel information
 	mp_sint32		lastNumAllocatedChannels;
@@ -328,15 +349,17 @@ private:
 		return (mp_uint32)(t/timerBase);
 	}
 
+	bool classicMED() const
+	{
+		const TXMHeader &h=module->header;
+		return playMode==PlayMode_OctaMED4 ||
+		       ((h.flags & XModule::MODULE_MEDTIMING) && h.med.channels && !(h.freqtab&1));
+	}
+
 	mp_sint32		getperiod(mp_sint32 note,mp_sint32 relnote,mp_sint32 finetune)
 	{
-#ifdef __AMIGA__
-		extern bool ForceLogPeriod();
-		if(ForceLogPeriod()) {
-			return getlogperiod(note,relnote,finetune);
-		}
-#endif
-
+		if (classicMED())
+			return getMEDPeriod(note+relnote,finetune);
 		if (playModeFT2)
 		{
 			// FT2 doesn't support lower 3 bits
@@ -350,12 +373,22 @@ private:
 			}
 		}
 
+#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
+		extern bool ForceLogPeriod();
+		if(ForceLogPeriod()) {
+			return getlogperiod(note,relnote,finetune);
+		}
+#endif
+
 		return (module->header.freqtab&1) ? getlinperiod(note,relnote,finetune) : getlogperiod(note,relnote,finetune);
 	}
 
 	mp_sint32		getvolume(mp_sint32 c,mp_sint32 nv)
 	{
-		mp_sint32 vol = (nv*getenvval(c,&chninfo[c].venv,256))>>7;
+		const TModuleChannel &ch = chninfo[c];
+		mp_sint32 level = ch.med.instrument ? (classicMED() ? 256 : ch.med.volume)
+		                                    : getenvval(c,&chninfo[c].venv,256);
+		mp_sint32 vol = (nv*level)>>7;
 		vol = (vol*chninfo[c].fadevolstart)>>16;
 		vol = (vol*chninfo[c].masterVol)>>8;
 		vol = (vol*mainVolume)>>8;
@@ -372,22 +405,28 @@ private:
 		return finalpan;
 	}
 
-	mp_sint32		getfreq(mp_sint32 c,mp_sint32 per,mp_sword freqadjust)
+	void applyPeriod(mp_sint32 c, mp_sint32 per, mp_sword freqadjust)
 	{
-		if (per<1) return 0;
-		mp_sint32 eval = getenvval(c,&chninfo[c].fenv,128)-128;
-		mp_uint32 freq;
-
-		freq = (module->header.freqtab&1) ? getlinfreq(per) : getlogfreq(per);
-
-		mp_sint32 finalFreq = (freq+(eval*63))+freqadjust;
-		if (finalFreq < 0) finalFreq = 0;
-
-		return finalFreq;
+		if (per<1)
+		{
+			setFreq(c,0,per);
+			return;
+		}
+		const mp_sint32 eval=getenvval(c,&chninfo[c].fenv,128)-128;
+		if (classicMED() && !(per&255) && !eval && !freqadjust)
+		{
+			// Rounding to integer Hz first detunes sustained synth waves.
+			setPALPeriod(c,per);
+			return;
+		}
+		const mp_sint32 freq=(module->header.freqtab&1) ? getlinfreq(per) : getlogfreq(per);
+		const mp_sint32 finalFreq=freq+eval*63+freqadjust;
+		setFreq(c,finalFreq<0 ? 0 : finalFreq,per);
 	}
 
 	mp_sint32		getfinalperiod(mp_sint32 c, mp_sint32 p);
 
+	void            advanceMEDVoices();
 	void			playInstrument(mp_sint32 chn, TModuleChannel* chnInf, bool bNoRestart = false);
 
 	void			triggerEnvelope(TPrEnv& dstEnv, TEnvelope& srcEnv);
@@ -443,6 +482,16 @@ private:
 	void			setNewPosition(mp_sint32 poscnt);
 
 	void			tickhandler();
+	void silentMidiTick();
+	enum class TickSource { Timer, Due, Waiting, ExternalDue, ExternalWaiting };
+	void processTimer(mp_sint32 currentBeatPacket, TickSource source, unsigned sliceOffset=0);
+	mp_uint32 mixTick(mp_uint32 index, mp_uint32 frames) override;
+	void setMEDClock(unsigned raw);
+	mp_uint32 medClockBPM = 0;
+	mp_uint32 medCycles = 0;
+	mp_int64 medClock = 0;
+	unsigned		hardwareTempo() const override { return bpm; }
+	void			hardwareTick() override { processTimer(0,TickSource::Due); }
 
 	mp_sint32		allocateStructures();
 	void			freeMemory();
@@ -458,6 +507,21 @@ public:
 							  StatusEventListener* statusEventListener = NULL);
 
 	virtual			~PlayerSTD();
+	void mix(MixerProxy *proxy) override;
+	// Set before starting audio. The consumer must outlive the player.
+	void resetTrackVolume(unsigned channel)
+	{
+		if (module && chninfo && channel<unsigned(initialNumChannels))
+			chninfo[channel].masterVol=XModule::vol64to255(module->header.trackVolume(channel));
+	}
+
+	void setRowLoop(mp_uint32 order,mp_uint32 row,mp_uint32 length);
+	// Transport operations, called only with the mixer suspended.
+	unsigned finishMidiClock();
+	unsigned seekMidiRow(unsigned ticks,unsigned quarter=0);
+	void setMidiStream(MidiStream *stream) { midi=stream; }
+	void setNoteEvents(NoteEvents *events) { noteEvents=events; }
+	static mp_uint32 referenceFrequency(const TXMSample &sample,const MEDVoice &voice,bool linear);
 
 	virtual PlayerTypes getType() const { return PlayerType_Generic; }
 
@@ -465,6 +529,7 @@ public:
 	virtual mp_sint32 setBufferSize(mp_uint32 bufferSize);
 
 	// virtual from mixer class, perform playing here
+	unsigned syncCycles() const { return medClockBPM==bpm ? medCycles : 0; }
 	virtual void	timerHandler(mp_sint32 currentBeatPacket);
 
 	virtual void	restart(mp_uint32 startPosition = 0, mp_uint32 startRow = 0,

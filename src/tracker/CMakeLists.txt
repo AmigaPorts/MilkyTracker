@@ -19,11 +19,55 @@
 #  along with MilkyTracker.  If not, see <http://www.gnu.org/licenses/>.
 #
 
+# Create a library for shared functionality
+add_library(commandlib STATIC
+    # Core services
+    ModuleServices.cpp
+    SongLengthEstimator.cpp
+    TrackerSettingsDatabase.cpp
+    
+    # WAV functionality
+    wav/WAVExporter.cpp
+    wav/WAVExportArgs.cpp
+    wav/WAVUtils.cpp
+    
+    # CLI functionality
+    ${PROJECT_SOURCE_DIR}/src/cli/CLIParser.cpp
+)
+
+target_include_directories(commandlib
+    PUBLIC
+        # PPUI is needed for BasicTypes.h and other fundamentals
+        ${PROJECT_SOURCE_DIR}/src/ppui
+        ${PROJECT_SOURCE_DIR}/src/ppui/osinterface
+        ${PROJECT_SOURCE_DIR}/src/tracker
+        ${PROJECT_SOURCE_DIR}/src/cli
+        ${CMAKE_CURRENT_SOURCE_DIR}/wav
+)
+
+if(WIN32)
+    target_include_directories(commandlib PUBLIC
+        ${PROJECT_SOURCE_DIR}/src/ppui/osinterface/win32
+    )
+else()
+    target_include_directories(commandlib PUBLIC
+        ${PROJECT_SOURCE_DIR}/src/ppui/osinterface/posix
+    )
+endif()
+
+target_link_libraries(commandlib
+    PUBLIC
+        milkyplay
+        ppui
+)
+
 add_executable(tracker
     # Sources
     AnimatedFXControl.cpp
     ColorExportImport.cpp
     ColorPaletteContainer.cpp
+    fx/Convolver.cpp
+    DialogHelp.cpp
     DialogChannelSelector.cpp
     DialogEQ.cpp
     DialogGroupSelection.cpp
@@ -35,19 +79,19 @@ add_executable(tracker
     DialogSynth.cpp
     DialogWithValues.cpp
     DialogZap.cpp
-    EQConstants.cpp
+    DialogSliders.cpp
+    fx/EQConstants.cpp
     EditorBase.cpp
     EnvelopeContainer.cpp
     EnvelopeEditor.cpp
     EnvelopeEditorControl.cpp
-    Equalizer.cpp
+    fx/Equalizer.cpp
     FileExtProvider.cpp
     FileIdentificator.cpp
     GlobalColorConfig.cpp
     InputControlListener.cpp
     LogoSmall.cpp
     ModuleEditor.cpp
-    ModuleServices.cpp
     PatternEditor.cpp
     PatternEditorClipBoard.cpp
     PatternEditorControl.cpp
@@ -56,6 +100,7 @@ add_executable(tracker
     PatternEditorControlTransposeHandler.cpp
     PatternEditorTools.cpp
     PatternTools.cpp
+	Addon.cpp
     PeakLevelControl.cpp
     Piano.cpp
     PianoControl.cpp
@@ -65,6 +110,7 @@ add_executable(tracker
     RecPosProvider.cpp
     RecorderLogic.cpp
     ResamplerHelper.cpp
+    VolumeRampHelper.cpp
     SampleEditor.cpp
     SampleEditorControl.cpp
     SampleEditorControlToolHandler.cpp
@@ -84,9 +130,8 @@ add_executable(tracker
     SectionSwitcher.cpp
     SectionTranspose.cpp
     SectionUpperLeft.cpp
-    SongLengthEstimator.cpp
-    SynthHarmonica.cpp
     SystemMessage.cpp
+    fx/Filter.cpp
     TabHeaderControl.cpp
     TabManager.cpp
     TabTitleProvider.cpp
@@ -95,6 +140,23 @@ add_executable(tracker
     Tracker.cpp
     TrackerConfig.cpp
     TrackerInit.cpp
+    TrackerLayout.cpp
+    MEDPlayLayout.cpp
+    MEDPageLayout.cpp
+    MEDPageState.cpp
+    MEDScorePrint.cpp
+    MEDLiveSynth.cpp
+    MEDSampleEditor.cpp
+    MEDSampleView.cpp
+    MEDSynthView.cpp
+    TrackerMED.cpp
+    MidiPage.cpp
+    DialogMidi.cpp
+    DialogInstrumentFields.cpp
+    DialogMEDBlock.cpp
+    DialogMEDScore.cpp
+    PPUIBackend.cpp
+    PPUIControlPanel.cpp
     TrackerKeyboard.cpp
     TrackerSettings.cpp
     TrackerSettingsDatabase.cpp
@@ -111,6 +173,7 @@ add_executable(tracker
     AnimatedFXControl.h
     ColorExportImport.h
     ColorPaletteContainer.h
+    fx/Convolver.h
     ControlIDs.h
     DialogChannelSelector.h
     DialogEQ.h
@@ -123,13 +186,14 @@ add_executable(tracker
     DialogSynth.h
     DialogWithValues.h
     DialogZap.h
-    EQConstants.h
+    DialogSliders.h
+    fx/EQConstants.h
     EditModes.h
     EditorBase.h
     EnvelopeContainer.h
     EnvelopeEditor.h
     EnvelopeEditorControl.h
-    Equalizer.h
+    fx/Equalizer.h
     FileExtProvider.h
     FileIdentificator.h
     FileTypes.h
@@ -144,6 +208,7 @@ add_executable(tracker
     PatternEditorControl.h
     PatternEditorTools.h
     PatternTools.h
+	Addon.h
     PeakLevelControl.h
     Piano.h
     PianoControl.h
@@ -154,6 +219,8 @@ add_executable(tracker
     RecPosProvider.h
     RecorderLogic.h
     ResamplerHelper.h
+	VolumeRampHelper.h
+    fx/Filter.h
     SIPButtons.h
     SampleEditor.h
     SampleEditorControl.h
@@ -175,6 +242,7 @@ add_executable(tracker
     SectionTranspose.h
     SectionUpperLeft.h
     SongLengthEstimator.h
+    SynthHarmonica.cpp
     SynthHarmonica.h
     SystemMessage.h
     TabHeaderControl.h
@@ -189,6 +257,21 @@ add_executable(tracker
     VRand.h
     Zapper.h
 )
+
+if(SYNTH)
+	target_sources(tracker PRIVATE
+        Synth.h
+        synth/SynthFM.h
+        synth/SynthFM.cpp
+        DialogInstrumentSynth.cpp
+        DialogInstrumentSynth.h
+        SynthEditorModel.cpp
+        SynthEditorModel.h
+        Synth.cpp
+        Synths.cpp
+    )
+endif()
+
 
 # Set target name for the executable
 if(APPLE OR WIN32)
@@ -208,10 +291,8 @@ target_include_directories(tracker
 
 target_link_libraries(tracker
     fx
-    milkyplay
+    commandlib
     osinterface
-    ppui
-    tmm
 )
 
 if(CMAKE_VERSION GREATER_EQUAL 3.12)
@@ -228,19 +309,45 @@ else()
     )
 endif()
 
+if((APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND NOT AMIGA)
+    option(DESKTOP_LINK "Enable optional Ableton Link sessions on Linux and macOS" ON)
+endif()
+if((AMIGAOS3 AND AMIGA_LINK) OR (NOT AMIGA AND DESKTOP_LINK))
+    target_compile_definitions(tracker PRIVATE MILKY_LINK)
+    target_sources(tracker PRIVATE LinkClock.cpp LinkReceiver.cpp TrackerLink.cpp)
+endif()
+
+if(APPLE OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND ALSA_FOUND AND NOT AMIGA))
+    option(DESKTOP_MIDI "Enable optional bidirectional desktop MIDI ports" ON)
+    if(DESKTOP_MIDI)
+        find_package(Threads REQUIRED)
+        target_compile_definitions(tracker PRIVATE MILKY_DESKTOP_MIDI MILKY_MIDI)
+        target_sources(tracker PRIVATE TrackerMIDI.cpp DesktopMIDI.cpp)
+        target_link_libraries(tracker Threads::Threads)
+        if(APPLE)
+            target_sources(tracker PRIVATE cocoa/DesktopMidiCore.cpp)
+        else()
+            target_sources(tracker PRIVATE DesktopMidiALSA.cpp)
+            target_include_directories(tracker PRIVATE ${ALSA_INCLUDE_DIRS})
+            target_link_libraries(tracker ${ALSA_LIBRARIES})
+        endif()
+    endif()
+endif()
+
+# Input is opened on demand, independently of the playback driver.
+if(AMIGAOS3)
+    target_sources(tracker PRIVATE amiga/MEDInputAHI.cpp)
+elseif(APPLE)
+    target_sources(tracker PRIVATE cocoa/MEDInputCore.cpp)
+    target_link_libraries(tracker "-framework AudioToolbox")
+elseif(NOT WIN32 AND NOT HAIKU)
+    target_sources(tracker PRIVATE sdl/MEDInputSDL.cpp)
+else()
+    target_compile_definitions(tracker PRIVATE MILKY_NO_SAMPLE_INPUT)
+endif()
+
 # Add platform-specific sources and include paths
 if(APPLE)
-    # If generating for Xcode, pass in the Interface Builder source as a
-    # resource and Xcode will take care of compiling it properly
-    if(${CMAKE_GENERATOR} STREQUAL "Xcode")
-        set_source_files_properties(
-            cocoa/resources/Application.xib
-            PROPERTIES
-            MACOSX_PACKAGE_LOCATION
-            Resources
-        )
-    endif()
-
     # Application and document icons
     file(
         GLOB ICONS ${PROJECT_SOURCE_DIR}/resources/pictures/docicons/osx/*.icns
@@ -259,7 +366,6 @@ if(APPLE)
         cocoa/MTKeyTranslator.mm
         cocoa/MTTrackerView.mm
         cocoa/main.mm
-        cocoa/resources/Application.xib
 
         # Headers
         cocoa/AppDelegate.h
@@ -284,21 +390,85 @@ elseif(WIN32)
         win32/Win32_resource.h
     )
 elseif(AROS OR AMIGA)
-    target_sources(tracker PRIVATE
-        # Sources
-        amiga/Amiga_KeyTranslation.cpp
-        amiga/Amiga_Main.cpp
-        amiga/Amiga_StackSwap.cpp
-        amiga/AmigaApplication.cpp
+	if(AMIGA AND (AMIGA_MUI OR AMIGA_MUI_OCTAMED))
+		target_sources(tracker PRIVATE amiga/MUIInterface.cpp amiga/MUITracker.cpp)
+		target_compile_definitions(tracker PRIVATE MILKY_MUI)
+		if(AMIGA_MUI)
+			target_compile_definitions(tracker PRIVATE MILKY_MUI_STANDARD)
+		endif()
+		if(AMIGA_MUI_OCTAMED)
+			target_compile_definitions(tracker PRIVATE MILKY_MUI_OCTAMED)
+		endif()
+		if(AMIGA_MUI_INCLUDE)
+			target_include_directories(tracker PRIVATE ${AMIGA_MUI_INCLUDE})
+		endif()
+	endif()
+	if(AMIGAOS3)
+		if(AMIGA_CAMD)
+			sfdc(amiga/sfd/camd.sfd)
+			target_link_libraries(tracker camd)
+			target_compile_definitions(tracker PRIVATE MILKY_CAMD MILKY_MIDI)
+			target_sources(tracker PRIVATE TrackerMIDI.cpp amiga/AmigaMIDI.cpp)
+		endif()
+		if(AMIGA_FRONTEND MATCHES "^SDL")
+			if(AMIGA_FRONTEND STREQUAL "SDL12")
+				set(_keys sdl-1.2)
+			else()
+				set(_keys sdl)
+			endif()
+			target_sources(tracker PRIVATE amiga/SDLDisplay.cpp ${_keys}/SDL_KeyTranslation.cpp)
+			target_include_directories(tracker PRIVATE ${_keys} ${SDL_INCLUDE_DIRS} ${AMIGA_SDL2_INLINES})
+		elseif(AMIGA_FRONTEND STREQUAL "MUI")
+			target_compile_definitions(tracker PRIVATE MILKY_MUI_DEFAULT)
+		endif()
+		target_sources(tracker PRIVATE
+			# Sources
+			amiga/Amiga_KeyTranslation.cpp
+			amiga/Amiga_Main.cpp
+			amiga/Amiga_StackSwap.cpp
+			amiga/AmigaApplication.cpp
+	
+			# Headers
+			amiga/Amiga_KeyTranslation.h
+			amiga/AmigaApplication.h
+		)
+	else()
+		target_sources(tracker PRIVATE
+			# Sources
+			sdl/SDL_KeyTranslation.cpp
+			sdl/SDL_Main.cpp
 
-        # Headers
-        amiga/Amiga_KeyTranslation.h
-        amiga/AmigaApplication.h
-    )
+			# Headers
+			sdl/SDL_KeyTranslation.h
+		)
+	endif()
 
     target_include_directories(tracker PRIVATE
         ${PROJECT_SOURCE_DIR}/include/amiga
     )
+elseif(HAIKU)
+    target_sources(tracker PRIVATE
+        haiku/Haiku_main.cpp
+        haiku/Tools.cpp
+        haiku/MilkyApplication.cpp
+    )
+
+    target_include_directories(tracker
+        PRIVATE
+        ${PROJECT_SOURCE_DIR}/src/midi/haiku
+    )
+    target_compile_options(tracker PRIVATE -iquote ${PROJECT_SOURCE_DIR}/src/ppui)
+
+
+    add_executable(settings
+        haiku/MilkySettings/main.cpp
+        haiku/MilkySettings/InterfaceSettingsView.cpp
+        haiku/MilkySettings/MidiSettingsView.cpp
+        haiku/MilkySettings/MilkySettingsApplication.cpp
+        haiku/MilkySettings/SettingsWindow.cpp
+    )
+
+    set_target_properties(settings PROPERTIES OUTPUT_NAME MilkySettings)
 else()
     target_sources(tracker PRIVATE
         # Sources
@@ -311,39 +481,6 @@ else()
 endif()
 
 if(APPLE)
-    # Xcode can deal with Interface Builder xibs automatically - if we are not
-    # generating for Xcode, then we must manually compile and install any xibs
-    if(NOT CMAKE_GENERATOR STREQUAL "Xcode")
-        # Locate ibtool
-        find_program(IBTOOL ibtool HINTS /usr/bin ${OSX_DEVELOPER_ROOT}/usr/bin)
-        if(IBTOOL STREQUAL "IBTOOL-NOTFOUND")
-            message(SEND_ERROR "Unable to find ibtool. Is Xcode installed?")
-        endif()
-
-        # The Interface Builder xib file to be compiled
-        set(
-            XIB_FILE
-            ${PROJECT_SOURCE_DIR}/src/tracker/cocoa/resources/Application.xib
-        )
-
-        # Destination for compiled xib
-        set(RESOURCES_DIR $<TARGET_FILE_DIR:tracker>/../Resources)
-
-        # Ensure the destination directory of the compiled xib exists
-        add_custom_command(
-            TARGET tracker PRE_BUILD COMMAND mkdir -p ${RESOURCES_DIR}
-        )
-
-        # Compile the xib file
-        add_custom_command(
-            TARGET tracker POST_BUILD COMMAND ${IBTOOL} --errors
-            --warnings --notices --output-format human-readable-text
-            --minimum-deployment-target 10.7 --compile
-            ${RESOURCES_DIR}/${MACOSX_BUNDLE_NSMAIN_NIB_FILE}.nib ${XIB_FILE}
-            COMMENT "Compiling ${XIB_FILE}"
-        )
-    endif()
-
     # Build as an Application Bundle
     set_target_properties(tracker PROPERTIES MACOSX_BUNDLE TRUE)
 
@@ -375,6 +512,10 @@ elseif(AMIGA)
         target_link_libraries(tracker -ldebug)
     endif()
     set_target_properties(tracker PROPERTIES LINK_FLAGS "-Xlinker -Map=milkytracker.map")
+elseif(HAIKU)
+    target_link_libraries(tracker midi be libtracker.so)
+
+    target_link_libraries(settings midi2 be)
 else()
     if(ALSA_FOUND AND RTMIDI_FOUND)
         target_compile_definitions(tracker PRIVATE -DHAVE_LIBRTMIDI)
@@ -396,6 +537,13 @@ if(UNIX)
     endif()
 endif()
 
+if(AMIGAOS4 OR MORPHOS OR WARPOS)
+    target_include_directories(tracker BEFORE PRIVATE ${PROJECT_SOURCE_DIR}/src/ppui/osinterface/sdl)
+endif()
+if(AMIGAOS4)
+    target_link_options(tracker PRIVATE "-athread=native")
+endif()
+
 # OS X and Windows install to the root of the prefix, the others install to bin
 if(APPLE OR WIN32 OR AROS OR AMIGA)
     set(INSTALL_DEST .)
@@ -409,5 +557,24 @@ if(NOT AROS AND NOT AMIGA)
         LogoBig.cpp
     )
 endif()
+
+add_custom_command(
+    OUTPUT ${PROJECT_BINARY_DIR}/src/tracker/timestamp.h
+    COMMAND ${CMAKE_COMMAND}
+    -DHEADER_FILE=${PROJECT_BINARY_DIR}/src/tracker/timestamp.h
+    -P "${CMAKE_SOURCE_DIR}/cmake/UpdateTimestamp.cmake"
+    COMMENT "Generating \"timestamp.h\" header file..."
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+    VERBATIM
+)
+
+add_custom_command(
+    TARGET tracker POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E rm ${PROJECT_BINARY_DIR}/src/tracker/timestamp.h
+    VERBATIM
+)
+
+add_custom_target(timestamp_h DEPENDS ${PROJECT_BINARY_DIR}/src/tracker/timestamp.h)
+add_dependencies(tracker timestamp_h)
 
 install(TARGETS tracker DESTINATION ${INSTALL_DEST})

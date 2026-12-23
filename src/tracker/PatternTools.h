@@ -24,6 +24,7 @@
 #define PATTERNTOOLS__H
 
 #include "BasicTypes.h"
+#include "PatternEditor.h"
 
 #define TONOTE(octave, note) \
 ((((pp_uint8)(octave)*12 + (pp_uint8)(note)) + 1) < 97 ? (((pp_uint8)(octave)*12 + (pp_uint8)(note)) + 1) : -1)
@@ -34,7 +35,6 @@ private:
 	pp_int32 offset;
 	pp_int32 currentEffectIndex;
 	struct TXMPattern* pattern;
-	pp_int32 lockOffset;
 
 public:
 	PatternTools() :
@@ -51,6 +51,7 @@ public:
 		pattern = src.pattern;
 	}
 
+	static void switchSharpFlat();
 	void setPosition(TXMPattern* pattern, pp_uint32 channel, pp_uint32 row);
 	pp_int32 getNote();
 	void setNote(pp_uint32);
@@ -65,8 +66,12 @@ public:
 	void getEffect(pp_int32 currentEffectIndex, pp_int32& effect, pp_int32& operand);
 	void setEffect(pp_int32 currentEffectIndex, pp_int32 effect, pp_int32 operand);
 
+	// Wxx in the pattern editor maps to OctaMED's 0Exx waveform jump.
+	// Gxx already sets global volume. Use Yxx for MIDI dump 10xx.
+	enum { MEDWaveJump = 0x20, MEDDump = 0x22 };
 	static void convertEffectsToFT2(pp_int32& eff, pp_int32& op);
 	static void convertEffectsFromFT2(pp_int32& eff, pp_int32& op);
+	void encodeEffect(const XModule *module,pp_int32 previous,pp_int32 &eff,pp_int32 &op,bool classic=false) const;
 	static pp_int32 getVolumeFromEffect(pp_int32 effect, pp_int32 operand);
 
 	static void convertVolumeToEffect(pp_int32 vol, pp_int32& eff, pp_int32& op);
@@ -82,6 +87,9 @@ public:
 	
 	static pp_uint8 getNoteOffNote();	
 	static pp_uint32 normalizeVol(pp_uint32 volume);
+
+	static pp_uint8 getNibble(pp_int32 op, PatternEditor::NibbleTypes type);
+	static void getEffectDescription(char* label, char fxchar);
 };
 
 #endif

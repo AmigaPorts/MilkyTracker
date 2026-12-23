@@ -21,6 +21,14 @@
  */
 
 #include "Tracker.h"
+#include "MEDPageState.h"
+#include "TrackerUI.h"
+#ifdef MILKY_DESKTOP_MIDI
+#include "DesktopMIDI.h"
+#endif
+#if defined(MILKY_LINK) && !defined(AMIGA_ARCH)
+#include "TrackerLink.h"
+#endif
 #include "TrackerConfig.h"
 #include "TabManager.h"
 #include "PlayerController.h"
@@ -67,7 +75,10 @@
 // Some helper messageboxes & button handlers
 #include "DialogHandlers.h"
 #include "DialogChannelSelector.h"
+#include "MessageBoxContainer.h"
+#include "MEDSongList.h"
 #include "DialogZap.h"
+#include "DialogSliders.h"
 // Helper class to invoke tools which need parameters
 #include "ToolInvokeHelper.h"
 
@@ -84,9 +95,9 @@ static inline pp_int32 myMod(pp_int32 a, pp_int32 b)
 	return res;
 }
 
-#ifndef __LOWRES__
 pp_int32 Tracker::SCOPESHEIGHT()
 {
+	if (smallLayout) return 64;
 	return (48*screen->getHeight()) / 480;
 }
 
@@ -103,24 +114,26 @@ pp_int32 Tracker::CURRENTSCOPESHEIGHT()
 
 pp_int32 Tracker::SAMPLESECTIONDEFAULTHEIGHT()
 {
+	if (smallLayout) return 184;
 	return screen->getHeight() < 480 ? 180 : 240;
 }
 
-#endif
 
 pp_int32 Tracker::MAXEDITORHEIGHT()
 {
-#ifndef __LOWRES__
-	TabHeaderControl* tabControl = static_cast<TabHeaderControl*>(screen->getControlByID(TABHEADER_CONTROL));
-	if (tabControl != NULL)
+	if (!smallLayout)
 	{
-		return tabControl->getNumTabs() > 1 ? screen->getHeight() - TABHEADERHEIGHT() : screen->getHeight();
+		TabHeaderControl* tabControl = static_cast<TabHeaderControl*>(screen->getControlByID(TABHEADER_CONTROL));
+		if (tabControl != NULL)
+		{
+			return tabControl->getNumTabs() > 1 ? screen->getHeight() - TABHEADERHEIGHT() : screen->getHeight();
+		}
 	}
-#endif
 	return screen->getHeight();
 }
 
-Tracker::Tracker() :
+Tracker::Tracker(bool small) :
+	smallLayout(small),
 	screen(NULL),
 	peakLevelControl(NULL),
 	scopesControl(NULL),
@@ -144,7 +157,8 @@ Tracker::Tracker() :
 	caughtMouseInUpperLeftCorner(false),
 	useClassicBrowser(false),
 	savePanel(NULL),
-	fileSystemChangedListener(NULL)
+	fileSystemChangedListener(NULL),
+	panelrotate(PanelTop)
 {
 	resetStateMemories();
 
@@ -154,7 +168,7 @@ Tracker::Tracker() :
 
 	tabManager = new TabManager(*this);
 
-	playerMaster = new PlayerMaster(TrackerConfig::numTabs);
+	playerMaster = new PlayerMaster(smallLayout ? 1 : TrackerConfig::numTabs);
 	playerController = tabManager->createPlayerController();
 
 	moduleEditor = tabManager->createModuleEditor();
@@ -204,6 +218,10 @@ Tracker::Tracker() :
 
 Tracker::~Tracker()
 {
+	disposeMEDPanel();
+#if defined(MILKY_LINK) && !defined(AMIGA_ARCH)
+	TrackerLink::close();
+#endif
 	delete eventKeyDownBindingsMilkyTracker;
 	delete eventKeyDownBindingsFastTracker;
 
@@ -219,6 +237,8 @@ Tracker::~Tracker()
 	delete playerLogic;
 
 	delete playerMaster;
+
+	delete tabManager;
 
 	delete messageBoxContainerGeneric;
 
@@ -270,10 +290,9 @@ bool Tracker::isEditingCurrentOrderlistPattern()
 
 pp_int32 Tracker::getInstrumentToPlay(pp_int32 note, PlayerController*& playerController)
 {
-	// MAGIC
-	PPControl* ctrl = screen->getModalControl();
-	if (ctrl && ctrl->getID() != RESPONDMESSAGEBOX_MAGIC)
-	{
+  PPControl* ctrl = screen->getModalControl();
+	if (dialog != NULL && ctrl && screen->hasFocusModal() ) // popupdialogs have no use here (+should allow keyjazz for fxdialogs)
+    {
 		note--;
 
 		PPContainer* container = static_cast<PPContainer*>(ctrl);
@@ -284,8 +303,8 @@ pp_int32 Tracker::getInstrumentToPlay(pp_int32 note, PlayerController*& playerCo
 		PPListBox* listBoxDst = static_cast<PPListBox*>(container->getControlByID(INSTRUMENT_CHOOSER_LIST_DST));
 		PPListBox* listBoxDstSmp = static_cast<PPListBox*>(container->getControlByID(INSTRUMENT_CHOOSER_LIST_DST2));
 		PPListBox* listBoxDstModule = static_cast<PPListBox*>(container->getControlByID(INSTRUMENT_CHOOSER_LIST_DST3));
-
-		if (!listBoxSrc || !listBoxDst)
+		
+		if ( screen->getClassic() && (!listBoxSrc || !listBoxDst) )
 			return -1;
 
 		PPListBox* focusedListBox = static_cast<PPListBox*>(container->getFocusedControl());
@@ -301,8 +320,9 @@ pp_int32 Tracker::getInstrumentToPlay(pp_int32 note, PlayerController*& playerCo
 				focusedListBox == listBoxDst)
 				return focusedListBox->getSelectedIndex() + 1;
 		}
-
-		// focus is on instruments
+		
+		if (!listBoxSrc || !listBoxDst)
+		// focus is on instruments		
 		if (focusedListBox == listBoxSrc ||
 			focusedListBox == listBoxSrcModule)
 		{
@@ -346,8 +366,9 @@ pp_int32 Tracker::getInstrumentToPlay(pp_int32 note, PlayerController*& playerCo
 										note);
 			return -1;
 		}
-
-		return focusedListBox->getSelectedIndex() + 1;
+		
+		return screen->getClassic() ? focusedListBox->getSelectedIndex() + 1
+						            : getPatternEditorControl()->isInstrumentEnabled() ? listBoxInstruments->getSelectedIndex() + 1 : 0;
 	}
 	else
 	{
@@ -377,29 +398,36 @@ void Tracker::showMainOptions(bool show)
 
 void Tracker::showMainMenu(bool show, bool showInstrumentSelector)
 {
-#ifndef __LOWRES__
-	showSongSettings(show);
-	showMainOptions(show);
-	if (showInstrumentSelector)
-		screen->getControlByID(CONTAINER_INSTRUMENTLIST)->show(show);
-#else
-	if (!show)
+	if (!smallLayout)
 	{
-		showSongSettings(false);
-		showMainOptions(false);
-		screen->getControlByID(CONTAINER_LOWRES_MENUSWITCH)->show(false);
-		screen->getControlByID(CONTAINER_INSTRUMENTLIST)->show(false);
-		screen->getControlByID(CONTAINER_LOWRES_TINYMENU)->show(false);
+		const bool wasMED=medLayout;
+		medLayout = screen->getWidth() >= 640 && settingsDatabase->restore("MEDLAYOUT")->getIntValue();
+		if (wasMED!=medLayout)
+			layoutScopes(!medLayout && (settingsDatabase->restore("SCOPES")->getIntValue() & 1));
+		showMEDPanel(show && medLayout);
+		showSongSettings(show && !medLayout);
+		showMainOptions(show && !medLayout);
+		if (medLayout || showInstrumentSelector || medPanel)
+			screen->getControlByID(CONTAINER_INSTRUMENTLIST)->show(show ? !medLayout : !showInstrumentSelector);
 	}
 	else
 	{
-		sectionSwitcher->showCurrentSubMenu(false);
-		screen->getControlByID(CONTAINER_LOWRES_MENUSWITCH)->show(true);
+		if (!show)
+		{
+			showSongSettings(false);
+			showMainOptions(false);
+			screen->getControlByID(CONTAINER_LOWRES_MENUSWITCH)->show(false);
+			screen->getControlByID(CONTAINER_INSTRUMENTLIST)->show(false);
+			screen->getControlByID(CONTAINER_LOWRES_TINYMENU)->show(false);
+		}
+		else
+		{
+			sectionSwitcher->showCurrentSubMenu(false);
+			screen->getControlByID(CONTAINER_LOWRES_MENUSWITCH)->show(true);
+		}
 	}
-#endif
 }
 
-#ifdef __LOWRES__
 void Tracker::selectScopesControl(pp_int32 ctrlType)
 {
 	scopesControl->setCurrentClickType((ScopesControl::ClickTypes)ctrlType);
@@ -515,7 +543,6 @@ void Tracker::flipInstrumentListBoxes()
 	screen->paintControl(ctrl);
 }
 
-#endif
 
 void Tracker::setModuleNumChannels(pp_uint32 numChannels)
 {
@@ -547,17 +574,33 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 	}
 	else if (event->getID() == eTimer)
 	{
+#if defined(MILKY_LINK) && !defined(AMIGA_ARCH)
+		if (playerController) TrackerLink::service(*playerController);
+#endif
+#ifdef MILKY_DESKTOP_MIDI
+		if (playerController) DesktopMIDI::service(*playerController,this,[](void *context,int note,int volume) {
+			static_cast<Tracker *>(context)->sendMidiKey(note,volume);
+		});
+#endif
+		// A row change paints the pattern during follow. Give that paint
+		// the current levels, even when every display tick advances a row.
+		advanceMEDMeters();
 		doFollowSong();
+		updateMEDPanel();
 	}
-#ifndef __LOWRES__
-	else if (event->getID() == eLMouseDown)
+	else if (medLayout && (event->getID()==eLMouseDown || event->getID()==eRMouseDown) &&
+	         !screen->getModalControl() && handleMEDPanelInput(event))
+	{
+		event->cancel();
+	}
+	else if (!smallLayout && event->getID() == eLMouseDown)
 	{
 		PPPoint* p = (PPPoint*)event->getDataPtr();
 		caughtMouseInUpperLeftCorner = (p->x <= TrackerConfig::trackerExitBounds.x && p->y <= TrackerConfig::trackerExitBounds.y) ? true : false;
 		if (caughtMouseInUpperLeftCorner)
 			event->cancel();
 	}
-	else if (event->getID() == eLMouseUp)
+	else if (!smallLayout && event->getID() == eLMouseUp)
 	{
 		PPPoint* p = (PPPoint*)event->getDataPtr();
 
@@ -569,11 +612,31 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 		else
 			caughtMouseInUpperLeftCorner = false;
 	}
-#endif
-	else if (event->getID() == eCommand || event->getID() == eCommandRepeat)
+	else if (event->getID() == eCommand)
 	{
-
-		switch (reinterpret_cast<PPControl*>(sender)->getID())
+		const int control=reinterpret_cast<PPControl*>(sender)->getID();
+		const auto pattern=TrackerActions::patternAction(control);
+		if (pattern!=TrackerActions::None) {
+			medAction(pattern);
+			updateWindowTitle();
+			return 0;
+		}
+		switch (trackerSectionFor(control)) {
+		case TrackerSection::Midi: showMidiPage(false); return 0;
+		case TrackerSection::InstrumentMidi: showMidiPage(true); return 0;
+		case TrackerSection::Configuration: eventKeyDownBinding_InvokeSectionSettings(); return 0;
+		case TrackerSection::Help: eventKeyDownBinding_InvokeHelp(); return 0;
+		case TrackerSection::Instrument: eventKeyDownBinding_InvokeSectionInstruments(); return 0;
+		case TrackerSection::Sample: eventKeyDownBinding_InvokeSectionSamples(); return 0;
+		case TrackerSection::Block: openBlockMenu(); return 0;
+		case TrackerSection::Score: openScore(); return 0;
+		case TrackerSection::Library: openSampleList(); return 0;
+		case TrackerSection::Advanced: eventKeyDownBinding_InvokeSectionAdvancedEdit(); return 0;
+		case TrackerSection::Transpose: eventKeyDownBinding_InvokeSectionTranspose(); return 0;
+		case TrackerSection::Optimize: eventKeyDownBinding_InvokeSectionOptimize(); return 0;
+		case TrackerSection::None: break;
+		}
+		switch (control)
 		{
 			// test
 			/*case BUTTON_MENU_ITEM_0+8:
@@ -648,6 +711,14 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 			}
 
+			case BUTTON_PATTERN_SHARPFLAT:
+			{
+				if (event->getID() != eCommand)
+					break;
+				eventKeyDownBinding_ToggleSharpFlat();
+				break;
+			}
+
 			case BUTTON_ABOUT_PROSPECTIVE:
 			{
 				if (event->getID() != eCommand)
@@ -690,7 +761,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 			}
 
-#ifdef __LOWRES__
 			// -------- submenus ------------------------------
 			case BUTTON_APP_EXIT:
 				if (event->getID() != eCommand)
@@ -704,7 +774,7 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 			case BUTTON_3:
 			case BUTTON_4:
 			{
-				if (event->getID() != eCommand)
+				if (!smallLayout || event->getID() != eCommand)
 					break;
 
 				PPButton* button = reinterpret_cast<PPButton*>(sender);
@@ -712,7 +782,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				sectionSwitcher->switchToSubMenu((SectionSwitcher::ActiveLowerSectionPages)(button->getID() - BUTTON_0));
 				break;
 			}
-#endif
 
 			// -------- generic message box -------------------
 			case PP_MESSAGEBOX_BUTTON_YES:
@@ -748,12 +817,14 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 			}
 
 			case MAINMENU_PLAY_SONG:
-				playerLogic->playSong();
-				break;
-
 			case MAINMENU_PLAY_PATTERN:
-				playerLogic->playPattern();
+			{
+				const auto action=TrackerActions::playButtonAction(control,getKeyModifier()&KeyModifierSHIFT);
+				if (action==TrackerActions::Play) playerLogic->playSong();
+				else if (action==TrackerActions::PlayBlock) playerLogic->playPattern();
+				else medAction(action);
 				break;
+			}
 
 			case MAINMENU_PLAY_POSITION:
 				playerLogic->playPosition();
@@ -768,9 +839,11 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				if (event->getID() != eCommand)
 					break;
 
-				if (dialog)
+				if (dialog){
 					delete dialog;
-
+					dialog = NULL;
+				}
+				
 				if (responder)
 					delete responder;
 
@@ -827,6 +900,7 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 
 				switch (editMode)
 				{
+					case EditModeOctaMED4:
 					case EditModeFastTracker:
 						eventKeyDownBinding_ToggleFT2Edit();
 						break;
@@ -835,16 +909,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 						eventKeyDownBinding_Edit();
 						break;
 				}
-				break;
-			}
-
-			// instrument editor
-			case MAINMENU_INSEDIT:
-			{
-				if (event->getID() != eCommand)
-					break;
-
-				eventKeyDownBinding_InvokeSectionInstruments();
 				break;
 			}
 
@@ -859,46 +923,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 			}
 
-			// sample editor
-			case MAINMENU_SMPEDIT:
-			{
-				if (event->getID() != eCommand)
-					break;
-
-				eventKeyDownBinding_InvokeSectionSamples();
-				break;
-			}
-
-			// settings
-			case MAINMENU_ADVEDIT:
-			{
-				if (event->getID() != eCommand)
-					break;
-
-				eventKeyDownBinding_InvokeSectionAdvancedEdit();
-				break;
-			}
-
-			// transpose
-			case MAINMENU_TRANSPOSE:
-			{
-				if (event->getID() != eCommand)
-					break;
-
-				eventKeyDownBinding_InvokeSectionTranspose();
-				break;
-			}
-
-			// settings
-			case MAINMENU_CONFIG:
-			{
-				if (event->getID() != eCommand)
-					break;
-
-				eventKeyDownBinding_InvokeSectionSettings();
-				break;
-			}
-
 			// quick options
 			case MAINMENU_QUICKOPTIONS:
 			{
@@ -906,16 +930,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 					break;
 
 				eventKeyDownBinding_InvokeSectionQuickOptions();
-				break;
-			}
-
-			// optimize
-			case MAINMENU_OPTIMIZE:
-			{
-				if (event->getID() != eCommand)
-					break;
-
-				eventKeyDownBinding_InvokeSectionOptimize();
 				break;
 			}
 
@@ -928,7 +942,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 			}
 
-#ifdef __LOWRES__
 			case BUTTON_SAMPLES_INVOKEHDRECORDER:
 			{
 				if (event->getID() != eCommand)
@@ -946,7 +959,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				screen->paint();
 				break;
 			}
-#endif
 
 			case BUTTON_ORDERLIST_SONGLENGTH_PLUS:
 				moduleEditor->increaseSongLength();
@@ -1045,6 +1057,7 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 
 			case BUTTON_BPM_PLUS:
 			{
+				if (playerController->externalBPM()) break;
 				setChanged();
 				mp_sint32 bpm,speed;
 				playerController->getSpeed(bpm, speed);
@@ -1055,6 +1068,7 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 
 			case BUTTON_BPM_MINUS:
 			{
+				if (playerController->externalBPM()) break;
 				setChanged();
 				mp_sint32 bpm,speed;
 				playerController->getSpeed(bpm, speed);
@@ -1083,45 +1097,19 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 			}
 
-			// go to next pattern
-			case BUTTON_PATTERN_PLUS:
-				eventKeyDownBinding_NextPattern();
+			case BUTTON_PATTERN_CAPTURE:
+				eventKeyDownBinding_InvokePatternCapture();
+				eventKeyDownBinding_InvokeMainScreen();
+				eventKeyDownBinding_InvokeSectionSamples();
 				break;
 
-			// go to previous pattern
-			case BUTTON_PATTERN_MINUS:
-				eventKeyDownBinding_PreviousPattern();
+			case BUTTON_PATTERN_CAPTURE_OVERDUB:
+				eventKeyDownBinding_InvokePatternCaptureOverdub();
+				eventKeyDownBinding_InvokeMainScreen();
+				eventKeyDownBinding_InvokeSectionSamples();
 				break;
 
-			// expand current pattern
-			case BUTTON_PATTERN_EXPAND:
-				getPatternEditor()->expandPattern();
-				updatePatternLength(false);
-				screen->update();
-				break;
 
-			// shrink current pattern
-			case BUTTON_PATTERN_SHRINK:
-				getPatternEditor()->shrinkPattern();
-				updatePatternLength(false);
-				screen->update();
-				break;
-
-			// grow length
-			case BUTTON_PATTERN_SIZE_PLUS:
-				getPatternEditor()->resizePattern(moduleEditor->getPattern(moduleEditor->getCurrentPatternIndex())->rows + 1);
-				updatePatternLength(false);
-				screen->update();
-				break;
-
-			// decrease length
-			case BUTTON_PATTERN_SIZE_MINUS:
-				getPatternEditor()->resizePattern(moduleEditor->getPattern(moduleEditor->getCurrentPatternIndex())->rows - 1);
-				updatePatternLength(false);
-				screen->update();
-				break;
-
-#ifdef __LOWRES__
 			// go to next order
 			case BUTTON_JAMMENU_NEXTORDERLIST:
 				selectNextOrder();
@@ -1153,7 +1141,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 
 				flipInstrumentListBoxes();
 				break;
-#endif
 
 			// add channels to song (affects pattern editor)
 			case BUTTON_MENU_ITEM_ADDCHANNELS:
@@ -1189,10 +1176,19 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 					getPatternEditorControl()->setCurrentInstrument(listBoxInstruments->getSelectedIndex() + 1);
 					updateSampleEditorAndInstrumentSection(false);
 				}
-
 				screen->update();
 				break;
 			}
+
+			case BUTTON_INSTRUMENTS_ROUNDROBIN:{
+				PPButton* button = reinterpret_cast<PPButton*>(sender);
+			    PatternEditorControl::RoundRobin *rr = getPatternEditorControl()->getRoundRobin();
+				rr->button = button;
+				updateRoundRobin(true);
+				screen->paintControl(button);
+				screen->update();
+				break;
+		    }
 
 			case BUTTON_TAB_OPEN:
 			{
@@ -1206,7 +1202,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 			}
 
-#ifdef __LOWRES__
 			case BUTTON_SCOPECONTROL_MUTE:
 				if (event->getID() != eCommand)
 					break;
@@ -1224,7 +1219,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 					break;
 				selectScopesControl(ScopesControl::ClickTypeRec);
 				break;
-#endif
 		}
 
 		// Check if something has changed
@@ -1265,9 +1259,10 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				updatePatternEditorControl(false);
 				updatePatternIndex(false);
 				updatePatternLength(false);
-#ifdef __LOWRES__
-				updateJamMenuOrder(false);
-#endif
+				if (smallLayout)
+				{
+					updateJamMenuOrder(false);
+				}
 				screen->update();
 
 				if (playerController->isPlayingPattern())
@@ -1280,8 +1275,10 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 			// new instrument has been selected
 			case LISTBOX_INSTRUMENTS:
 			{
+			    PatternEditorControl::RoundRobin *rr = getPatternEditorControl()->getRoundRobin();
 				pp_int32 index = *((pp_int32*)event->getDataPtr()) + 1;
-				selectInstrument(index);
+				selectInstrument(index);		
+				updateRoundRobin(false);
 				screen->update();
 				break;
 			}
@@ -1712,10 +1709,17 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 						return 1;
 
 					// Not wrapped at all... Just calculate new position within pattern and update player position
-					case PatternEditorControl::AdvanceCodeSelectNewRow:
-						if (shouldFollowSong() &&
+					case PatternEditorControl::AdvanceCodeSelectNewRow:{
+						if (shouldFollowSong() && 
 							isEditingCurrentOrderlistPattern())
 							updateSongRow();
+						else backtraceInstrument(0,true);
+						break;
+					}
+
+					case PatternEditorControl::AdvanceCodeColumn:
+						backtraceInstrument(0,false);
+						getPatternEditorControl()->updateStatus();
 						break;
 				}
 				break;
@@ -2012,6 +2016,7 @@ bool Tracker::messageBoxEventListener(pp_int32 messageBoxID, pp_int32 messageBox
 ///////////////////////////////////////////////////////////
 bool Tracker::isActiveEditing()
 {
+	if (editingMEDField()) return true;
 	// check for focus of song title edit field
 	PPContainer* container = static_cast<PPContainer*>(screen->getControlByID(CONTAINER_ABOUT));
 	PPListBox* listBox = static_cast<PPListBox*>(container->getControlByID(LISTBOX_SONGTITLE));
@@ -2040,12 +2045,11 @@ bool Tracker::isActiveEditing()
 void Tracker::ensureSongStopped(bool bResetMainVolume, bool suspend)
 {
 	updatePianoControl(sectionInstruments->getPianoControl());
-#ifdef __LOWRES__
+	if (smallLayout)
 	{
 		PianoControl* pianoControl = static_cast<PianoControl*>(inputContainerCurrent->getControlByID(PIANO_CONTROL));
 		updatePianoControl(pianoControl);
 	}
-#endif
 	playerLogic->ensureSongStopped(bResetMainVolume, suspend);
 }
 
@@ -2056,6 +2060,7 @@ void Tracker::ensureSongPlaying(bool continuePlaying)
 
 void Tracker::initPlayback()
 {
+	mapEntry.cancel();
 	resetStateMemories();
 
 	playerController->resetPlayTimeCounter();
@@ -2111,6 +2116,15 @@ void Tracker::setCursorWrapAround(bool b, bool repaint/* = true*/)
 	updateAboutToggleButton(BUTTON_ABOUT_WRAPCURSOR, b, repaint);
 }
 
+bool Tracker::getAdvancedDnd()
+{
+	return getPatternEditorControl()->getAdvancedDnd();
+}
+
+void Tracker::setAdvancedDnd(bool b, bool repaint/* = true*/) {
+	getPatternEditorControl()->setAdvancedDnd(b);
+}
+
 void Tracker::setLiveSwitch(bool b, bool repaint/* = true*/)
 {
 	playerLogic->setLiveSwitch(b);
@@ -2121,7 +2135,8 @@ void Tracker::updateSongRow(bool checkFollowSong/* = true*/)
 {
 	if (checkFollowSong && !shouldFollowSong())
 		return;
-
+	else getPatternEditorControl()->updateStatus();
+		
 	mp_sint32 row = getPatternEditorControl()->getCurrentRow();
 	mp_sint32 pos = listBoxOrderList->getSelectedIndex();
 
@@ -2137,6 +2152,7 @@ void Tracker::selectInstrument(pp_int32 instrument)
 	getPatternEditorControl()->setCurrentInstrument(instrument);
 
 	sectionTranspose->setCurrentInstrument(instrument, false);
+	enableInstrument(true); // important: re-enable in case turned off (by numpad 0)
 
 	updateSamplesListBox(false);
 
@@ -2145,9 +2161,10 @@ void Tracker::selectInstrument(pp_int32 instrument)
 	updateSampleEditor(false);
 	// update instrument/sample editor
 	sectionInstruments->update(false);
-
 	for (pp_int32 i = 0; i < sections->size(); i++)
 		sections->get(i)->notifyInstrumentSelect(instrument);
+
+	screen->update();
 }
 
 void Tracker::fillInstrumentListBox(PPListBox* listBox, ModuleEditor* moduleEditor/* = NULL*/)
@@ -2177,32 +2194,25 @@ void Tracker::fillSampleListBox(PPListBox* listBox, pp_int32 insIndex, ModuleEdi
 
 void Tracker::fillModuleListBox(PPListBox* listBox)
 {
-#ifndef __LOWRES__
-	TabHeaderControl* tabHeader = static_cast<TabHeaderControl*>(screen->getControlByID(TABHEADER_CONTROL));
-	for (pp_int32 i = 0; i < (signed)tabHeader->getNumTabs(); i++)
+	if (!smallLayout)
 	{
-		TabTitleProvider tabTitleProvider(*tabManager->getModuleEditorFromTabIndex(i));
-		listBox->addItem(tabTitleProvider.getTabTitle());
+		TabHeaderControl* tabHeader = static_cast<TabHeaderControl*>(screen->getControlByID(TABHEADER_CONTROL));
+		for (pp_int32 i = 0; i < (signed)tabHeader->getNumTabs(); i++)
+		{
+			TabTitleProvider tabTitleProvider(*tabManager->getModuleEditorFromTabIndex(i));
+			listBox->addItem(tabTitleProvider.getTabTitle());
+		}
 	}
-#endif
 }
 
 void Tracker::rearrangePatternEditorControl()
 {
-#ifdef __LOWRES__
+	if (!smallLayout || !inputContainerCurrent) return;
 	PatternEditorControl* control = getPatternEditorControl();
-
-	if (control)
-	{
-		PPPoint location = control->getLocation();
-
-		pp_int32 height = inputContainerCurrent->getLocation().y;
-
-		control->setSize(PPSize(screen->getWidth(), height - location.y));
-		if (inputContainerCurrent)
-			inputContainerCurrent->show(true);
-	}
-#endif
+	if (!control) return;
+	pp_int32 height = inputContainerCurrent->getLocation().y - control->getLocation().y;
+	control->setSize(PPSize(screen->getWidth(), height));
+	inputContainerCurrent->show(true);
 }
 
 void Tracker::rearrangePatternEditorControlOrInstrumentContainer()
@@ -2213,6 +2223,23 @@ void Tracker::rearrangePatternEditorControlOrInstrumentContainer()
 		rearrangePatternEditorControl();
 }
 
+// The classic layout has its own meters inside the pattern. Layout
+// changes must leave the normal editor's scope preference untouched.
+bool Tracker::layoutScopes(bool visible)
+{
+	if (!scopesControl || smallLayout || visible==scopesControl->isVisible()) return false;
+	auto *grid=getPatternEditorControl();
+	auto size=grid->getSize();
+	auto location=grid->getLocation();
+	const int delta=visible ? scopesControl->getSize().height : -scopesControl->getSize().height;
+	scopesControl->show(visible);
+	size.height-=delta;
+	location.y+=delta;
+	grid->setSize(size);
+	grid->setLocation(location);
+	return true;
+}
+
 void Tracker::showScopes(bool visible, pp_uint32 style)
 {
 	if (!scopesControl)
@@ -2220,41 +2247,18 @@ void Tracker::showScopes(bool visible, pp_uint32 style)
 
 	scopesControl->setAppearance((ScopesControl::AppearanceTypes)style);
 
-#ifndef __LOWRES__
-	if (visible && scopesControl->isVisible())
-		return;
-
-	if (!visible && !scopesControl->isVisible())
-		return;
-
-	PPSize size = getPatternEditorControl()->getSize();
-	PPPoint location = getPatternEditorControl()->getLocation();
-
-	if (visible)
+	if (!smallLayout)
 	{
-		scopesControl->hide(false);
-		size.height -= scopesControl->getSize().height;
-		location.y += scopesControl->getSize().height;
-		getPatternEditorControl()->setSize(size);
-		getPatternEditorControl()->setLocation(location);
+		if (medLayout || !layoutScopes(visible)) return;
+
+		// store settings
+		settingsDatabase->store("SCOPES", (visible ? 1 : 0) | (style << 1));
+
+		// if config menu is visible, update the toggles
+		if (sectionSettings->isVisible())
+			sectionSettings->update(false);
+
 	}
-	else
-	{
-		scopesControl->hide(true);
-		size.height += scopesControl->getSize().height;
-		location.y -= scopesControl->getSize().height;
-		getPatternEditorControl()->setSize(size);
-		getPatternEditorControl()->setLocation(location);
-	}
-
-	// store settings
-	settingsDatabase->store("SCOPES", (visible ? 1 : 0) | (style << 1));
-
-	// if config menu is visible, update the toggles
-	if (sectionSettings->isVisible())
-		sectionSettings->update(false);
-
-#endif
 
 	screen->paint();
 }
@@ -2338,6 +2342,7 @@ void Tracker::expandOrderlist(bool b)
 
 void Tracker::flipSpeedSection()
 {
+  if( !screen->getClassic() ) return;
 	PPContainer* container = static_cast<PPContainer*>(screen->getControlByID(CONTAINER_SPEED));
 	ASSERT(container);
 
@@ -2496,6 +2501,7 @@ pp_uint32 Tracker::fileTypeToHint(FileTypes type)
 	{
 		case FileTypes::FileTypeSongAllModules:
 		case FileTypes::FileTypeSongMOD:
+		case FileTypes::FileTypeSongMED:
 		case FileTypes::FileTypeSongXM:
 			return DecompressorBase::HintModules;
 
@@ -2513,6 +2519,7 @@ pp_uint32 Tracker::fileTypeToHint(FileTypes type)
 		case FileTypes::FileTypeSongAllSamples:
 		case FileTypes::FileTypeSampleWAV:
 		case FileTypes::FileTypeSampleIFF:
+		case FileTypes::FileTypeSampleSF2:
 			return DecompressorBase::HintSamples;
 
 		default:
@@ -2523,23 +2530,25 @@ pp_uint32 Tracker::fileTypeToHint(FileTypes type)
 
 void Tracker::prepareLoadSaveUI()
 {
-#ifdef __LOWRES__
-		// The bottom section fills up the entire screen
-		// so we first need to hide the entire section before we can show the disk menu
-		screen->pauseUpdate(true);
-		sectionSwitcher->hideBottomSection();
-#endif
+		if (smallLayout)
+		{
+			// The bottom section fills up the entire screen
+			// so we first need to hide the entire section before we can show the disk menu
+			screen->pauseUpdate(true);
+			sectionSwitcher->hideBottomSection();
+		}
 }
 
 void Tracker::finishLoadSaveUI()
 {
-#ifdef __LOWRES__
-		screen->pauseUpdate(false);
-		screen->paint();
-#endif
+		if (smallLayout)
+		{
+			screen->pauseUpdate(false);
+			screen->paint();
+		}
 }
 
-bool Tracker::loadGenericFileType(const PPSystemString& fileName)
+bool Tracker::loadGenericFileType(const PPSystemString& fileName, bool autoplay)
 {
 	// we need to find out what file type this is
 	// so we can do appropriate loading
@@ -2570,7 +2579,7 @@ bool Tracker::loadGenericFileType(const PPSystemString& fileName)
 	switch (type)
 	{
 		case FileIdentificator::FileTypeModule:
-			return loadTypeFromFile(FileTypes::FileTypeSongAllModules, fileName);
+			return loadTypeFromFile(FileTypes::FileTypeSongAllModules, fileName, true, true, true, autoplay);
 		case FileIdentificator::FileTypeInstrument:
 			return loadTypeFromFile(FileTypes::FileTypeSongAllInstruments, fileName);
 		case FileIdentificator::FileTypeSample:
@@ -2586,6 +2595,7 @@ bool Tracker::loadGenericFileType(const PPSystemString& fileName)
 
 bool Tracker::prepareLoading(FileTypes eType, const PPSystemString& fileName, bool suspendPlayer, bool repaint, bool saveCheck)
 {
+	loadingParameters.abortLoading = false;
 	loadingParameters.deleteFile = false;
 	loadingParameters.didOpenTab = false;
 	loadingParameters.eType = eType;
@@ -2617,9 +2627,10 @@ bool Tracker::prepareLoading(FileTypes eType, const PPSystemString& fileName, bo
 
 	if (loadingParameters.suspendPlayer)
 	{
-#ifndef __LOWRES__
-		scopesControl->enable(false);
-#endif
+		if (!smallLayout)
+		{
+			scopesControl->enable(false);
+		}
 		playerController->suspendPlayer();
 	}
 
@@ -2658,6 +2669,19 @@ bool Tracker::prepareLoading(FileTypes eType, const PPSystemString& fileName, bo
 bool Tracker::finishLoading()
 {
 	signalWaitState(false);
+	if (medLayout && medOptions.addPaths && loadingParameters.res && !loadingParameters.abortLoading &&
+	    (loadingParameters.eType==FileTypes::FileTypeSongAllInstruments ||
+	     loadingParameters.eType==FileTypes::FileTypeSongAllSamples))
+	{
+		const int i=moduleEditor->getCurrentInstrumentIndex();
+		const auto &source=loadingParameters.preferredFilename;
+		if (i>=0 && i<moduleEditor->getNumInstruments() && source.length() && source.length()<=ModuleEditor::MAX_INSTEXT) {
+			char *name=source.toASCIIZ();
+			moduleEditor->setInstrumentName(i,name,ModuleEditor::MAX_INSTEXT);
+			delete[] name;
+			updateInstrumentsListBox(false);
+		}
+	}
 
 	if (loadingParameters.repaint)
 	{
@@ -2683,7 +2707,50 @@ bool Tracker::finishLoading()
 	return loadingParameters.abortLoading ? true : loadingParameters.res;
 }
 
-bool Tracker::loadTypeFromFile(FileTypes eType, const PPSystemString& fileName, bool suspendPlayer/* = true*/, bool repaint/* = true*/, bool saveCheck/* = true*/)
+class Tracker::MEDSongDialog : public PPDialogBase, private DialogResponder
+{
+	Tracker &tracker;
+	PPListBox *list;
+	bool autoplay;
+
+public:
+	MEDSongDialog(Tracker &owner, const MEDSongList &songs, bool play) : tracker(owner), autoplay(play)
+	{
+		initDialog(owner.screen,this,PP_DEFAULT_ID,"Import one MED song",290,142,26,"Import","Cancel");
+		PPPoint pos=getMessageBoxContainer()->getLocation();
+		list=new PPListBox(MESSAGEBOX_LISTBOX_USER1,owner.screen,this,
+			PPPoint(pos.x+10,pos.y+30),PPSize(270,76),true,false,true,true);
+		for (const auto &label : songs.labels) list->addItem(label.c_str());
+		list->setSelectedIndex(0);
+		messageBoxContainerGeneric->addControl(list);
+	}
+
+	pp_int32 ActionOkay(PPObject*) override
+	{
+		tracker.signalWaitState(true);
+		return !tracker.loadSelectedSong(list->getSelectedIndex(),autoplay);
+	}
+
+	pp_int32 ActionCancel(PPObject*) override
+	{
+		tracker.loadingParameters.abortLoading=true;
+		tracker.loadingParameters.res=false;
+		tracker.finishLoading();
+		return 0;
+	}
+};
+
+bool Tracker::loadSelectedSong(int index, bool autoplay)
+{
+	loadingParameters.res=moduleEditor->openSong(loadingParameters.filename,
+		loadingParameters.preferredFilename.length() ? loadingParameters.preferredFilename.getStrBuffer() : NULL,index);
+	updateAfterLoad(loadingParameters.res,loadingParameters.wasPlaying,loadingParameters.wasPlayingPattern);
+	bool loaded=finishLoading();
+	if (loaded && autoplay && !playerController->followsExternalClock()) playerLogic->playSong();
+	return loaded;
+}
+
+bool Tracker::loadTypeFromFile(FileTypes eType, const PPSystemString& fileName, bool suspendPlayer/* = true*/, bool repaint/* = true*/, bool saveCheck/* = true*/, bool autoplay)
 {
 	bool res = prepareLoading(eType, fileName, suspendPlayer, repaint, saveCheck);
 	if (!res)
@@ -2693,15 +2760,16 @@ bool Tracker::loadTypeFromFile(FileTypes eType, const PPSystemString& fileName, 
 	{
 		case FileTypes::FileTypeSongAllModules:
 		{
-			if (loadingParameters.preferredFilename.length())
-				loadingParameters.res = moduleEditor->openSong(loadingParameters.filename,
-				loadingParameters.preferredFilename);
-			else
-				loadingParameters.res = moduleEditor->openSong(loadingParameters.filename,
-				NULL);
-
-			updateAfterLoad(loadingParameters.res, loadingParameters.wasPlaying, loadingParameters.wasPlayingPattern);
-			break;
+			MEDSongList songs(loadingParameters.filename);
+			if (songs.multiple())
+			{
+				delete dialog;
+				dialog=new MEDSongDialog(*this,songs,autoplay);
+				signalWaitState(false);
+				dialog->show();
+				return true;
+			}
+			return loadSelectedSong(-1,autoplay);
 		}
 
 		case FileTypes::FileTypePatternXP:
@@ -2721,6 +2789,10 @@ bool Tracker::loadTypeFromFile(FileTypes eType, const PPSystemString& fileName, 
 		case FileTypes::FileTypeSongAllInstruments:
 		{
 			loadingParameters.res = moduleEditor->loadInstrument(loadingParameters.filename, listBoxInstruments->getSelectedIndex());
+			if( loadingParameters.filename.compareExtensions( PPString(".sf2") ) == 0 ){ 
+				sectionSamples->getSampleEditorControl()->invokeSoundfont();
+				loadingParameters.res = true;
+			}
 			sectionInstruments->updateAfterLoad();
 			break;
 		}
@@ -2745,9 +2817,11 @@ bool Tracker::loadTypeFromFile(FileTypes eType, const PPSystemString& fileName, 
 			else if (numSampleChannels > 1 &&
 					 !settingsDatabase->restore("AUTOMIXDOWNSAMPLES")->getIntValue())
 			{
-				if (dialog)
+				if (dialog){
 					delete dialog;
-
+					dialog = NULL;
+				}
+				
 				if (responder)
 					delete responder;
 
@@ -2784,6 +2858,9 @@ bool Tracker::loadTypeFromFile(FileTypes eType, const PPSystemString& fileName, 
 																 listBoxInstruments->getSelectedIndex(),
 																 listBoxSamples->getSelectedIndex(),
 																 chnIndex);
+			if( loadingParameters.filename.compareExtensions( PPString(".sf2") ) == 0 ){
+				sectionSamples->getSampleEditorControl()->invokeSoundfont();
+			}
 
 			sectionSamples->updateAfterLoad();
 			break;
@@ -2917,6 +2994,11 @@ bool Tracker::prepareSavingWithDialog(FileTypes eSaveType)
 									fileExtProvider.getModuleDescription(FileExtProvider::ModuleExtensionXM));
 			break;
 
+		case FileTypes::FileTypeSongMED:
+			savePanel = new PPSavePanel(screen, "Export MED", moduleEditor->getModuleFileName(ModuleEditor::ModSaveTypeMED));
+			savePanel->addExtension(fileExtProvider.getModuleExtension(FileExtProvider::ModuleExtensionMED), "OctaMED / MED SoundStudio");
+			break;
+
 		case FileTypes::FileTypeSongTMM:
 			savePanel = new PPSavePanel(screen, "Save Titan's Magic Module", moduleEditor->getModuleFileName(ModuleEditor::ModSaveTypeTMM));
 			savePanel->addExtension(fileExtProvider.getModuleExtension(FileExtProvider::ModuleExtensionTMM),
@@ -2987,6 +3069,68 @@ bool Tracker::prepareSavingWithDialog(FileTypes eSaveType)
 	return true;
 }
 
+class Tracker::SaveDialog : public PPDialogBase, private DialogResponder
+{
+	Tracker &tracker;
+	EventListenerInterface *listener;
+	const PPSystemString path;
+	const FileTypes type;
+
+	pp_int32 save(MEDSaveScope scope)
+	{
+		show(false);
+		if (path.length()) tracker.writeFile(type,path,listener,scope);
+		else tracker.runSavePanel(type,listener,scope);
+		return 1;
+	}
+
+public:
+	SaveDialog(Tracker &owner, EventListenerInterface *listener, const PPSystemString &path=PPSystemString(),
+	           FileTypes type=FileTypes::FileTypeSongMED, bool replace=false, bool lossy=false)
+		: tracker(owner), listener(listener), path(path), type(type)
+	{
+		const char *message;
+		if (type==FileTypes::FileTypeSongMED && owner.moduleEditor->hasMEDCollection()) {
+			const bool all=owner.moduleEditor->canSaveAllMEDSongs();
+			const char *title=replace ? "Replace existing file?" : "Save MED songs";
+			if (all)
+				initDialog(owner.screen,this,PP_DEFAULT_ID,title,290,74,26,"Current","All","Cancel");
+			else
+				initDialog(owner.screen,this,PP_DEFAULT_ID,title,290,74,26,"Current","Cancel");
+			message=all ? "Songs share their instruments." : "Can't preserve all MED songs.";
+		} else {
+			initDialog(owner.screen,this,PP_DEFAULT_ID,replace ? "Replace existing file?" : "Export MOD?",
+			           290,74,26,"Save","Cancel");
+			message=lossy ? "MOD cannot preserve all data." : "This will overwrite the file.";
+		}
+		PPPoint pos=getMessageBoxContainer()->getLocation();
+		messageBoxContainerGeneric->addControl(new PPStaticText(MESSAGEBOX_STATICTEXT_USER1,owner.screen,
+			this,PPPoint(pos.x+25,pos.y+27),message));
+	}
+	pp_int32 ActionOkay(PPObject*) override { return save(MEDSaveScope::CurrentSong); }
+	pp_int32 ActionNo(PPObject*) override { return save(MEDSaveScope::AllSongs); }
+	pp_int32 ActionCancel(PPObject*) override
+	{
+		if (!path.length()) tracker.handleSaveCancel();
+		return 0;
+	}
+};
+
+void Tracker::saveBrowserFile(FileTypes type, const PPSystemString &file, EventListenerInterface *listener)
+{
+	const bool replace=XMFile::exists(file);
+	if (replace && MEDSongList(file).multiple()) {
+		showMessageBox(MESSAGEBOX_UNIVERSAL,"Linked MED. Choose another filename.",MessageBox_OK);
+		return;
+	}
+	const bool lossy=type==FileTypes::FileTypeSongMOD && moduleEditor->getPTIncompatibilityCode();
+	if (replace || lossy || (type==FileTypes::FileTypeSongMED && moduleEditor->hasMEDCollection())) {
+		delete dialog;
+		dialog=new SaveDialog(*this,listener,file,type,replace,lossy);
+		dialog->show();
+	} else writeFile(type,file,listener,MEDSaveScope::CurrentSong);
+}
+
 // Save different things
 bool Tracker::saveTypeWithDialog(FileTypes eSaveType, EventListenerInterface* fileSystemChangedListener/* = NULL*/)
 {
@@ -3002,88 +3146,109 @@ bool Tracker::saveTypeWithDialog(FileTypes eSaveType, EventListenerInterface* fi
 			return true;
 	}
 
-	bool res = true;
+	if (eSaveType==FileTypes::FileTypeSongMED && moduleEditor->hasMEDCollection()) {
+		delete dialog;
+		dialog=new SaveDialog(*this,fileSystemChangedListener);
+		dialog->show();
+		return true;
+	}
+	return runSavePanel(eSaveType,fileSystemChangedListener,MEDSaveScope::CurrentSong);
+}
 
-	if (savePanel->runModal() == PPModalDialog::ReturnCodeOK)
+bool Tracker::runSavePanel(FileTypes type, EventListenerInterface *listener, MEDSaveScope scope)
+{
+	bool res=true;
+	if (savePanel->runModal()==PPModalDialog::ReturnCodeOK) {
+		const PPSystemString file=savePanel->getFileName();
+		if (file.length()) res=writeFile(type,file,listener,scope);
+	}
+	delete savePanel;
+	savePanel=NULL;
+	return res;
+}
+
+bool Tracker::writeFile(FileTypes eSaveType, const PPSystemString &file,
+                        EventListenerInterface *fileSystemChangedListener, MEDSaveScope scope)
+{
+	bool res=true;
+	loadingParameters.lastError = "Error while saving";
+
+	signalWaitState(true);
+
+	switch (eSaveType)
 	{
-		PPSystemString file = savePanel->getFileName();
+		case FileTypes::FileTypeSongMOD:
+			commitListBoxChanges();
+			res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeMOD);
+			break;
 
-		if (file.length())
+		case FileTypes::FileTypeSongXM:
+			commitListBoxChanges();
+			res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeXM);
+			break;
+
+		case FileTypes::FileTypeSongMED:
+			commitListBoxChanges();
+			res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeMED,
+			                             !medLayout || medOptions.includeInfo,medLayout && medOptions.removePaths,scope);
+			if (!res) loadingParameters.lastError = scope==MEDSaveScope::AllSongs ?
+				"Cannot save all. Try Current." : "MED export failed. Check the path, effects and instrument mappings.";
+			break;
+
+		case FileTypes::FileTypeSongTMM:
+			commitListBoxChanges();
+			res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeTMM);
+			break;
+
+		case FileTypes::FileTypeTrackXT:
 		{
-			loadingParameters.lastError = "Error while saving";
-
-			signalWaitState(true);
-
-			switch (eSaveType)
-			{
-				case FileTypes::FileTypeSongMOD:
-					commitListBoxChanges();
-					res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeMOD);
-					break;
-
-				case FileTypes::FileTypeSongXM:
-					commitListBoxChanges();
-					res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeXM);
-					break;
-
-				case FileTypes::FileTypeSongTMM:
-					commitListBoxChanges();
-					res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeTMM);
-					break;
-
-				case FileTypes::FileTypeTrackXT:
-				{
-					res = getPatternEditor()->saveExtendedTrack(file);
-					break;
-				}
-
-				case FileTypes::FileTypePatternXP:
-				{
-					res = getPatternEditor()->saveExtendedPattern(file);
-					break;
-				}
-
-				case FileTypes::FileTypeInstrumentXI:
-					commitListBoxChanges();
-					res = moduleEditor->saveInstrument(file, listBoxInstruments->getSelectedIndex());
-					break;
-
-				case FileTypes::FileTypeInstrumentTMI:
-					res = moduleEditor->saveTMI(file, listBoxInstruments->getSelectedIndex());
-					break;
-
-				case FileTypes::FileTypeSampleWAV:
-					commitListBoxChanges();
-					res = moduleEditor->saveSample(file, listBoxInstruments->getSelectedIndex(),
-												   listBoxSamples->getSelectedIndex(), ModuleEditor::SampleFormatTypeWAV);
-					break;
-
-				case FileTypes::FileTypeSampleIFF:
-					commitListBoxChanges();
-					res = moduleEditor->saveSample(file, listBoxInstruments->getSelectedIndex(),
-												   listBoxSamples->getSelectedIndex(), ModuleEditor::SampleFormatTypeIFF);
-					break;
-			}
-
-			if (res && fileSystemChangedListener)
-			{
-				PPEvent event(eFileSystemChanged);
-				fileSystemChangedListener->handleEvent(reinterpret_cast<PPObject*>(this), &event);
-			}
-
-			signalWaitState(false);
-			screen->paint();
-			updateWindowTitle(moduleEditor->getModuleFileName());
+			res = getPatternEditor()->saveExtendedTrack(file);
+			break;
 		}
 
+		case FileTypes::FileTypePatternXP:
+		{
+			res = getPatternEditor()->saveExtendedPattern(file);
+			break;
+		}
+
+		case FileTypes::FileTypeInstrumentXI:
+			commitListBoxChanges();
+			res = moduleEditor->saveInstrument(file, listBoxInstruments->getSelectedIndex());
+			break;
+
+		case FileTypes::FileTypeInstrumentTMI:
+			res = moduleEditor->saveTMI(file, listBoxInstruments->getSelectedIndex());
+			break;
+
+		case FileTypes::FileTypeSampleWAV:
+			commitListBoxChanges();
+			res = moduleEditor->saveSample(file, listBoxInstruments->getSelectedIndex(),
+										   listBoxSamples->getSelectedIndex(), ModuleEditor::SampleFormatTypeWAV);
+			break;
+
+		case FileTypes::FileTypeSampleIFF:
+			commitListBoxChanges();
+			res = moduleEditor->saveSample(file, listBoxInstruments->getSelectedIndex(),
+										   listBoxSamples->getSelectedIndex(), ModuleEditor::SampleFormatTypeIFF);
+			break;
 	}
+
+	if (!res && XMFile::exists(file) && MEDSongList(file).multiple())
+		loadingParameters.lastError="Linked MED. Choose another filename.";
+
+	if (res && fileSystemChangedListener)
+	{
+		PPEvent event(eFileSystemChanged);
+		fileSystemChangedListener->handleEvent(reinterpret_cast<PPObject*>(this), &event);
+	}
+
+	signalWaitState(false);
+	screen->paint();
+	updateWindowTitle(moduleEditor->getModuleFileName());
 
 	if (!res)
 		showMessageBox(MESSAGEBOX_UNIVERSAL, loadingParameters.lastError, MessageBox_OK);
-
-	delete savePanel;
-	savePanel = NULL;
-	fileSystemChangedListener = NULL;
 
 	return res;
 }
@@ -3094,7 +3259,8 @@ bool Tracker::saveCurrentModuleAsSelectedType()
 
 	loadingParameters.lastError = "Error while saving.\nFile might be write protected.";
 
-	pp_int32 res = moduleEditor->saveSong(moduleEditor->getModuleFileNameFull(), moduleEditor->getSaveType());
+	pp_int32 res = moduleEditor->saveSong(moduleEditor->getModuleFileNameFull(), moduleEditor->getSaveType(),
+	                                      !medLayout || medOptions.includeInfo,medLayout && medOptions.removePaths);
 	signalWaitState(false);
 
 	if (!res)
@@ -3113,16 +3279,11 @@ void Tracker::saveType(FileTypes eType)
 	if (useClassicBrowser)
 	{
 		prepareLoadSaveUI();
-
-		sectionDiskMenu->selectSaveType(eType);
-
-		if (eType == FileTypes::FileTypeSongWAV)
-			sectionDiskMenu->setModuleTypeAdjust(false);
-
+	
 		eventKeyDownBinding_InvokeSectionDiskMenu();
 
-		if (eType == FileTypes::FileTypeSongWAV)
-			sectionDiskMenu->setModuleTypeAdjust(true);
+		sectionDiskMenu->setModuleTypeAdjust(true);
+		sectionDiskMenu->switchState( SectionDiskMenu::BrowseModules );
 
 		finishLoadSaveUI();
 	}
@@ -3159,7 +3320,10 @@ void Tracker::save()
 				return;
 			}
 		}
-		saveCurrentModuleAsSelectedType();
+		if (moduleEditor->getSaveType()==ModuleEditor::ModSaveTypeMED && moduleEditor->hasMEDCollection())
+			saveAs();
+		else
+			saveCurrentModuleAsSelectedType();
 	}
 }
 
@@ -3173,6 +3337,10 @@ void Tracker::saveAs()
 
 		case ModuleEditor::ModSaveTypeXM:
 			saveType(FileTypes::FileTypeSongXM);
+			break;
+
+		case ModuleEditor::ModSaveTypeMED:
+			saveType(FileTypes::FileTypeSongMED);
 			break;
 
 		case ModuleEditor::ModSaveTypeTMM:
@@ -3227,10 +3395,12 @@ void Tracker::buildMODSaveErrorWarning(pp_int32 error)
 									 "* Only notes between C-3 and B-5   \n"\
 									 "* Volume column is not used        \n"\
 									 "* Only effects between 0 and F     \n\nSave anyway?"};
-
-	if (dialog)
+	
+	if (dialog){
 		delete dialog;
-
+		dialog = NULL;
+	}
+	
 	if (responder)
 		delete responder;
 
@@ -3285,10 +3455,10 @@ void Tracker::updateDisplayPalette()
 		palette[i].set(0, 0, 0);
 
 	// Fallback color to indicate missing color
-	palette[c++].r = 0xff;
+	palette[c++].set(0x00, 0x00, 0x00);
 
 	// Black & White
-	palette[c++].set(0x00, 0x00, 0x00);
+	//palette[c++].set(0x00, 0x00, 0x00);
 	palette[c++].set(0xff, 0xff, 0xff);
 
 	// Transfer global color configuration into palette
@@ -3297,114 +3467,195 @@ void Tracker::updateDisplayPalette()
 		palette[c++] = GlobalColorConfig::getInstance()->getColor(colorIndex);
 	}
 
-	// Transfer PPUI configuration into palette
-	for(i = 0; i < PPUIConfig::ColorLast; i++) {
-		PPUIConfig::PPUIColors colorIndex = (PPUIConfig::PPUIColors) i;
-		palette[c++] = PPUIConfig::getInstance()->getColor(colorIndex);
+	if(displayDevice->getPaletteBitDepth() != 4) {
+		// Transfer PPUI configuration into palette
+		for(i = 0; i < PPUIConfig::ColorLast; i++) {
+			PPUIConfig::PPUIColors colorIndex = (PPUIConfig::PPUIColors) i;
+			palette[c++] = PPUIConfig::getInstance()->getColor(colorIndex);
+		}
+
+		// PatternEditorControl Channel Context Menu background
+		col = TrackerConfig::colorThemeMain;
+		col.scaleFixed(32768); col.invert(); palette[c++] = col;
+		col = TrackerConfig::colorThemeMain;
+		col.scaleFixed(87163); palette[c++] = col;
+
+		col = TrackerConfig::colorPatternEditorCursorLine;
+		col.scaleFixed(87163); palette[c++] = col;
+		col = TrackerConfig::colorPatternEditorCursorLine;
+		col.scaleFixed(32768); palette[c++] = col;
+		col = TrackerConfig::colorPatternEditorCursor;
+		col.scaleFixed(87163); palette[c++] = col;
+		col = TrackerConfig::colorPatternEditorCursor;
+		col.scaleFixed(32768); palette[c++] = col;
+
+		col = TrackerConfig::colorPatternEditorNote;
+		col.scaleFixed(32768); palette[c++] = col;
+		col = TrackerConfig::colorPatternEditorInstrument;
+		col.scaleFixed(32768); palette[c++] = col;
+		col = TrackerConfig::colorPatternEditorVolume;
+		col.scaleFixed(32768); palette[c++] = col;
+		col = TrackerConfig::colorPatternEditorEffect;
+		col.scaleFixed(32768); palette[c++] = col;
+		col = TrackerConfig::colorPatternEditorOperand;
+		col.scaleFixed(32768); palette[c++] = col;
+
+		// Button
+		col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorDefaultButton);
+		col.scaleFixed(87163); palette[c++] = col;
+		col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorDefaultButton);
+		col.scaleFixed(20000); palette[c++] = col;
+		col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorDefaultButton);
+		col.scaleFixed(32768); palette[c++] = col;
+		col.scaleFixed(32768); palette[c++] = col;
+		col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorScrollBarBackground);
+		col.scaleFixed(87163); palette[c++] = col;
+		col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorScrollBarBackground);
+		col.scaleFixed(20000); palette[c++] = col;
+		col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorScrollBarBackground);
+		col.scaleFixed(32768); palette[c++] = col;
+		col.scaleFixed(32768); palette[c++] = col;
+		col =  TrackerConfig::colorThemeMain;
+		col.scaleFixed(87163); palette[c++] = col;
+		col =  TrackerConfig::colorThemeMain;
+		col.scaleFixed(20000); palette[c++] = col;
+		col =  TrackerConfig::colorThemeMain;
+		col.scaleFixed(32768); palette[c++] = col;
+		col.scaleFixed(32768); palette[c++] = col;
+		col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorListBoxBackground);
+		col.scaleFixed(87163); palette[c++] = col;
+		col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorListBoxBackground);
+		col.scaleFixed(20000); palette[c++] = col;
+		col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorListBoxBackground);
+		col.scaleFixed(32768); palette[c++] = col;
+		col.scaleFixed(32768); palette[c++] = col;
+
+		// Radio group
+		col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorRadioGroupButton);
+		col.scaleFixed(40000); palette[c++] = col;
+		col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorRadioGroupButton);
+		col.scale(1.25f); palette[c++] = col;
+		col.scaleFixed(40000); palette[c++] = col;
+		col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorRadioGroupButton);
+		col.scale(0.75f); palette[c++] = col;
+		col.scaleFixed(40000); palette[c++] = col;
+		col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorRadioGroupButton);
+		col.scale(0.125f); palette[c++] = col;
+		col.scaleFixed(40000); palette[c++] = col;
+		col = TrackerConfig::colorThemeMain;
+		col.scaleFixed(40000); palette[c++] = col;
+		col = TrackerConfig::colorThemeMain;
+		col.scale(1.25f); palette[c++] = col;
+		col.scaleFixed(40000); palette[c++] = col;
+		col = TrackerConfig::colorThemeMain;
+		col.scale(0.75f); palette[c++] = col;
+		col.scaleFixed(40000); palette[c++] = col;
+		col = TrackerConfig::colorThemeMain;
+		col.scale(0.125f); palette[c++] = col;
+		col.scaleFixed(40000); palette[c++] = col;
+		col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText);
+		col.scaleFixed(40000); palette[c++] = col;
+
+		// Slider
+		col = PPColor(64, 64, 64); palette[c++] = col;
+		col.scaleFixed(87163); palette[c++] = col;
+		col = PPColor(64, 64, 64);
+		col.scaleFixed(20000); palette[c++] = col;
+		col = PPColor(64, 64, 64);
+		col.scaleFixed(32768); palette[c++] = col;
+
+		// Disable buttopn
+		col = TrackerConfig::colorThemeMain;
+		col2 = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText);
+		palette[c++] = PPColor((col.r + col2.r) >> 1, (col.g + col2.g) >> 1,(col.b + col2.b) >> 1);
+
+		// Message box container
+		col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorMessageBoxContainer);
+		col.scaleFixed(32768); palette[c++] = col;
+		col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorMessageBoxContainer);
+		col.scaleFixed(87163); palette[c++] = col;
+		col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorMessageBoxContainer);
+		col.scaleFixed(131072); palette[c++] = col;
+	} else {
+		palette[c++] = PPColor(0x70, 0x70, 0x70);
+		palette[c++] = PPColor(0x60, 0x60, 0x60);
+		palette[c++] = PPColor(0x00, 0x00, 0x10);
+
+		// For 4-bit mode remove color-reduced duplicates from palette
+		PPColor mergedPalette[256];
+		int mergedColors = 0;
+
+		for(i = 0; i < 256; i++) {
+			bool found = false;
+
+			for(int j = 0; j < mergedColors; j++) {
+				if(mergedPalette[j].getRGB444() == palette[i].getRGB444()) {
+					found = true;
+					break;
+				}
+			}
+
+			if(!found) {
+				mergedPalette[mergedColors] = palette[i];
+				mergedPalette[mergedColors].reduceToRGB444();
+				mergedColors++;
+			}
+		}
+
+		for(i = 0; i < mergedColors; i++) {
+			palette[i] = mergedPalette[i];
+			//printf("%03d: %08x\n", i, palette[i].getRGB888());
+		}
+		//printf("Merged: %d\n", mergedColors);
 	}
 
-	// PatternEditorControl Channel Context Menu background
-	col = TrackerConfig::colorThemeMain;
-	col.scaleFixed(32768); col.invert(); palette[c++] = col;
-	col = TrackerConfig::colorThemeMain;
-	col.scaleFixed(87163); palette[c++] = col;
-
-	col = TrackerConfig::colorPatternEditorCursorLine;
-	col.scaleFixed(87163); palette[c++] = col;
-	col = TrackerConfig::colorPatternEditorCursorLine;
-	col.scaleFixed(32768); palette[c++] = col;
-	col = TrackerConfig::colorPatternEditorCursor;
-	col.scaleFixed(87163); palette[c++] = col;
-	col = TrackerConfig::colorPatternEditorCursor;
-	col.scaleFixed(32768); palette[c++] = col;
-
-	col = TrackerConfig::colorPatternEditorNote;
-	col.scaleFixed(32768); palette[c++] = col;
-	col = TrackerConfig::colorPatternEditorInstrument;
-	col.scaleFixed(32768); palette[c++] = col;
-	col = TrackerConfig::colorPatternEditorVolume;
-	col.scaleFixed(32768); palette[c++] = col;
-	col = TrackerConfig::colorPatternEditorEffect;
-	col.scaleFixed(32768); palette[c++] = col;
-	col = TrackerConfig::colorPatternEditorOperand;
-	col.scaleFixed(32768); palette[c++] = col;
-
-	// Button
-	col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorDefaultButton);
-	col.scaleFixed(87163); palette[c++] = col;
-	col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorDefaultButton);
-	col.scaleFixed(20000); palette[c++] = col;
-	col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorDefaultButton);
-	col.scaleFixed(32768); palette[c++] = col;
-	col.scaleFixed(32768); palette[c++] = col;
-	col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorScrollBarBackground);
-	col.scaleFixed(87163); palette[c++] = col;
-	col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorScrollBarBackground);
-	col.scaleFixed(20000); palette[c++] = col;
-	col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorScrollBarBackground);
-	col.scaleFixed(32768); palette[c++] = col;
-	col.scaleFixed(32768); palette[c++] = col;
-	col =  TrackerConfig::colorThemeMain;
-	col.scaleFixed(87163); palette[c++] = col;
-	col =  TrackerConfig::colorThemeMain;
-	col.scaleFixed(20000); palette[c++] = col;
-	col =  TrackerConfig::colorThemeMain;
-	col.scaleFixed(32768); palette[c++] = col;
-	col.scaleFixed(32768); palette[c++] = col;
-	col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorListBoxBackground);
-	col.scaleFixed(87163); palette[c++] = col;
-	col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorListBoxBackground);
-	col.scaleFixed(20000); palette[c++] = col;
-	col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorListBoxBackground);
-	col.scaleFixed(32768); palette[c++] = col;
-	col.scaleFixed(32768); palette[c++] = col;
-
-	// Radio group
-	col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorRadioGroupButton);
-	col.scaleFixed(40000); palette[c++] = col;
-	col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorRadioGroupButton);
-	col.scale(1.25f); palette[c++] = col;
-	col.scaleFixed(40000); palette[c++] = col;
-	col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorRadioGroupButton);
-	col.scale(0.75f); palette[c++] = col;
-	col.scaleFixed(40000); palette[c++] = col;
-	col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorRadioGroupButton);
-	col.scale(0.125f); palette[c++] = col;
-	col.scaleFixed(40000); palette[c++] = col;
-	col = TrackerConfig::colorThemeMain;
-	col.scaleFixed(40000); palette[c++] = col;
-	col = TrackerConfig::colorThemeMain;
-	col.scale(1.25f); palette[c++] = col;
-	col.scaleFixed(40000); palette[c++] = col;
-	col = TrackerConfig::colorThemeMain;
-	col.scale(0.75f); palette[c++] = col;
-	col.scaleFixed(40000); palette[c++] = col;
-	col = TrackerConfig::colorThemeMain;
-	col.scale(0.125f); palette[c++] = col;
-	col.scaleFixed(40000); palette[c++] = col;
-	col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText);
-	col.scaleFixed(40000); palette[c++] = col;
-
-	// Slider
-	col = PPColor(64, 64, 64); palette[c++] = col;
-	col.scaleFixed(87163); palette[c++] = col;
-	col = PPColor(64, 64, 64);
-	col.scaleFixed(20000); palette[c++] = col;
-	col = PPColor(64, 64, 64);
-	col.scaleFixed(32768); palette[c++] = col;
-
-	// Disable buttopn
-	col = TrackerConfig::colorThemeMain;
-	col2 = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText);
-	palette[c++] = PPColor((col.r + col2.r) >> 1, (col.g + col2.g) >> 1,(col.b + col2.b) >> 1);
-
-	// Message box container
-	col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorMessageBoxContainer);
-	col.scaleFixed(32768); palette[c++] = col;
-	col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorMessageBoxContainer);
-	col.scaleFixed(87163); palette[c++] = col;
-	col = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorMessageBoxContainer);
-	col.scaleFixed(131072); palette[c++] = col;
-
 	displayDevice->setPalette(palette);
+}
+
+void Tracker::backtraceInstrument(pp_uint8 channelIncrement, bool currentPosOnly ){
+	PatternEditor *p = getPatternEditor();
+	if( !p->getInstrumentBackTrace() ) return;
+	// when switching channels: visually auto-switch instrument
+	// (=less misstakes during liveperformance / ASCIISTEP16 stepsequencer mode)                
+	PatternTools patternTools;
+	PatternEditorTools::Position cursor = p->getCursor();
+	pp_int8 chan = cursor.channel + channelIncrement;
+	pp_int32 ins  = -1;
+
+    // check current position	
+	patternTools.setPosition( p->getPattern(), chan, cursor.row);
+	if ( patternTools.getNote() != 0 ){ ins = patternTools.getInstrument();	}
+
+	// backtrace last instrument on pattern-channel
+	if( ins < 1 && !currentPosOnly ){
+		for (pp_int32 i = cursor.row; i >= 0; i--)
+		{
+			patternTools.setPosition( p->getPattern(), chan, i);
+			pp_int32 lastIns = patternTools.getInstrument();	
+			if ( patternTools.getNote() != 0 && lastIns > 0){
+				ins = lastIns;
+				break;
+			}
+		}
+	}
+
+	// find future note if backtrace wasn't possible
+	if( ins < 1 && !currentPosOnly ){
+		for (pp_int32 i = cursor.row; i < p->getNumRows(); i++)
+		{
+			patternTools.setPosition( p->getPattern(), chan, i);
+			pp_int32 lastIns = patternTools.getInstrument();	
+			if ( patternTools.getNote() != 0 && lastIns > 0){
+				ins = lastIns;
+				break;
+			}
+		}
+	}
+
+	if( ins < 1 ) return;
+	getPatternEditor()->setCurrentInstrument(ins);
+	moduleEditor->setCurrentInstrumentIndex(ins-1);
+	listBoxInstruments->setSelectedIndex(ins-1);
+	updateInstrumentsListBox(true);
+	updateSampleEditor(true);
 }
