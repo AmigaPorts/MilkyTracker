@@ -563,8 +563,9 @@ or `MilkyTracker MUI MEDKEYS` on 68k. On PPC add `-medkeys` to `-mui`
 or `-octamed`. PPUI has a separate [edit mode](#octamed-controls-in-desktop-ppui).
 
 In the desktop pattern editor, use **Ctrl** on Linux or **left Command**
-on macOS for the Amiga letter shortcuts below. These work with OctaMED
-shortcuts in either layout. **Cut and copy take the entire track** from
+on macOS for the Amiga letter shortcuts below. With OctaMED shortcuts
+enabled, the INSTR field keys require the classic layout. The other letter
+shortcuts work in either layout. **Cut and copy take the entire track** from
 row zero, even when the cursor is partway down the pattern. Add Shift
 for the whole block. The keyboard, PTKEY and BLOCK buttons share one
 clipboard across layout changes. You can copy during playback. Stop
@@ -585,6 +586,9 @@ before cutting or pasting.
 | Backspace, Shift-Backspace | Shift the current track up or down one row from the cursor. The cursor stays in place |
 | Alt-Backspace, Shift-Alt-Backspace | Delete or insert a track at the cursor |
 | Tab | Toggle the current row highlight in the classic layout |
+| Amiga-I | Open INSTR and focus the current instrument name. Return commits the edit |
+| Shift-Amiga-I | Clear the name immediately and focus it for typing. The sample and loop settings stay intact |
+| Amiga-R | Focus REP (loop start) while INSTR is open. Shift-Amiga-R does the same |
 | Amiga-F, Shift-Amiga-F | Toggle the filter or write its current state to the pattern |
 | Amiga-X/C/V, add Shift for a block | Cut, copy or paste a track or block |
 | Amiga-T, Shift-Amiga-T | Create a tone slide or pitch slide in edit mode |

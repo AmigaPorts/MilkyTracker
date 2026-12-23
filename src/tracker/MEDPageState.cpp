@@ -750,7 +750,7 @@ bool MEDPageState::handles(Action a,bool classic,bool shortcuts)
 {
 	return a==SampleFilter || a==WriteFilter || (a>=RangeTrack0 && a<=ChordReset) || a==ToggleChord ||
 		(a>=AffectSong && a<=CancelNotePick) || (a>=VolumeTrack0 && a<=MasterUp10) ||
-		(a>=InstrumentName && a<=LevelUp) || (a>=SwapTrack && a<=JoinBlock) ||
+		a==ClearInstrumentName || (a>=InstrumentName && a<=LevelUp) || (a>=SwapTrack && a<=JoinBlock) ||
 		(a>=Width4 && a<=Width16) || ((classic || shortcuts) && a>=CutTrack && a<=PasteBlock) ||
 		(classic && (a==Expand || a==Shrink));
 }
@@ -758,6 +758,11 @@ bool MEDPageState::handles(Action a,bool classic,bool shortcuts)
 MEDPageState::Result MEDPageState::execute(ModuleEditor &doc,PlayerController &player,Action a,
                                           int value,bool entry,const char *text,bool approved)
 {
+	if (a==ClearInstrumentName) {
+		trans.picking=0;
+		a=InstrumentName;
+		text="";
+	}
 	Command cmd={*this,&doc,&player,value,entry,text,approved,{}};
 	if (a==ToggleChord) a=ChordMode;
 	if (a==SampleFilter || a==WriteFilter) cmd.filterCommand(a);

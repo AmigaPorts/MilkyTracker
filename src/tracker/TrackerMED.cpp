@@ -447,7 +447,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 			tracker.screen->paintControl(page()->container);
 			return;
 		}
-		if (action==InstrumentName) tracker.updateInstrumentsListBox(false);
+		if (action==InstrumentName || action==ClearInstrumentName) tracker.updateInstrumentsListBox(false);
 		if (action>=AppendBlock && action<=JoinBlock) {
 			const int target=doc.getCurrentPatternIndex();
 			tracker.updateOrderlist(false);
@@ -626,6 +626,15 @@ public:
 		}
 		tracker.listBoxOrderList->setSelectedIndex(doc.getCurrentOrderIndex());
 		update();
+		return true;
+	}
+	bool instrumentKey(Action action)
+	{
+		if (!requestInstrumentEntry(action)) return true;
+		open(InstrumentPage);
+		if (!shows(InstrumentPage) || !page()) return true;
+		if (action==ClearInstrumentName) run(action,0);
+		focusInstrumentEntry(*page());
 		return true;
 	}
 	bool editKey(Action action)
@@ -1345,6 +1354,7 @@ bool Tracker::medAction(Action action,int value)
 	auto pos=edit.getCursor();
 	auto *grid=getPatternEditorControl();
 	const bool stopped=!playerController->isPlaying();
+	if (medLayout && medPanel && MEDNavigation::instrumentShortcut(action)) return medPanel->instrumentKey(action);
 	if (medLayout && medPanel && (medPanel->octaveCommand(action) || medPanel->sequenceCommand(action,value))) return true;
 	if (medLayout && medPanel && editMode==EditModeOctaMED4 && grid->isVisible() &&
 	    (action==FieldLeft || action==FieldRight || action==CursorLeft || action==CursorRight ||

@@ -166,6 +166,13 @@ while a dialog is open. Linux tests checked both meter banks with
 a single trigger decays to silence. The [pixel tests](../tests/PPUIPlay.cpp)
 check the last lit pixel of the gradient, instrument and pitch bars.
 
+**Instrument shortcuts** use [shared navigation](../src/tracker/MEDNavigation.h)
+in the OctaMED layout. Amiga-I opens INSTR for renaming. Adding Shift
+clears the name immediately. Amiga-R selects REP when INSTR is open.
+Linux PPUI and native MUI on an emulated 68040 both passed the Fairlight
+rename and focus checks. PPUI also verified that clearing the name
+preserves the sample data and length.
+
 **Keyboard and BLOCK clipboard** share one buffer across PPUI layouts.
 Linux PPUI and native MUI in 68040 FS-UAE both passed keyboard-to-button
 and button-to-keyboard transfers, whole-block cut and paste, and filter

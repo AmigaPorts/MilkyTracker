@@ -44,6 +44,7 @@
 #include "MEDMappedCell.h"
 #include "MEDShortcuts.h"
 #include "PPUIMEDKeys.h"
+#include "MEDNavigation.h"
 #include "PatternTools.h"
 #include "TrackerConfig.h"
 
@@ -211,7 +212,18 @@ void Tracker::processShortcuts(PPEvent* event)
 		event->cancel();
 		return;
 	}
-	if (editingMEDField()) return;
+	if (editingMEDField()) {
+		// SDL can send the shortcut's printable character after the key
+		// has already put the caret in the field. Ignore it until key-up.
+		if (!forwardingMidi && medCommandHeld!=0x7f && event->getDataSize() &&
+		    (event->getID()==eKeyChar || event->getID()==eKeyDown)) {
+			const auto key=event->getDataSize()==1 ? *static_cast<const pp_uint8 *>(event->getDataPtr())
+				: *static_cast<const pp_uint16 *>(event->getDataPtr());
+			if (medTypingKey(key>='a' && key<='z' ? key-'a'+'A' : key,scan)==medCommandHeld)
+				event->cancel();
+		}
+		return;
+	}
 	if (scan<256 && event->getID()==eKeyDown &&
 	    (mapHeld[scan] || ((moduleEditor->inputMap.active || (medLayout && mapChord)) && !::getKeyModifier()))) {
 		const int pitch=getPatternEditorControl()->ScanCodeToNote(scan);
@@ -1017,13 +1029,12 @@ bool Tracker::processMEDShortcut(PPEvent *event)
 	const auto letter=medTypingKey(key,scan);
 	if (!(mod&KeyModifierCTRL)) medCommandHeld=0x7f;
 	if (medCommandHeld!=0x7f && medCommandHeld==letter) return true;
-	if (getPatternEditorControl()->isVisible() && (medLayout || getPatternEditorControl()->gotFocus())) {
-		const auto command=medCommandKey(letter,mod);
-		if (command!=TrackerActions::None) {
-			// A repeated Cut would replace the buffer with an empty track.
-			medCommandHeld=letter;
-			return medAction(command);
-		}
+	const auto command=medCommandKey(letter,mod,medLayout);
+	if (command!=TrackerActions::None && (MEDNavigation::instrumentShortcut(command) ||
+	    (getPatternEditorControl()->isVisible() && (medLayout || getPatternEditorControl()->gotFocus())))) {
+		// A repeated Cut would replace the buffer with an empty track.
+		medCommandHeld=letter;
+		return medAction(command);
 	}
 	const unsigned raw=medRawKey(key,scan);
 	if (raw==0x7f || (key==VK_TAB && (!medLayout || mod || !getPatternEditorControl()->isVisible()))) return false;

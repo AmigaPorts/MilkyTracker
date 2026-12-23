@@ -63,6 +63,14 @@ public:
 	virtual void setValue(int id,int value,int maximum)=0;
 };
 
+// Put the keyboard cursor into an existing editable field.
+class TrackerUIEntries
+{
+public:
+	virtual ~TrackerUIEntries() {}
+	virtual void focusEntry(int id)=0;
+};
+
 // Silent operations on list controls. Scrolling must leave the selected
 // row alone. A selection of -1 clears it without activating a command.
 class TrackerUILists

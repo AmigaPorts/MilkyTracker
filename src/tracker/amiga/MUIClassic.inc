@@ -643,6 +643,11 @@ static bool classicEditing(ULONG focus)
 
 static Action classicAction(Action action,Action fileAction=None)
 {
+	if (ui.instrumentShortcut(action)) {
+		if (!ui.requestInstrumentEntry(action)) return None;
+		const Action pageAction=classicAction(InstrumentPage);
+		return action==ClearInstrumentName ? action : pageAction;
+	}
 	if (action>=ArmAll && action<=ConfirmMisc) return miscPanel.handle(action);
 	if (action==EchoDistance || action==EchoMinimum) return rangePanel.acknowledge(action);
 	if (action==SetPlayTranspose) input=transposePanel.amount();

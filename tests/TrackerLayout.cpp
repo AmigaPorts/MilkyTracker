@@ -212,6 +212,10 @@ static bool checkMEDSamplePage()
 static bool checkMEDNavigation()
 {
 	using namespace TrackerActions;
+	struct Entries : TrackerUIEntries {
+		int focused=None;
+		void focusEntry(int id) override { focused=id; }
+	} entries;
 	const Action bodies[]={PatternPage,NotationPage,SampleList,LiveSynthPage,SamplePage};
 	for (int top=PlayPage;top<=RangePage;++top) {
 		const auto panel=Action(top);
@@ -222,6 +226,20 @@ static bool checkMEDNavigation()
 			pages.navigate(body);
 			if (!pages.shows(panel) || !pages.shows(body) || pages.navigate(panel) ||
 			    pages.navigate(body) || pages.navigate(LoadInstrument)) return false;
+			for (auto key:{FocusInstrumentName,ClearInstrumentName,FocusLoopStart}) {
+				auto test=pages;
+				if (key==FocusLoopStart && panel!=InstrumentPage) {
+					if (test.requestInstrumentEntry(key)) return false;
+					continue;
+				}
+				if (!test.requestInstrumentEntry(key)) return false;
+				test.navigate(InstrumentPage);
+				test.focusInstrumentEntry(entries);
+				if (!test.shows(body) || entries.focused!=(key==FocusLoopStart ? LoopStart : InstrumentName)) return false;
+				entries.focused=None;
+				test.focusInstrumentEntry(entries);
+				if (entries.focused!=None) return false;
+			}
 			if (!pages.navigate(FilePage) || !pages.shows(FilePage) || pages.shows(panel) ||
 			    pages.shows(body) || pages.navigate(FilePage)) return false;
 			for (auto next:bodies) {

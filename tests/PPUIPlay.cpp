@@ -421,6 +421,15 @@ int main()
 			CHECK(MEDInstrumentView::pitchStep(false)==1 && MEDInstrumentView::pitchStep(true)==12);
 			CHECK(MEDInstrumentView::repeats(PitchDown) && MEDInstrumentView::repeats(LevelUp));
 			CHECK(!MEDInstrumentView::repeats(ClearInstrument));
+			TrackerUIEntries &entries=page;
+			entries.focusEntry(InstrumentName);
+			CHECK(page.editing() && screen.getFocusedControl()==page.find(InstrumentName));
+			next.update(page);
+			CHECK(page.editing() && !std::strcmp(field(InstrumentName),"sample one"));
+			entries.focusEntry(LoopStart);
+			CHECK(page.editing() && screen.getFocusedControl()==page.find(LoopStart));
+			screen.setFocus(nullptr);
+			CHECK(!page.editing());
 		}
 		if (i==VolumePage) {
 			MEDVolumeView volume={0,15,42,{}};
@@ -1072,6 +1081,11 @@ int main()
 	CHECK(medCommandKey(medTypingKey('T',0),KeyModifierCTRL)==RangeSlide1);
 	CHECK(medCommandKey(medTypingKey('T',0),KeyModifierCTRL|KeyModifierSHIFT)==RangeSlide2);
 	CHECK(medCommandKey(medTypingKey('P',0),KeyModifierCTRL)==Play);
+	CHECK(medCommandKey(medTypingKey('I',SC_I),KeyModifierCTRL,true)==FocusInstrumentName);
+	CHECK(medCommandKey(medTypingKey('I',0),KeyModifierCTRL|KeyModifierSHIFT,true)==ClearInstrumentName);
+	CHECK(medCommandKey(medTypingKey('R',SC_R),KeyModifierCTRL,true)==FocusLoopStart);
+	CHECK(medCommandKey(medTypingKey('I',SC_I),KeyModifierCTRL,false)==None);
+	CHECK(medCommandKey(medTypingKey('R',SC_R),KeyModifierCTRL,false)==None);
 	CHECK(medCommandKey(medTypingKey('A',0),KeyModifierCTRL)==None);
 	PPUIProTrackerKeys pt;
 	Action result=None;

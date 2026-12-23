@@ -4,6 +4,7 @@
 #include "MEDPlayLayout.h"
 #include "PPUIControlPanel.h"
 #include "Container.h"
+#include "Screen.h"
 #include "Button.h"
 #include "ListBox.h"
 #include <cstdio>
@@ -12,7 +13,7 @@
 
 // The screen owns the controls. Keep the entry list so an unfinished edit
 // survives refreshes from the player, even inside a nested panel.
-struct PPUIMEDPage : PPUIControlPanel {
+struct PPUIMEDPage : PPUIControlPanel, TrackerUIEntries {
 	PPControl *container;
 	TrackerActions::Action tools;
 	std::vector<PPListBox *> fields;
@@ -46,6 +47,16 @@ struct PPUIMEDPage : PPUIControlPanel {
 		PPUIControlPanel::create(item);
 		if (item.kind==Entry) fields.push_back(static_cast<PPListBox *>(find(item.id)));
 		if (item.kind==Panel && item.id!=PagePanel) buildMEDPageLayout(*this,item.id==FileToolGroup ? tools : Action(item.id));
+	}
+	void focusEntry(int id) override
+	{
+		auto *control=find(id);
+		for (auto *field:fields) if (field==control) {
+			screen->setFocus(field,false);
+			field->placeCursorAtStart();
+			screen->paintControl(field);
+			return;
+		}
 	}
 	bool editing() const
 	{

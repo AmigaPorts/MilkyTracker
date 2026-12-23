@@ -1,6 +1,6 @@
 // Native INSTR page. Each nested bevel has its own layout origin, so the
 // eight-pixel string gadgets keep their baseline even inside an inset.
-class InstrumentPanel : private TrackerUIUpdates
+class InstrumentPanel : private TrackerUIUpdates, private TrackerUIEntries
 {
 	Object *fields[SampleDecay-InstrumentName+1];
 	Object *number, *size, *level, *sliderLevel, *types[3];
@@ -71,6 +71,10 @@ public:
 
 	Action handle(Action a)
 	{
+		// MUI 3.8 can leave the acknowledged string active after Return.
+		// Hand subsequent raw keys back to the editor, even for invalid input.
+		if (a>=InstrumentName && a<=SampleDecay)
+			SetAttrs(window,MUIA_Window_ActiveObject,MUIV_Window_ActiveObject_None,TAG_DONE);
 		if (a>InstrumentName && a<=SampleDecay) {
 			const char *text=(const char *)value(fields[a-InstrumentName],MUIA_String_Contents);
 			char *end;
@@ -87,14 +91,21 @@ public:
 		const MEDInstrumentView current={v.ins,v.instrument,v.details};
 		const MEDInstrumentView last={old.ins,old.instrument,old.details};
 		current.update(*this,all ? nullptr : &last);
+		ui.focusInstrumentEntry(*this);
 	}
 
 private:
+	void focusEntry(int id) override
+	{
+		SetAttrs(window,MUIA_Window_ActiveObject,(ULONG)fields[id-InstrumentName],TAG_DONE);
+	}
 	void setLabel(int id,const char *label) override
 	{
-		if (id>=InstrumentName && id<=SampleDecay)
-			quiet(fields[id-InstrumentName],MUIA_String_Contents,(ULONG)label);
-		else textField(id==InstrumentNumber ? number : id==InstrumentLength ? size : level,label);
+		if (id>=InstrumentName && id<=SampleDecay) {
+			auto *field=fields[id-InstrumentName];
+			if (value(window,MUIA_Window_ActiveObject)!=(ULONG)field)
+				quiet(field,MUIA_String_Contents,(ULONG)label);
+		} else textField(id==InstrumentNumber ? number : id==InstrumentLength ? size : level,label);
 	}
 	void select(int id,bool on) override
 	{
