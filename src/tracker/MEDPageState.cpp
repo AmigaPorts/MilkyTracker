@@ -703,13 +703,17 @@ MEDPageState::Result MEDPageState::librarySave(ModuleEditor &doc,MEDPaths::Direc
 		base.erase(0,base.find_last_of(":/")+1);
 		if (action==ListAddName) {
 			if (!MEDPaths::validName(base)) return {nullptr,"Set an instrument name first."};
-			InstrumentView details=instrumentDetails(&doc);
-			if (details.repeat && details.repeat<=131071 && details.start<=131071) {
-				char loop[40];
-				snprintf(loop,sizeof(loop),"::%u/%u",details.start,details.repeat);
-				base+=loop;
+			// v4 hunk 26+$998 gives the MIDI route priority over a loop.
+			const auto route=i<63 ? doc.getModule()->header.med.midi[i] : MidiRoute{};
+			char suffix[32]={};
+			if (route.channel) {
+				snprintf(suffix,sizeof(suffix),"::M%u/%u",unsigned(route.channel),unsigned(route.preset));
+			} else {
+				const auto details=instrumentDetails(&doc);
+				if (details.repeat && details.repeat<=131071 && details.start<=131071)
+					snprintf(suffix,sizeof(suffix),"::%u/%u",details.start,details.repeat);
 			}
-			if (!dir->add(base)) return {nullptr,"Name already in list or invalid."};
+			if (!dir->add(base+suffix)) return {nullptr,"Name already in list or invalid."};
 			return {};
 		}
 		int slot=0;
@@ -740,6 +744,21 @@ const char *MEDPageState::libraryLoad(ModuleEditor &doc,Action action,const char
 {
 	const int i=doc.getCurrentInstrumentIndex(),s=doc.getCurrentSampleIndex();
 	if (i<0 || i>=doc.getNumInstruments()) return "Select an instrument first.";
+	// Hunk 13+$18c returns before file I/O for a MIDI instrument. Keep
+	// any PCM or live synth in this slot for hybrid playback.
+	if (!entry || !*entry) return "Select a library entry first.";
+	if (MEDPaths::isMidi(entry)) {
+		unsigned channel,preset;
+		if (i>=63) return "Select an instrument between 1 and 63 for MIDI.";
+		if (!MEDPaths::midi(entry,channel,preset)) return "Invalid MIDI channel or preset in MED_paths.";
+		auto route=doc.getModule()->header.med.midi[i];
+		route.channel=channel;
+		route.preset=preset;
+		if (!doc.setMidiRoute(i,route)) return "Could not set the MIDI route.";
+		doc.setInstrumentName(i,MEDPaths::leaf(entry).substr(0,ModuleEditor::MAX_INSTEXT).c_str(),
+		                      ModuleEditor::MAX_INSTEXT);
+		return nullptr;
+	}
 	PPSystemString path(name);
 	if (action==LoadInstrument) {
 		if (!doc.loadInstrument(path,i)) return "Could not load the XI instrument.";

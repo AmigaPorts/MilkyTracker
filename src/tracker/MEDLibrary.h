@@ -132,6 +132,10 @@ protected:
 				dir->names.erase(dir->names.begin()+index);
 				return None;
 			}
+			if (MEDPaths::isMidi(dir->names[index])) {
+				filename.clear();
+				return mode==ArmDelete ? None : LoadInstrument;
+			}
 			filename=dir->file(dir->names[index]);
 			if (filename.empty()) return None;
 			if (mode==ArmDelete) return ListDeleteFile;

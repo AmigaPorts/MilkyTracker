@@ -163,6 +163,12 @@ in hunk 17 specifies five names for fast scrolling. Linux PPUI and
 68040 MUI in FS-UAE both scrolled a 42-name list by one and five,
 stopped at the last 13 names and kept the list in place after NAME DEL.
 
+Both backends imported a MIDI entry without a sample file and saved it
+back as `Lead::M16/128`. Linux PPUI also saved and reopened a MED with
+that route and a 70,274-frame sample in the same slot. A malformed entry
+left the route unchanged. FILE DELETE ignored a file named Lead when
+the selected entry was a MIDI patch.
+
 Both backends use the [same octave rules](../src/tracker/MEDShortcuts.h) for samples
 and MIDI instruments. The tests compared native bitplanes with the
 PPUI framebuffer. They cover the toolbar

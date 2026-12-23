@@ -307,6 +307,14 @@ class Session : private MEDPageState
 		const bool sample=action==LoadSample || action==SaveSample;
 		const int i=editor->getCurrentInstrumentIndex(), s=editor->getCurrentSampleIndex();
 		if ((sample || instrument) && (i<0 || i>=editor->getNumInstruments())) return;
+#ifdef MILKY_MUI_OCTAMED
+		if (!save && (sample || instrument) && sampleListEntry()) {
+			const char *error=libraryLoad(*editor,action,fileName(action),sampleListEntry(),options.addPaths);
+			if (error) message(error);
+			else refreshLists(*editor);
+			return;
+		}
+#endif
 		if (sample && (s<0 || s>=editor->getNumSamples(i))) return;
 		if (action==SaveSample && !editor->getSampleEditor()->isEditableSample()) {
 			message("Select a non-empty sample.");
@@ -353,14 +361,6 @@ class Session : private MEDPageState
 				}
 			}
 		} else if (instrument || sample) {
-#ifdef MILKY_MUI_OCTAMED
-			if (!save && sampleListEntry()) {
-				const char *error=libraryLoad(*editor,action,name,sampleListEntry(),options.addPaths);
-				if (error) message(error);
-				else refreshLists(*editor);
-				return;
-			}
-#endif
 			if (instrument)
 				ok=save ? editor->saveInstrument(name,i) : editor->loadInstrument(name,i);
 			else if (save) {

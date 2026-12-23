@@ -26,10 +26,40 @@ class MEDPaths
 		}
 		return true;
 	}
+	static bool number(const std::string &text,size_t &pos,unsigned maxValue,unsigned &out)
+	{
+		const size_t first=pos;
+		out=0;
+		while (pos<text.size() && text[pos]>='0' && text[pos]<='9') {
+			out=out*10+unsigned(text[pos++]-'0');
+			if (out>maxValue) return false;
+		}
+		return pos!=first;
+	}
 public:
 	static std::string leaf(const std::string &entry)
 	{
 		return entry.substr(0,entry.find("::"));
+	}
+	// Hunk 26+$e22 accepts M or m. Recognise the marker even on
+	// malformed routes so they never fall through to a disk operation.
+	static bool isMidi(const std::string &entry)
+	{
+		const size_t pos=entry.find("::");
+		return pos!=std::string::npos && pos+2<entry.size() &&
+		       (entry[pos+2]=='M' || entry[pos+2]=='m');
+	}
+	static bool midi(const std::string &entry,unsigned &channel,unsigned &preset)
+	{
+		if (!isMidi(entry)) return false;
+		size_t pos=entry.find("::")+3;
+		unsigned ch,program=0;
+		if (!number(entry,pos,16,ch) || !ch) return false;
+		if (pos<entry.size() && (entry[pos++]!='/' || !number(entry,pos,128,program))) return false;
+		if (pos!=entry.size()) return false;
+		channel=ch;
+		preset=program;
+		return true;
 	}
 	// V4 stores two decimal byte counts, converted to Paula words on
 	// import. Only apply a loop when it fits the newly loaded sample.
@@ -38,19 +68,14 @@ public:
 		size_t pos=entry.find("::");
 		if (pos==std::string::npos) return false;
 		pos+=2;
-		unsigned values[2]={};
-		for (int i=0;i<2;++i) {
-			if (pos==entry.size() || entry[pos]<'0' || entry[pos]>'9') return false;
-			while (pos<entry.size() && entry[pos]>='0' && entry[pos]<='9') {
-				values[i]=values[i]*10+unsigned(entry[pos++]-'0');
-				if (values[i]>131071) return false;
-			}
-			values[i]&=~1u;
-			if (!i && (pos==entry.size() || entry[pos++]!='/')) return false;
-		}
-		if (pos!=entry.size() || values[1]<2 || values[0]+values[1]>frames) return false;
-		start=values[0];
-		length=values[1];
+		unsigned offset,count;
+		if (!number(entry,pos,131071,offset) || pos==entry.size() || entry[pos++]!='/' ||
+		    !number(entry,pos,131071,count) || pos!=entry.size()) return false;
+		offset&=~1u;
+		count&=~1u;
+		if (count<2 || offset+count>frames) return false;
+		start=offset;
+		length=count;
 		return true;
 	}
 	static bool validName(const std::string &entry)

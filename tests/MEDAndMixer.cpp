@@ -3500,6 +3500,14 @@ static void checkMEDPaths()
 	CHECK(paths.dirs.size()==2);
 	CHECK(paths.dirs[0].file(paths.dirs[0].names[1])=="Work:Sounds/Bass");
 	CHECK(paths.dirs[1].file("Tom")=="RAM:Tom");
+	unsigned channel=0,preset=0;
+	CHECK(MEDPaths::midi(paths.dirs[0].names[1],channel,preset) && channel==1 && preset==11);
+	CHECK(MEDPaths::midi("Brass::m16/128",channel,preset) && channel==16 && preset==128);
+	CHECK(MEDPaths::midi("Keys::M8",channel,preset) && channel==8 && preset==0);
+	CHECK(MEDPaths::midi("Lead::M12/0",channel,preset) && channel==12 && preset==0);
+	for (const char *bad:{"Plain","Loop::2/80","A::M","B::M/2","C::M17/1","D::m0/1",
+	                      "E::M1/129","F::m1/","G::M1/0x20","H::M4294967297/2","I::M1/2/3"})
+		CHECK(!MEDPaths::midi(bad,channel,preset) && channel==12 && preset==0);
 	unsigned start=0,repeat=0;
 	CHECK(MEDPaths::loop(paths.dirs[0].names[0],82,start,repeat) && start==2 && repeat==80);
 	CHECK(MEDPaths::loop("Odd::3/81",82,start,repeat) && start==2 && repeat==80);
@@ -3545,6 +3553,16 @@ static void checkMEDPaths()
 	CHECK(library.choose(SelectName,0)==LoadSample);
 	CHECK(library.choose(ForgetName,0)==None && library.choose(SelectName,0)==None);
 	CHECK(dir->names.size()==1 && dir->names.front()=="Hat.XI");
+	CHECK(dir->add("Lead::M2/11") && dir->add("Bad::m1/200"));
+	CHECK(library.choose(SelectName,1)==LoadInstrument && !*library.path());
+	CHECK(!strcmp(library.entry(),"Lead::M2/11"));
+	for (int i=1;i<=2;++i) {
+		CHECK(library.choose(ArmDelete,0)==None);
+		CHECK(library.choose(SelectName,i)==None && !*library.path());
+	}
+	CHECK(dir->names.size()==3);
+	CHECK(library.choose(ForgetName,0)==None && library.choose(SelectName,1)==None);
+	CHECK(dir->names.size()==2 && dir->names.back()=="Bad::m1/200");
 	CHECK(library.paths.addDirectory("RAM:"));
 	CHECK(library.choose(SelectDir,1)==None && library.current()->path=="RAM:");
 	CHECK(library.choose(ForgetDir,0)==None && library.choose(SelectDir,0)==None);

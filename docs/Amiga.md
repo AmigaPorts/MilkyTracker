@@ -383,9 +383,16 @@ to jump to the top/bottom. Scrolling leaves the current instrument alone.
 * SLIST reads `MED_paths` from the current directory, falling back to
   `S:MED_paths` on Amiga or the tracker configuration directory on desktop.
   Save edits with >CD or with >S: on Amiga and >CFG on desktop. A sample entry
-  can include `::start/length` in bytes for a forward loop. MIDI suffixes
-  are preserved in the index. Loading a sample from the index does not
-  assign its MIDI route.
+  can include `::start/length` in bytes for a forward loop.
+* Select a MIDI entry such as `Lead::M2/11` to name the current instrument
+  Lead and set its MIDI output to channel 2, preset 11. Use channels 1–16
+  and presets 1–128. Preset 0 leaves the device's current patch alone.
+  An empty slot becomes a MIDI instrument. An existing sample or synth
+  stays in the slot for hybrid playback. The input channel is unchanged.
+* NAME ADD writes the MIDI suffix when an output channel is set, even
+  when the sample also loops. The index stores one suffix per entry.
+  MIDI entries need no file. Use NAME DEL to remove them from the index.
+  FILE DELETE ignores them.
 
 | Classic control | Action |
 | --- | --- |
