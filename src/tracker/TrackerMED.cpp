@@ -24,7 +24,6 @@
 #include "TrackerSettingsDatabase.h"
 #include "PPSystem.h"
 #include "Tools.h"
-#include "MEDMappedCell.h"
 #include "PPUIMEDPage.h"
 #include "PPUIMEDScore.h"
 #include "PPUIMEDSynth.h"
@@ -648,7 +647,7 @@ public:
 		auto &edit=*tracker.moduleEditor->getPatternEditor();
 		if (advance.toggle(action)) { update(true); return true; }
 		if (action==SpaceDelete) advance.spaceDelete=!advance.spaceDelete;
-		else if (action==LevelDown || action==LevelUp) { run(action,0); return true; }
+		else if (MEDPageState::handles(action)) { run(action,0); return true; }
 		else if (action==HoldNote || action==HoldChord || (action>=WriteKey0 && action<=WriteKey9) ||
 		         (action>=FieldDigit0 && action<=FieldAlt15)) {
 			auto *grid=tracker.getPatternEditorControl();
@@ -1269,7 +1268,8 @@ public:
 Action Tracker::medPad(unsigned raw) const
 {
 	if (!medPanel || !medLayout) return MEDKeys::keypad(raw,false,true);
-	if (raw==0x40) return medPanel->advance.spaceDelete && !playerController->isPlaying() ? EraseNote : None;
+	if (raw==0x40) return MEDKeys::spaceKey(medPanel->advance.spaceDelete,playerController->isPlaying(),
+	                                      patternEditorControl->getCursorPosInner());
 	return MEDKeys::keypad(raw,medPanel->advance.instrumentPad,medPanel->advance.map2);
 }
 
@@ -1366,10 +1366,23 @@ bool Tracker::medAction(Action action,int value)
 		if (medLayout && medPanel) medPanel->update(true);
 		return true;
 	}
+	if (medPanel && medLayout && (action==MarkRow || action==InsertTrack || action==DeleteTrack)) {
+		if (grid->isVisible()) medPanel->editKey(action);
+		return true;
+	}
 	if (medPanel && medLayout && (action==SpaceDelete || action==LevelDown || action==LevelUp ||
+	    (action>=FieldDigit0 && action<=FieldAlt15) ||
 	    (action>=ClearProgram && action<=PickBuffer) || (action>=PadInstrument0 && action<=WriteKey9) ||
 	    action==HoldNote || action==HoldChord || action==ToggleAdvance || (action>=AuditionRow && action<=AdvanceFieldLeft)))
 		return medPanel->editKey(action);
+	using CellEdit=MEDPageState::CellEdit;
+	const auto result=MEDPageState::editCell(edit,action,width,
+		grid->isVisible() && stopped && recorderLogic->getRecordMode());
+	if (result!=CellEdit::Unhandled) {
+		if (result==CellEdit::Advance) grid->advanceRow(true,false);
+		if (result!=CellEdit::Ignored) screen->paintControl(grid);
+		return true;
+	}
 	switch (action) {
 	case TracksOn: case TracksOff:
 		for (int i=0;i<16 && bank+i<width;++i)
@@ -1420,18 +1433,6 @@ bool Tracker::medAction(Action action,int value)
 		break;
 	case RowStart: case RowQuarter: case RowMiddle: case RowThreeQuarters: case RowLast:
 		if (stopped && edit.getNumRows()) grid->setRow(MEDKeys::destination(action,edit.getNumRows()));
-		break;
-	case EraseCell: case EraseNote: case InsertCell: case DeleteCell:
-		if (grid->isVisible() && stopped && recorderLogic->getRecordMode() && edit.getNumRows()) {
-			if (action==DeleteCell) edit.deleteNote(pos.channel,pos.row);
-			else if (action==InsertCell) edit.insertNote(pos.channel,pos.row);
-			else {
-				if (action==EraseCell) edit.deleteCursorSlotDataEntire();
-				else edit.editPattern([&](TXMPattern &p) { return MEDMappedCell::clearNote(p,pos.channel,pos.row,0); });
-				grid->advanceRow(true,false);
-			}
-			screen->paintControl(grid);
-		}
 		break;
 	case FirstOrder: case LastOrder: case PrevOrder: case NextOrder: case SetOrder:
 		if (action==FirstOrder) value=0;

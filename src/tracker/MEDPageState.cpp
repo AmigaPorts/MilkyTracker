@@ -221,6 +221,28 @@ void MEDPageState::cell(char *out, const mp_ubyte *slot, unsigned effects, bool 
 	         instrumentDigit(number),command&255,param&255);
 }
 
+MEDPageState::CellEdit MEDPageState::editCell(PatternEditor &edit,Action action,int tracks,bool writable)
+{
+	if (action!=EraseNote && action!=EraseCell && action!=InsertCell && action!=DeleteCell)
+		return CellEdit::Unhandled;
+	const auto pos=edit.getCursor();
+	auto *pattern=edit.getPattern();
+	if (!writable || !pattern || pos.channel>=tracks ||
+	    !MEDMappedCell::slotAt(*pattern,pos.channel,pos.row)) return CellEdit::Ignored;
+
+	// Backspace shifts this track under the cursor (v4 hunk 6+$2ba6).
+	if (action==InsertCell) edit.insertNote(pos.channel,pos.row);
+	else if (action==DeleteCell) edit.deleteNote(pos.channel,pos.row);
+	else {
+		const bool written=edit.editPattern([&](TXMPattern &p) {
+			return action==EraseCell ? MEDMappedCell::clearCell(p,pos.channel,pos.row) :
+			                           MEDMappedCell::clearNote(p,pos.channel,pos.row,0);
+		});
+		return written ? CellEdit::Advance : CellEdit::Ignored;
+	}
+	return CellEdit::Stay;
+}
+
 bool MEDPageState::writeField(ModuleEditor &doc,Action action,int column,int tracks)
 {
 	if (action<FieldDigit0 || action>FieldAlt15) return false;

@@ -4,6 +4,7 @@
 #include "MEDInputMap.h"
 #include "MEDTrackMask.h"
 #include "MEDPatternEffect.h"
+#include <cstring>
 
 // Resolve an input-map row once, in MED coordinates. Only the main effect
 // column participates. Preserve any extra commands and the volume column.
@@ -27,15 +28,30 @@ inline int pitch(const TXMHeader &h,const Entry &e,int key,int original)
 	return note;
 }
 
+inline mp_ubyte *slotAt(TXMPattern &p,int channel,int row)
+{
+	if (!p.patternData || channel<0 || channel>=p.channum || row<0 || row>=p.rows) return nullptr;
+	return p.patternData+(row*p.channum+channel)*(2+2*p.effnum);
+}
+
 // Erase and Hold both replace the first two bytes only. Instruments
 // selected in the editor can exceed the six-bit map field.
 inline bool clearNote(TXMPattern &p,int channel,int row,int instrument)
 {
-	if (!p.patternData || channel<0 || channel>=p.channum || row<0 || row>=p.rows ||
-	    instrument<0 || instrument>255) return false;
-	auto *slot=p.patternData+(row*p.channum+channel)*(2+2*p.effnum);
+	auto *slot=slotAt(p,channel,row);
+	if (!slot || instrument<0 || instrument>255) return false;
 	slot[0]=0;
 	slot[1]=instrument;
+	return true;
+}
+
+// Shift-Delete clears the full v4 cell (hunk 6+$20ea). An imported
+// pattern can carry more than one command, including a volume column.
+inline bool clearCell(TXMPattern &p,int channel,int row)
+{
+	auto *slot=slotAt(p,channel,row);
+	if (!slot) return false;
+	std::memset(slot,0,2+2*p.effnum);
 	return true;
 }
 
@@ -57,8 +73,8 @@ inline bool holdChord(TXMPattern &p,int row,int instrument,int width,const MEDTr
 inline bool write(const TXMHeader &h,TXMPattern &p,int channel,int row,
                   const Entry &e,int note,int instrument)
 {
-	if (!p.patternData || channel<0 || channel>=p.channum || row<0 || row>=p.rows) return false;
-	auto *slot=p.patternData+(row*p.channum+channel)*(2+2*p.effnum);
+	auto *slot=slotAt(p,channel,row);
+	if (!slot) return false;
 	mp_ubyte next=note, effect[2]={};
 	if (e.keep[0]&127) {
 		next=slot[0];

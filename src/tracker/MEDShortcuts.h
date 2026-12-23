@@ -62,6 +62,14 @@ inline Action fieldKey(unsigned code,unsigned qualifier)
 	return Action(FieldDigit0+n);
 }
 
+// Hunk 16+$d78 remaps unmodified Space to Delete only while stopped.
+// Delete on a data digit writes zero without touching the note.
+inline Action spaceKey(bool enabled,bool playing,int column)
+{
+	if (!enabled || playing) return Stop;
+	return column ? FieldDigit0 : EraseNote;
+}
+
 // Hunk 7 contains the physical keys 1..9 and A..V. A non-selecting
 // character consumes alpha entry too, so it cannot become a note.
 inline Action alphaKey(unsigned code)

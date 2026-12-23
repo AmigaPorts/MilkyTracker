@@ -635,6 +635,16 @@ class Session : private MEDPageState
 			editCommand(action);
 			return;
 		}
+		// Keep the standard keyboard's note-only Delete and ungated shifts.
+		if (prefs.medKeys || action!=EraseNote) {
+			const bool shift=!prefs.medKeys && (action==InsertCell || action==DeleteCell);
+			const auto result=editCell(edit,action,view.tracks,shift || (entry && !player->isPlaying()));
+			if (result!=CellEdit::Unhandled) {
+				if (result==CellEdit::Advance) advanceEdit();
+				if (result!=CellEdit::Ignored) estimate=-1;
+				return;
+			}
+		}
 		int alt=-1, noteKey=inputValue();
 		if (action>=LeftAltNote && action<=LastAltNote) {
 			alt=action>=RightAltNote ? 11 : 10;
@@ -738,12 +748,6 @@ class Session : private MEDPageState
 			if (!player->isPlaying() && edit.getNumRows())
 				edit.getCursor().row=MEDKeys::destination(action,edit.getNumRows());
 			return;
-		case EraseCell:
-			if (entry && !player->isPlaying() && edit.getNumRows()) {
-				edit.deleteCursorSlotDataEntire();
-				advanceEdit();
-			}
-			return;
 		case ToggleEntry: chordEntry.cancel(); entry=!entry; editState.alpha=false; return;
 		case ToggleInstrument: edit.enableInstrument(!edit.isInstrumentEnabled()); return;
 		case ToggleFollow: prefs.follow=!prefs.follow; return;
@@ -781,11 +785,6 @@ class Session : private MEDPageState
 			}
 			return;
 		}
-		case InsertCell: case DeleteCell:
-			if (prefs.medKeys && (!entry || player->isPlaying())) return;
-			if (action==InsertCell) edit.insertNote(edit.getCursor().channel,edit.getCursor().row);
-			else edit.deleteNote(edit.getCursor().channel,edit.getCursor().row);
-			return;
 		case PreviewNote: case NoteOff: case EraseNote: case EnterNote: {
 			const bool med=isClassic() && (doc.getModule()->header.flags&XModule::MODULE_MEDTIMING);
 			const int pitch=MEDKeys::notePitch(prefs.octave,noteKey,med);

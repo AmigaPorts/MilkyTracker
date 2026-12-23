@@ -162,6 +162,14 @@ fits complete eight-pixel rows above the history band. A 640×314
 pattern area shows 31 rows. The Linux timer test checked meter decay
 and clearing on Stop. Silent tracks no longer draw a flat trace.
 
+**Pattern editing** uses the [same cell operations](../src/tracker/MEDPageState.cpp)
+in PPUI and native MUI with OctaMED shortcuts. Delete in the note field
+clears the instrument too, preventing a stray hold. Shift-Delete clears
+every effect column. The Linux PPUI and 68040 FS-UAE checks covered
+SPACE=DEL, shifting cells and tracks with Backspace combinations, and
+toggling highlights with Tab. PPUI also saved and reopened a MED with
+a highlight on row 33.
+
 **Pattern fields** in the classic layout with OctaMED shortcuts use
 [shared navigation](../src/tracker/MEDKeyEditor.h) and
 [shared editing](../src/tracker/MEDPageState.cpp). The six cursor stops

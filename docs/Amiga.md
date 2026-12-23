@@ -571,8 +571,8 @@ or `-octamed`. PPUI has a separate [edit mode](#octamed-controls-in-desktop-ppui
 | Alt-Left/Right, Ctrl-Left/Right | Move by track or screen |
 | Shift-Left/Right, Shift-Alt-Left/Right | Previous/next instrument, jump back/forward 16 instruments |
 | Alt with keypad 7/8/2/1 | First, previous, next or last instrument |
-| Del, Shift-Del | Erase note or whole cell in edit mode |
-| Backspace, Shift-Backspace | Delete or insert a cell in edit mode |
+| Del, Shift-Del | Clear the note and instrument or erase the entire cell, including all effects |
+| Backspace, Shift-Backspace | Shift the current track up or down one row from the cursor. The cursor stays in place |
 | Alt-Backspace, Shift-Alt-Backspace | Delete or insert a track at the cursor |
 | Tab | Toggle the current row highlight in the classic layout |
 | Amiga-F, Shift-Amiga-F | Toggle the filter or write its current state to the pattern |
@@ -593,9 +593,12 @@ Stop playback and enable edit mode to type in a field. In the instrument
 field, 0–9 and A–V enter 0–31. Shift adds 32. Songs with more than 63
 instruments have a separate prefix position for the higher banks.
 In the second command digit, Alt plus a hex digit enters 10–1F.
-Delete clears the current data digit. In the instrument field of a
-63-instrument song it clears the instrument. Ctrl-A toggles downward
-advance.
+In the note field, Delete preserves the volume and effects. In a data
+field it clears the current digit. In the instrument field of a
+63-instrument song it clears the instrument. Shift-Delete clears the
+entire cell from any field. With **SPACE=DEL** enabled on EDIT, Space
+acts like Delete while stopped and still stops playback while playing.
+Ctrl-A toggles downward advance.
 
 With playback stopped and edit mode enabled, press A
 in the note field or Return to enter a hold (`-|-`) using the selected

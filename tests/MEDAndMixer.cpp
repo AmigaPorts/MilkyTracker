@@ -2433,6 +2433,14 @@ void testMEDInputMap()
 	CHECK(MEDMappedCell::clearNote(p,0,0,0));
 	CHECK(slot[0]==0 && slot[1]==0 && slot[2]==0xc && slot[3]==127);
 	CHECK(slot[4]==MEDEffect::Dump && slot[5]==0xa5 && slot[6]==0x1c && slot[7]==5);
+	unsigned char cells[4*sizeof(slot)];
+	std::memset(cells,0xa5,sizeof(cells));
+	p.rows=p.channum=2;
+	p.patternData=cells;
+	CHECK(!MEDMappedCell::clearCell(p,-1,1) && !MEDMappedCell::clearCell(p,0,2));
+	CHECK(MEDMappedCell::clearCell(p,0,1));
+	for (unsigned i=0;i<sizeof(cells);++i)
+		CHECK(cells[i]==(i/sizeof(slot)==2 ? 0 : 0xa5));
 	editor.action(Editor::Delete);
 	CHECK(!editor.exists() && !editor.save(path) && original.lookup(48));
 }
@@ -3620,6 +3628,11 @@ static void checkMEDShortcuts()
 	CHECK(MEDKeys::fieldKey(0x46,0)==FieldDigit0 && MEDKeys::fieldKey(0x46,1)==None);
 	CHECK(MEDKeys::fieldKey(0x11,0)==None && MEDKeys::fieldKey(0x34,1)==FieldDigit63);
 	CHECK(MEDKeys::digit(0x34)==31 && MEDKeys::digit(0x20)==10);
+	CHECK(MEDKeys::spaceKey(true,false,0)==EraseNote);
+	for (int col=1;col<6;++col) CHECK(MEDKeys::spaceKey(true,false,col)==FieldDigit0);
+	CHECK(MEDKeys::spaceKey(false,false,1)==Stop && MEDKeys::spaceKey(true,true,1)==Stop);
+	CHECK(lookup(0x46,0,true)==EraseNote && lookup(0x46,1,true)==EraseCell);
+	CHECK(lookup(0x41,0,true)==DeleteCell && lookup(0x41,2,true)==InsertCell);
 	CHECK(lookup(0x42,0,true)==MarkRow && lookup(0x42,0,false)==None);
 	CHECK(lookup(0x41,16,true)==DeleteTrack && lookup(0x41,17,true)==InsertTrack);
 	CHECK(lookup(0x40,0,true)==Stop);

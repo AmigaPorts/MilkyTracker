@@ -574,8 +574,8 @@ static bool handleKey(const IntuiMessage *event)
 			field=MEDKeys::fieldKey(event->Code,event->Qualifier);
 #endif
 		if (field!=None) action=field;
-		else if (event->Code==0x40 && !activeView->playing && e.spaceDelete &&
-		    !(event->Qualifier & (3|8|48|192))) action=EraseNote;
+		else if (event->Code==0x40 && !(event->Qualifier & (3|8|48|192)))
+			action=MEDKeys::spaceKey(e.spaceDelete,activeView->playing,e.column);
 		else if (!(event->Qualifier & (3|8|48|192))) {
 			if (action==None) action=MEDKeys::keypad(event->Code,e.instrumentPad,e.map2);
 		}
