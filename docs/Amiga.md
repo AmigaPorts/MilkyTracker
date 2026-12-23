@@ -369,14 +369,21 @@ stops playback before writing. Use CONT. SONG to resume.
 
 #### Sample library
 
-SLIST opens the sample library below the current tools. Switch upper panels
-without leaving the list. Click ==== to return to the pattern. With
-OctaMED shortcuts enabled in PPUI or MUI, hold Alt and use numeric
+In the **standard layout**, click **SLIST** beside **MIDI**. On the
+320×240 editor, select **Ins.** first. Choose the destination instrument
+before opening the dialog. **Add dir** opens the native drawer requester
+in MUI. In PPUI it scans the current Disk Op. directory, including samples
+hidden by the file filter. Close the dialog with Escape or **Close**.
+
+In the **OctaMED layout**, choose a drawer in FILES, then select **SLIST**
+and **DIR ADD**. The library stays open below the current tools while
+you switch upper panels. Click **====** to return to the pattern.
+
+With OctaMED shortcuts enabled in either layout, hold Alt and use numeric
 keypad 8/2 to scroll one name up/down, 9/3 to move five names or 7/1
 to jump to the top/bottom. Scrolling leaves the current instrument alone.
 
-* Choose a drawer in FILES, then SLIST → DIR ADD to index its files.
-  Select a drawer on the right, then a sample or XI instrument on the left
+* Select a drawer on the right, then a sample or XI instrument on the left
   to load it into the current slot. Use FILES for raw PCM.
 * NAME ADD indexes the current instrument name. NAME DEL and DIR DEL
   remove the next selected entry from the index. FILE DELETE asks before

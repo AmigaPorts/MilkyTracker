@@ -5,8 +5,8 @@
 #include "../MEDPreferences.h"
 #include "../ClassicGrid.h"
 #include "../ClassicMeters.h"
+#include "../MEDLibrary.h"
 #ifdef MILKY_MUI_OCTAMED
-#include "MEDLibrary.h"
 #include "MEDStaff.h"
 #include "MEDLiveSynth.h"
 #include "MEDSampleEditor.h"
@@ -83,11 +83,11 @@ namespace MUIInterface
 	Action saveFormat();
 	bool saveSampleAsIFF();
 	void refreshFiles();
-#ifdef MILKY_MUI_OCTAMED
 	MEDPaths::Directory *listDirectory();
 	void refreshSampleList();
 	void sampleListDiskCommand(Action action);
 	const char *sampleListEntry();
+#ifdef MILKY_MUI_OCTAMED
 	bool liveSynthActive();
 	const MEDSampleStroke &sampleStroke();
 	bool sampleActive();

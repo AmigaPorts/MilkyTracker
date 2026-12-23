@@ -294,6 +294,9 @@ private:
 
 	class MEDPanel;
 	class BlockDialog;
+	class LibraryDialog;
+	class LibraryCommand;
+	void openSampleList();
 	void openBlockMenu();
 	void refreshMEDEdit(TrackerActions::Action action);
 	class InstrumentDialog;

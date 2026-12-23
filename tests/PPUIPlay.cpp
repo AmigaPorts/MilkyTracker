@@ -50,10 +50,11 @@ struct Commands : EventListenerInterface {
 	MEDPlayOptions options={};
 	int base=0;
 	Action action=None;
-	int value=0,fileChanges=0,fileConfirms=0;
+	int value=0,fileChanges=0,fileConfirms=0,selections=0;
 	pp_int32 handleEvent(PPObject *sender,PPEvent *event) override
 	{
 		auto *control=static_cast<PPControl *>(sender);
+		if (event->getID()==eSelection) ++selections;
 		if (control->getID()==base+AcceptFile) {
 			if (event->getID()==eValueChanged) ++fileChanges;
 			if (event->getID()==eConfirmed) ++fileConfirms;
@@ -622,26 +623,37 @@ int main()
 	}
 	{
 		PPContainer grid(1,&screen,&commands,PPPoint(0,77),PPSize(640,120),false);
-		struct Library : PPUIMEDLibrary {
-			using PPUIMEDLibrary::PPUIMEDLibrary;
-			using MEDLibrary::paths;
-		} library(&screen,&commands,0x40000,&grid,&TrackerConfig::colorThemeMain);
+		MEDLibrary model;
+		PPUIMEDLibrary library(&screen,&commands,0x40000,&grid,&TrackerConfig::colorThemeMain,model);
 		auto *names=static_cast<PPListBox *>(library.find(SelectName));
 		auto *dirs=static_cast<PPListBox *>(library.find(SelectDir));
 		auto key=[&](unsigned digit) { return library.shortcut(medRawKey(VK_NUMPAD0+digit,0)); };
 		library.refresh(true);
 		CHECK(key(1) && names->getStartIndex()==0 && !key(5));
-		auto *dir=library.paths.addDirectory("Work:Samples");
+		auto *dir=model.addDirectory("Work:Samples");
 		for (int i=0;i<42;++i) {
 			char name[16];
 			std::snprintf(name,sizeof(name),"Sample%02d",i);
 			CHECK(dir->add(name));
 		}
-		CHECK(library.paths.addDirectory("RAM:")->add("Lead.xi"));
+		CHECK(model.addDirectory("RAM:")->add("Lead.xi"));
+		model.addDirectory("Work:Samples");
 		library.refresh(true);
 		CHECK(names->getNumItems()==42 && names->getNumVisibleItems()==13);
 		names->setSelectedIndex(2,false,false);
 		CHECK(library.handle(SelectName)==LoadSample);
+		// A confirmation can take over the modal window as soon as the
+		// listener sees a selection. The list must release the mouse first.
+		auto point=names->getLocation();
+		point.x+=8;
+		point.y+=5;
+		PPEvent down(eLMouseDown,&point,sizeof(point)),up(eLMouseUp,&point,sizeof(point));
+		const int before=commands.selections;
+		names->dispatchEvent(&down);
+		CHECK(commands.selections==before);
+		names->dispatchEvent(&up);
+		CHECK(commands.selections==before+1 && names->getSelectedIndex()==0);
+		names->setSelectedIndex(2,false,false);
 		CHECK(key(3) && names->getStartIndex()==5);
 		CHECK(key(2) && names->getStartIndex()==6);
 		CHECK(key(9) && names->getStartIndex()==1);
@@ -649,12 +661,12 @@ int main()
 		CHECK(key(9) && names->getStartIndex()==0);
 		CHECK(key(1) && names->getStartIndex()==29);
 		CHECK(key(3) && names->getStartIndex()==29);
-		CHECK(names->getSelectedIndex()==2 && !std::strcmp(library.entry(),"Sample02"));
+		CHECK(names->getSelectedIndex()==2 && !std::strcmp(model.entry(),"Sample02"));
 		CHECK(library.handle(ForgetName)==None && key(8));
 		names->setSelectedIndex(30,false,false);
 		CHECK(library.handle(SelectName)==None);
 		CHECK(names->getStartIndex()==28 && names->getNumItems()==41);
-		CHECK(library.current()->names[30]=="Sample31");
+		CHECK(model.current()->names[30]=="Sample31");
 		CHECK(library.handle(ForgetName)==None);
 		names->setSelectedIndex(28,false,false);
 		CHECK(library.handle(SelectName)==None && names->getStartIndex()==27);

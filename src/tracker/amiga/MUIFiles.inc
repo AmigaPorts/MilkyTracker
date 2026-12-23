@@ -235,24 +235,8 @@ public:
 				const char *ext=strrchr(name,'.');
 				if (!ext || strcasecmp(ext,".info")) entries.push_back({name,size,dir});
 			};
-#ifdef __amigaos4__
-			APTR context=ObtainDirContextTags(EX_LockInput,lock,EX_DataFields,EXF_NAME|EXF_TYPE|EXF_SIZE,TAG_DONE);
-			ok=context!=NULL;
-			if (ok) {
-				entries.clear();
-				while (struct ExamineData *e=ExamineDir(context))
-					add(e->Name,e->FileSize,EXD_IS_DIRECTORY(e));
-				ReleaseDirContext(context);
-			}
-#else
-			auto *fib=(struct FileInfoBlock *)AllocDosObject(DOS_FIB,NULL);
-			ok=fib && Examine(lock,fib) && fib->fib_DirEntryType>0;
-			if (ok) {
-				entries.clear();
-				while (ExNext(lock,fib)) add((const char *)fib->fib_FileName,fib->fib_Size,fib->fib_DirEntryType>0);
-			}
-			if (fib) FreeDosObject(DOS_FIB,fib);
-#endif
+			entries.clear();
+			ok=readDrawer(lock,add);
 		}
 		if (!ok) {
 			if (lock) UnLock(lock);

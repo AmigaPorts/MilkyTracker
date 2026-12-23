@@ -182,7 +182,7 @@ public:
 	}
 	void flipList() {
 		samples=!samples;
-		SetAttrs(find(BUTTON_INSTRUMENT),MUIA_Text_Contents,(ULONG)(samples?"Samples":"Instruments"),
+		SetAttrs(find(BUTTON_INSTRUMENT),MUIA_Text_Contents,(ULONG)(samples?"Samples":"Ins."),
 			MUIA_Disabled,samples,TAG_DONE);
 		SetAttrs(lists,MUIA_Group_ActivePage,samples?1:0,TAG_DONE);
 	}

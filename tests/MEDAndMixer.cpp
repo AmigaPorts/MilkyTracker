@@ -3867,6 +3867,11 @@ static void checkMEDPaths()
 	CHECK(library.choose(SelectName,1)==LoadInstrument);
 	CHECK(library.choose(ArmDelete,0)==None);
 	CHECK(library.choose(SelectName,0)==ListDeleteFile && dir->names.size()==2);
+	bool called=false;
+	auto fail=[&](const char *) { called=true; return false; };
+	CHECK(!library.removeSelected("/tmp/samples/Hat.XI",fail) && !called);
+	CHECK(!library.removeSelected("/tmp/samples/kick.wav",fail) && called);
+	CHECK(dir->names.size()==2);
 	CHECK(library.choose(SelectName,0)==LoadSample);
 	CHECK(library.choose(ForgetName,0)==None && library.choose(SelectName,0)==None);
 	CHECK(dir->names.size()==1 && dir->names.front()=="Hat.XI");

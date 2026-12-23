@@ -2,6 +2,7 @@
 #define TRACKER_MED_LIBRARY_H
 
 #include "MEDPaths.h"
+#include <cstring>
 #include "TrackerActions.h"
 #include "TrackerUI.h"
 
@@ -17,6 +18,37 @@ protected:
 	bool loaded=false;
 	Action armed=TrackerActions::None;
 
+public:
+	Action armedAction() const { return armed; }
+	MEDPaths::Directory *addDirectory(const std::string &path)
+	{
+		auto *dir=paths.addDirectory(path);
+		if (dir) active=dir-paths.dirs.data();
+		return dir;
+	}
+	bool write(FILE *file) const { return paths.write(file); }
+	template<class Remove>
+	bool removeSelected(const std::string &approved,Remove remove)
+	{
+		auto *dir=current();
+		if (!dir || !entry() || approved.empty() || approved!=filename || dir->file(entry())!=approved) return false;
+		if (!remove(path())) return false;
+		dir->names.erase(dir->names.begin()+selected);
+		return true;
+	}
+	void summary(char (&line)[100],int width)
+	{
+		auto *dir=current();
+		if (armed) {
+			std::snprintf(line,sizeof(line),"%s",armed==TrackerActions::ForgetDir ? "Select directory to forget" :
+			              armed==TrackerActions::ForgetName ? "Select name to forget" : "Select file to delete from disk");
+		} else if (!dir) std::snprintf(line,sizeof(line),"No directories. Use Add dir.");
+		else {
+			std::snprintf(line,sizeof(line),"%u %s in %s",unsigned(dir->names.size()),
+			              dir->names.size()==1 ? "name" : "names",dir->path.c_str());
+			if (width>0 && int(std::strlen(line))>width) line[width]=0;
+		}
+	}
 	bool beginIndex(const char *fallback)
 	{
 		armed=TrackerActions::None;
@@ -106,6 +138,7 @@ protected:
 		} else if (action==SelectName && mode==ForgetName && !armed) populate(ui,false,false);
 		return result;
 	}
+protected:
 	Action choose(Action action,size_t index)
 	{
 		using namespace TrackerActions;

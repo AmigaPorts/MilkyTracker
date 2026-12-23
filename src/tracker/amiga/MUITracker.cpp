@@ -310,14 +310,12 @@ class Session : private MEDPageState
 		const bool sample=action==LoadSample || action==SaveSample;
 		const int i=editor->getCurrentInstrumentIndex(), s=editor->getCurrentSampleIndex();
 		if ((sample || instrument) && (i<0 || i>=editor->getNumInstruments())) return;
-#ifdef MILKY_MUI_OCTAMED
 		if (!save && (sample || instrument) && sampleListEntry()) {
 			const char *error=libraryLoad(*editor,action,fileName(action),sampleListEntry(),options.addPaths);
 			if (error) message(error);
 			else refreshLists(*editor);
 			return;
 		}
-#endif
 		if (sample && (s<0 || s>=editor->getNumSamples(i))) return;
 		if (action==SaveSample && !editor->getSampleEditor()->isEditableSample()) {
 			message("Select a non-empty sample.");
@@ -555,6 +553,7 @@ class Session : private MEDPageState
 			firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(cursor.channel);
 	}
 
+#endif
 	void sampleListCommand(Action action)
 	{
 		if (action==ListAddDir || action>=ListDeleteFile) {
@@ -567,7 +566,6 @@ class Session : private MEDPageState
 		if (result.notice) message(result.notice);
 		refreshSampleList();
 	}
-#endif
 
 	void command(Action action)
 	{
@@ -617,8 +615,8 @@ class Session : private MEDPageState
 		if (action==SynthApplied) liveSynth.leave();
 		else liveSynth.cancelDigit();
 		if (action>=StaffClick && action<=ScoreLast) { scoreCommand(action); return; }
-		if (action>=ListAddName && action<=SavePathsSystem) { sampleListCommand(action); return; }
 #endif
+		if (action>=ListAddName && action<=SavePathsSystem) { sampleListCommand(action); return; }
 		if (action==ChordReleased) { finishChord(inputValue()); return; }
 		if (action==ChordMode || action==ToggleChord) chordEntry.cancel();
 		if (!isClassic() && (action==BlockPage ||

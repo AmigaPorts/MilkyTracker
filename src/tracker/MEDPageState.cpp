@@ -972,12 +972,12 @@ const char *MEDPageState::scoreCommand(ModuleEditor &editor,Action action,int va
 
 MEDPageState::Result MEDPageState::librarySave(ModuleEditor &doc,MEDPaths::Directory *dir,Action action,bool approved)
 {
-	if (!dir) return {nullptr,"Use DIR ADD to add the current FILES drawer."};
+	if (!dir) return {nullptr,"Add a directory first."};
 	const bool all=action==ListSaveAll;
 	const int index=doc.getCurrentInstrumentIndex();
 	const int count=doc.getNumInstruments();
 	if (!all && (index<0 || index>=count)) return {};
-	if (all && !approved) return {"Save all non-empty instruments as XI files?\nExisting files will be skipped.",nullptr};
+	if (all && !approved) return {"Save all as XI? Skip existing.",nullptr};
 	bool skipped=false, saved=false;
 	for (int i=all?0:index;i<(all?count:index+1);++i) {
 		char name[ModuleEditor::MAX_INSTEXT+1]={};
@@ -1017,7 +1017,7 @@ MEDPageState::Result MEDPageState::librarySave(ModuleEditor &doc,MEDPaths::Direc
 		dir->add(entry);
 		saved=true;
 	}
-	if (skipped) return {nullptr,"Some files already existed or could not be saved."};
+	if (skipped) return {nullptr,"Some files were skipped."};
 	if (!saved) return {nullptr,"No sample data to export."};
 	return {};
 }

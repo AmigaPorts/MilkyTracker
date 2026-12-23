@@ -1,6 +1,7 @@
 #include "TrackerUI.h"
 #include "TrackerActions.h"
 #include "ControlIDs.h"
+#include <algorithm>
 
 TrackerActions::Action TrackerActions::patternAction(int control)
 {
@@ -19,6 +20,7 @@ TrackerActions::Action TrackerActions::patternAction(int control)
 TrackerSection trackerSectionFor(int control)
 {
 	switch (control) {
+	case BUTTON_SAMPLE_LIST: return TrackerSection::Library;
 	case BUTTON_PATTERN_TOOLS: return TrackerSection::Block;
 	case MAINMENU_ADVEDIT: return TrackerSection::Advanced;
 	case MAINMENU_TRANSPOSE: return TrackerSection::Transpose;
@@ -189,11 +191,13 @@ class EditorLayout
 		key(BUTTON_INSTRUMENTEDITOR_LOAD,size-61,3,30,10,"Load",U::Tiny);
 		key(BUTTON_INSTRUMENTEDITOR_SAVE,size-30,3,30,10,"Save",U::Tiny);
 		ui.create({U::List,LISTBOX_INSTRUMENTS,322,15,size,h-18,"",0});
-		key(BUTTON_SAMPLE_EDIT_CLEAR,2*size+4-92,3,30,10,"Clear",U::Tiny);
-		key(BUTTON_SAMPLE_LOAD,2*size+4-61,3,30,10,"Load",U::Tiny);
-		key(BUTTON_SAMPLE_SAVE,2*size+4-30,3,30,10,"Save",U::Tiny);
-		text(STATICTEXT_SAMPLEHEADER,size+7,4,23,"Smp",U::Caption);
-		key(BUTTON_MIDI_PAGE,size+32,3,33,10,"MIDI",U::Tiny);
+		text(STATICTEXT_SAMPLEHEADER,size+6,4,23,"Smp",U::Caption);
+		key(BUTTON_MIDI_PAGE,size+30,3,24,10,"MIDI",U::Tiny);
+		key(BUTTON_SAMPLE_LIST,size+55,3,29,10,"SLIST",U::Tiny);
+		const int button=std::min(31,(size-81)/3);
+		key(BUTTON_SAMPLE_EDIT_CLEAR,2*size+4-3*button,3,button-1,10,button<30?"Zap":"Clear",U::Tiny);
+		key(BUTTON_SAMPLE_LOAD,2*size+4-2*button,3,button-1,10,"Load",U::Tiny);
+		key(BUTTON_SAMPLE_SAVE,2*size+4-button,3,button-1,10,"Save",U::Tiny);
 		ui.create({U::List,LISTBOX_SAMPLES,326+size,15,size,h-18,"",0});
 		ui.endPanel();
 	}
@@ -233,7 +237,8 @@ class EditorLayout
 		key(MAINMENU_TRANSPOSE,79,47,26,13,"Trn");
 		ui.endPanel();
 		panel(CONTAINER_INSTRUMENTLIST,108,160,212,64);
-		key(BUTTON_INSTRUMENT,2,1,92,11,"Instruments",U::Flat|U::Caption|U::Toggle|U::Selected);
+		key(BUTTON_INSTRUMENT,2,1,62,11,"Ins.",U::Flat|U::Caption|U::Toggle|U::Selected);
+		key(BUTTON_SAMPLE_LIST,65,2,30,9,"SLIST",U::Tiny);
 		key(BUTTON_INSTRUMENTS_PLUS,96,2,15,9,"+");
 		key(BUTTON_INSTRUMENTS_MINUS,112,2,15,9,"-");
 		key(BUTTON_JAMMENU_NEXTINSTRUMENT,153,2,15,9,"v");

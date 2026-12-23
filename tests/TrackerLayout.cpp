@@ -55,6 +55,7 @@ public:
 	}
 	bool checkPanels() const
 	{
+		if (!find(BUTTON_SAMPLE_LIST,Button) || !find(BUTTON_MIDI_PAGE,Button)) return false;
 		const auto *chord=find(BUTTON_PATTERN_CHORD,Button);
 		const auto *expand=find(BUTTON_PATTERN_EXPAND,Button);
 		const auto *shrink=find(BUTTON_PATTERN_SHRINK,Button);
@@ -81,7 +82,7 @@ public:
 		if (!valid || panel || (classic && !checkPanels())) return false;
 		for (int id:{MAINMENU_PLAY_SONG,MAINMENU_PLAY_PATTERN,MAINMENU_STOP,MAINMENU_EDIT,
 		             MAINMENU_LOAD,MAINMENU_CONFIG,MAINMENU_INSEDIT,MAINMENU_SMPEDIT,BUTTON_PATTERN_CHORD,
-		             BUTTON_SAMPLE_LOAD,BUTTON_SAMPLE_SAVE,BUTTON_SAMPLE_EDIT_CLEAR})
+		             BUTTON_SAMPLE_LOAD,BUTTON_SAMPLE_SAVE,BUTTON_SAMPLE_EDIT_CLEAR,BUTTON_SAMPLE_LIST,BUTTON_MIDI_PAGE})
 			if (!find(id,Button)) return false;
 		if (!classic && !find(MAINMENU_HELP,Button)) return false;
 		for (int id:{LISTBOX_ORDERLIST,LISTBOX_SONGTITLE,LISTBOX_INSTRUMENTS,LISTBOX_SAMPLES})
@@ -214,35 +215,54 @@ static bool checkMEDSamplePage()
 	return layout.valid && medPageKey(11).id==SamplePage;
 }
 
+// Compare classic panels with their standard dialogs without linking either toolkit.
+template<class Layout>
+struct DialogControls : TrackerUI {
+	bool seen[TrackerActions::ActionCount]={};
+	bool valid=true;
+	int bottom=0,right=0,rows=0,count=0;
+	void create(const Item &item) override
+	{
+		using namespace TrackerActions;
+		if (item.kind==Panel) {
+			if (item.y<bottom || item.y+item.height>Layout::Height-30) valid=false;
+			bottom=item.y+item.height;
+			++rows;
+			right=count=0;
+			return;
+		}
+		if (rows) {
+			if (++count>Layout::MaxItems || item.x<right ||
+			    item.x+item.width>Layout::Width || item.y+item.height>bottom) valid=false;
+			right=item.x+item.width;
+		}
+		if (item.kind!=List && item.kind!=Button && item.kind!=Entry) return;
+		// In the compact BLOCK dialog a field and its Set button share a command.
+		const int id=item.kind==Entry && rows ? int(MEDBlockMenu::entryAction(item.id)) : item.id;
+		if (id<=None || id>=ActionCount) { valid=false; return; }
+		seen[id]=true;
+	}
+	void endPanel() override {}
+};
+
+static bool checkMEDLibraryDialog()
+{
+	using namespace TrackerActions;
+	for (bool amiga:{true,false}) {
+		DialogControls<MEDLibraryDialog> classic,standard;
+		buildMEDLibraryLayout(classic,amiga,amiga);
+		MEDLibraryDialog::build(standard,amiga);
+		if (!classic.valid || !standard.valid || standard.rows!=MEDLibraryDialog::RowCount ||
+		    !standard.seen[SelectName] || !standard.seen[SelectDir] || !standard.seen[ArmDelete]) return false;
+		for (int i=0;i<ActionCount;++i) if (classic.seen[i]!=standard.seen[i]) return false;
+	}
+	return true;
+}
+
 static bool checkMEDBlockMenu()
 {
 	using namespace TrackerActions;
-	// Collect the actions from both layouts independently of either toolkit.
-	struct Controls : TrackerUI {
-		bool seen[ActionCount]={};
-		int rows=0,count=0,right=0,bottom=0;
-		bool valid=true;
-		void create(const Item &item) override
-		{
-			if (item.kind==Panel) {
-				if (item.y<bottom || item.y+item.height>MEDBlockMenu::Height-30) valid=false;
-				bottom=item.y+item.height;
-				++rows;
-				right=count=0;
-				return;
-			}
-			if (rows) {
-				if (++count>MEDBlockMenu::MaxItems || item.x<right ||
-				    item.x+item.width>MEDBlockMenu::Width || item.y+item.height>bottom) valid=false;
-				right=item.x+item.width;
-			}
-			if (item.kind!=Button && item.kind!=Entry) return;
-			const int id=item.kind==Entry && rows ? int(MEDBlockMenu::entryAction(item.id)) : item.id;
-			if (id<=None || id>=ActionCount) { valid=false; return; }
-			seen[id]=true;
-		}
-		void endPanel() override {}
-	} classic,standard;
+	DialogControls<MEDBlockMenu> classic,standard;
 	buildMEDPageLayout(classic,BlockPage);
 	MEDBlockMenu menu(0,64,4,2);
 	menu.build(standard);
@@ -349,6 +369,10 @@ int main()
 		    recordingAction(SelectRange,true,input)!=SelectRange) return 1;
 	}
 	if (!checkMEDSamplePage()) return 1;
+	if (!checkMEDLibraryDialog()) {
+		std::fprintf(stderr,"SLIST layouts have different commands or invalid geometry\n");
+		return 1;
+	}
 	if (!checkMEDBlockMenu()) {
 		std::fprintf(stderr,"BLOCK layouts have different commands or invalid geometry or input\n");
 		return 1;
@@ -373,6 +397,7 @@ int main()
 	    trackerSectionFor(MAINMENU_INSEDIT)!=TrackerSection::Instrument ||
 	    trackerSectionFor(MAINMENU_SMPEDIT)!=TrackerSection::Sample ||
 	    trackerSectionFor(BUTTON_PATTERN_TOOLS)!=TrackerSection::Block ||
+	    trackerSectionFor(BUTTON_SAMPLE_LIST)!=TrackerSection::Library ||
 	    trackerSectionFor(MAINMENU_ADVEDIT)!=TrackerSection::Advanced ||
 	    trackerSectionFor(MAINMENU_TRANSPOSE)!=TrackerSection::Transpose ||
 	    trackerSectionFor(MAINMENU_OPTIMIZE)!=TrackerSection::Optimize ||

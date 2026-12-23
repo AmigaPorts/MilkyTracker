@@ -505,6 +505,35 @@ void buildMEDBrowserLayout(TrackerUI &ui,int x,int y,int width,int height)
 	ui.create({U::Slider,ScrollRoots,split+164,y+10,20,height-12,"",U::Vertical});
 }
 
+void MEDLibraryDialog::build(TrackerUI &ui,bool amigaPaths)
+{
+	using U=TrackerUI;
+	auto row=[&](int y,int height) { ui.create({U::Panel,None,8,y,292,height,"",0}); };
+	auto key=[&](Action id,int x,int y,int width,const char *label) {
+		ui.create({U::Button,id,x,y,width,15,label,U::Tiny});
+	};
+	row(19,12);
+	ui.create({U::Label,LibraryStatus,8,19,292,12,"",U::Tiny});
+	ui.endPanel();
+	row(33,94);
+	ui.create({U::List,SelectName,8,33,145,94,"",U::InsetFrame});
+	ui.create({U::List,SelectDir,155,33,145,94,"",U::InsetFrame});
+	ui.endPanel();
+	row(129,15);
+	key(ListAddName,8,129,72,"Add name");
+	key(ForgetName,81,129,72,"Del name");
+	key(ListAddDir,155,129,72,"Add dir");
+	key(ForgetDir,228,129,72,"Del dir");
+	ui.endPanel();
+	row(146,15);
+	key(ListSaveInstrument,8,146,67,"Save inst");
+	key(ListSaveAll,76,146,63,"Save all");
+	key(ArmDelete,140,146,69,"Delete file");
+	key(SavePathsHere,210,146,43,">CD");
+	key(SavePathsSystem,254,146,46,amigaPaths ? ">S:" : ">CFG");
+	ui.endPanel();
+}
+
 void buildMEDLibraryLayout(TrackerUI &ui,bool scrollGadgets,bool amigaPaths)
 {
 	using U=TrackerUI;

@@ -1,7 +1,7 @@
 // SLIST replaces the pattern area independently of the upper tool page.
-class SampleListPanel : private ClassicLists, public MEDLibrary, private TrackerUILists
+class SampleListPanel : private ClassicLists, public NativeLibrary
 {
-	Object *names,*dirs,*nameProp,*dirProp,*status,*delName,*delDir,*delFile;
+	Object *nameProp,*dirProp,*status,*delName,*delDir,*delFile;
 
 	// Topaz is used for both lists. The commands have two spacings and
 	// the save destinations use a longer arrow than the transport keys.
@@ -45,25 +45,14 @@ class SampleListPanel : private ClassicLists, public MEDLibrary, private Tracker
 		destination.tf_CharSpace=destinationWidths;
 	}
 
-	Object *listObject(int id) const { return id==SelectName ? names : dirs; }
-	int selectedRow(int id) const override { return LONG(value(listObject(id),MUIA_List_Active)); }
-	int firstRow(int id) const override { return LONG(value(listObject(id),MUIA_List_First)); }
-	int visibleRows(int id) const override { return LONG(value(listObject(id),MUIA_List_Visible)); }
 	void setFirstRow(int id,int row) override
 	{
 		Object *prop=id==SelectName ? nameProp : dirProp;
 		quiet(prop,MUIA_Prop_First,row);
-		scrollTo(listObject(id),prop);
+		scrollTo(items(id),prop);
 	}
-	void selectRow(int id,int row) override
-	{
-		quiet(listObject(id),MUIA_List_Active,row<0 ? MUIV_List_Active_Off : row);
-	}
-	void beginList(int id) override { reset(listObject(id)); }
-	void appendRow(int id,const char *label) override { fill(listObject(id),label); }
-	void endList(int id) override { SetAttrs(listObject(id),MUIA_List_Quiet,FALSE,TAG_DONE); }
 
-	void showStatus()
+	void showStatus() override
 	{
 		char line[100];
 		describe(line);
@@ -72,74 +61,7 @@ class SampleListPanel : private ClassicLists, public MEDLibrary, private Tracker
 		highlight(delDir,armed==ForgetDir);
 		highlight(delFile,armed==ArmDelete);
 	}
-	static bool removeFile(const char *path)
-	{
-#ifdef __amigaos4__
-		return Delete(path);
-#else
-		return DeleteFile((STRPTR)path);
-#endif
-	}
-	void saveIndex(const char *target)
-	{
-		BPTR old=Lock((STRPTR)target,ACCESS_READ);
-		if (old) {
-			UnLock(old);
-			if (!confirm("Replace the existing MED_paths list?")) return;
-		}
-		// AmigaDOS Rename cannot replace an existing file. Finish the new
-		// index before moving the old one aside, and roll back on failure.
-		std::string temp=std::string(target)+".new", backup=std::string(target)+".bak";
-		BPTR pending=Lock((STRPTR)temp.c_str(),ACCESS_READ);
-		if (pending) {
-			UnLock(pending);
-			message("MED_paths.new already exists. Check the unfinished save.");
-			return;
-		}
-		FILE *out=fopen(temp.c_str(),"wb");
-		bool ok=out && paths.write(out);
-		if (out && fclose(out)) ok=false;
-		if (ok && old) ok=Rename((STRPTR)target,(STRPTR)backup.c_str());
-		if (ok && !Rename((STRPTR)temp.c_str(),(STRPTR)target)) {
-			if (old) Rename((STRPTR)backup.c_str(),(STRPTR)target);
-			ok=false;
-		}
-		if (ok && old) removeFile(backup.c_str());
-		if (!ok) {
-			if (out) removeFile(temp.c_str());
-			message("Could not save MED_paths. Check the disk and MED_paths.bak.");
-		}
-	}
-	void deleteFile()
-	{
-		auto *dir=current();
-		if (!dir || selected>=dir->names.size() || filename.empty()) return;
-		// DeleteFile also accepts empty directories. Only offer to delete
-		// regular files, and display the complete path as data.
-		bool regular=false;
-#ifdef __amigaos4__
-		struct ExamineData *info=ExamineObjectTags(EX_StringName,filename.c_str(),TAG_DONE);
-		if (info) {
-			regular=EXD_IS_FILE(info);
-			FreeDosObject(DOS_EXAMINEDATA,info);
-		}
-#else
-		BPTR lock=Lock((STRPTR)filename.c_str(),ACCESS_READ);
-		if (lock) {
-			auto *info=(struct FileInfoBlock *)AllocDosObject(DOS_FIB,NULL);
-			regular=info && Examine(lock,info) && info->fib_DirEntryType==ST_FILE;
-			if (info) FreeDosObject(DOS_FIB,info);
-			UnLock(lock);
-		}
-#endif
-		if (!regular) { message("Select an existing file."); return; }
-		ULONG args[]={(ULONG)filename.c_str()};
-		if (MUI_RequestA(application,window,0,(STRPTR)"MilkyTracker",(STRPTR)"_Delete|_Cancel",
-		    (STRPTR)"Delete this file from disk?\n%s",args)!=1) return;
-		if (!removeFile(filename.c_str())) { message("Could not delete the file."); return; }
-		dir->names.erase(dir->names.begin()+selected);
-		refresh();
-	}
+	MEDPaths::Directory *addFolder() override { return browser.addToList(paths); }
 public:
 	Object *body()
 	{
@@ -171,17 +93,6 @@ public:
 			return obj;
 		});
 	}
-	void begin()
-	{
-		if (!beginIndex("S:MED_paths")) message("Could not read the MED_paths index.");
-		refresh(true);
-	}
-	void refresh(bool rebuildDirs=false,bool resetNames=false)
-	{
-		populate(*this,rebuildDirs,resetNames);
-		showStatus();
-	}
-	bool shortcut(unsigned code) { return scrollNames(*this,code); }
 	Action handle(Action a)
 	{
 		if (a==ScrollNames || a==ScrollDirs) {
@@ -189,19 +100,6 @@ public:
 			else scrollTo(dirs,dirProp);
 			return None;
 		}
-		auto result=activate(*this,a);
-		showStatus();
-		return result;
-	}
-	void diskCommand(Action action)
-	{
-		if (action==ListAddDir) {
-			auto *added=browser.addToList(paths);
-			if (added) {
-				active=added-paths.dirs.data();
-				refresh(true,true);
-			}
-		} else if (action==ListDeleteFile) deleteFile();
-		else saveIndex(action==SavePathsHere ? "MED_paths" : "S:MED_paths");
+		return NativeLibrary::handle(a);
 	}
 } sampleList;

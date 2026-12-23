@@ -1,36 +1,97 @@
 // Native section views use the same document, sample editor and manual as
 // the desktop sections. The MUI application keeps servicing audio and input.
 namespace {
+class StandardLibrary final : public NativeLibrary
+{
+	Object *status;
+	void showStatus() override
+	{
+		char line[100];
+		summary(line,smallLayout ? 34 : 65);
+		SetAttrs(status,MUIA_Text_Contents,(ULONG)line,TAG_DONE);
+		for (int i=0;i<3;++i) SetAttrs(modes[i],MUIA_Selected,armed==ForgetName+i,TAG_DONE);
+	}
+	MEDPaths::Directory *addFolder() override
+	{
+		const auto *folder=requestPath(requestWindow(),"Add sample directory",false,true);
+		if (!*folder) return nullptr;
+		BPTR lock=Lock((STRPTR)folder,ACCESS_READ);
+		char resolved[512];
+		std::vector<std::string> files;
+		bool ok=lock && NameFromLock(lock,resolved,sizeof(resolved)) &&
+			readDrawer(lock,[&](const char *name,long long,bool drawer) {
+				const char *ext=strrchr(name,'.');
+				if (!drawer && (!ext || strcasecmp(ext,".info"))) files.emplace_back(name);
+			});
+		if (lock) UnLock(lock);
+		auto *dir=ok ? paths.addDirectory(resolved) : nullptr;
+		if (!dir) { message("Could not read the directory."); return nullptr; }
+		std::sort(files.begin(),files.end(),[](const std::string &a,const std::string &b) {
+			return strcasecmp(a.c_str(),b.c_str())<0;
+		});
+		MEDPaths::Directory::Scan scan(*dir);
+		for (const auto &name:files) scan.add(name);
+		return dir;
+	}
+public:
+	Object *modes[3];
+	Object *statusField()
+	{
+		return status=MUI_NewObject(MUIC_Text,MUIA_Font,(ULONG)font,MUIA_Text_SetMin,FALSE,TAG_DONE);
+	}
+	Object *listView(const TrackerUI::Item &item,ULONG command)
+	{
+		auto *list=MUI_NewObject(MUIC_List,InputListFrame,MUIA_Font,(ULONG)font,
+			MUIA_List_ConstructHook,MUIV_List_ConstructHook_String,
+			MUIA_List_DestructHook,MUIV_List_DestructHook_String,TAG_DONE);
+		if (!list) return nullptr;
+		(item.id==SelectName ? names : dirs)=list;
+		DoMethod(list,MUIM_Notify,MUIA_List_Active,MUIV_EveryTime,application,2,MUIM_Application_ReturnID,command);
+		return MUI_NewObject(MUIC_Listview,MUIA_Listview_List,(ULONG)list,
+			MUIA_FixWidth,smallLayout ? 135 : 245,MUIA_FixHeight,smallLayout ? 90 : 175,TAG_DONE);
+	}
+};
+
 class NativeSections : private TrackerUI, private TrackerUIEntries
 {
-	enum { Done=0x40000, Cancel, Synth, Load, Save, Routing, BlockKey=0x50000 };
-	TagItem blockRows[MEDBlockMenu::RowCount+2],blockItems[MEDBlockMenu::MaxItems+3];
+	enum { Done=0x40000, Cancel, Synth, Load, Save, Routing, PanelKey=0x50000 };
+	static_assert(int(MEDLibraryDialog::RowCount)<=MEDBlockMenu::RowCount &&
+	              int(MEDLibraryDialog::MaxItems)<=MEDBlockMenu::MaxItems,"Native row storage is too small");
+	TagItem panelRows[MEDBlockMenu::RowCount+2],panelItems[MEDBlockMenu::MaxItems+3];
 	int rowCount,itemCount;
 	Object *lines,*scale;
-	void blockControl(const Item &item)
+	void rowControl(const Item &item)
 	{
 		Object *obj;
 		if (item.kind==Panel) {
 			itemCount=0;
-			blockItems[itemCount++]={MUIA_Group_Horiz,TRUE};
-			blockItems[itemCount++]={MUIA_Group_Spacing,2};
+			panelItems[itemCount++]={MUIA_Group_Horiz,TRUE};
+			panelItems[itemCount++]={MUIA_Group_Spacing,2};
 			return;
 		}
-		if (item.kind==Entry) {
+		if (section==TrackerSection::Library) {
+			if (item.kind==List) obj=library.listView(item,PanelKey+item.id);
+			else if (item.kind==Label) obj=library.statusField();
+			else {
+				obj=action(item.text,PanelKey+item.id);
+				if (item.id>=ForgetName && item.id<=ArmDelete) library.modes[item.id-ForgetName]=obj;
+			}
+		} else if (item.kind==Entry) {
 			const bool length=item.id==BlockRowsValue;
 			obj=MUI_NewObject(MUIC_String,StringFrame,MUIA_Font,(ULONG)font,
 				MUIA_String_MaxLen,length?5:3,MUIA_String_Accept,(ULONG)"0123456789",
 				MUIA_String_Contents,(ULONG)item.text,MUIA_CycleChain,TRUE,TAG_DONE);
 			(length?lines:scale)=obj;
 			if (obj) DoMethod(obj,MUIM_Notify,MUIA_String_Acknowledge,MUIV_EveryTime,
-			                   application,2,MUIM_Application_ReturnID,BlockKey+MEDBlockMenu::entryAction(item.id));
+			                   application,2,MUIM_Application_ReturnID,PanelKey+MEDBlockMenu::entryAction(item.id));
 		} else if (item.kind==Label) obj=caption(item.text);
 		else {
-			obj=action(item.text,BlockKey+item.id);
+			obj=action(item.text,PanelKey+item.id);
 			if (obj && (item.style&Selected)) SetAttrs(obj,MUIA_Selected,TRUE,TAG_DONE);
 		}
-		blockItems[itemCount++]={Child,(ULONG)obj};
+		panelItems[itemCount++]={Child,(ULONG)obj};
 	}
+	MUI_EventHandlerNode libraryKeys={};
 	Object *dialog=NULL,*name,*list,*loop,*fields[MidiPage::MaxFields];
 	std::unique_ptr<MidiPage> midiPage;
 	std::unique_ptr<MEDInstrumentFields> instrumentPage;
@@ -73,7 +134,7 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 	TagItem midiItems[MidiPage::MaxFields+3];
 	void create(const Item &item) override
 	{
-		if (section==TrackerSection::Block) { blockControl(item); return; }
+		if (section==TrackerSection::Block || section==TrackerSection::Library) { rowControl(item); return; }
 		if (item.kind==Entry) {
 			const bool numeric=item.id!=InstrumentName;
 			auto *field=MUI_NewObject(MUIC_String,StringFrame,MUIA_String_EditHook,(ULONG)&entryHook,
@@ -99,9 +160,9 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 	}
 	void endPanel() override
 	{
-		if (section!=TrackerSection::Block) return;
-		blockItems[itemCount]={TAG_DONE,0};
-		blockRows[rowCount++]={Child,(ULONG)MUI_NewObjectA(MUIC_Group,blockItems)};
+		if (section!=TrackerSection::Block && section!=TrackerSection::Library) return;
+		panelItems[itemCount]={TAG_DONE,0};
+		panelRows[rowCount++]={Child,(ULONG)MUI_NewObjectA(MUIC_Group,panelItems)};
 	}
 	Object *midiControls()
 	{
@@ -332,6 +393,10 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 		}
 	}
 public:
+	void closeLibraryPanel() { DoMethod(application,MUIM_Application_ReturnID,Cancel); }
+	StandardLibrary library;
+	bool libraryActive() const { return dialog && section==TrackerSection::Library; }
+	Object *nativeWindow() const { return dialog; }
 	PatternEdit edit;
 	MEDBlockMenu block;
 	void updateMidi()
@@ -399,13 +464,15 @@ public:
 			title="Optimize";
 			body=optimizer();
 			break;
+		case TrackerSection::Library:
 		case TrackerSection::Block:
-			title="Block";
+			title=section==TrackerSection::Library ? "SLIST" : "Block";
 			rowCount=0;
-			blockRows[rowCount++]={MUIA_Group_Spacing,1};
-			block.build(*this);
-			blockRows[rowCount]={TAG_DONE,0};
-			body=MUI_NewObjectA(MUIC_Group,blockRows);
+			panelRows[rowCount++]={MUIA_Group_Spacing,1};
+			if (section==TrackerSection::Library) MEDLibraryDialog::build(*this,true);
+			else block.build(*this);
+			panelRows[rowCount]={TAG_DONE,0};
+			body=MUI_NewObjectA(MUIC_Group,panelRows);
 			break;
 		case TrackerSection::Configuration:
 			title=smallLayout?"Configuration":"MilkyTracker - Configuration";
@@ -442,7 +509,7 @@ public:
 			break;
 		default: return;
 		}
-		Object *footer=(section==TrackerSection::Help || section==TrackerSection::Block) ? action("_Close",Cancel) :
+		Object *footer=(section==TrackerSection::Help || section==TrackerSection::Library || section==TrackerSection::Block) ? action("_Close",Cancel) :
 			MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,Child,(ULONG)action("_Apply",Done),
 				Child,(ULONG)action("_Cancel",Cancel),TAG_DONE);
 		Object *root=MUI_NewObject(MUIC_Group,Child,(ULONG)body,Child,(ULONG)footer,TAG_DONE);
@@ -457,11 +524,21 @@ public:
 		SetAttrs(window,MUIA_Window_Sleep,TRUE,TAG_DONE);
 		SetAttrs(dialog,MUIA_Window_Open,TRUE,TAG_DONE);
 		if (!value(dialog,MUIA_Window_Open)) { close(); message("Could not open section."); return; }
+		if (libraryActive()) {
+			library.begin();
+			libraryKeys=keyboard;
+			libraryKeys.ehn_Events=IDCMP_RAWKEY;
+			DoMethod(dialog,MUIM_Window_AddEventHandler,&libraryKeys);
+		}
 		if (instrumentPage) instrumentPage->focus(*this,FocusInstrumentName);
 	}
 	void close()
 	{
 		if (!dialog) return;
+		if (libraryKeys.ehn_Object) {
+			DoMethod(dialog,MUIM_Window_RemEventHandler,&libraryKeys);
+			libraryKeys={};
+		}
 		SetAttrs(dialog,MUIA_Window_Open,FALSE,TAG_DONE);
 		DoMethod(application,OM_REMMEMBER,(ULONG)dialog);
 		MUI_DisposeObject(dialog);
@@ -472,10 +549,15 @@ public:
 	}
 	Action handle(ULONG id)
 	{
+		if (libraryActive()) {
+			if (id==Cancel) { close(); return None; }
+			if (id<PanelKey+SelectName || id>PanelKey+SavePathsSystem) return None;
+			return library.handle(Action(id-PanelKey));
+		}
 		if (section==TrackerSection::Block) {
 			if (id==Cancel) { close(); return None; }
-			if (id<BlockKey || id>=BlockKey+ActionCount) return None;
-			const char *error=block.choose(Action(id-BlockKey),(const char *)value(lines,MUIA_String_Contents),
+			if (id<PanelKey || id>=PanelKey+ActionCount) return None;
+			const char *error=block.choose(Action(id-PanelKey),(const char *)value(lines,MUIA_String_Contents),
 			                               (const char *)value(scale,MUIA_String_Contents));
 			if (error) {
 				char title[]="Block",ok[]="_OK";

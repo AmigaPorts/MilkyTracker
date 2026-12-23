@@ -151,6 +151,11 @@ void buildMEDWelcomeLayout(TrackerUI &ui);
 void buildMEDSynthEmpty(TrackerUI &ui);
 void buildMEDSampleLayout(TrackerUI &ui);
 void buildMEDSynthLayout(TrackerUI &ui);
+struct MEDLibraryDialog {
+	enum { Width=308, Height=206, RowCount=4, MaxItems=5 };
+	static void build(TrackerUI &ui,bool amigaPaths);
+};
+
 void buildMEDLibraryLayout(TrackerUI &ui,bool scrollGadgets,bool amigaPaths);
 void buildMEDBrowserLayout(TrackerUI &ui,int x,int y,int width,int height);
 void buildMEDPageLayout(TrackerUI &ui,TrackerActions::Action page);

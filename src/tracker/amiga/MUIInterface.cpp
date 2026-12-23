@@ -407,15 +407,36 @@ MEDSaveScope chooseMEDSaveScope(bool all)
 	return choice==1 ? MEDSaveScope::CurrentSong : choice==2 ? MEDSaveScope::AllSongs : MEDSaveScope::Cancel;
 }
 
+static Object *requestWindow();
+
 bool confirm(const char *message)
 {
-	return MUI_RequestA(application,window,0,"MilkyTracker","_Yes|_No",(STRPTR)message,NULL)==1;
+	return MUI_RequestA(application,requestWindow(),0,"MilkyTracker","_Yes|_No",(STRPTR)message,NULL)==1;
 }
 void message(const char *text)
 {
-	MUI_RequestA(application,window,0,"MilkyTracker","_OK",(STRPTR)text,NULL);
+	MUI_RequestA(application,requestWindow(),0,"MilkyTracker","_OK",(STRPTR)text,NULL);
 }
 
+static const char *requestPath(Object *owner,const char *title,bool save,bool drawer=false)
+{
+	static char directory[512], path[768];
+	TagItem tags[]={{ASLFR_Window,value(owner,MUIA_Window_Window)},{ASLFR_TitleText,(ULONG)title},
+		{ASLFR_InitialDrawer,(ULONG)directory},{ASLFR_DoSaveMode,ULONG(save)},
+		{ASLFR_DrawersOnly,ULONG(drawer)},{ASLFR_SleepWindow,TRUE},{ASLFR_RejectIcons,TRUE},{TAG_DONE,0}};
+	auto *req=(struct FileRequester *)MUI_AllocAslRequest(ASL_FileRequest,tags);
+	if (!req) { message("Cannot open the native file requester."); return ""; }
+	path[0]=0;
+	if (MUI_AslRequest(req,NULL) && strlen((const char *)req->fr_Drawer)<sizeof(directory)) {
+		strcpy(directory,(const char *)req->fr_Drawer);
+		strcpy(path,directory);
+		if (!drawer && !AddPart(path,req->fr_File,sizeof(path))) path[0]=0;
+	}
+	MUI_FreeAslRequest(req);
+	return path;
+}
+
+#include "MUILibrary.inc"
 #ifdef MILKY_MUI_OCTAMED
 #include "MUIClassic.inc"
 #endif
@@ -424,6 +445,14 @@ void message(const char *text)
 #endif
 
 #include "MUISections.inc"
+static Object *requestWindow() { return sections.libraryActive() ? sections.nativeWindow() : window; }
+static NativeLibrary &activeLibrary()
+{
+#ifdef MILKY_MUI_OCTAMED
+	if (classic) return sampleList;
+#endif
+	return sections.library;
+}
 const PatternEdit &patternEdit() { return sections.edit; }
 const MEDBlockMenu &blockSelection() { return sections.block; }
 void openBlockMenu(ModuleEditor &module,Preferences &prefs,const MEDBlockMenu &menu)
@@ -442,26 +471,6 @@ void openSection(TrackerSection section,ModuleEditor &module,Preferences &prefs,
 {
 	sections.open(section,module,prefs,driver);
 }
-
-#ifdef MILKY_MUI_STANDARD
-static const char *requestPath(Object *owner,const char *title,bool save)
-{
-	static char directory[512], path[768];
-	TagItem tags[]={{ASLFR_Window,value(owner,MUIA_Window_Window)},{ASLFR_TitleText,(ULONG)title},
-		{ASLFR_InitialDrawer,(ULONG)directory},{ASLFR_DoSaveMode,ULONG(save)},
-		{ASLFR_SleepWindow,TRUE},{ASLFR_RejectIcons,TRUE},{TAG_DONE,0}};
-	auto *req=(struct FileRequester *)MUI_AllocAslRequest(ASL_FileRequest,tags);
-	if (!req) { message("Cannot open the native file requester."); return ""; }
-	path[0]=0;
-	if (MUI_AslRequest(req,NULL) && strlen((const char *)req->fr_Drawer)<sizeof(directory)) {
-		strcpy(directory,(const char *)req->fr_Drawer);
-		strcpy(path,directory);
-		if (!AddPart(path,req->fr_File,sizeof(path))) path[0]=0;
-	}
-	MUI_FreeAslRequest(req);
-	return path;
-}
-#endif
 
 #ifdef SYNTH
 #include "MUISynth.inc"
@@ -524,6 +533,14 @@ bool acceptsNotes()
 static bool handleKey(const IntuiMessage *event)
 {
 	static MEDKeys::PTKeyboard pt;
+	if (sections.libraryActive() && event && event->Class==IDCMP_RAWKEY) {
+		if (event->Code==0x45) {
+			sections.closeLibraryPanel();
+			return true;
+		}
+		return activeView && activeView->medKeys && (event->Qualifier & 48) &&
+		       !(event->Qualifier & (3|8|192)) && sections.library.shortcut(event->Code);
+	}
 	if (event && event->Class==IDCMP_MOUSEBUTTONS && event->Code==SELECTDOWN) {
 		pt.reset();
 		shiftClick=(event->Qualifier & (IEQUALIFIER_LSHIFT|IEQUALIFIER_RSHIFT))!=0;
@@ -879,6 +896,7 @@ const char *songTitle()
 }
 const char *fileName(Action action)
 {
+	if (sections.libraryActive()) return sections.library.path();
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) return ui.shows(SampleList) ? sampleList.path() : browser.path();
 #endif
@@ -947,16 +965,22 @@ void selectPage(Action page)
 	if (classic) classicAction(page);
 #endif
 }
+MEDPaths::Directory *listDirectory() { return activeLibrary().current(); }
+void refreshSampleList() { activeLibrary().refresh(); }
+void sampleListDiskCommand(Action action) { activeLibrary().diskCommand(action); }
+const char *sampleListEntry()
+{
 #ifdef MILKY_MUI_OCTAMED
-MEDPaths::Directory *listDirectory() { return sampleList.current(); }
-void refreshSampleList() { sampleList.refresh(); }
-void sampleListDiskCommand(Action action) { sampleList.diskCommand(action); }
+	if (classic && ui.shows(SampleList)) return sampleList.entry();
+#endif
+	return sections.libraryActive() ? sections.library.entry() : NULL;
+}
+#ifdef MILKY_MUI_OCTAMED
 const MEDSampleStroke &sampleStroke() { return samplePanel.stroke; }
 bool sampleActive() { return classic && ui.shows(SamplePage); }
 bool liveSynthActive() { return classic && ui.shows(LiveSynthPage); }
 bool notationActive() { return classic && ui.shows(NotationPage); }
 bool patternVisible() { return !classic || ui.shows(PatternPage); }
-const char *sampleListEntry() { return classic && ui.shows(SampleList) ? sampleList.entry() : NULL; }
 #endif
 
 void refreshFiles()

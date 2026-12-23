@@ -4,7 +4,7 @@
 #include "TrackerActions.h"
 #include "MEDKeyEditor.h"
 #include "MEDScore.h"
-#include "MEDPaths.h"
+#include "MEDLibrary.h"
 #include "MEDRange.h"
 #include "MEDChordEntry.h"
 
@@ -21,6 +21,7 @@ struct MEDTransposeView;
 // any destructive operation so either toolkit can display its own requester.
 struct MEDPageState
 {
+	MEDLibrary library;
 	MEDScore::Settings score={};
 	void resetScore(const MEDNotation &n);
 	const char *scoreCommand(ModuleEditor &editor,TrackerActions::Action action,int value,
