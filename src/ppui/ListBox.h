@@ -169,6 +169,8 @@ public:
 
 	pp_int32 getNumItems() const { return items->size(); }
 	pp_uint32 getStartIndex(){ return startIndex; }
+	pp_int32 getNumVisibleItems() const;
+	void setStartIndex(pp_int32 index);
 
 	void clear();
 
@@ -235,7 +237,6 @@ private:
 	// new stuff
 	PPRect getVisibleRect() const;	
 	pp_int32 getItemHeight() const;
-	pp_int32 getNumVisibleItems() const;
 	pp_uint32 getMaxWidth() const;	
 };
 

@@ -3,6 +3,7 @@
 #include "PPUIMEDPage.h"
 #include "PPUIMEDBrowser.h"
 #include "PPUIMEDKeys.h"
+#include "PPUIMEDLibrary.h"
 #include "PPUIMEDScore.h"
 #include "PPUIMEDSynth.h"
 #include "PPUIMEDSample.h"
@@ -609,6 +610,51 @@ int main()
 		MEDFileView::describeEntry(row,"module.med",1234,false);
 		CHECK(!std::strncmp(row,"module.med",10) && !std::strcmp(row+49,"1234"));
 		files.show(&grid,false);
+	}
+	{
+		PPContainer grid(1,&screen,&commands,PPPoint(0,77),PPSize(640,120),false);
+		struct Library : PPUIMEDLibrary {
+			using PPUIMEDLibrary::PPUIMEDLibrary;
+			using MEDLibrary::paths;
+		} library(&screen,&commands,0x40000,&grid,&TrackerConfig::colorThemeMain);
+		auto *names=static_cast<PPListBox *>(library.find(SelectName));
+		auto *dirs=static_cast<PPListBox *>(library.find(SelectDir));
+		auto key=[&](unsigned digit) { return library.shortcut(medRawKey(VK_NUMPAD0+digit,0)); };
+		library.refresh(true);
+		CHECK(key(1) && names->getStartIndex()==0 && !key(5));
+		auto *dir=library.paths.addDirectory("Work:Samples");
+		for (int i=0;i<42;++i) {
+			char name[16];
+			std::snprintf(name,sizeof(name),"Sample%02d",i);
+			CHECK(dir->add(name));
+		}
+		CHECK(library.paths.addDirectory("RAM:")->add("Lead.xi"));
+		library.refresh(true);
+		CHECK(names->getNumItems()==42 && names->getNumVisibleItems()==13);
+		names->setSelectedIndex(2,false,false);
+		CHECK(library.handle(SelectName)==LoadSample);
+		CHECK(key(3) && names->getStartIndex()==5);
+		CHECK(key(2) && names->getStartIndex()==6);
+		CHECK(key(9) && names->getStartIndex()==1);
+		CHECK(key(8) && names->getStartIndex()==0);
+		CHECK(key(9) && names->getStartIndex()==0);
+		CHECK(key(1) && names->getStartIndex()==29);
+		CHECK(key(3) && names->getStartIndex()==29);
+		CHECK(names->getSelectedIndex()==2 && !std::strcmp(library.entry(),"Sample02"));
+		CHECK(library.handle(ForgetName)==None && key(8));
+		names->setSelectedIndex(30,false,false);
+		CHECK(library.handle(SelectName)==None);
+		CHECK(names->getStartIndex()==28 && names->getNumItems()==41);
+		CHECK(library.current()->names[30]=="Sample31");
+		CHECK(library.handle(ForgetName)==None);
+		names->setSelectedIndex(28,false,false);
+		CHECK(library.handle(SelectName)==None && names->getStartIndex()==27);
+		CHECK(key(7) && names->getStartIndex()==0);
+		CHECK(key(3) && dirs->getSelectedIndex()==0);
+		dirs->setSelectedIndex(1,false,false);
+		CHECK(library.handle(SelectDir)==None && names->getStartIndex()==0);
+		CHECK(names->getNumItems()==1 && key(1) && names->getStartIndex()==0);
+		library.show(&grid,false);
 	}
 	// The staff is independent of the upper toolbar and uses absolute
 	// score coordinates even when the editor starts below the tabs.

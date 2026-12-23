@@ -3,6 +3,7 @@
 
 #include "MEDPaths.h"
 #include "TrackerActions.h"
+#include "TrackerUI.h"
 
 // The directory index is independent of the current song. DEL removes a
 // reference. DELETE only requests a disk operation for a confirmed path.
@@ -39,6 +40,71 @@ protected:
 		for (const auto &d:paths.dirs) total+=d.names.size();
 		std::snprintf(line,sizeof(line),"Dir %03u/%03u: %-49.49s (%05u/%05u)",unsigned(active+1),
 		              unsigned(paths.dirs.size()),dir->path.c_str(),unsigned(dir->names.size()),total);
+	}
+	// v4 hunk 16+$ce6 reads -1, 1, 5 from hunk 17+2. The two
+	// routines at 26+$120c/$1296 clamp the first visible name, without
+	// selecting an instrument. Use the actual viewport for each backend.
+	static int lastFirstRow(TrackerUILists &ui,Action list,size_t count)
+	{
+		return std::max(0,int(count)-std::max(1,ui.visibleRows(list)));
+	}
+	bool scrollNames(TrackerUILists &ui,unsigned code)
+	{
+		using namespace TrackerActions;
+		auto *dir=current();
+		const int last=lastFirstRow(ui,SelectName,dir ? dir->names.size() : 0);
+		const int first=ui.firstRow(SelectName);
+		int top=first;
+		switch (code) {
+		case 0x3d: top=0; break;
+		case 0x3e: --top; break;
+		case 0x3f: top-=5; break;
+		case 0x1d: top=last; break;
+		case 0x1e: ++top; break;
+		case 0x1f: top+=5; break;
+		default: return false;
+		}
+		top=std::max(0,std::min(top,last));
+		if (top!=first) ui.setFirstRow(SelectName,top);
+		return true;
+	}
+	void populate(TrackerUILists &ui,bool rebuildDirs,bool resetNames)
+	{
+		using namespace TrackerActions;
+		auto *dir=current();
+		if (rebuildDirs) {
+			const int first=resetNames ? int(active) : std::max(0,ui.firstRow(SelectDir));
+			ui.beginList(SelectDir);
+			for (const auto &d:paths.dirs) ui.appendRow(SelectDir,d.path.c_str());
+			if (!dir) ui.appendRow(SelectDir,"No list.");
+			ui.endList(SelectDir);
+			ui.selectRow(SelectDir,dir ? int(active) : -1);
+			ui.setFirstRow(SelectDir,std::min(first,lastFirstRow(ui,SelectDir,paths.dirs.size())));
+		}
+		// 26+$a48 keeps the current page after removing a name. Only
+		// changing directories resets the name list to the first row.
+		const int first=resetNames ? 0 : std::max(0,ui.firstRow(SelectName));
+		ui.beginList(SelectName);
+		if (dir) for (const auto &name:dir->names) ui.appendRow(SelectName,name.c_str());
+		if (!dir || dir->names.empty()) ui.appendRow(SelectName,"No entries.");
+		ui.endList(SelectName);
+		ui.setFirstRow(SelectName,std::min(first,lastFirstRow(ui,SelectName,dir ? dir->names.size() : 0)));
+	}
+	Action activate(TrackerUILists &ui,Action action)
+	{
+		using namespace TrackerActions;
+		const Action mode=armed;
+		const size_t before=active;
+		const size_t index=action==SelectName || action==SelectDir ? ui.selectedRow(action) : 0;
+		const Action result=choose(action,index);
+		if (action==ForgetName || action==ForgetDir || action==ArmDelete) {
+			ui.selectRow(SelectDir,current() && armed!=ForgetDir ? int(active) : -1);
+			ui.selectRow(SelectName,-1);
+		} else if (action==SelectDir) {
+			if (mode==ForgetDir && !armed) populate(ui,true,index==before);
+			else if (active!=before) populate(ui,false,true);
+		} else if (action==SelectName && mode==ForgetName && !armed) populate(ui,false,false);
+		return result;
 	}
 	Action choose(Action action,size_t index)
 	{

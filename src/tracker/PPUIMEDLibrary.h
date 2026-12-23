@@ -8,18 +8,31 @@
 #include "ListBox.h"
 #include "ListBoxFileBrowser.h"
 #include "PPPath.h"
-#include "PPSystem.h"
+#include "osinterface/PPSystem.h"
 #include "Screen.h"
 #include <memory>
 #include <sys/stat.h>
 
-class PPUIMEDLibrary : public PPUIMEDBody, public MEDLibrary
+class PPUIMEDLibrary : public PPUIMEDBody, public MEDLibrary, private TrackerUILists
 {
 	PPListBox *names=nullptr,*dirs=nullptr;
 	std::string config;
-	void showMode()
+	PPListBox *list(int id) const { return id==TrackerActions::SelectName ? names : dirs; }
+	int selectedRow(int id) const override { return list(id)->getSelectedIndex(); }
+	int firstRow(int id) const override { return list(id)->getStartIndex(); }
+	int visibleRows(int id) const override { return list(id)->getNumVisibleItems(); }
+	void setFirstRow(int id,int row) override { list(id)->setStartIndex(row); }
+	void selectRow(int id,int row) override { list(id)->setSelectedIndex(row,false,false); }
+	void beginList(int id) override { list(id)->clear(); }
+	void appendRow(int id,const char *label) override { list(id)->addItem(label); }
+	void endList(int) override {}
+
+	void showStatus()
 	{
 		using namespace TrackerActions;
+		char line[100];
+		describe(line);
+		setLabel(LibraryStatus,line);
 		for (Action a:{ForgetName,ForgetDir,ArmDelete}) select(a,armed==a);
 	}
 public:
@@ -30,10 +43,6 @@ public:
 		config="S:MED_paths";
 		buildMEDLibraryLayout(*this,false,true);
 #else
-		std::unique_ptr<char[]> path(PPSystemString(System::getConfigFileName()).toASCIIZ());
-		config=path.get();
-		config.resize(config.find_last_of("/\\")+1);
-		config+="MED_paths";
 		buildMEDLibraryLayout(*this,false,false);
 #endif
 		endPanel();
@@ -56,36 +65,31 @@ public:
 	}
 	bool begin()
 	{
+		if (config.empty()) {
+			std::unique_ptr<char[]> path(PPSystemString(System::getConfigFileName()).toASCIIZ());
+			config=path.get();
+			config.resize(config.find_last_of("/\\")+1);
+			config+="MED_paths";
+		}
 		bool ok=beginIndex(config.c_str());
-		refresh();
+		refresh(true);
 		return ok;
 	}
-	void refresh()
+	void refresh(bool rebuildDirs=false,bool resetNames=false)
 	{
-		using namespace TrackerActions;
-		dirs->clear();
-		names->clear();
-		for (const auto &d:paths.dirs) dirs->addItem(d.path.c_str());
-		auto *dir=current();
-		if (dir) {
-			dirs->setSelectedIndex(active,false);
-			for (const auto &name:dir->names) names->addItem(name.c_str());
-		} else dirs->addItem("No list.");
-		if (!dir || dir->names.empty()) names->addItem("No entries.");
-		char line[100];
-		describe(line);
-		setLabel(LibraryStatus,line);
-		showMode();
+		populate(*this,rebuildDirs,resetNames);
+		showStatus();
+	}
+	bool shortcut(unsigned code)
+	{
+		if (!scrollNames(*this,code)) return false;
+		screen->paintControl(names);
+		return true;
 	}
 	Action handle(Action a)
 	{
-		using namespace TrackerActions;
-		Action result=choose(a,a==SelectName ? names->getSelectedIndex() : dirs->getSelectedIndex());
-		if (a==ForgetName || a==ForgetDir || a==ArmDelete) {
-			names->setSelectedIndex(-1,false,false);
-			if (current()) dirs->setSelectedIndex(armed==ForgetDir ? -1 : int(active),false,false);
-		} else if (result==None) refresh();
-		showMode();
+		Action result=activate(*this,a);
+		showStatus();
 		return result;
 	}
 	bool index(PPListBoxFileBrowser &browser)
@@ -100,7 +104,7 @@ public:
 			std::unique_ptr<char[]> name(file->getName().toASCIIZ());
 			scan.add(name.get());
 		}
-		refresh();
+		refresh(true,true);
 		return true;
 	}
 	const char *destination(Action a) const

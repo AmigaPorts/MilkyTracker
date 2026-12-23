@@ -725,6 +725,9 @@ public:
 		    getKeyModifier()==KeyModifierCTRL && keys[0]>=VK_F1 && keys[0]<=VK_F10)
 			return tracker.medAction(MEDKeys::lookup(medRawKey(keys[0],0),8,true));
 		if (editing()) return false;
+		if (!release && !tracker.forwardingMidi && tracker.editMode==EditModeOctaMED4 &&
+		    shows(SampleList) && library && getKeyModifier()==KeyModifierALT &&
+		    library->shortcut(medRawKey(keys[0],0))) return true;
 		if (tracker.medOptions.ptKeys && !tracker.forwardingMidi && !tracker.isActiveEditing() &&
 		    shows(PatternPage)) {
 			Action action=None;

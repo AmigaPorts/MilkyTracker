@@ -157,6 +157,12 @@ original waveform. Successful capture on a real Amiga, macOS and PPC
 still needs verification. MONITOR is visual only. The v4 parallel-port
 sampler and direct Paula input monitoring are not implemented.
 
+**SLIST** fills both lists and handles selection and scrolling through
+[TrackerUILists](../src/tracker/TrackerUI.h). The v4 keypad step table
+in hunk 17 specifies five names for fast scrolling. Linux PPUI and
+68040 MUI in FS-UAE both scrolled a 42-name list by one and five,
+stopped at the last 13 names and kept the list in place after NAME DEL.
+
 Both backends use the [same octave rules](../src/tracker/MEDShortcuts.h) for samples
 and MIDI instruments. The tests compared native bitplanes with the
 PPUI framebuffer. They cover the toolbar

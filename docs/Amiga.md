@@ -367,9 +367,10 @@ stops playback before writing. Use CONT. SONG to resume.
 #### Sample library
 
 SLIST opens the sample library below the current tools. Switch upper panels
-without leaving the list. Click ==== to return to the pattern. With MEDKEYS,
-Alt and keypad 8/2 scroll by one entry, 9/3 by a page and 7/1 jump to the
-first or last page.
+without leaving the list. Click ==== to return to the pattern. With
+OctaMED shortcuts enabled in PPUI or MUI, hold Alt and use numeric
+keypad 8/2 to scroll one name up/down, 9/3 to move five names or 7/1
+to jump to the top/bottom. Scrolling leaves the current instrument alone.
 
 * Choose a drawer in FILES, then SLIST → DIR ADD to index its files.
   Select a drawer on the right, then a sample or XI instrument on the left

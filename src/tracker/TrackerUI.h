@@ -63,6 +63,22 @@ public:
 	virtual void setValue(int id,int value,int maximum)=0;
 };
 
+// Silent operations on list controls. Scrolling must leave the selected
+// row alone. A selection of -1 clears it without activating a command.
+class TrackerUILists
+{
+public:
+	virtual ~TrackerUILists() {}
+	virtual int selectedRow(int id) const=0;
+	virtual int firstRow(int id) const=0;
+	virtual int visibleRows(int id) const=0;
+	virtual void setFirstRow(int id,int row)=0;
+	virtual void selectRow(int id,int row)=0;
+	virtual void beginList(int id)=0;
+	virtual void appendRow(int id,const char *label)=0;
+	virtual void endList(int id)=0;
+};
+
 void buildTrackerLayout(TrackerUI &ui, int width, int height, bool classic, int scopeHeight);
 
 // Resolve alternate toolbar positions from the original layout each time.

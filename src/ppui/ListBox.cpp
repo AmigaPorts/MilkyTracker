@@ -1236,6 +1236,14 @@ void PPListBox::clear()
 		hScrollbar->setBarPosition(0);
 }
 
+void PPListBox::setStartIndex(pp_int32 index)
+{
+	const pp_int32 last = getNumItems() - getNumVisibleItems();
+	startIndex = last <= 0 || index < 0 ? 0 : (index > last ? last : index);
+	if (vScrollbar)
+		vScrollbar->setBarPosition(last > 0 ? pp_int32(pp_int64(startIndex) * 65536 / last) : 0);
+}
+
 void PPListBox::setSelectedIndex(pp_int32 index, bool adjustStartIndex/* = true*/, bool assureCursor/* = true*/)
 {
 	selectionIndex = index < items->size() ? index : items->size()-1;

@@ -1,5 +1,5 @@
 // SLIST replaces the pattern area independently of the upper tool page.
-class SampleListPanel : private ClassicLists, public MEDLibrary
+class SampleListPanel : private ClassicLists, public MEDLibrary, private TrackerUILists
 {
 	Object *names,*dirs,*nameProp,*dirProp,*status,*delName,*delDir,*delFile;
 
@@ -45,8 +45,29 @@ class SampleListPanel : private ClassicLists, public MEDLibrary
 		destination.tf_CharSpace=destinationWidths;
 	}
 
-	void showMode()
+	Object *listObject(int id) const { return id==SelectName ? names : dirs; }
+	int selectedRow(int id) const override { return LONG(value(listObject(id),MUIA_List_Active)); }
+	int firstRow(int id) const override { return LONG(value(listObject(id),MUIA_List_First)); }
+	int visibleRows(int id) const override { return LONG(value(listObject(id),MUIA_List_Visible)); }
+	void setFirstRow(int id,int row) override
 	{
+		Object *prop=id==SelectName ? nameProp : dirProp;
+		quiet(prop,MUIA_Prop_First,row);
+		scrollTo(listObject(id),prop);
+	}
+	void selectRow(int id,int row) override
+	{
+		quiet(listObject(id),MUIA_List_Active,row<0 ? MUIV_List_Active_Off : row);
+	}
+	void beginList(int id) override { reset(listObject(id)); }
+	void appendRow(int id,const char *label) override { fill(listObject(id),label); }
+	void endList(int id) override { SetAttrs(listObject(id),MUIA_List_Quiet,FALSE,TAG_DONE); }
+
+	void showStatus()
+	{
+		char line[100];
+		describe(line);
+		textField(status,line);
 		highlight(delName,armed==ForgetName);
 		highlight(delDir,armed==ForgetDir);
 		highlight(delFile,armed==ArmDelete);
@@ -153,44 +174,14 @@ public:
 	void begin()
 	{
 		if (!beginIndex("S:MED_paths")) message("Could not read the MED_paths index.");
-		showMode();
 		refresh(true);
 	}
-	void refresh(bool rebuildDirs=false)
+	void refresh(bool rebuildDirs=false,bool resetNames=false)
 	{
-		if (rebuildDirs) {
-			reset(dirs);
-			for (const auto &d:paths.dirs) fill(dirs,d.path.c_str());
-			if (!current()) fill(dirs,"No list.");
-			else quiet(dirs,MUIA_List_Active,active);
-			SetAttrs(dirs,MUIA_List_Quiet,FALSE,TAG_DONE);
-		}
-		reset(names);
-		char line[100];
-		describe(line);
-		textField(status,line);
-		auto *dir=current();
-		if (dir) for (const auto &name:dir->names) fill(names,name.c_str());
-		if (!dir || dir->names.empty()) fill(names,"No entries.");
-		SetAttrs(names,MUIA_List_Quiet,FALSE,TAG_DONE);
+		populate(*this,rebuildDirs,resetNames);
+		showStatus();
 	}
-	bool shortcut(unsigned code)
-	{
-		LONG top=value(names,MUIA_List_First);
-		LONG visible=value(names,MUIA_List_Visible);
-		LONG end=std::max<LONG>(0,LONG(value(names,MUIA_List_Entries))-visible);
-		switch (code) {
-		case 0x3e: --top; break;
-		case 0x1e: ++top; break;
-		case 0x3f: top-=visible; break;
-		case 0x1f: top+=visible; break;
-		case 0x3d: top=0; break;
-		case 0x1d: top=end; break;
-		default: return false;
-		}
-		SetAttrs(nameProp,MUIA_Prop_First,std::max<LONG>(0,std::min(top,end)),TAG_DONE);
-		return true;
-	}
+	bool shortcut(unsigned code) { return scrollNames(*this,code); }
 	Action handle(Action a)
 	{
 		if (a==ScrollNames || a==ScrollDirs) {
@@ -198,17 +189,8 @@ public:
 			else scrollTo(dirs,dirProp);
 			return None;
 		}
-		const Action mode=armed;
-		const size_t before=active;
-		auto result=choose(a,a==SelectName ? value(names,MUIA_List_Active) :
-		                     a==SelectDir ? value(dirs,MUIA_List_Active) : 0);
-		showMode();
-		if (a==ForgetName || a==ForgetDir || a==ArmDelete) {
-			if (current()) quiet(dirs,MUIA_List_Active,armed==ForgetDir ? MUIV_List_Active_Off : active);
-			quiet(names,MUIA_List_Active,MUIV_List_Active_Off);
-		} else if (a==SelectDir && (active!=before || (mode==ForgetDir && !armed)))
-			refresh(mode==ForgetDir);
-		else if (a==SelectName && mode==ForgetName && !armed) refresh();
+		auto result=activate(*this,a);
+		showStatus();
 		return result;
 	}
 	void diskCommand(Action action)
@@ -217,7 +199,7 @@ public:
 			auto *added=browser.addToList(paths);
 			if (added) {
 				active=added-paths.dirs.data();
-				refresh(true);
+				refresh(true,true);
 			}
 		} else if (action==ListDeleteFile) deleteFile();
 		else saveIndex(action==SavePathsHere ? "MED_paths" : "S:MED_paths");
