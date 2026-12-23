@@ -158,13 +158,15 @@ The arrows move between cells. Return inserts a step and Delete removes it.
 instrument without a live program, the left panel offers that editor and
 the SYNTH and HYBRID conversion options. **====** returns to the grid.
 
-The desktop pattern uses the same 15 rows, track banks, dividers and
-click targets as the native grid. **MISC → NO16** limits wide blocks to
+The desktop pattern uses the same track banks, dividers and click targets
+as the native grid. **MISC → NO16** limits wide blocks to
 eight visible tracks at a time. **MOUSE2** switches between cursor and mute.
 Shift-click selects a range. E1–E3 control the history, meters and traces.
-PPUI scales the pattern to the space below its tabs and scopes. At least
-168 pixels of pattern height are needed for the history band. The two
-volume digits remain editable and show their command in the active cell.
+The OctaMED layout hides the normal scope strip. Switching back restores
+your scope preference. PPUI fits whole eight-pixel rows below the toolbar,
+with 37 rows at 640×480. The history band needs at least 168 pixels of
+pattern height. The two volume digits remain editable and show their
+command in the active cell.
 
 In **PLAY**, the left list follows the song sequence. Its centre row is
 the selected position. Moving through it leaves the block in the editor

@@ -190,33 +190,19 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 	}
 	void updateMeters(bool force)
 	{
+		if (force) advanceMeters();
 		auto *control=tracker.getPatternEditorControl();
-		auto &doc=*tracker.moduleEditor;
-		auto &player=*tracker.playerController;
-		const unsigned now=PPGetTickCount();
-		auto &notes=player.displayNoteEvents();
-		const bool running=player.isPlaying() && !player.isPaused();
-		// Invalidate the last overlay even with no events left to decay.
-		// Also discard triggers still queued when the transport stops.
-		if (meterOwner!=&doc || (moving && !running)) {
-			meterOwner=&doc;
-			meters={};
-			lastDecay=now;
-			notes.discard();
-			metersChanged=true;
+		// A row repaint consumes metersChanged. Otherwise repaint even
+		// the last decay step. PPScreen composites overlapping dialogs.
+		if (!control->isVisible() || !(force || metersChanged ||
+		    (showTrace() && PPGetTickCount()-lastPaint>=16))) return;
+		auto *modal=tracker.screen->getModalControl();
+		if (modal && modal->isVisible()) {
+			const auto cover=modal->getBoundingRect(), grid=control->getBoundingRect();
+			if (cover.x1<=grid.x1 && cover.y1<=grid.y1 && cover.x2>=grid.x2 && cover.y2>=grid.y2)
+				return;
 		}
-		moving=running;
-		const auto &h=doc.getModule()->header;
-		const int first=ClassicGrid(tracks(),tracker.medOptions.eightColumns).bank(doc.getPatternEditor()->getCursor().channel);
-		const int offset=(h.flags&XModule::MODULE_MEDTIMING)?h.med.noteOffset:36;
-		metersChanged|=meters.advance(notes,now,lastDecay,offset+h.med.playTranspose,first,meterBank!=first,
-		                            options.effects[0],options.effects[Meters-History]);
-		meterBank=first;
-		// A row advance may already have painted this timer tick.
-		metersChanged|=force;
-		if (control->isVisible() && !tracker.screen->getModalControl() &&
-		    (force || (now-lastPaint>=16 && (metersChanged || showTrace()))))
-			tracker.screen->paintControl(control);
+		tracker.screen->paintControl(control);
 	}
 	void setKeyboardOctave(pp_int32 selected) override
 	{
@@ -701,6 +687,31 @@ public:
 			tracker.showMessageBox(MESSAGEBOX_UNIVERSAL,error,Tracker::MessageBox_OK);
 		update(true);
 		tracker.updateWindowTitle();
+	}
+	void advanceMeters()
+	{
+		if (!root->isVisible()) return;
+		auto &doc=*tracker.moduleEditor;
+		auto &player=*tracker.playerController;
+		const unsigned now=PPGetTickCount();
+		auto &notes=player.displayNoteEvents();
+		const bool running=player.isPlaying() && !player.isPaused();
+		// Invalidate the last overlay even with no events left to decay.
+		// Also discard triggers still queued when the transport stops.
+		if (meterOwner!=&doc || (moving && !running)) {
+			meterOwner=&doc;
+			meters={};
+			lastDecay=now;
+			notes.discard();
+			metersChanged=true;
+		}
+		moving=running;
+		const auto &h=doc.getModule()->header;
+		const int first=ClassicGrid(tracks(),tracker.medOptions.eightColumns).bank(doc.getPatternEditor()->getCursor().channel);
+		const int offset=(h.flags&XModule::MODULE_MEDTIMING)?h.med.noteOffset:36;
+		metersChanged|=meters.advance(notes,now,lastDecay,offset+h.med.playTranspose,first,meterBank!=first,
+		                            options.effects[0],options.effects[Meters-History]);
+		meterBank=first;
 	}
 	void tick()
 	{
@@ -1292,6 +1303,11 @@ void Tracker::showMEDPanel(bool show)
 	if (!show) mapEntry.cancel();
 	if (show && !medPanel) medPanel=new MEDPanel(*this);
 	if (medPanel) medPanel->show(show);
+}
+
+void Tracker::advanceMEDMeters()
+{
+	if (medPanel) medPanel->advanceMeters();
 }
 
 void Tracker::updateMEDPanel()

@@ -863,9 +863,12 @@ int main()
 
 	// The PPUI grid grows in whole rows. Clicks in the header or
 	// history band must never land in a neighbouring row.
-	for (const PPSize size:{PPSize(640,120),PPSize(640,168),PPSize(640,314),PPSize(975,438)}) {
+	struct GridCase { int width,height,rows; };
+	for (const auto &test:{GridCase{640,120,15},GridCase{640,168,15},GridCase{640,314,31},
+	                      GridCase{640,362,37},GridCase{975,438,46}}) {
+		const PPSize size(test.width,test.height);
 		const PPUIMEDGrid::Viewport view(size);
-		CHECK(view.rows==(size.height<=168 ? 15 : size.height==314 ? 31 : 46));
+		CHECK(view.rows==test.rows);
 		CHECK(view.line(view.rows)==view.height);
 		CHECK(view.width==640 && PPUIMEDGrid::local(PPPoint(640,64),size).x<0);
 		for (int n:{4,8,12,16}) {
@@ -962,6 +965,36 @@ int main()
 		silent.overlay(layout,4,0,4,muted,0,0);
 		const int y=silent.view.line(silent.view.center());
 		CHECK(display.pixel(layout.left(0),y-2)==cursor && display.pixel(layout.left(0),y+8)==cursor);
+		display.close();
+	}
+
+	// A single note lights all three banks. Check the last lit pixel
+	// in each bank as the PAL clock advances without another note.
+	{
+		auto *graphics=display.open();
+		ClassicGrid layout(4);
+		ClassicMeters levels;
+		NoteEvents notes;
+		PPUIMEDGrid initial(*graphics,PPPoint(0,0),PPSize(640,256));
+		initial.history(levels);
+		const int bottom=initial.view.height;
+		const int x=layout.meter(0)+10;
+		const auto paper=display.pixel(x,bottom-1), face=display.pixel(19,bottom+39);
+		unsigned last=0;
+		CHECK(notes.push({0,1,37,64}));
+		for (unsigned frame=0;frame<=32;++frame) {
+			CHECK(levels.advance(notes,frame*20,last,36,0,false,true,true));
+			PPUIMEDGrid grid(*graphics,PPPoint(0,0),PPSize(640,256));
+			grid.signal(layout,0,levels.channels[0],nullptr);
+			grid.history(levels);
+			const int height=frame<32 ? 63-2*frame : 0;
+			CHECK(display.pixel(x,bottom-height-1)==paper);
+			if (height) CHECK(display.pixel(x,bottom-height)!=paper);
+			for (int col:{19,283}) {
+				CHECK(display.pixel(col,bottom+7+frame)==face);
+				if (frame<32) CHECK(display.pixel(col,bottom+8+frame)!=face);
+			}
+		}
 		display.close();
 	}
 

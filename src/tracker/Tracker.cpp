@@ -399,7 +399,10 @@ void Tracker::showMainMenu(bool show, bool showInstrumentSelector)
 {
 	if (!smallLayout)
 	{
+		const bool wasMED=medLayout;
 		medLayout = screen->getWidth() >= 640 && settingsDatabase->restore("MEDLAYOUT")->getIntValue();
+		if (wasMED!=medLayout)
+			layoutScopes(!medLayout && (settingsDatabase->restore("SCOPES")->getIntValue() & 1));
 		showMEDPanel(show && medLayout);
 		showSongSettings(show && !medLayout);
 		showMainOptions(show && !medLayout);
@@ -578,6 +581,9 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 			static_cast<Tracker *>(context)->sendMidiKey(note,volume);
 		});
 #endif
+		// A row change paints the pattern during follow. Give that paint
+		// the current levels, even when every display tick advances a row.
+		advanceMEDMeters();
 		doFollowSong();
 		updateMEDPanel();
 	}
@@ -2244,6 +2250,23 @@ void Tracker::rearrangePatternEditorControlOrInstrumentContainer()
 		rearrangePatternEditorControl();
 }
 
+// The classic layout has its own meters inside the pattern. Layout
+// changes must leave the normal editor's scope preference untouched.
+bool Tracker::layoutScopes(bool visible)
+{
+	if (!scopesControl || smallLayout || visible==scopesControl->isVisible()) return false;
+	auto *grid=getPatternEditorControl();
+	auto size=grid->getSize();
+	auto location=grid->getLocation();
+	const int delta=visible ? scopesControl->getSize().height : -scopesControl->getSize().height;
+	scopesControl->show(visible);
+	size.height-=delta;
+	location.y+=delta;
+	grid->setSize(size);
+	grid->setLocation(location);
+	return true;
+}
+
 void Tracker::showScopes(bool visible, pp_uint32 style)
 {
 	if (!scopesControl)
@@ -2253,31 +2276,7 @@ void Tracker::showScopes(bool visible, pp_uint32 style)
 
 	if (!smallLayout)
 	{
-		if (visible && scopesControl->isVisible())
-			return;
-
-		if (!visible && !scopesControl->isVisible())
-			return;
-
-		PPSize size = getPatternEditorControl()->getSize();
-		PPPoint location = getPatternEditorControl()->getLocation();
-
-		if (visible)
-		{
-			scopesControl->hide(false);
-			size.height -= scopesControl->getSize().height;
-			location.y += scopesControl->getSize().height;
-			getPatternEditorControl()->setSize(size);
-			getPatternEditorControl()->setLocation(location);
-		}
-		else
-		{
-			scopesControl->hide(true);
-			size.height += scopesControl->getSize().height;
-			location.y -= scopesControl->getSize().height;
-			getPatternEditorControl()->setSize(size);
-			getPatternEditorControl()->setLocation(location);
-		}
+		if (medLayout || !layoutScopes(visible)) return;
 
 		// store settings
 		settingsDatabase->store("SCOPES", (visible ? 1 : 0) | (style << 1));

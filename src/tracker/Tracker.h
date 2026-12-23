@@ -304,10 +304,12 @@ private:
 	TrackerActions::ClassicOptions medOptions;
 	void showMidiPage(bool instrument);
 	void showMEDPanel(bool show);
+	void advanceMEDMeters();
 	void updateMEDPanel();
 	void disposeMEDPanel();
 	void showMainMenu(bool show, bool showInstrumentSelector);
 
+	bool layoutScopes(bool visible);
 	void showScopes(bool visible, pp_uint32 style);
 	// - misc. -----------------------------------------------------------------
 	pp_int32 lastPos, lastRow;

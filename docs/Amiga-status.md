@@ -157,10 +157,14 @@ original waveform. Successful capture on a real Amiga, macOS and PPC
 still needs verification. MONITOR is visual only. The v4 parallel-port
 sampler and direct Paula input monitoring are not implemented.
 
-**Desktop pattern size** follows the 640-pixel classic toolbar. PPUI
-fits complete eight-pixel rows above the history band. A 640×314
-pattern area shows 31 rows. The Linux timer test checked meter decay
-and clearing on Stop. Silent tracks no longer draw a flat trace.
+**Desktop pattern and meters** follow the 640-pixel classic toolbar.
+The OctaMED layout hides the normal scopes and restores their saved
+setting on return. At 640×480 the pattern area is 640×362 with 37 rows.
+PPUI advances the meters before scrolling and repaints exposed areas
+while a dialog is open. Linux tests checked both meter banks with
+`raveman_v5.med`, with and without the MIDI dialog, and verified that
+a single trigger decays to silence. The [pixel tests](../tests/PPUIPlay.cpp)
+check the last lit pixel of the gradient, instrument and pitch bars.
 
 **Pattern editing** uses the [same cell operations](../src/tracker/MEDPageState.cpp)
 in PPUI and native MUI with OctaMED shortcuts. Delete in the note field
