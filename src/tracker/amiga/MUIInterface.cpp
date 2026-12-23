@@ -568,12 +568,16 @@ static bool handleKey(const IntuiMessage *event)
 	if (!ptAction) action=MEDKeys::lookup(event->Code,event->Qualifier,classic);
 	if (!ptAction && classic && activeView->medKeys && event->Code<128) {
 		const auto &e=activeView->editing;
-		if (event->Code==0x40 && !activeView->playing && e.spaceDelete &&
+		Action field=None;
+#ifdef MILKY_MUI_OCTAMED
+		if (e.column && ui.shows(PatternPage) && !activeView->trans.picking)
+			field=MEDKeys::fieldKey(event->Code,event->Qualifier);
+#endif
+		if (field!=None) action=field;
+		else if (event->Code==0x40 && !activeView->playing && e.spaceDelete &&
 		    !(event->Qualifier & (3|8|48|192))) action=EraseNote;
 		else if (!(event->Qualifier & (3|8|48|192))) {
-			int digit=MEDKeys::digit(event->Code);
-			if (e.column && digit>=0) action=Action(FieldDigit0+digit);
-			else if (action==None) action=MEDKeys::keypad(event->Code,e.instrumentPad,e.map2);
+			if (action==None) action=MEDKeys::keypad(event->Code,e.instrumentPad,e.map2);
 		}
 	}
 	if (!classic && activeView->medKeys && action==None && !(event->Qualifier & (3|8|48|192)))

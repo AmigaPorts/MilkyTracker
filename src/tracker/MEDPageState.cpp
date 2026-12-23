@@ -2,6 +2,7 @@
 #include "MEDPlayLayout.h"
 #include "MEDShortcuts.h"
 #include "MEDMappedCell.h"
+#include "MEDPatternEffect.h"
 #include "MEDPreferences.h"
 #include "PatternTools.h"
 #include "MEDEffect.h"
@@ -156,6 +157,39 @@ MEDPageState::SequenceResult MEDPageState::sequenceCommand(ModuleEditor &doc,Act
 	return result;
 }
 
+// A SoundStudio cell may have several command pages. Always write to
+// the last populated one that the grid shows. An empty XM cell starts
+// in the effect column, leaving the volume column available.
+static int effectOffset(const mp_ubyte *slot,unsigned effects)
+{
+	for (unsigned j=effects;j>0;--j)
+		if (slot[j*2] || slot[j*2+1]) return j*2;
+	return effects>1 ? 4 : 2;
+}
+
+static void displayEffect(const mp_ubyte *fx,bool classic,bool med,bool decimal,int &command,int &param)
+{
+	int e=fx[0], v=fx[1];
+	mp_ubyte raw[2];
+	// A break at row zero is the MED F00 command. Preserve that
+	// spelling while the user is still typing its tempo operand.
+	if (classic && med && e==13 && !v) { command=15; param=0; }
+	else if (classic && med && MEDPatternEffect::encode(raw,e,v)) {
+		command=raw[0];
+		param=raw[1];
+	} else if (e==XModule::MEDSynthJump) { command=classic?14:32; param=v; }
+	else if (classic && e==MEDEffect::Dump) { command=0x10; param=v; }
+	else if (classic && e==0x30 && v<=1) { command=15; param=0xf9-v; }
+	else if (e==0x1c) { command=9; param=v; }
+	else if (e==0x0c) { command=12; param=(v*64+127)/255; }
+	else {
+		PatternTools::convertEffectsToFT2(e,v);
+		command=e;
+		param=v;
+	}
+	if (decimal && command==12) param=(param/10)*16+param%10;
+}
+
 void MEDPageState::cell(char *out, const mp_ubyte *slot, unsigned effects, bool classic, bool med, bool decimal)
 {
 	char note[4]="---";
@@ -163,21 +197,7 @@ void MEDPageState::cell(char *out, const mp_ubyte *slot, unsigned effects, bool 
 		PatternTools::getNoteName(note,med && slot[0]>24 ? slot[0]-24 : slot[0]);
 	else if (slot[0]) strcpy(note,"OFF");
 	int command=0, param=0;
-	for (unsigned j=0; j<effects; ++j) {
-		int e=slot[2+j*2], v=slot[3+j*2];
-		if (!e && !v) continue;
-		if (e==XModule::MEDSynthJump) { command=classic?14:32; param=v; }
-		else if (classic && e==MEDEffect::Dump) { command=0x10; param=v; }
-		else if (classic && e==0x30 && v<=1) { command=15; param=0xf9-v; }
-		else if (e==0x1c) { command=9; param=v; }
-		else if (e==0x0c) { command=12; param=(v*64+127)/255; }
-		else {
-			PatternTools::convertEffectsToFT2(e,v);
-			command=e;
-			param=v;
-		}
-	}
-	if (decimal && command==12) param=(param/10)*16+param%10;
+	if (effects) displayEffect(slot+effectOffset(slot,effects),classic,med,decimal,command,param);
 	const int number=slot[1];
 	if (!classic) {
 		// The standard editor uses hexadecimal instrument numbers and a
@@ -199,6 +219,64 @@ void MEDPageState::cell(char *out, const mp_ubyte *slot, unsigned effects, bool 
 	if (!slot[0] && number) note[1]='|';
 	snprintf(out,10,"%.3s%c%c%02X%02X",note,number<32?' ':instrumentDigit(number>>5),
 	         instrumentDigit(number),command&255,param&255);
+}
+
+bool MEDPageState::writeField(ModuleEditor &doc,Action action,int column,int tracks)
+{
+	if (action<FieldDigit0 || action>FieldAlt15) return false;
+	const int field=MEDFields(doc.getNumInstruments()).offset(column);
+	const bool alt=action>=FieldAlt0;
+	const int digit=action-(alt ? FieldAlt0 : FieldDigit0);
+	if (!field || (field!=MEDFields::Instrument && digit>15)) return false;
+	auto &edit=*doc.getPatternEditor();
+	const auto pos=edit.getCursor();
+	if (pos.channel<0 || pos.channel>=tracks || pos.row<0) return false;
+	return edit.editPattern([&](TXMPattern &p) {
+		if (!p.patternData || pos.channel>=p.channum || pos.row>=p.rows) return false;
+		auto *slot=p.patternData+pos.row*BlockEditor::stride(p)+pos.channel*BlockEditor::slotSize(p);
+		if (field<=MEDFields::Instrument) {
+			int index=digit;
+			if (field==MEDFields::Prefix) index=digit*32+(slot[1]&31);
+			else if (doc.getNumInstruments()>63 && digit<32) index+=slot[1]&224;
+			if (index>255 || index>doc.getNumInstruments()) return false;
+			slot[1]=index;
+			return true;
+		}
+		if (!p.effnum) return false;
+		const auto &h=doc.getModule()->header;
+		const bool med=h.flags&XModule::MODULE_MEDTIMING;
+		auto *fx=slot+effectOffset(slot,p.effnum);
+		int cmd,arg;
+		displayEffect(fx,true,med,h.med.decimalVolume,cmd,arg);
+		int &byte=field<MEDFields::ParamHigh ? cmd : arg;
+		byte=(field&1) ? (byte&15)+digit*16 : (byte&240)+digit;
+		if (alt && field==MEDFields::CommandLow) cmd=0x10+digit;
+		if (cmd==12) {
+			if (h.med.decimalVolume) {
+				if ((arg&15)>9 || arg>0x64) return false;
+			} else if (arg>64) return false;
+		}
+		if (med) {
+			// Keep dual sample/MIDI commands intact while editing their
+			// digits. The player expands them for the current instrument.
+			mp_ubyte note=slot[0], out[2]={};
+			MEDPatternEffect::decode(&note,out,cmd,arg,h,true,false,arg);
+			if (!out[0] && !out[1] && (cmd || arg) && !(cmd==15 && arg==255)) return false;
+			slot[0]=note;
+			fx[0]=out[0];
+			fx[1]=out[1];
+		} else {
+			if (cmd==12 && h.med.decimalVolume) arg=(arg>>4)*10+(arg&15);
+			PatternTools tools;
+			tools.setPosition(&p,pos.channel,pos.row);
+			const bool clear=!cmd && !arg;
+			tools.encodeEffect(doc.getModule(),fx[0],cmd,arg,true);
+			if (!clear && !cmd && !arg) return false;
+			fx[0]=cmd;
+			fx[1]=arg;
+		}
+		return true;
+	});
 }
 
 // One pattern edit per key, including a hold across multiple tracks.

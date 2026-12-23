@@ -49,18 +49,22 @@ inline unsigned medRawKey(unsigned key,unsigned scan)
 	return raw;
 }
 
-// Translate the typing rows only while the instrument selector owns
-// the next character. Ordinary note entry keeps its normal bindings.
+// Prefer physical rows, as on the Amiga. Some desktop drivers only
+// supply a virtual key, so fall back to the corresponding raw code.
+inline unsigned medTypingKey(unsigned key,unsigned scan)
+{
+	if (scan>=SC_1 && scan<=SC_TICK) return 1+scan-SC_1;
+	if (scan>=SC_Q && scan<=SC_PLUS) return 0x10+scan-SC_Q;
+	if (scan>=SC_A && scan<=SC_AE) return 0x20+scan-SC_A;
+	if (scan>=SC_Y && scan<=SC_MINUS) return 0x31+scan-SC_Y;
+	if (key>='A' && key<='Z') return TrackerActions::MEDKeys::letters[key-'A'];
+	if (key>='0' && key<='9') return key=='0' ? 10 : key-'0';
+	return 0x7f;
+}
+
 inline TrackerActions::Action medAlphaKey(unsigned key,unsigned scan)
 {
-	using namespace TrackerActions;
-	if (scan>=SC_1 && scan<=SC_TICK) return MEDKeys::alphaKey(1+scan-SC_1);
-	if (scan>=SC_Q && scan<=SC_PLUS) return MEDKeys::alphaKey(0x10+scan-SC_Q);
-	if (scan>=SC_A && scan<=SC_AE) return MEDKeys::alphaKey(0x20+scan-SC_A);
-	if (scan>=SC_Y && scan<=SC_MINUS) return MEDKeys::alphaKey(0x31+scan-SC_Y);
-	if (key>='A' && key<='Z') return Action(FieldDigit0+(key<='V' ? key-'A'+10 : 0));
-	if (key>='0' && key<='9') return Action(FieldDigit0+key-'0');
-	return None;
+	return TrackerActions::MEDKeys::alphaKey(medTypingKey(key,scan));
 }
 
 // The backend supplies physical keys and generic modifiers. Preserve

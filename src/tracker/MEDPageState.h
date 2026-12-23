@@ -48,6 +48,7 @@ struct MEDPageState
 	BlockEditor::Clipboard blockBuffer;
 	MEDKeyEditor program;
 	bool programCommand(PatternEditor &edit,TrackerActions::Action action);
+	bool writeField(ModuleEditor &doc,TrackerActions::Action action,int column,int tracks);
 	bool writeEntry(ModuleEditor &doc,TrackerActions::Action action,int tracks,const MEDChordEntry &chordKeys);
 	// A handled command with target -1 leaves the selection unchanged.
 	static bool instrumentCommand(ModuleEditor &doc,TrackerActions::Action action,

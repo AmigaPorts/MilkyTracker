@@ -65,6 +65,39 @@ public:
 	}
 };
 
+// The v4 cursor table in hunk 12 has stops at characters 0,4,5,6,7,8.
+// Larger tracker instruments also need an editable base-32 prefix.
+struct MEDFields
+{
+	enum { Note=0, Prefix=3, Instrument=4, CommandHigh=5, CommandLow=6, ParamHigh=7, ParamLow=8 };
+	const int count;
+	explicit MEDFields(int instruments) : count(instruments>63 ? 7 : 6) {}
+	int offset(int column) const { return column>0 && column<count ? column+9-count : Note; }
+
+	bool move(TrackerActions::Action action,int &channel,int &column,int tracks,int width) const
+	{
+		using namespace TrackerActions;
+		if (tracks<1) return false;
+		int c=channel>=0 && channel<tracks ? channel : 0;
+		const int i=offset(column)==Note ? 0 : column;
+		switch (action) {
+		case FieldLeft: case FieldRight: {
+			int next=((c+tracks)*count+i+(action==FieldRight ? 1 : -1))%(tracks*count);
+			channel=next/count;
+			column=next%count;
+			return true;
+		}
+		case CursorLeft: channel=i ? c : (c+tracks-1)%tracks; break;
+		case CursorRight: channel=(c+1)%tracks; break;
+		case ScreenLeft: channel=std::max(0,c-width); break;
+		case ScreenRight: channel=std::min(tracks-1,c+width); break;
+		default: return false;
+		}
+		column=0;
+		return true;
+	}
+};
+
 // EDIT keeps three independent direction pairs. A field move has priority
 // in a data column. The note column combines track and row advance.
 struct MEDAdvance

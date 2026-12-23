@@ -458,15 +458,12 @@ class Session : private MEDPageState
 		refreshLists(*editor);
 	}
 
-	void moveField(int direction)
+	void moveField(Action action)
 	{
 		auto &pos=editor->getPatternEditor()->getCursor();
-		if (view.tracks<1) return;
-		int i=pos.channel*7+editState.column+direction;
-		i=(i+view.tracks*7)%(view.tracks*7);
-		pos.channel=i/7;
-		editState.column=i%7;
-		firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(pos.channel);
+		const int width=ClassicGrid(view.tracks,options.eightColumns).columns;
+		MEDFields(editor->getNumInstruments()).move(action,pos.channel,editState.column,view.tracks,width);
+		showTrack(pos.channel);
 	}
 
 	void showTrack(int c)
@@ -501,7 +498,7 @@ class Session : private MEDPageState
 		const auto &e=editState;
 		if (!isClassic()) { moveRow(edit,prefs.step); return; }
 		if (view.tracks<1) return;
-		e.step(pos,editState.column,7,view.tracks,edit.getNumRows(),prefs.step,prefs.wrap);
+		e.step(pos,editState.column,MEDFields(editor->getNumInstruments()).count,view.tracks,edit.getNumRows(),prefs.step,prefs.wrap);
 		firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(pos.channel);
 	}
 
@@ -520,7 +517,7 @@ class Session : private MEDPageState
 				player->muteChannel(i,muted[i]);
 			}
 			return;
-		case FieldLeft: case FieldRight: moveField(action==FieldRight?1:-1); return;
+		case FieldLeft: case FieldRight: moveField(action); return;
 		case SpaceDelete: e.spaceDelete=!e.spaceDelete; return;
 		case SetSpacing:
 			if (inputValue()>=1 && inputValue()<=16) {
@@ -533,35 +530,8 @@ class Session : private MEDPageState
 		if (programCommand(edit,action)) return;
 		if (!entry || player->isPlaying() || !p.patternData || track<0 || track>=view.tracks ||
 		    track>=p.channum || row<0 || row>=p.rows) return;
-		if (action>=FieldDigit0 && action<=FieldDigit31) {
-			int digit=action-FieldDigit0;
-			if (!e.column || (e.column!=2 && digit>15)) return;
-			if (edit.editPattern([&](TXMPattern &pat) {
-				auto *slot=pat.patternData+(row*pat.channum+track)*BlockEditor::slotSize(pat);
-				if (e.column<=2) {
-					int index=e.column==1 ? digit*32+(slot[1]&31) : (slot[1]&224)+digit;
-					if (index>editor->getNumInstruments()) return false;
-					slot[1]=index;
-				} else {
-					if (!pat.effnum) return false;
-					// Edit the same command that cell() displays, including
-					// sparse SoundStudio pages and a lone volume command.
-					auto *fx=slot+(pat.effnum==1 ? 2 : 4);
-					for (unsigned j=0;j<pat.effnum;++j)
-						if (slot[2+2*j] || slot[3+2*j]) fx=slot+2+2*j;
-					int cmd=fx[0], arg=fx[1];
-					if (cmd==XModule::MEDSynthJump) cmd=14;
-					else if (cmd==MEDEffect::Dump) cmd=0x10;
-					else PatternTools::convertEffectsToFT2(cmd,arg);
-					int &byte=e.column<5?cmd:arg;
-					byte=(e.column&1)?(byte&15)+digit*16:(byte&240)+digit;
-					PatternTools tools;
-					tools.setPosition(&pat,track,row);
-					tools.encodeEffect(editor->getModule(),fx[0],cmd,arg,true);
-					fx[0]=cmd; fx[1]=arg;
-				}
-				return true;
-			})) advanceEdit();
+		if (action>=FieldDigit0 && action<=FieldAlt15) {
+			if (writeField(*editor,action,e.column,view.tracks)) advanceEdit();
 		} else if (writeEntry(*editor,action,view.tracks,chordEntry)) advanceEdit();
 		estimate=-1;
 	}
@@ -784,13 +754,14 @@ class Session : private MEDPageState
 			previewChannel=-1;
 			return;
 		case ScreenLeft: case ScreenRight: case CursorLeft: case CursorRight: {
+			if (isClassic()) { moveField(action); return; }
 			auto &cursor=edit.getCursor();
-			const int width=isClassic()?ClassicGrid(view.tracks,options.eightColumns).columns:gridTracks();
+			const int width=gridTracks();
 			int c=cursor.channel+(action==ScreenRight?width:action==ScreenLeft?-width:action==CursorRight?1:-1);
 			editState.column=0;
 			if (action==ScreenRight && c>=view.tracks) c=view.tracks-1;
 			if (action==ScreenLeft && c<0) c=0;
-			if (c<0 || c>=(isClassic()?view.tracks:int(doc.getNumChannels()))) return;
+			if (c<0 || c>=int(doc.getNumChannels())) return;
 			cursor.channel=c;
 			showTrack(c);
 			return;

@@ -297,6 +297,13 @@ void testMED(unsigned v)
 	CHECK(m.saveMEDModule(output)==MP_UNSUPPORTED);
 	CHECK(copy.loadModule(output)==MP_OK && copy.smp[0].getSampleValue(0)==42);
 	m.phead[0].patternData[2]=0x1c;
+	// Saving between the command and operand keystrokes must not
+	// discard an unfinished 0900 command or turn it into a speed.
+	m.phead[0].patternData[3]=0;
+	CHECK(m.saveMEDModule(output)==MP_OK);
+	CHECK(copy.loadModule(output)==MP_OK);
+	CHECK(copy.phead[0].patternData[2]==0x1c && !copy.phead[0].patternData[3]);
+	m.phead[0].patternData[3]=7;
 	std::remove(output);
 
 	// FILES can export both four-channel and extended Titan modules.
@@ -871,7 +878,29 @@ void testProgramKeys()
 	CHECK(MEDKeyEditor::advanceRow(63,64,1,4,true)==0);
 	CHECK(MEDKeyEditor::advanceRow(63,64,1,4,false)==63);
 	CHECK(MEDKeyEditor::advanceRow(7,8,0,2,true)==7);
-	for (int columns:{7,8}) {
+	for (int instruments:{31,63,64,255}) {
+		using namespace TrackerActions;
+		MEDFields fields(instruments);
+		CHECK(fields.count==(instruments>63 ? 7 : 6));
+		int channel=0,column=0;
+		auto move=[&](Action action) { return fields.move(action,channel,column,5,4); };
+		CHECK(!move(CursorUp));
+		for (int i=0;i<5;++i) {
+			CHECK(channel==i && fields.offset(column)==0);
+			if (instruments>63) CHECK(move(FieldRight) && fields.offset(column)==3);
+			for (int offset=4;offset<=8;++offset)
+				CHECK(move(FieldRight) && fields.offset(column)==offset);
+			CHECK(move(FieldRight));
+		}
+		CHECK(!channel && !column);
+		CHECK(move(FieldLeft) && channel==4 && fields.offset(column)==8);
+		CHECK(move(CursorLeft) && channel==4 && !column);
+		CHECK(move(CursorRight) && !channel && !column);
+		CHECK(move(CursorLeft) && channel==4);
+		CHECK(move(ScreenLeft) && !channel && move(ScreenLeft) && !channel);
+		CHECK(move(ScreenRight) && channel==4 && move(ScreenRight) && channel==4);
+	}
+	for (int columns:{6,7,8}) {
 		using namespace TrackerActions;
 		MEDAdvance advance;
 		CHECK(advance.selected(2) && !advance.selected(1));
@@ -3496,6 +3525,17 @@ static void checkMEDShortcuts()
 	CHECK(pad.padCommand(FieldDigit0,0,target) && target==-1 && !pad.alpha);
 	CHECK(pad.padCommand(PadAlpha,0,target));
 	CHECK(pad.padCommand(PadTracks,0,target) && !pad.alpha && !pad.instrumentPad);
+	for (unsigned code=0;code<128;++code) {
+		const int n=MEDKeys::digit(code);
+		if (n<0) continue;
+		CHECK(MEDKeys::fieldKey(code,0)==FieldDigit0+n);
+		CHECK(MEDKeys::fieldKey(code,1)==FieldDigit0+n+32);
+		CHECK(MEDKeys::fieldKey(code,2)==FieldDigit0+n+32);
+		CHECK(MEDKeys::fieldKey(code,16)==(n<16 ? FieldAlt0 : FieldDigit0)+n);
+		CHECK(MEDKeys::fieldKey(code,8)==None);
+	}
+	CHECK(MEDKeys::fieldKey(0x46,0)==FieldDigit0 && MEDKeys::fieldKey(0x46,1)==None);
+	CHECK(MEDKeys::fieldKey(0x11,0)==None && MEDKeys::fieldKey(0x34,1)==FieldDigit63);
 	CHECK(MEDKeys::digit(0x34)==31 && MEDKeys::digit(0x20)==10);
 	CHECK(lookup(0x42,0,true)==MarkRow && lookup(0x42,0,false)==None);
 	CHECK(lookup(0x41,16,true)==DeleteTrack && lookup(0x41,17,true)==InsertTrack);

@@ -852,8 +852,8 @@ static void updatePattern(RastPort &rp,const View &v,const ClassicGrid &grid,int
 		RectFill(&rp,left,0,left+(grid.columns==4),grid.Height-1);
 	}
 	if (v.cursor>=v.firstTrack && v.cursor<v.firstTrack+visible) {
-		int col=v.editing.column;
-		int left=grid.left(v.cursor-v.firstTrack)+(col?col+2:0)*grid.cell;
+		int col=MEDFields(v.instruments).offset(v.editing.column);
+		int left=grid.left(v.cursor-v.firstTrack)+col*grid.cell;
 		int right=left+(col?1:3)*grid.cell;
 		if (!windowed && !twoPlanes) SetWriteMask(&rp,4);
 		SetAPen(&rp,pen(Red));
@@ -872,7 +872,7 @@ static void paintGrid(RastPort &screen,const View &v,bool all)
 	if (value(pattern,MUIA_Width)<grid.Width || value(pattern,MUIA_Height)<grid.Height) return;
 	const int visible=std::min(grid.columns,v.tracks-v.firstTrack);
 	const bool rebuild=all || v.options.eightColumns!=old.options.eightColumns || v.firstTrack!=old.firstTrack || v.tracks!=old.tracks ||
-		v.cursor!=old.cursor || v.editing.column!=old.editing.column || memcmp(v.muted,old.muted,sizeof(v.muted)) ||
+		v.cursor!=old.cursor || v.instruments!=old.instruments || v.editing.column!=old.editing.column || memcmp(v.muted,old.muted,sizeof(v.muted)) ||
 		memcmp(v.armed,old.armed,sizeof(v.armed));
 	const bool lines=rebuild || v.row!=old.row || v.block!=old.block ||
 	                 v.range.firstRow!=old.range.firstRow || v.range.lastRow!=old.range.lastRow ||

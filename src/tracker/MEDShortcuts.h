@@ -38,13 +38,28 @@ inline Action keypad(unsigned code,bool instruments,bool map2)
 	return None;
 }
 
+static const unsigned letters[]={
+	0x20,0x35,0x33,0x22,0x12,0x23,0x24,0x25,0x17,0x26,0x27,0x28,0x37,
+	0x36,0x18,0x19,0x10,0x13,0x21,0x14,0x16,0x34,0x11,0x32,0x15,0x31
+};
 inline int digit(unsigned code)
 {
 	if (code>=1 && code<=10) return code%10;
-	static const unsigned letters[]={0x20,0x35,0x33,0x22,0x12,0x23,0x24,0x25,0x17,0x26,0x27,
-	                                 0x28,0x37,0x36,0x18,0x19,0x10,0x13,0x21,0x14,0x16,0x34};
 	for (int i=0;i<22;++i) if (letters[i]==code) return 10+i;
 	return -1;
+}
+
+// Hunk 6+$c14. Shift selects the second instrument bank. Alt on
+// the second command digit supplies a leading 1 (10..1F).
+inline Action fieldKey(unsigned code,unsigned qualifier)
+{
+	if (qualifier&(8|192)) return None;
+	if (code==0x46 && !(qualifier&(3|48))) return FieldDigit0;
+	const int n=digit(code);
+	if (n<0) return None;
+	if (qualifier&3) return Action(FieldDigit0+32+n);
+	if ((qualifier&48) && n<16) return Action(FieldAlt0+n);
+	return Action(FieldDigit0+n);
 }
 
 // Hunk 7 contains the physical keys 1..9 and A..V. A non-selecting

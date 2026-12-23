@@ -157,6 +157,15 @@ original waveform. Successful capture on a real Amiga, macOS and PPC
 still needs verification. MONITOR is visual only. The v4 parallel-port
 sampler and direct Paula input monitoring are not implemented.
 
+**Pattern fields** in the classic layout with OctaMED shortcuts use
+[shared navigation](../src/tracker/MEDKeyEditor.h) and
+[shared editing](../src/tracker/MEDPageState.cpp). The six cursor stops
+follow the v4 cursor table. Larger instrument sets add a prefix digit.
+Linux PPUI tests covered shifted instrument entry, undo, decimal volume,
+tempo, saving and reloading, and editing a command without changing a
+separate volume. The 68040 MUI test checked cursor positions in native
+screen memory, including track boundaries and Alt-arrow navigation.
+
 **Chord holds** use [shared pattern editing](../src/tracker/MEDPageState.cpp)
 in PPUI and native MUI. With OctaMED shortcuts, A or Return enters a
 single hold. Shift-Return and Shift-A extend the tracks used by the last

@@ -128,7 +128,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 				const auto *slot=pattern->patternData+(row*pattern->channum+channel)*(2+pattern->effnum*2);
 				char data[10];
 				// Show the volume command while entering either volume digit.
-				const bool volume=pos.row==row && channel==pos.channel && (pos.inner==3 || pos.inner==4);
+				const bool volume=tracker.editMode!=EditModeOctaMED4 && pos.row==row && channel==pos.channel && (pos.inner==3 || pos.inner==4);
 				MEDPageState::cell(data,slot,volume && pattern->effnum ? 1 : pattern->effnum,true,med,h.med.decimalVolume);
 				if (!tracker.medOptions.noteB && data[0]=='B') data[0]='H';
 				const bool inside=selected && channel>=std::min(range.start.channel,range.end.channel) &&
@@ -140,7 +140,8 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 		unsigned armed=0;
 		for (int i=0;i<visible;++i)
 			if (tracker.playerController->isChannelRecording(first+i)) armed|=1u<<i;
-		display.overlay(grid,count,first,visible,tracker.muteChannels,pos.channel,fields[pos.inner&7],armed);
+		const int offset=tracker.editMode==EditModeOctaMED4 ? MEDFields(h.insnum).offset(pos.inner) : fields[pos.inner&7];
+		display.overlay(grid,count,first,visible,tracker.muteChannels,pos.channel,offset,armed);
 		const bool trace=options.effects[Trace-History] && tracker.playerController->isPlaying() && view.soundMode<=4;
 		for (int c=0;c<std::min<int>(visible,ClassicMeters::Channels);++c) {
 			signed char samples[ClassicTrace::Samples]={};
@@ -229,7 +230,8 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 		auto &pos=edit.getCursor();
 		auto *grid=tracker.getPatternEditorControl();
 		// The PPUI grid exposes both volume digits alongside the effect.
-		advance.step(pos,pos.inner,8,tracks(),edit.getNumRows(),grid->getRowInsertAdd(),grid->getWrapAround());
+		const int columns=tracker.editMode==EditModeOctaMED4 ? MEDFields(tracker.moduleEditor->getNumInstruments()).count : 8;
+		advance.step(pos,pos.inner,columns,tracks(),edit.getNumRows(),grid->getRowInsertAdd(),grid->getWrapAround());
 	}
 	Action pending=None;
 	ModuleEditor *pendingDoc=nullptr;
@@ -592,6 +594,19 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 	}
 public:
 	MEDKeySettings advance;
+	bool moveField(Action action)
+	{
+		auto &doc=*tracker.moduleEditor;
+		auto pos=doc.getPatternEditor()->getCursor();
+		const int count=tracks();
+		if (!MEDFields(doc.getNumInstruments()).move(action,pos.channel,pos.inner,count,
+		    ClassicGrid(count,tracker.medOptions.eightColumns).columns)) return false;
+		auto *grid=tracker.getPatternEditorControl();
+		grid->setChannel(pos.channel,pos.inner);
+		tracker.screen->paintControl(grid);
+		update();
+		return true;
+	}
 	bool octaveCommand(Action action)
 	{
 		const int selected=MEDPageState::octaveCommand(*tracker.moduleEditor,action,octave,true);
@@ -622,11 +637,14 @@ public:
 		if (advance.toggle(action)) { update(true); return true; }
 		if (action==SpaceDelete) advance.spaceDelete=!advance.spaceDelete;
 		else if (action==LevelDown || action==LevelUp) { run(action,0); return true; }
-		else if (action==HoldNote || action==HoldChord || (action>=WriteKey0 && action<=WriteKey9)) {
+		else if (action==HoldNote || action==HoldChord || (action>=WriteKey0 && action<=WriteKey9) ||
+		         (action>=FieldDigit0 && action<=FieldAlt15)) {
 			auto *grid=tracker.getPatternEditorControl();
 			if (!grid->isVisible() || !tracker.recorderLogic->getRecordMode() || tracker.playerController->isPlaying()) return true;
-			if (state.writeEntry(*tracker.moduleEditor,action,tracks(),tracker.mapEntry))
-				grid->advanceRow(true);
+			const bool written=action>=FieldDigit0 && action<=FieldAlt15 ?
+				state.writeField(*tracker.moduleEditor,action,edit.getCursor().inner,tracks()) :
+				state.writeEntry(*tracker.moduleEditor,action,tracks(),tracker.mapEntry);
+			if (written) grid->advanceRow(true);
 		} else if (!state.programCommand(edit,action)) return false;
 		update(true);
 		return true;
@@ -701,6 +719,13 @@ public:
 			if (a!=None) sampleCommand(a);
 			return id!=eKeyUp;
 		}
+		// Cocoa may deliver eKeyChar before eKeyDown and SDL after it.
+		// The classic grid handles each physical key just once, even if
+		// field advance moves the cursor during the key press.
+		const bool classicKeys=root->isVisible() && tracker.editMode==EditModeOctaMED4 &&
+			!tracker.forwardingMidi && !welcome && shows(PatternPage) && !state.trans.picking &&
+			!editing() && !tracker.isActiveEditing();
+		if (classicKeys && event->getID()==eKeyChar) return true;
 		if (event->getID()==eLMouseDown) { pt.reset(); return false; }
 		bool release=event->getID()==eKeyUp;
 		if (!root->isVisible() || (!release && event->getID()!=eKeyDown) || event->getDataSize()<4) return false;
@@ -734,6 +759,15 @@ public:
 			}
 		}
 		if (release) return false;
+		if (classicKeys && tracker.getPatternEditorControl()->getCursorPosInner() &&
+		    !(getKeyModifier()&KeyModifierCTRL)) {
+			const auto raw=keys[0]==VK_DELETE ? 0x46 : medTypingKey(keys[0],keys[1]);
+			const unsigned qualifier=(getKeyModifier()&KeyModifierSHIFT ? 1:0) |
+			                         (getKeyModifier()&KeyModifierALT ? 16:0);
+			const Action field=MEDKeys::fieldKey(raw,qualifier);
+			if (field!=None) return editKey(field);
+			if (raw<0x40) return true;
+		}
 		if (welcome) {
 			open(PlayPage);
 			if (keys[0]==VK_RETURN || keys[0]==VK_ESCAPE) return true;
@@ -1274,6 +1308,9 @@ bool Tracker::medAction(Action action,int value)
 	auto *grid=getPatternEditorControl();
 	const bool stopped=!playerController->isPlaying();
 	if (medLayout && medPanel && (medPanel->octaveCommand(action) || medPanel->sequenceCommand(action,value))) return true;
+	if (medLayout && medPanel && editMode==EditModeOctaMED4 && grid->isVisible() &&
+	    (action==FieldLeft || action==FieldRight || action==CursorLeft || action==CursorRight ||
+	     action==ScreenLeft || action==ScreenRight)) return medPanel->moveField(action);
 	int order=getOrderListBoxIndex();
 	const int bank=medLayout ? pos.channel&~15 : 0;
 	const int width=medLayout && medPanel ? medPanel->tracks() : int(doc.getNumChannels());

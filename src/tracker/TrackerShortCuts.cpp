@@ -139,6 +139,8 @@ bool Tracker::pressMappedKey(int source,int key,int pitch,int volume)
 	case Map::Up: control->setRow(pos.row-1); break;
 	case Map::Down: control->setRow(pos.row+1); break;
 	case Map::Left: case Map::Right: {
+		if (medLayout && editMode==EditModeOctaMED4 &&
+		    medAction(function==Map::Left ? TrackerActions::FieldLeft : TrackerActions::FieldRight)) break;
 		int i=pos.channel*8+pos.inner+(binding->function==Map::Left ? -1 : 1);
 		if (i>=0 && i<tracks*8) control->setChannel(i/8,i%8);
 		break;

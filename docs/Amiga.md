@@ -583,8 +583,21 @@ VOL in the classic layout and sample controls in the standard layout.
 Ctrl-F8 opens MIDI sync and Ableton Link in either layout.
 Ctrl-F9 opens transpose. Ctrl-F10 opens RANGE in classic mode and
 advanced editing in the standard layout.
-In the classic layout Left and Right move between fields. Ctrl-A toggles
-downward advance. With playback stopped and edit mode enabled, press A
+
+With the classic layout and OctaMED shortcuts, Left and Right step through
+the note, instrument, two command digits and two parameter digits. Alt-Left
+returns to the note on the current track or, from a note, the previous
+track. Alt-Right goes to the next track. Both wrap at the edges.
+
+Stop playback and enable edit mode to type in a field. In the instrument
+field, 0–9 and A–V enter 0–31. Shift adds 32. Songs with more than 63
+instruments have a separate prefix position for the higher banks.
+In the second command digit, Alt plus a hex digit enters 10–1F.
+Delete clears the current data digit. In the instrument field of a
+63-instrument song it clears the instrument. Ctrl-A toggles downward
+advance.
+
+With playback stopped and edit mode enabled, press A
 in the note field or Return to enter a hold (`-|-`) using the selected
 instrument. To extend a chord, enable CHRD, play the notes together and
 release them. Shift-Return or Shift-A puts holds on just the tracks that
@@ -592,7 +605,7 @@ received those notes. Repeat for more rows. This preserves the effects
 and volume on each track. Undo reverses the entire row of holds at once.
 
 Ctrl-Shift-0 through 9 picks
-the cell under the cursor. Shift-0 through 9 writes the programmed cell or
+the cell under the cursor. In the note field, Shift-0 through 9 writes the programmed cell or
 range at the cursor. Hold left or right Alt while entering a note to apply
 the corresponding effects. These programs last for the current session.
 Ctrl-Z and Ctrl-Y undo and redo pattern edits. Changes to block numbering

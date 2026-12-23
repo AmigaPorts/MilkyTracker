@@ -984,6 +984,12 @@ int main()
 	CHECK(medRawKey(VK_RETURN,0)==0x44 && medRawKey('Q',SC_A)==0x20);
 	CHECK(MEDKeys::lookup(medRawKey(VK_RETURN,0),1,true)==HoldChord);
 	CHECK(MEDKeys::lookup(medRawKey('A',SC_A),8,true)==ToggleAdvance);
+	for (unsigned key='A';key<='V';++key)
+		CHECK(MEDKeys::fieldKey(medTypingKey(key,0),0)==FieldDigit0+10+key-'A');
+	CHECK(MEDKeys::fieldKey(medTypingKey('W',SC_W),0)==None);
+	CHECK(MEDKeys::fieldKey(medTypingKey('Q',SC_A),1)==FieldDigit0+42);
+	CHECK(MEDKeys::fieldKey(medTypingKey('V',SC_V),2)==FieldDigit63);
+	CHECK(MEDKeys::fieldKey(medTypingKey('0',SC_0),0)==FieldDigit0);
 	CHECK(medAlphaKey('Q',SC_A)==FieldDigit0+10 && medAlphaKey('A',SC_Q)==FieldDigit0+26);
 	CHECK(medAlphaKey('V',SC_V)==FieldDigit31 && medAlphaKey('W',SC_W)==FieldDigit0);
 	CHECK(medAlphaKey('1',SC_1)==FieldDigit0+1 && medAlphaKey('0',SC_0)==FieldDigit0);

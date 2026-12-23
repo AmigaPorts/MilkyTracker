@@ -24,7 +24,9 @@ inline void decode(Byte *note, Byte *out, int cmd, int arg, const TXMHeader &h,
 	case 0: return;
 	case 7: case 11: break;
 	case 6: if (!arg) cmd -= 2; break;
-	case 9: if (!arg || arg > 32) return; cmd = 0x1c; break;
+	// 0900 is a no-op in PlayerSTD. Keep it editable between
+		// entering the command and entering its speed.
+		case 9: if (arg > 32) return; cmd = 0x1c; break;
 	case 12:
 		if (h.med.decimalVolume && arg >= 0x99) return;
 		if (h.med.decimalVolume) arg = (arg>>4)*10 + (arg&15);
@@ -97,7 +99,7 @@ inline bool encode(Byte *dest, unsigned cmd, unsigned arg)
 		break;
 	case XModule::MEDTempo:
 	case 0x16: if (!arg || arg>0xf0) return false; cmd=15; break;
-	case 0x1c: if (!arg || arg>32) return false; cmd=9; break;
+	case 0x1c: if (arg>32) return false; cmd=9; break;
 	case XModule::MEDSynthJump: cmd=0x0e; break;
 	case 0x20: cmd=0; break;
 	case 0x23: if (arg!=2) return false; cmd=0x20; arg=0; break;
