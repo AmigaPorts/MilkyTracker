@@ -446,15 +446,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 			tracker.screen->paintControl(page()->container);
 			return;
 		}
-		if (action==InstrumentName || action==ClearInstrumentName) tracker.updateInstrumentsListBox(false);
-		if (action>=AppendBlock && action<=JoinBlock) {
-			const int target=doc.getCurrentPatternIndex();
-			tracker.updateOrderlist(false);
-			doc.setCurrentPatternIndex(target);
-		}
-		if (action>=Width4 && action<=Width16) tracker.setNumChannels(doc.getNumChannels(),false);
-		tracker.updatePattern(false);
-		tracker.updateWindowTitle();
+		tracker.refreshMEDEdit(action);
 		update(true);
 		tracker.screen->update();
 	}
@@ -1365,6 +1357,10 @@ bool Tracker::medAction(Action action,int value)
 		openInstrumentFields(action);
 		return true;
 	}
+	if (action==BlockPage && !medLayout) {
+		openBlockMenu();
+		return true;
+	}
 	if (medLayout && medPanel && (medPanel->octaveCommand(action) || medPanel->sequenceCommand(action,value))) return true;
 	if (medLayout && medPanel && editMode==EditModeOctaMED4 && grid->isVisible() &&
 	    (action==FieldLeft || action==FieldRight || action==CursorLeft || action==CursorRight ||
@@ -1560,4 +1556,18 @@ bool Tracker::medAction(Action action,int value)
 	default: return false;
 	}
 	return true;
+}
+
+void Tracker::refreshMEDEdit(TrackerActions::Action action)
+{
+	using namespace TrackerActions;
+	if (action==InstrumentName || action==ClearInstrumentName) updateInstrumentsListBox(false);
+	if (action>=AppendBlock && action<=JoinBlock) {
+		const int target=moduleEditor->getCurrentPatternIndex();
+		updateOrderlist(false);
+		moduleEditor->setCurrentPatternIndex(target);
+	}
+	if (action>=Width4 && action<=Width16) setNumChannels(moduleEditor->getNumChannels(),false);
+	updatePattern(false);
+	updateWindowTitle();
 }

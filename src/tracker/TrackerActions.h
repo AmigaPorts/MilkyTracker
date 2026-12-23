@@ -116,7 +116,8 @@ namespace TrackerActions
 		ScoreControls, LibraryStatus, WelcomePanel, WelcomeTitle, SynthEditorPanel, WaveHex, WaveCount, WaveStart, WaveEnd,
 		SynthCell, SynthCellLast=SynthCell+23,
 		StatusPanel, PositionFrame, BlockFrame, InstrumentFrame, NameFrame, SongFrame,
-		OrderCountValue, BlockCountValue, InstrumentNameValue, SongNumberValue, ToolbarPanel, ChordPanel, MessageTools, MapTools, ActionCount
+		OrderCountValue, BlockCountValue, InstrumentNameValue, SongNumberValue, ToolbarPanel, ChordPanel, MessageTools, MapTools,
+		BlockRowsValue, BlockFactorValue, ApplyBlockEdit, ActionCount
 	};
 
 	// Standard pattern panel, including the small editor's Song page.

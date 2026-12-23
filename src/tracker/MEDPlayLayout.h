@@ -42,6 +42,27 @@ struct MEDMiscView {
 	const char *warning() const { return armed==TrackerActions::None ? "" : "Changes will be lost!"; }
 };
 
+// Single-command version of BLOCK for the standard layout. The same
+// command IDs feed the classic page and the compact dialog.
+struct MEDBlockMenu {
+	using Action=TrackerActions::Action;
+	enum { Width=308, Height=204, RowCount=9, MaxItems=8 };
+	int block,rows,tracks,factor;
+	Action action;
+	int value;
+	char rowText[12],factorText[12];
+
+	MEDBlockMenu(int index=0,int length=0,int width=0,int scale=2)
+		:block(index),rows(length),tracks(width),factor(scale),action(TrackerActions::None),value(0),
+		 rowText{},factorText{} {}
+	void build(TrackerUI &ui);
+	const char *choose(Action key,const char *lines,const char *scale);
+	static Action entryAction(int id)
+	{
+		return id==TrackerActions::BlockRowsValue ? TrackerActions::SetBlockRows : TrackerActions::SetFactor;
+	}
+};
+
 struct MEDInstrumentView {
 	enum { NameLength=22, NumericLength=10 };
 	int number;

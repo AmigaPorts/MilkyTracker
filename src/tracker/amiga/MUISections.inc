@@ -3,7 +3,34 @@
 namespace {
 class NativeSections : private TrackerUI, private TrackerUIEntries
 {
-	enum { Done=0x40000, Cancel, Synth, Load, Save, Routing };
+	enum { Done=0x40000, Cancel, Synth, Load, Save, Routing, BlockKey=0x50000 };
+	TagItem blockRows[MEDBlockMenu::RowCount+2],blockItems[MEDBlockMenu::MaxItems+3];
+	int rowCount,itemCount;
+	Object *lines,*scale;
+	void blockControl(const Item &item)
+	{
+		Object *obj;
+		if (item.kind==Panel) {
+			itemCount=0;
+			blockItems[itemCount++]={MUIA_Group_Horiz,TRUE};
+			blockItems[itemCount++]={MUIA_Group_Spacing,2};
+			return;
+		}
+		if (item.kind==Entry) {
+			const bool length=item.id==BlockRowsValue;
+			obj=MUI_NewObject(MUIC_String,StringFrame,MUIA_Font,(ULONG)font,
+				MUIA_String_MaxLen,length?5:3,MUIA_String_Accept,(ULONG)"0123456789",
+				MUIA_String_Contents,(ULONG)item.text,MUIA_CycleChain,TRUE,TAG_DONE);
+			(length?lines:scale)=obj;
+			if (obj) DoMethod(obj,MUIM_Notify,MUIA_String_Acknowledge,MUIV_EveryTime,
+			                   application,2,MUIM_Application_ReturnID,BlockKey+MEDBlockMenu::entryAction(item.id));
+		} else if (item.kind==Label) obj=caption(item.text);
+		else {
+			obj=action(item.text,BlockKey+item.id);
+			if (obj && (item.style&Selected)) SetAttrs(obj,MUIA_Selected,TRUE,TAG_DONE);
+		}
+		blockItems[itemCount++]={Child,(ULONG)obj};
+	}
 	Object *dialog=NULL,*name,*list,*loop,*fields[MidiPage::MaxFields];
 	std::unique_ptr<MidiPage> midiPage;
 	std::unique_ptr<MEDInstrumentFields> instrumentPage;
@@ -46,6 +73,7 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 	TagItem midiItems[MidiPage::MaxFields+3];
 	void create(const Item &item) override
 	{
+		if (section==TrackerSection::Block) { blockControl(item); return; }
 		if (item.kind==Entry) {
 			const bool numeric=item.id!=InstrumentName;
 			auto *field=MUI_NewObject(MUIC_String,StringFrame,MUIA_String_EditHook,(ULONG)&entryHook,
@@ -69,7 +97,12 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 		}
 		midiItems[item.id]={Child,(ULONG)slider(item.id,item.text,r.min,r.max,r.initial)};
 	}
-	void endPanel() override {}
+	void endPanel() override
+	{
+		if (section!=TrackerSection::Block) return;
+		blockItems[itemCount]={TAG_DONE,0};
+		blockRows[rowCount++]={Child,(ULONG)MUI_NewObjectA(MUIC_Group,blockItems)};
+	}
 	Object *midiControls()
 	{
 		midiPage->build(*this);
@@ -300,6 +333,7 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 	}
 public:
 	PatternEdit edit;
+	MEDBlockMenu block;
 	void updateMidi()
 	{
 		if (!midiPage || !dialog) return;
@@ -365,6 +399,14 @@ public:
 			title="Optimize";
 			body=optimizer();
 			break;
+		case TrackerSection::Block:
+			title="Block";
+			rowCount=0;
+			blockRows[rowCount++]={MUIA_Group_Spacing,1};
+			block.build(*this);
+			blockRows[rowCount]={TAG_DONE,0};
+			body=MUI_NewObjectA(MUIC_Group,blockRows);
+			break;
 		case TrackerSection::Configuration:
 			title=smallLayout?"Configuration":"MilkyTracker - Configuration";
 			body=settings(driver);
@@ -400,7 +442,7 @@ public:
 			break;
 		default: return;
 		}
-		Object *footer=section==TrackerSection::Help ? action("_Close",Cancel) :
+		Object *footer=(section==TrackerSection::Help || section==TrackerSection::Block) ? action("_Close",Cancel) :
 			MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,Child,(ULONG)action("_Apply",Done),
 				Child,(ULONG)action("_Cancel",Cancel),TAG_DONE);
 		Object *root=MUI_NewObject(MUIC_Group,Child,(ULONG)body,Child,(ULONG)footer,TAG_DONE);
@@ -430,6 +472,19 @@ public:
 	}
 	Action handle(ULONG id)
 	{
+		if (section==TrackerSection::Block) {
+			if (id==Cancel) { close(); return None; }
+			if (id<BlockKey || id>=BlockKey+ActionCount) return None;
+			const char *error=block.choose(Action(id-BlockKey),(const char *)value(lines,MUIA_String_Contents),
+			                               (const char *)value(scale,MUIA_String_Contents));
+			if (error) {
+				char title[]="Block",ok[]="_OK";
+				MUI_RequestA(application,dialog,0,title,ok,(STRPTR)error,NULL);
+				return None;
+			}
+			close();
+			return ApplyBlockEdit;
+		}
 		if (instrumentPage) {
 			if (id!=Done && id!=Cancel) return None;
 			if (id==Done) {

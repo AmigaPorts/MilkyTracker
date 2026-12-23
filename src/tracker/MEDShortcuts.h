@@ -188,7 +188,7 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 			// v4 hunk 16+$8e0 maps Ctrl-F8 separately to the MIDI editor.
 			static const Action panels[]={FilePage,PlayPage,InstrumentPage,BlockPage,EditPage,MiscPage,
 				VolumePage,MidiSettings,TransposePage,RangePage};
-			static const Action standard[]={Open,None,Instruments,Advanced,None,Settings,
+			static const Action standard[]={Open,None,Instruments,BlockPage,None,Settings,
 				Volume,MidiSettings,Transpose,Advanced};
 			return (classic?panels:standard)[code-0x50];
 		}

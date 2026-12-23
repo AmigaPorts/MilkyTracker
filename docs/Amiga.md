@@ -603,6 +603,19 @@ before cutting or pasting.
 | Amiga-T, Shift-Amiga-T | Create a tone slide or pitch slide in edit mode |
 | Shift-Amiga-O | Create a volume slide in edit mode. Native MUI also accepts Amiga-O. Desktop Ctrl-O or Command-O still opens files |
 
+Ctrl-F4 opens **BLOCK** in either layout. In the standard layout you can
+also click **Pattern** or **Patn.** with any shortcut scheme. On the
+320×240 editor, select **Song** first.
+
+The standard BLOCK dialog closes after one command. It shares the track
+and block clipboard with the classic panel and keyboard shortcuts.
+Use **Set** or Return to apply **Lines** (1–256) or **Scale** (2–99).
+**Expand** and **Shrink** use the scale you typed. Shrink requires a
+factor that divides the row count evenly. **Marks** toggles rows at the
+chosen interval, and **0** clears the marks. **Append** and **Insert**
+use the current block dimensions. **App. DF** and **Ins. DF** use 64 rows
+and four or eight tracks according to the song's channel mode.
+
 Classic panel and sequence shortcuts above remain available. Ctrl-F7 opens
 VOL in the classic layout and sample controls in the standard layout.
 Ctrl-F8 opens MIDI sync and Ableton Link in either layout.

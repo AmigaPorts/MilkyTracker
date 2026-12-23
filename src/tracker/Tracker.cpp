@@ -628,6 +628,7 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 		case TrackerSection::Help: eventKeyDownBinding_InvokeHelp(); return 0;
 		case TrackerSection::Instrument: eventKeyDownBinding_InvokeSectionInstruments(); return 0;
 		case TrackerSection::Sample: eventKeyDownBinding_InvokeSectionSamples(); return 0;
+		case TrackerSection::Block: openBlockMenu(); return 0;
 		case TrackerSection::Advanced: eventKeyDownBinding_InvokeSectionAdvancedEdit(); return 0;
 		case TrackerSection::Transpose: eventKeyDownBinding_InvokeSectionTranspose(); return 0;
 		case TrackerSection::Optimize: eventKeyDownBinding_InvokeSectionOptimize(); return 0;

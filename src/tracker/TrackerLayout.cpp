@@ -19,6 +19,7 @@ TrackerActions::Action TrackerActions::patternAction(int control)
 TrackerSection trackerSectionFor(int control)
 {
 	switch (control) {
+	case BUTTON_PATTERN_TOOLS: return TrackerSection::Block;
 	case MAINMENU_ADVEDIT: return TrackerSection::Advanced;
 	case MAINMENU_TRANSPOSE: return TrackerSection::Transpose;
 	case MAINMENU_OPTIMIZE: return TrackerSection::Optimize;
@@ -127,7 +128,7 @@ class EditorLayout
 
 		panel(CONTAINER_PATTERN,211,small?184:24,109,classic?40:64);
 		y=classic?4:6;
-		text(0,2,y,48,classic?"Patn.":" Pattern",label);
+		key(BUTTON_PATTERN_TOOLS,3,2,47,11,classic?"Patn.":"Pattern",U::Tiny);
 		text(STATICTEXT_PATTERN_INDEX,52,4,20,"",classic?0:U::Highlight);
 		text(0,2,y+12,40,classic?"Len.":" Rows",label);
 		text(STATICTEXT_PATTERN_LENGTH,44,16,28);

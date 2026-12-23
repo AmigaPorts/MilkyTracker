@@ -601,6 +601,12 @@ struct Command
 			case TenMoreLines: n=p.rows+10; break;
 			default: return;
 			}
+			if ((op==BlockEditor::Resize && (n<1 || n>BlockEditor::MaxRows)) ||
+			    (op==BlockEditor::InsertRow && p.rows>=BlockEditor::MaxRows) ||
+			    (op==BlockEditor::RemoveRow && p.rows<=1)) {
+				message("Use a length of 1 to 256 lines.");
+				return;
+			}
 			if (!edit.editPattern([&](TXMPattern &pat) {
 				return BlockEditor::changeRows(pat,op,row,n);
 			})) return;
@@ -798,6 +804,35 @@ struct Command
 		state.estimate=-1;
 	}
 };
+}
+
+MEDBlockMenu MEDPageState::blockMenu(ModuleEditor &doc) const
+{
+	const auto *p=doc.getPatternEditor()->getPattern();
+	if (!p) return {};
+	return {doc.getCurrentPatternIndex(),p->rows,int(BlockEditor::trackCount(*p,doc.getNumChannels())),factor};
+}
+
+MEDPageState::Result MEDPageState::applyBlockMenu(ModuleEditor &doc,PlayerController &player,
+                                                  const MEDBlockMenu &menu,bool approved)
+{
+	const Action a=menu.action;
+	const auto *p=doc.getPatternEditor()->getPattern();
+	if (!p || menu.block!=doc.getCurrentPatternIndex() || menu.rows!=p->rows ||
+	    menu.tracks!=int(BlockEditor::trackCount(*p,doc.getNumChannels())))
+		return {nullptr,"The current block changed."};
+	if (a>=Width4 && a<=Width16 && 4*(1+a-Width4)>p->channum)
+		return {nullptr,"Block width exceeds available tracks."};
+	if (player.isPlaying() && !(a==CopyTrack || a==CopyBlock || a==FreeBuffer ||
+	    a==SetFactor || (a>=Mark1 && a<=ClearMarks))) return {nullptr,"Stop playback before editing."};
+	const auto count=doc.getModule()->header.patnum;
+	if (a==SplitBlock && !doc.getPatternEditor()->getCursor().row) return {nullptr,"Split after the first row."};
+	if ((a==RemoveLast || a==JoinBlock) && menu.block+1>=count) return {nullptr,"No following block."};
+	if (a==DeleteBlock && count<2) return {nullptr,"Keep at least one block."};
+	if ((a==PasteTrack || a==PasteBlock || a==SwapTrack || a==SwapBlock) && blockBuffer.empty())
+		return {nullptr,"The block buffer is empty."};
+	if (a==Expand || a==Shrink) factor=menu.value;
+	return execute(doc,player,a,menu.value,false,nullptr,approved);
 }
 
 bool MEDPageState::handles(Action a,bool classic,bool shortcuts)

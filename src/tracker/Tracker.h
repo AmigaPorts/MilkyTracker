@@ -293,6 +293,9 @@ private:
 	void flipInstrumentListBoxes();
 
 	class MEDPanel;
+	class BlockDialog;
+	void openBlockMenu();
+	void refreshMEDEdit(TrackerActions::Action action);
 	class InstrumentDialog;
 	void openInstrumentFields(TrackerActions::Action key);
 #ifdef SYNTH

@@ -3760,6 +3760,7 @@ static void checkMEDShortcuts()
 	CHECK(lookup(0x23,128,true)==SampleFilter && lookup(0x23,65,true)==WriteFilter);
 	CHECK(lookup(0x45,0,false)==ToggleEntry);
 	CHECK(lookup(0xc5,0,true)==None);
+	CHECK(lookup(0x53,8,true)==BlockPage && lookup(0x53,8,false)==BlockPage);
 	CHECK(lookup(0x59,8,true)==RangePage && lookup(0x59,8,false)==Advanced);
 	CHECK(lookup(0x14,64,true)==RangeSlide1 && lookup(0x14,65,true)==RangeSlide2);
 	CHECK(lookup(0x18,65,true)==RangeSlideVolume && lookup(0x18,65,false)==RangeSlideVolume);

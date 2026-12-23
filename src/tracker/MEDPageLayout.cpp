@@ -132,6 +132,101 @@ void MEDMiscView::updateOptions(TrackerUIUpdates &ui,const ClassicOptions &v,con
 	option(DepthTwo,&ClassicOptions::depthTwo);
 }
 
+void MEDBlockMenu::build(TrackerUI &ui)
+{
+	using U=TrackerUI;
+	// Each row is a native horizontal group in MUI. PPUI uses these
+	// same control bounds inside its 320-pixel editor.
+	int y=19;
+	auto row=[&]() { ui.create({U::Panel,None,8,y,292,15,"",0}); };
+	auto end=[&]() { ui.endPanel(); y+=17; };
+	auto label=[&](const char *name) { ui.create({U::Label,None,8,y,48,15,name,0}); };
+	auto key=[&](Action a,int x,int w,const char *name,unsigned flags=0) {
+		ui.create({U::Button,a,x,y,w,15,name,flags});
+	};
+	auto field=[&](Action a,int n,char (&text)[12]) {
+		std::snprintf(text,sizeof(text),"%d",n);
+		ui.create({U::Entry,a,56,y,44,15,text,0});
+	};
+	for (int b=0;b<2;++b) {
+		row();
+		label(b ? "Block" : "Track");
+		key(b ? CutBlock : CutTrack,56,48,"Cut");
+		key(b ? CopyBlock : CopyTrack,105,49,"Copy");
+		key(b ? PasteBlock : PasteTrack,155,52,"Paste");
+		key(b ? SwapBlock : SwapTrack,208,48,"Swap");
+		key(b ? DeleteTrack : InsertTrack,257,43,b ? "Del.T" : "Ins.T");
+		end();
+	}
+	row();
+	label("Tracks");
+	static const char *widths[]={"4","8","12","16"};
+	for (int i=0;i<4;++i) key(Action(Width4+i),56+i*41,40,widths[i],tracks==4*(i+1) ? U::Selected : 0);
+	key(FreeBuffer,220,80,"Free buf");
+	end();
+	row();
+	label("Lines");
+	field(BlockRowsValue,rows,rowText);
+	key(SetBlockRows,101,43,"Set");
+	key(TenFewerLines,145,38,"-10");
+	key(FewerLines,184,38,"-1");
+	key(MoreLines,223,38,"+1");
+	key(TenMoreLines,262,38,"+10");
+	end();
+	row();
+	label("Scale");
+	field(BlockFactorValue,factor,factorText);
+	key(SetFactor,101,43,"Set");
+	key(Expand,145,77,"Expand");
+	key(Shrink,223,77,"Shrink");
+	end();
+	row();
+	key(GrowLine,8,90,"Ins. line");
+	key(RemoveLine,99,90,"Del. line");
+	key(SplitBlock,190,55,"Split");
+	key(JoinBlock,246,54,"Join");
+	end();
+	row();
+	label("Marks");
+	static const char *steps[]={"1","2","3","4","8","16","0"};
+	for (int i=0;i<7;++i) key(Action(Mark1+i),56+35*i,34,steps[i]);
+	end();
+	row();
+	key(AppendBlock,8,66,"Append");
+	key(AppendDefault,75,79,"App. DF");
+	key(InsertBlock,155,66,"Insert");
+	key(InsertDefault,222,78,"Ins. DF");
+	end();
+	row();
+	key(RemoveLast,8,145,"Remove last");
+	key(DeleteBlock,154,146,"Delete block");
+	end();
+}
+
+const char *MEDBlockMenu::choose(Action key,const char *lines,const char *scale)
+{
+	action=None;
+	value=0;
+	if (!((key>=CutTrack && key<=PasteBlock) || (key>=SwapTrack && key<=ClearMarks) ||
+	      (key>=AppendBlock && key<=JoinBlock) || (key>=Width4 && key<=Width16) ||
+	      key==Expand || key==Shrink)) return "Unknown block command.";
+	if (key==SetBlockRows || key==SetFactor || key==Expand || key==Shrink) {
+		const bool length=key==SetBlockRows;
+		const char *s=length ? lines : scale;
+		const char *error=length ? "Use a length of 1 to 256 lines." : "Use a scale factor of 2 to 99.";
+		if (!s || !*s) return error;
+		for (;*s;++s) {
+			if (*s<'0' || *s>'9' || value>99) return error;
+			value=10*value+(*s-'0');
+		}
+		if (length ? (value<1 || value>256) : (value<2 || value>99)) return error;
+		if (key==Expand && rows*value>256) return "Expansion exceeds 256 lines.";
+		if (key==Shrink && rows%value) return "Scale must divide the line count.";
+	}
+	action=key;
+	return nullptr;
+}
+
 void MEDInstrumentView::buildFields(TrackerUI &ui) const
 {
 	ui.create({TrackerUI::Entry,InstrumentName,8,19,286,13,"Name",0});

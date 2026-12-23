@@ -13,6 +13,7 @@ class ModuleEditor;
 class PlayerController;
 class PatternEditor;
 struct MEDRangeView;
+struct MEDBlockMenu;
 struct MEDVolumeView;
 struct MEDTransposeView;
 
@@ -64,6 +65,8 @@ struct MEDPageState
 	bool pickTransposeNote(int note);
 	MEDPageState() { selectedTracks.set(); }
 	struct Result { const char *question,*notice; };
+	MEDBlockMenu blockMenu(ModuleEditor &doc) const;
+	Result applyBlockMenu(ModuleEditor &doc,PlayerController &player,const MEDBlockMenu &menu,bool approved=false);
 	Result printScore(ModuleEditor &doc,const std::string &name,bool approved=false) const;
 	static Result librarySave(ModuleEditor &doc,MEDPaths::Directory *dir,TrackerActions::Action action,bool approved);
 	static const char *libraryLoad(ModuleEditor &doc,TrackerActions::Action action,const char *name,

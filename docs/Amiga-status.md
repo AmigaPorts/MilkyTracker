@@ -202,9 +202,18 @@ tempo, saving and reloading, and editing a command without changing a
 separate volume. The 68040 MUI test checked cursor positions in native
 screen memory, including track boundaries and Alt-arrow navigation.
 
+**BLOCK in the standard layout** opens from **Pattern** or **Patn.**
+on both PPUI and native MUI. Ctrl-F4 opens BLOCK with OctaMED shortcuts.
+The [shared dialog layout](../src/tracker/MEDPageLayout.cpp) exposes
+the same 40 commands as the classic panel. Both use the same editor
+and clipboard. Linux tests checked command coverage, typed values,
+width changes, split and deletion confirmation. The 320×240 MUI guest
+ran the dialog at 310×154 and verified row marks, track cut and paste,
+expansion and shrinking.
+
 **Chord entry and holds** work in both layouts with PPUI and native MUI.
 The [standard pattern panel](../src/tracker/TrackerLayout.cpp) shares all
-seven button bindings, including **CHRD**, across both backends. On the
+eight button bindings, including **CHRD**, across both backends. On the
 320×240 editor this panel is on **Song**. With OctaMED shortcuts, A or Return enters a
 single hold. Shift-Return and Shift-A extend the tracks used by the last
 chord. Linux PPUI tests covered instrument changes, single-step undo and

@@ -425,6 +425,13 @@ void message(const char *text)
 
 #include "MUISections.inc"
 const PatternEdit &patternEdit() { return sections.edit; }
+const MEDBlockMenu &blockSelection() { return sections.block; }
+void openBlockMenu(ModuleEditor &module,Preferences &prefs,const MEDBlockMenu &menu)
+{
+	if (sections.active()) return;
+	sections.block=menu;
+	sections.open(TrackerSection::Block,module,prefs,nullptr);
+}
 void openInstrumentFields(ModuleEditor &module,Preferences &prefs,MEDPageState &state,PlayerController &player,Action key)
 {
 	if (sections.active()) return;

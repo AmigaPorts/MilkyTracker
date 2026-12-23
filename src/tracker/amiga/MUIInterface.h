@@ -105,6 +105,8 @@ namespace MUIInterface
 		int from, to, semitones, firstNote, lastNote;
 	};
 	const PatternEdit &patternEdit();
+	void openBlockMenu(ModuleEditor &module,Preferences &prefs,const MEDBlockMenu &menu);
+	const MEDBlockMenu &blockSelection();
 	void openInstrumentFields(ModuleEditor &module,Preferences &prefs,MEDPageState &state,PlayerController &player,Action key);
 	void openSection(TrackerSection section,ModuleEditor &module,Preferences &prefs,const char *driver);
 	void transferMessage();

@@ -621,6 +621,19 @@ class Session : private MEDPageState
 #endif
 		if (action==ChordReleased) { finishChord(inputValue()); return; }
 		if (action==ChordMode || action==ToggleChord) chordEntry.cancel();
+		if (!isClassic() && (action==BlockPage ||
+		    (action==OpenSection && TrackerSection(inputValue())==TrackerSection::Block))) {
+			openBlockMenu(doc,prefs,blockMenu(doc));
+			return;
+		}
+		if (action==ApplyBlockEdit) {
+			const auto &menu=blockSelection();
+			auto reply=applyBlockMenu(doc,*player,menu);
+			if (reply.question && confirm(reply.question)) reply=applyBlockMenu(doc,*player,menu,true);
+			if (reply.notice) message(reply.notice);
+			refreshLists(doc);
+			return;
+		}
 		if (!isClassic() && (action==FocusInstrumentName || action==ClearInstrumentName)) {
 			const int index=doc.getCurrentInstrumentIndex();
 			if (index>=0 && index<doc.getNumInstruments()) {
@@ -1287,6 +1300,7 @@ public:
 #ifdef MILKY_MUI_OCTAMED
 			bankEdit|=pcm.changesAudio(action);
 #endif
+			const Action blockAction=action==ApplyBlockEdit ? blockSelection().action : action;
 			const bool blocking=bankEdit || transform || (action>=ListAddDir && action<=SavePathsSystem) || (action==SetAnnotation && editor->getModule()->message &&
 				strlen(editor->getModule()->message)>70) || action==Open || action==Save || action==LoadInstrument ||
 				action==SaveInstrument || action==LoadSample || action==SaveSample || action==MessageFile ||
@@ -1294,8 +1308,8 @@ public:
 				action==WorkbenchOpen || action==WorkbenchClose || action==ScorePrint ||
 				action==ClearSong || action==ClearInstrument || action==ClearSample ||
 				action==RemoveInstrument || action==ApplyPatternEdit || action==EstimateTime ||
-				(!player->isPlaying() && ((action>=AppendBlock && action<=JoinBlock) ||
-				 (action>=Width4 && action<=Width16))) || action==About || action==Quit;
+				(!player->isPlaying() && ((blockAction>=AppendBlock && blockAction<=JoinBlock) ||
+				 (blockAction>=Width4 && blockAction<=Width16))) || action==About || action==Quit;
 			if (blocking) {
 				recording=false;
 				chordEntry.cancel();
