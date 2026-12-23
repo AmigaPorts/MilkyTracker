@@ -106,8 +106,11 @@ node('master') {
 		if (branches.containsKey(target)) {
 			error "Duplicate build target ${target} in JenkinsEnv.json"
 		}
+		// Some images only ship for one host architecture. Keep the
+		// multi-architecture cross builds eligible for any worker.
+		def agentLabel = v.get('AgentLabel') ?: ''
 		branches[target] = {
-			node {
+			node(agentLabel) {
 				buildStep(v.DockerTag, v.BuildParam, v.ReleaseSuffix)
 			}
 		}
