@@ -9,6 +9,7 @@
 #include "MidiPage.h"
 #include "ControlIDs.h"
 #include "ModuleEditor.h"
+#include "MEDInstrumentFields.h"
 #include "MEDSongList.h"
 #include "SampleEditor.h"
 extern unsigned char milkytracker_help[];
@@ -40,6 +41,7 @@ extern unsigned int milkytracker_help_len;
 #include <clib/alib_protos.h>
 #endif
 #include <libraries/asl.h>
+#include <intuition/sghooks.h>
 #include <libraries/mui.h>
 #include <proto/muimaster.h>
 #ifdef __MORPHOS__
@@ -423,6 +425,12 @@ void message(const char *text)
 
 #include "MUISections.inc"
 const PatternEdit &patternEdit() { return sections.edit; }
+void openInstrumentFields(ModuleEditor &module,Preferences &prefs,MEDPageState &state,PlayerController &player,Action key)
+{
+	if (sections.active()) return;
+	std::unique_ptr<MEDInstrumentFields> page(new MEDInstrumentFields(state,module,player,key));
+	sections.open(TrackerSection::Instrument,module,prefs,nullptr,std::move(page));
+}
 void openSection(TrackerSection section,ModuleEditor &module,Preferences &prefs,const char *driver)
 {
 	sections.open(section,module,prefs,driver);
@@ -667,7 +675,10 @@ Action poll()
 	ULONG id=DoMethod(application,MUIM_Application_NewInput,&signals);
 	if (id==Quit || id==MUIV_Application_ReturnID_Quit || (SetSignal(0,SIGBREAKF_CTRL_C)&SIGBREAKF_CTRL_C))
 		return Quit;
-	if (sections.active()) sections.updateMidi();
+	if (sections.active()) {
+		sections.focusInstrumentField();
+		sections.updateMidi();
+	}
 #ifdef MILKY_MUI_OCTAMED
 	if (classic && !id) {
 		if (activeView && activeView->pcm.mode!=MEDRecorder::Idle) {

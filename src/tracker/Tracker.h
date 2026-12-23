@@ -293,6 +293,8 @@ private:
 	void flipInstrumentListBoxes();
 
 	class MEDPanel;
+	class InstrumentDialog;
+	void openInstrumentFields(TrackerActions::Action key);
 #ifdef SYNTH
 	void configureSynthBrowser(class DialogInstrumentSynth &editor);
 #endif

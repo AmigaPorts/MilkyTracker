@@ -1,11 +1,39 @@
 // Native section views use the same document, sample editor and manual as
 // the desktop sections. The MUI application keeps servicing audio and input.
 namespace {
-class NativeSections : private TrackerUI
+class NativeSections : private TrackerUI, private TrackerUIEntries
 {
 	enum { Done=0x40000, Cancel, Synth, Load, Save, Routing };
 	Object *dialog=NULL,*name,*list,*loop,*fields[MidiPage::MaxFields];
 	std::unique_ptr<MidiPage> midiPage;
+	std::unique_ptr<MEDInstrumentFields> instrumentPage;
+	// Intuition handles active strings before IDCMP_RAWKEY reaches
+	// the window. Only pass the command to the application from the
+	// edit hook. All document and MUI changes run in poll().
+	Hook entryHook={};
+	volatile UWORD pendingKey=None;
+	static ULONG entryKey(Hook *hook,SGWork *work,ULONG *message)
+	{
+		if (*message!=SGH_KEY) return 0;
+		const auto *event=work->IEvent;
+		if (work->EditOp!=EO_ENTER && event && event->ie_Class==IECLASS_RAWKEY) {
+			const Action key=MEDKeys::lookup(event->ie_Code,event->ie_Qualifier,true);
+			if (MEDNavigation::instrumentShortcut(key)) {
+				work->Actions=0;
+				if (!(event->ie_Qualifier&IEQUALIFIER_REPEAT))
+					static_cast<NativeSections *>(hook->h_Data)->pendingKey=key;
+			}
+		}
+		return 1;
+	}
+	TagItem entries[4];
+	int entryCount=0;
+	void focusEntry(int id) override
+	{
+		auto *field=fields[id-InstrumentName];
+		SetAttrs(dialog,MUIA_Window_ActiveObject,(ULONG)field,TAG_DONE);
+		SetAttrs(field,MUIA_String_BufferPos,0,TAG_DONE);
+	}
 	Object *midiStatus=nullptr,*midiGroup=nullptr;
 	bool shown[MidiPage::MaxFields]={};
 	void showMidiRows()
@@ -18,6 +46,20 @@ class NativeSections : private TrackerUI
 	TagItem midiItems[MidiPage::MaxFields+3];
 	void create(const Item &item) override
 	{
+		if (item.kind==Entry) {
+			const bool numeric=item.id!=InstrumentName;
+			auto *field=MUI_NewObject(MUIC_String,StringFrame,MUIA_String_EditHook,(ULONG)&entryHook,
+				MUIA_String_MaxLen,numeric ? MEDInstrumentView::NumericLength+1 : MEDInstrumentView::NameLength+1,
+				numeric ? MUIA_String_Accept : TAG_IGNORE,(ULONG)"0123456789",
+				MUIA_String_Contents,(ULONG)instrumentPage->initial(item.id),
+				MUIA_Font,(ULONG)font,MUIA_CycleChain,TRUE,TAG_DONE);
+			fields[item.id-InstrumentName]=field;
+			if (field) DoMethod(field,MUIM_Notify,MUIA_String_Acknowledge,MUIV_EveryTime,
+			                    application,2,MUIM_Application_ReturnID,Done);
+			entries[entryCount++]={Child,(ULONG)MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
+				Child,(ULONG)caption(item.text),Child,(ULONG)field,TAG_DONE)};
+			return;
+		}
 		auto &r=*item.range;
 		if (item.kind==Choice) {
 			fields[item.id]=cycle(midiPage->choices(item.id),r.initial);
@@ -285,7 +327,19 @@ public:
 		}
 	}
 	bool active() const { return dialog!=NULL; }
-	void open(TrackerSection request,ModuleEditor &module,Preferences &options,const char *driver)
+	void focusInstrumentField()
+	{
+		if (!instrumentPage || pendingKey==None) return;
+		const Action key=Action(pendingKey);
+		pendingKey=None;
+		if (key==ClearInstrumentName) {
+			instrumentPage->clearName();
+			SetAttrs(fields[0],MUIA_String_Contents,(ULONG)"",TAG_DONE);
+		}
+		instrumentPage->focus(*this,key);
+	}
+	void open(TrackerSection request,ModuleEditor &module,Preferences &options,const char *driver,
+	          std::unique_ptr<MEDInstrumentFields> page={})
 	{
 		if (active()) return;
 		doc=&module;
@@ -296,6 +350,7 @@ public:
 		Object *body;
 		const char *title;
 		midiPage.reset();
+		instrumentPage=std::move(page);
 		switch (section) {
 		case TrackerSection::Midi: case TrackerSection::InstrumentMidi:
 			midiPage.reset(new MidiPage(module,section==TrackerSection::Midi ? MidiPage::Sync : MidiPage::Instrument));
@@ -322,6 +377,22 @@ public:
 			if (instrument<0 || instrument>=doc->getNumInstruments() ||
 			    (section==TrackerSection::Sample && (index<0 || index>=doc->getNumSamples(instrument) ||
 			    !doc->getSampleEditor()->getSample()))) { message("Select an instrument first."); return; }
+			if (instrumentPage) {
+				title="Instrument";
+				entryCount=0;
+				pendingKey=None;
+#ifdef __amigaos4__
+				entryHook.h_Entry=(HOOKFUNC)entryKey;
+#else
+				entryHook.h_Entry=(HOOKFUNC)HookEntry;
+				entryHook.h_SubEntry=(HOOKFUNC)entryKey;
+#endif
+				entryHook.h_Data=this;
+				instrumentPage->build(*this);
+				entries[entryCount]={TAG_DONE,0};
+				body=MUI_NewObjectA(MUIC_Group,entries);
+				break;
+			}
 			title=section==TrackerSection::Sample ?
 				(smallLayout?"Sample editor":"MilkyTracker - Sample editor") :
 				(smallLayout?"Instrument editor":"MilkyTracker - Instrument editor");
@@ -343,7 +414,8 @@ public:
 		if (section==TrackerSection::Help) fillManual();
 		SetAttrs(window,MUIA_Window_Sleep,TRUE,TAG_DONE);
 		SetAttrs(dialog,MUIA_Window_Open,TRUE,TAG_DONE);
-		if (!value(dialog,MUIA_Window_Open)) { close(); message("Could not open section."); }
+		if (!value(dialog,MUIA_Window_Open)) { close(); message("Could not open section."); return; }
+		if (instrumentPage) instrumentPage->focus(*this,FocusInstrumentName);
 	}
 	void close()
 	{
@@ -352,11 +424,25 @@ public:
 		DoMethod(application,OM_REMMEMBER,(ULONG)dialog);
 		MUI_DisposeObject(dialog);
 		dialog=NULL;
+		instrumentPage.reset();
 		SetAttrs(window,MUIA_Window_Sleep,FALSE,MUIA_Window_Activate,TRUE,TAG_DONE);
 		redraw=true;
 	}
 	Action handle(ULONG id)
 	{
+		if (instrumentPage) {
+			if (id!=Done && id!=Cancel) return None;
+			if (id==Done) {
+				const char *text[3]={"","",""};
+				for (int i=0;i<entryCount;++i) text[i]=(const char *)value(fields[i],MUIA_String_Contents);
+				if (const char *error=instrumentPage->apply(text[0],text[1],text[2])) {
+					MUI_RequestA(application,dialog,0,(STRPTR)"Instrument",(STRPTR)"_OK",(STRPTR)error,NULL);
+					return None;
+				}
+			}
+			close();
+			return SectionApplied;
+		}
 		if (id<Done || id>Routing) return None;
 		if (midiPage) {
 			if (id==Done) {

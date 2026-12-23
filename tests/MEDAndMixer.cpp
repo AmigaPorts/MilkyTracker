@@ -3746,7 +3746,7 @@ static void checkMEDShortcuts()
 	CHECK(lookup(0x19,128,true)==Play);
 	CHECK(lookup(0x17,128,true)==FocusInstrumentName && lookup(0x17,65,true)==ClearInstrumentName);
 	CHECK(lookup(0x13,64,true)==FocusLoopStart && lookup(0x13,130,true)==FocusLoopStart);
-	CHECK(lookup(0x17,64,false)==None && lookup(0x17,65,false)==None && lookup(0x13,64,false)==None);
+	CHECK(lookup(0x17,64,false)==FocusInstrumentName && lookup(0x17,65,false)==ClearInstrumentName && lookup(0x13,64,false)==None);
 	CHECK(lookup(0x23,128,true)==SampleFilter && lookup(0x23,65,true)==WriteFilter);
 	CHECK(lookup(0x45,0,false)==ToggleEntry);
 	CHECK(lookup(0xc5,0,true)==None);

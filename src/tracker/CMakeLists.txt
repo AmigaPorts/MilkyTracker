@@ -152,6 +152,7 @@ add_executable(tracker
     TrackerMED.cpp
     MidiPage.cpp
     DialogMidi.cpp
+    DialogInstrumentFields.cpp
     PPUIBackend.cpp
     PPUIControlPanel.cpp
     TrackerKeyboard.cpp

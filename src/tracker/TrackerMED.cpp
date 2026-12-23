@@ -1359,7 +1359,12 @@ bool Tracker::medAction(Action action,int value)
 	auto pos=edit.getCursor();
 	auto *grid=getPatternEditorControl();
 	const bool stopped=!playerController->isPlaying();
-	if (medLayout && medPanel && MEDNavigation::instrumentShortcut(action)) return medPanel->instrumentKey(action);
+	if (MEDNavigation::instrumentShortcut(action)) {
+		if (medLayout && medPanel) return medPanel->instrumentKey(action);
+		if (action==FocusLoopStart) return false;
+		openInstrumentFields(action);
+		return true;
+	}
 	if (medLayout && medPanel && (medPanel->octaveCommand(action) || medPanel->sequenceCommand(action,value))) return true;
 	if (medLayout && medPanel && editMode==EditModeOctaMED4 && grid->isVisible() &&
 	    (action==FieldLeft || action==FieldRight || action==CursorLeft || action==CursorRight ||

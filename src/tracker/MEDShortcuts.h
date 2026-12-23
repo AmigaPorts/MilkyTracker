@@ -262,7 +262,7 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 	case Amiga|Shift:
 		switch (code) {
 		// Hunk 16+$992 opens INSTR for I. +$ade accepts R on INSTR only.
-		case 0x17: return classic ? (mod==Amiga ? FocusInstrumentName : ClearInstrumentName) : None;
+		case 0x17: return mod==Amiga ? FocusInstrumentName : ClearInstrumentName;
 		case 0x13: return classic ? FocusLoopStart : None;
 		// Hunk 16+$a9c checks Shift for T. +$ac0 accepts either O.
 		case 0x18: return RangeSlideVolume;

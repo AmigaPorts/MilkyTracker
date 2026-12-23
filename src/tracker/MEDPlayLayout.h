@@ -48,6 +48,10 @@ struct MEDInstrumentView {
 	const char *name;
 	TrackerActions::InstrumentView details;
 	void update(TrackerUIUpdates &ui,const MEDInstrumentView *old=nullptr) const;
+	bool hasLoopFields() const { return details.length && details.kind!=TrackerActions::InstrumentView::Synth; }
+	void buildFields(TrackerUI &ui) const;
+	bool focusField(TrackerUIEntries &ui,TrackerActions::Action key) const;
+	const char *validateLoop(const char *newStart,const char *newLength,int &offset,int &count) const;
 	static bool repeats(int action);
 	static int pitchStep(bool shift) { return shift ? 12 : 1; }
 };

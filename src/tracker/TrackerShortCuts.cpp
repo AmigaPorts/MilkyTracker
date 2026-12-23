@@ -211,7 +211,12 @@ void Tracker::processShortcuts(PPEvent* event)
 		event->cancel();
 		return;
 	}
-	if (editingMEDField()) {
+	const bool instrument=screen->getModalControl() && screen->getModalControl()->getID()==MESSAGEBOX_MEDINSTRUMENT;
+	if (instrument && forwardingMidi) {
+		event->cancel();
+		return;
+	}
+	if (instrument || editingMEDField()) {
 		// SDL can send the shortcut's printable character after the key
 		// has already put the caret in the field. Ignore it until key-up.
 		if (!forwardingMidi && medCommandHeld!=0x7f && event->getDataSize() &&

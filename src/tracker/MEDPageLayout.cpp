@@ -5,6 +5,7 @@
 #include "MEDWelcome.h"
 #include "MEDPalette.h"
 #include <cstdio>
+#include <climits>
 #include <cstring>
 
 namespace MEDWelcome {
@@ -129,6 +130,41 @@ void MEDMiscView::updateOptions(TrackerUIUpdates &ui,const ClassicOptions &v,con
 	option(EightColumns,&ClassicOptions::eightColumns);
 	option(MouseCursor,&ClassicOptions::mouseCursor);
 	option(DepthTwo,&ClassicOptions::depthTwo);
+}
+
+void MEDInstrumentView::buildFields(TrackerUI &ui) const
+{
+	ui.create({TrackerUI::Entry,InstrumentName,8,19,286,13,"Name",0});
+	if (!hasLoopFields()) return;
+	ui.create({TrackerUI::Entry,LoopStart,8,36,286,13,"Loop start",0});
+	ui.create({TrackerUI::Entry,LoopLength,8,53,286,13,"Loop length",0});
+}
+
+bool MEDInstrumentView::focusField(TrackerUIEntries &ui,Action key) const
+{
+	if (key==FocusInstrumentName || key==ClearInstrumentName) ui.focusEntry(InstrumentName);
+	else if (key==FocusLoopStart && hasLoopFields()) ui.focusEntry(LoopStart);
+	else return false;
+	return true;
+}
+
+const char *MEDInstrumentView::validateLoop(const char *newStart,const char *newLength,int &offset,int &count) const
+{
+	const unsigned sampleLength=details.length;
+	auto parse=[](const char *text) {
+		if (!text || !*text) return -1;
+		int n=0;
+		for (;*text;++text) {
+			if (*text<'0' || *text>'9' || n>(INT_MAX-(*text-'0'))/10) return -1;
+			n=n*10+(*text-'0');
+		}
+		return n;
+	};
+	offset=parse(newStart);
+	count=parse(newLength);
+	if (offset<0 || unsigned(offset)>=sampleLength) return "Loop start must be inside the sample.";
+	if (count<0 || unsigned(count)>sampleLength-offset) return "Loop must fit inside the sample.";
+	return nullptr;
 }
 
 // v4 hunk 9+$40c marks repeating controls. Shift changes the

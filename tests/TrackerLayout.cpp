@@ -221,6 +221,28 @@ static bool checkMEDNavigation()
 		int focused=None;
 		void focusEntry(int id) override { focused=id; }
 	} entries;
+	for (auto kind:{InstrumentView::Sample,InstrumentView::Hybrid,InstrumentView::Synth}) {
+		MEDInstrumentView view={1,"Test",{}};
+		view.details.kind=kind;
+		view.details.length=128;
+		LayoutRecorder layout;
+		view.buildFields(layout);
+		const bool loops=kind!=InstrumentView::Synth;
+		if (!layout.valid || !layout.find(InstrumentName,TrackerUI::Entry) ||
+		    bool(layout.find(LoopStart,TrackerUI::Entry))!=loops ||
+		    bool(layout.find(LoopLength,TrackerUI::Entry))!=loops) return false;
+		if (!view.focusField(entries,FocusInstrumentName) || entries.focused!=InstrumentName ||
+		    view.focusField(entries,FocusLoopStart)!=loops ||
+		    entries.focused!=(loops ? LoopStart : InstrumentName)) return false;
+		int offset,count;
+		if (view.validateLoop("32","96",offset,count) || offset!=32 || count!=96 ||
+		    view.validateLoop("127","0",offset,count) || !view.validateLoop("32","97",offset,count) ||
+		    !view.validateLoop("128","0",offset,count) || !view.validateLoop("","1",offset,count) ||
+		    !view.validateLoop("0","-1",offset,count) || !view.validateLoop("0","9999999999",offset,count))
+			return false;
+		view.details.length=0;
+		if (view.hasLoopFields()) return false;
+	}
 	const Action bodies[]={PatternPage,NotationPage,SampleList,LiveSynthPage,SamplePage};
 	for (int top=PlayPage;top<=RangePage;++top) {
 		const auto panel=Action(top);

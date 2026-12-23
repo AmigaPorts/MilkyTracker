@@ -621,6 +621,14 @@ class Session : private MEDPageState
 #endif
 		if (action==ChordReleased) { finishChord(inputValue()); return; }
 		if (action==ChordMode || action==ToggleChord) chordEntry.cancel();
+		if (!isClassic() && (action==FocusInstrumentName || action==ClearInstrumentName)) {
+			const int index=doc.getCurrentInstrumentIndex();
+			if (index>=0 && index<doc.getNumInstruments()) {
+				openInstrumentFields(doc,prefs,*this,*player,action);
+				if (action==ClearInstrumentName) refreshLists(doc);
+			}
+			return;
+		}
 		if (handles(action,isClassic(),prefs.medKeys)) {
 			const char *text=action==SetAnnotation ? annotationText() :
 				action==InstrumentName ? instrumentName() : nullptr;

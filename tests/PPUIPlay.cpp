@@ -1097,7 +1097,7 @@ int main()
 	CHECK(medCommandKey(medTypingKey('I',SC_I),KeyModifierCTRL,true)==FocusInstrumentName);
 	CHECK(medCommandKey(medTypingKey('I',0),KeyModifierCTRL|KeyModifierSHIFT,true)==ClearInstrumentName);
 	CHECK(medCommandKey(medTypingKey('R',SC_R),KeyModifierCTRL,true)==FocusLoopStart);
-	CHECK(medCommandKey(medTypingKey('I',SC_I),KeyModifierCTRL,false)==None);
+	CHECK(medCommandKey(medTypingKey('I',SC_I),KeyModifierCTRL,false)==FocusInstrumentName);
 	CHECK(medCommandKey(medTypingKey('R',SC_R),KeyModifierCTRL,false)==None);
 	CHECK(medCommandKey(medTypingKey('A',0),KeyModifierCTRL)==None);
 	PPUIProTrackerKeys pt;

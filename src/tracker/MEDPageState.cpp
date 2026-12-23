@@ -1,4 +1,5 @@
 #include "MEDPageState.h"
+#include "MEDInstrumentFields.h"
 #include "MEDPlayLayout.h"
 #include "MEDShortcuts.h"
 #include "MEDMappedCell.h"
@@ -388,6 +389,45 @@ InstrumentView MEDPageState::instrumentDetails(ModuleEditor *editor)
 	result.fine=s.getFinetune()/16;
 	result.level=s.getFT2Volume();
 	return result;
+}
+
+MEDInstrumentFields::MEDInstrumentFields(MEDPageState &state,ModuleEditor &doc,PlayerController &player,Action key)
+	:state(state),doc(doc),player(player),instrument(doc.getCurrentInstrumentIndex()),sample(doc.getCurrentSampleIndex())
+{
+	// As on the INSTR page, Shift-I clears the name immediately.
+	if (key==ClearInstrumentName) clearName();
+	doc.getInstrumentName(instrument,name,ModuleEditor::MAX_INSTEXT);
+	view={instrument+1,name,MEDPageState::instrumentDetails(&doc)};
+	std::snprintf(start,sizeof(start),"%u",view.details.start);
+	std::snprintf(length,sizeof(length),"%u",view.details.repeat);
+}
+
+void MEDInstrumentFields::clearName()
+{
+	if (doc.getCurrentInstrumentIndex()==instrument)
+		state.execute(doc,player,ClearInstrumentName,0,false);
+}
+
+const char *MEDInstrumentFields::initial(int id) const
+{
+	return id==InstrumentName ? name : id==LoopStart ? start : length;
+}
+
+const char *MEDInstrumentFields::apply(const char *newName,const char *newStart,const char *newLength)
+{
+	if (doc.getCurrentInstrumentIndex()!=instrument || doc.getCurrentSampleIndex()!=sample)
+		return "Instrument or sample changed.";
+	if (view.hasLoopFields() && (!newStart || !newLength || std::strcmp(start,newStart) || std::strcmp(length,newLength))) {
+		const auto details=MEDPageState::instrumentDetails(&doc);
+		int offset,count;
+		if (const char *error=view.validateLoop(newStart,newLength,offset,count)) return error;
+		if (details.length!=view.details.length || details.kind!=view.details.kind)
+			return "Sample changed.";
+		state.execute(doc,player,LoopStart,offset,false);
+		state.execute(doc,player,LoopLength,count,false);
+	}
+	state.execute(doc,player,InstrumentName,0,false,newName);
+	return nullptr;
 }
 
 namespace {

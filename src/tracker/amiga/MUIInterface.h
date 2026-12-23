@@ -13,6 +13,8 @@
 #endif
 
 class ModuleEditor;
+struct MEDPageState;
+class PlayerController;
 struct MEDSongList;
 enum class MEDSaveScope;
 class PlayerMaster;
@@ -103,6 +105,7 @@ namespace MUIInterface
 		int from, to, semitones, firstNote, lastNote;
 	};
 	const PatternEdit &patternEdit();
+	void openInstrumentFields(ModuleEditor &module,Preferences &prefs,MEDPageState &state,PlayerController &player,Action key);
 	void openSection(TrackerSection section,ModuleEditor &module,Preferences &prefs,const char *driver);
 	void transferMessage();
 	void editSynth(ModuleEditor &module,PlayerMaster &master,Action action=SynthEditor);
