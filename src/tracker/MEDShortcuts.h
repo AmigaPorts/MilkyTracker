@@ -152,11 +152,13 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 	const unsigned mod=((qualifier&3)?Shift:0) | ((qualifier&8)?Control:0) |
 		((qualifier&48)?Alt:0) | ((qualifier&192)?Amiga:0);
 	if (code>=0x80) return None;
+	// Hunk 16+$bb2 and +$cb4 send the same 513..522 commands to
+	// hunk 6+$206c. Raw key 10 is program zero.
+	if (code>=1 && code<=10) {
+		if (mod==(Control|Shift)) return Action(PickKey0+code%10);
+		if (mod==Shift || (!mod && (qualifier&4))) return Action(WriteKey0+code%10);
+	}
 	if (classic) {
-		if (code>=1 && code<=10) {
-			if (mod==(Control|Shift)) return Action(PickKey0+code%10);
-			if (mod==Shift) return Action(WriteKey0+code%10);
-		}
 		if (!mod && code==0x4f) return FieldLeft;
 		if (!mod && code==0x4e) return FieldRight;
 		if (mod==Control && code==0x20) return ToggleAdvance;
@@ -189,9 +191,12 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 			return (classic?panels:standard)[code-0x50];
 		}
 	}
+	// Hunk 16+$b68 redirects keypad 1..9 only. In particular,
+	// Caps Lock must never turn keypad 0 or decimal into insert/delete.
+	if (mod==Control && code==0x0f) return InsertOrder;
+	if (mod==Control && code==0x3c) return DeleteOrder;
 	if (mod==Control || (!mod && (qualifier&4))) {
 		switch (code) {
-		case 0x0f: return InsertOrder;
 		case 0x1d: return LastOrder;
 		case 0x1e: return NextOrder;
 		case 0x2d: return DecBlock;
@@ -199,7 +204,6 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 		case 0x2f: return IncBlock;
 		case 0x3d: return FirstOrder;
 		case 0x3e: return PrevOrder;
-		case 0x3c: return DeleteOrder;
 		}
 	}
 	switch (mod) {

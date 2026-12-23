@@ -121,6 +121,7 @@ int MEDPageState::octaveCommand(ModuleEditor &doc,Action action,int current,bool
 MEDPageState::SequenceResult MEDPageState::sequenceCommand(ModuleEditor &doc,Action action,int value,bool playing,bool classic)
 {
 	const int order=doc.getCurrentOrderIndex();
+	if (!classic) afterLast=false;
 	SequenceResult result=SequenceResult::Moved;
 	int index=order+int(afterLast);
 	switch (action) {
@@ -132,16 +133,17 @@ MEDPageState::SequenceResult MEDPageState::sequenceCommand(ModuleEditor &doc,Act
 	case NextOrder: ++index; break;
 	case FirstOrder: index=0; break;
 	case LastOrder: index=doc.getNumOrders()-1; break;
-	case InsertOrder: case InsertAdvance: case DeleteOrder: case IncBlock: case DecBlock:
+	case InsertOrder: case InsertAdvance: case DuplicateOrder: case DeleteOrder: case IncBlock: case DecBlock:
 		if (playing || order<0 || order>=doc.getNumOrders()) return SequenceResult::Ignored;
 		result=SequenceResult::Edited;
 		estimate=-1;
 		if (action==DeleteOrder) {
 			if (!afterLast) doc.deleteOrderPosition(order);
-		} else if (action==InsertOrder || action==InsertAdvance || (afterLast && action==IncBlock)) {
-			// insertNewOrderPosition duplicates the selected order. Replace
-			// the first copy, or the appended copy on the blank line.
-			if (doc.insertNewOrderPosition(order) && classic)
+		} else if (action==InsertOrder || action==InsertAdvance || action==DuplicateOrder || (afterLast && action==IncBlock)) {
+			// Standard Insert keeps both copies. MED INS and INS-down
+			// select the new position and assign zero or the open block.
+			if (!doc.insertNewOrderPosition(order)) return SequenceResult::Ignored;
+			if (action!=DuplicateOrder)
 				doc.getModule()->header.ord[index]=action==InsertAdvance ? doc.getCurrentPatternIndex() : 0;
 		} else if (action==IncBlock) {
 			if (!classic || doc.getOrderPosition(order)+1<doc.getModule()->header.patnum)

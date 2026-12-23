@@ -58,6 +58,7 @@ static const pp_uint16 sdl_keysym_to_vk[] = {
 	SDLK_LESS, 0xE2,
 	SDLK_BACKSPACE, VK_BACK,
 	SDLK_ESCAPE, VK_ESCAPE,
+	SDLK_CAPSLOCK, VK_CAPITAL,
 	SDLK_F1, VK_F1,
 	SDLK_F2, VK_F2,
 	SDLK_F3, VK_F3,

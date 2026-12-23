@@ -462,7 +462,7 @@ static Action standardAction(ULONG id)
 	case BUTTON_SAMPLE_EDIT_CLEAR: return ClearSample;
 	case BUTTON_INSTRUMENTEDITOR_LOAD: return LoadInstrument;
 	case BUTTON_INSTRUMENTEDITOR_SAVE: return SaveInstrument;
-	case BUTTON_ORDERLIST_INSERT: return InsertOrder;
+	case BUTTON_ORDERLIST_INSERT: return DuplicateOrder;
 	case BUTTON_ORDERLIST_DELETE: return DeleteOrder;
 	case BUTTON_ORDERLIST_SEQENTRY: return SeqOrder;
 	case BUTTON_ORDERLIST_CLNENTRY: return CloneOrder;

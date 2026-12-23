@@ -205,6 +205,12 @@ handled two simultaneous notes, their releases, and repeated holds.
 Checks against the v4 font tables covered the hold and dash strokes in
 the 4-, 12- and 16-track grids.
 
+**OctaMED shortcuts** in both layouts use the [shared key map](../src/tracker/MEDShortcuts.h)
+for the ten programmed number keys and keypad sequence commands. Shift
+and Caps Lock both recall a programmed cell. Caps Lock leaves keypad 0
+and decimal on the ordinary keypad map. Only Ctrl turns them into insert
+and delete commands. See the [keypad table](Amiga.md#optional-octamed-shortcuts).
+
 **EDIT keypad** selection now uses the [same commands](../src/tracker/MEDPageState.cpp)
 in PPUI and native MUI. The v4 executable resolves two ambiguities in the
 shortcut sheet. Shift+Left decrements and Shift+Right increments. Keypad
@@ -486,7 +492,7 @@ checkouts, including the prototype that created MUI objects inside PPUI.
 | FS-UAE | All three interfaces preserved four command columns and an unused 37-row block with a line mark. A two-song collection saved unchanged byte-for-byte |
 | Classic layout | [PLAY checks](../tests/ClassicPanel.py) passed for 14,929 frame and margin pixels and two sliders on native bitplanes. Other panels have separate checks |
 | macOS | The Apple Silicon app compiled and linked on Linux against macOS SDK 26.1. A reported launch that exits with status zero still needs native verification. |
-| Remote CI | [Jenkins #95](https://jenkins.amigadev.com/job/MilkyTracker/job/PR-57/95/display/redirect) passed on `7335268a`. The cause of the earlier intermittent failures remains unknown |
+| Remote CI | [Jenkins #105](https://jenkins.amigadev.com/job/MilkyTracker/job/PR-57/105/display/redirect) passed on `7c147bd1`. Builds #103 and #104 assigned the Linux package to ARM64 workers. The x86-64 image now runs on amd64 Docker workers. |
 
 The [compatibility investigation](Amiga.md#sources-and-verification) used the
 format documentation, OpenMPT, disassembled OctaMED Professional 4 shareware
@@ -501,7 +507,7 @@ OS3, OS4 and MorphOS use CMakeAmigaCommon. CAMD bindings use SFD.
 
 ## Remaining work
 
-1. Verify native macOS startup and CoreMIDI input and output. Investigate intermittent Jenkins failures if they recur.
+1. Verify native macOS startup and CoreMIDI input and output.
 2. Finish MIDI input and output, MIDI sync in both directions and Ableton Link across platforms. Keep CAMD specific to Amiga and expose the same controls on Linux and macOS. Check residual AHI and Link clock jitter and longer takes with external hardware. Check clock division with physical gear and Link with a DAW on a LAN.
 3. Put layout and actions in tracker code. Route every control through the shared UI interface to the selected backend. Close the gaps between layouts.
 4. Complete the PPUI OctaMED layout on Linux and macOS. Finish spacing and verify the full keyboard and mouse workflow against MUI.

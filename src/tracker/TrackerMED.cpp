@@ -1359,7 +1359,6 @@ bool Tracker::medAction(Action action,int value)
 	if (medLayout && medPanel && editMode==EditModeOctaMED4 && grid->isVisible() &&
 	    (action==FieldLeft || action==FieldRight || action==CursorLeft || action==CursorRight ||
 	     action==ScreenLeft || action==ScreenRight)) return medPanel->moveField(action);
-	int order=getOrderListBoxIndex();
 	const int bank=medLayout ? pos.channel&~15 : 0;
 	const int width=medLayout && medPanel ? medPanel->tracks() : int(doc.getNumChannels());
 	if (action==ArmTrack) {
@@ -1409,6 +1408,12 @@ bool Tracker::medAction(Action action,int value)
 		medState().execute(doc,*playerController,action,value,recorderLogic->getRecordMode());
 		screen->paintControl(grid);
 		updateWindowTitle();
+		return true;
+	}
+	if (!medLayout && action>=PickKey0 && action<=WriteKey9) {
+		auto &state=medState();
+		if (!state.programCommand(edit,action) && stopped && recorderLogic->getRecordMode() &&
+		    state.writeEntry(doc,action,width,mapEntry)) grid->advanceRow(true);
 		return true;
 	}
 	if (medPanel && medLayout && (action==SpaceDelete || action==LevelDown || action==LevelUp ||
@@ -1477,22 +1482,10 @@ bool Tracker::medAction(Action action,int value)
 		if (stopped && edit.getNumRows()) grid->setRow(MEDKeys::destination(action,edit.getNumRows()));
 		break;
 	case FirstOrder: case LastOrder: case PrevOrder: case NextOrder: case SetOrder:
-		if (action==FirstOrder) value=0;
-		if (action==LastOrder) value=doc.getNumOrders()-1;
-		if (action==PrevOrder) value=order-1;
-		if (action==NextOrder) value=order+1;
-		if (value>=0 && value<doc.getNumOrders()) setOrderListIndex(value);
-		break;
-	case InsertOrder: case InsertAdvance: case DeleteOrder: case IncBlock: case DecBlock:
-		if (!stopped || order<0 || order>=doc.getNumOrders()) break;
-		if (action==DeleteOrder) eventKeyDownBinding_DelCurOrderPosition();
-		else if (action==IncBlock) eventKeyDownBinding_IncCurOrderPattern();
-		else if (action==DecBlock) eventKeyDownBinding_DecCurOrderPattern();
-		else if (doc.insertNewOrderPosition(order)) {
-			if (action==InsertOrder) doc.getModule()->header.ord[order]=0;
-			updateOrderlist();
-			setOrderListIndex(order+(action==InsertAdvance));
-		}
+	case InsertOrder: case InsertAdvance: case DuplicateOrder: case DeleteOrder: case IncBlock: case DecBlock:
+		// In the standard layout the editor follows the selected order.
+		if (medState().sequenceCommand(doc,action,value,!stopped,false)!=MEDPageState::SequenceResult::Ignored)
+			setOrderListIndex(doc.getCurrentOrderIndex());
 		break;
 	case PrevBlock: eventKeyDownBinding_PreviousPattern(); break;
 	case NextBlock:

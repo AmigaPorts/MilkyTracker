@@ -3672,7 +3672,20 @@ static void checkMEDShortcuts()
 	CHECK(lookup(0x4e,0,true)==FieldRight && lookup(0x4e,0,false)==CursorRight);
 	CHECK(lookup(0x4e,16,true)==CursorRight);
 	CHECK(lookup(10,9,true)==PickKey0 && lookup(9,2,true)==WriteKey9);
-	CHECK(lookup(1,9,false)==None && lookup(0x31,16,true)==LeftAltNote);
+	CHECK(lookup(0x31,16,true)==LeftAltNote);
+	for (bool classic:{false,true}) {
+		for (unsigned code=1;code<=10;++code) {
+			CHECK(lookup(code,9,classic)==PickKey0+code%10);
+			CHECK(lookup(code,4,classic)==WriteKey0+code%10);
+			CHECK(lookup(code,1,classic)==WriteKey0+code%10);
+			CHECK(lookup(code,0,classic)==None && lookup(code|0x80,4,classic)==None);
+		}
+		const unsigned pad[]={0x1d,0x1e,0x1f,0x2d,0x2e,0x2f,0x3d,0x3e,0x3f};
+		const Action sequence[]={LastOrder,NextOrder,None,DecBlock,InsertAdvance,IncBlock,FirstOrder,PrevOrder,None};
+		for (unsigned i=0;i<9;++i) CHECK(lookup(pad[i],4,classic)==sequence[i]);
+		CHECK(lookup(0x0f,4,classic)==None && lookup(0x3c,4,classic)==None);
+		CHECK(lookup(0x0f,12,classic)==InsertOrder && lookup(0x3c,12,classic)==DeleteOrder);
+	}
 	CHECK(lookup(0x10,32,true)==RightAltNote+12);
 	CHECK(MEDKeys::keypad(0x5a,false,false)==Mute0 && MEDKeys::keypad(0x3c,false,false)==Mute15);
 	CHECK(MEDKeys::keypad(0x5a,true,false)==PadInstrument0);

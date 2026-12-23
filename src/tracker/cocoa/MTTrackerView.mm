@@ -21,6 +21,7 @@
  */
 
 #import "MTTrackerView.h"
+#include "PPUIKeyEvent.h"
 
 // Nice macro for in-lining shader source
 #define GLSL(src) "#version 150 core\n" #src
@@ -590,7 +591,7 @@ static BOOL drawFocusRing;
 		PPEvent myEvent(eKeyChar, &chr[2], sizeof(pp_uint16));
 		RaiseEventSynchronized(&myEvent);
 	}
-	PPEvent myEvent(eKeyDown, &chr, sizeof(chr));
+	PPEvent myEvent=ppKeyDown(chr,(theEvent.modifierFlags&NSEventModifierFlagCapsLock)!=0);
 	RaiseEventSynchronized(&myEvent);
 }
 

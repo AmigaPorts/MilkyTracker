@@ -625,12 +625,28 @@ release them. Shift-Return or Shift-A puts holds on just the tracks that
 received those notes. Repeat for more rows. This preserves the effects
 and volume on each track. Undo reverses the entire row of holds at once.
 
-Ctrl-Shift-0 through 9 picks
-the cell under the cursor. In the note field, Shift-0 through 9 writes the programmed cell or
-range at the cursor. Hold left or right Alt while entering a note to apply
+With OctaMED shortcuts in either layout, hold Ctrl and Shift and press
+a number on the main keyboard to store the current cell in slot 0–9.
+To write the programmed cell or range in the note field, enable edit
+mode, stop playback and press the same digit with Shift or Caps Lock.
+Hold left or right Alt while entering a note to apply
 the corresponding effects. These programs last for the current session.
 Ctrl-Z and Ctrl-Y undo and redo pattern edits. Changes to block numbering
 clear pattern undo history.
+
+With Ctrl held or Caps Lock on, the following keypad keys control the
+sequence. Stop playback before changing the sequence.
+
+| Keypad key | Sequence command |
+| --- | --- |
+| 7 / 1 | First / last position |
+| 8 / 2 | Previous / next position |
+| 4 / 6 | Decrease / increase the block number at this position |
+| 5 | Insert the open block and select the new position |
+| Ctrl with 0 / decimal | Insert block zero / delete the selected position |
+
+Caps Lock alone leaves keypad 0, decimal, 3 and 9 on the normal keypad map.
+The standard layout’s **Insert** button duplicates the selected position.
 
 The normal keypad map uses the 16 keys from the upper left to the lower
 right of the main four-by-four pad. MAP2 uses the digit keys. In track mode
@@ -649,8 +665,6 @@ These labels use OctaMED’s base-32 numbering.
 | Left / right parenthesis, where available | Lower / raise level by one |
 | Divide | Select the last populated sample or MIDI slot |
 | Multiply | Pick the instrument at or above the cursor on this track |
-
-The original MIDI keyboard shortcuts and slide generators are absent.
 
 ### Default shortcuts
 
@@ -1184,6 +1198,9 @@ Jenkins runs the entries in `JenkinsEnv.json` in parallel. Each job uses
 `amigadev/crosstools:<DockerTag>` and gets its own build directory, stash
 and LHA archive. Both 68k jobs use newlib. GCC 16.2.1 in the 68k image
 rejects `-m68080`. The builds retain runtime Apollo detection.
+The Linux package requires a worker labelled `linux && amd64 && docker`
+because its image has no ARM64 manifest. The four Amiga jobs can run on
+either architecture.
 
 | Target | Docker tag | Configuration |
 | --- | --- | --- |

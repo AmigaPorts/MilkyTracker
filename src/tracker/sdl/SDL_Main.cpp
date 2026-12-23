@@ -87,6 +87,7 @@
 #include "DisplayDeviceFB_SDL.h"
 #include "Screen.h"
 #include "Tracker.h"
+#include "PPUIKeyEvent.h"
 #ifdef MILKY_MUI
 #include "../amiga/MUIInterface.h"
 #endif
@@ -643,7 +644,7 @@ void translateKeyDownEvent(const SDL_Event& event)
 
 	pp_uint16 chr[3] = {toVK(keysym), toSC(keysym), static_cast<pp_uint16> (keysym.sym)};
 
-	PPEvent myEvent(eKeyDown, &chr, sizeof(chr));
+	PPEvent myEvent=ppKeyDown(chr,(keysym.mod&KMOD_CAPS)!=0);
 	RaiseEventSerialized(&myEvent);
 }
 

@@ -63,6 +63,7 @@
 #include "DisplayDeviceFB_SDL.h"
 #include "Screen.h"
 #include "Tracker.h"
+#include "PPUIKeyEvent.h"
 #include "PPMutex.h"
 #include "PPSystem_POSIX.h"
 #include "PPPath_POSIX.h"
@@ -490,7 +491,7 @@ void translateKeyDownEvent(const SDL_Event& event) {
 	}
 #endif
 
-	PPEvent myEvent(eKeyDown, &chr, sizeof (chr));
+	PPEvent myEvent=ppKeyDown(chr,(keysym.mod&KMOD_CAPS)!=0);
 	RaiseEventSerialized(&myEvent);
 
 	if (character == 127) character = VK_BACK;

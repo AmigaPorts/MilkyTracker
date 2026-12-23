@@ -1,7 +1,7 @@
 #ifndef TRACKER_PPUI_MED_KEYS_H
 #define TRACKER_PPUI_MED_KEYS_H
 
-#include "Event.h"
+#include "PPUIKeyEvent.h"
 #include "MEDShortcuts.h"
 
 // Share the same physical key translation for MED and PTKEY shortcuts.
@@ -61,6 +61,12 @@ inline unsigned medTypingKey(unsigned key,unsigned scan)
 	if (key>='A' && key<='Z') return TrackerActions::MEDKeys::letters[key-'A'];
 	if (key>='0' && key<='9') return key=='0' ? 10 : key-'0';
 	return 0x7f;
+}
+
+inline unsigned medQualifier(const PPEvent &event,unsigned mod,bool space=false)
+{
+	return (mod&KeyModifierSHIFT ? 1:0) | (mod&KeyModifierALT ? 16:0) |
+	       (mod&KeyModifierCTRL ? (space ? 64:8):0) | (ppCapsLock(event) ? 4:0);
 }
 
 // PPUI supplies Control on Linux and Command on macOS. Translate

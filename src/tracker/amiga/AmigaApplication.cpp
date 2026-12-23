@@ -5,6 +5,7 @@
 #include "DisplayDevice_Amiga.h"
 #include "Screen.h"
 #include "Tracker.h"
+#include "PPUIKeyEvent.h"
 #include "PPMutex.h"
 #include "PPSystem_Amiga.h"
 #include "PPPath_Amiga.h"
@@ -550,7 +551,7 @@ AmigaApplication::loop()
                                 PPEvent keyUpEvent(eKeyUp, &chr, sizeof(chr));
                                 raiseEventSynchronized(&keyUpEvent);
                             } else {
-                                PPEvent keyDownEvent(eKeyDown, &chr, sizeof(chr));
+                                PPEvent keyDownEvent=ppKeyDown(chr,(key.qual&IEQUALIFIER_CAPSLOCK)!=0);
                                 raiseEventSynchronized(&keyDownEvent);
 
                                 if (key.sym >= 0x20 && key.sym < 0x7f) {

@@ -22,7 +22,7 @@ namespace TrackerActions
 		None, Play, Stop, PlayBlock, ContinueSong, ContinueBlock,
 		FirstOrder, PrevOrder, NextOrder, LastOrder, InsertAdvance, PrevInstrument, NextInstrument, Slower, Faster,
 		FewerTicks, MoreTicks, PrevTracks, NextTracks, InsertOrder, DeleteOrder,
-		IncBlock, DecBlock, Channels4, Channels5, Channels6, Channels7, Channels8, SplitHQ,
+		IncBlock, DecBlock, DuplicateOrder, Channels4, Channels5, Channels6, Channels7, Channels8, SplitHQ,
 		Width4, Width8, Width12, Width16, FileInfo, PaletteChanged, RedLevel, GreenLevel, BlueLevel,
 		ResetColors, UndoColors, Color0, Color1, Color2, Color3, Color4, Color5, Color6, Color7, Mute0, Mute1, Mute2, Mute3, Mute4, Mute5, Mute6, Mute7,
 		Mute8, Mute9, Mute10, Mute11, Mute12, Mute13, Mute14, Mute15,

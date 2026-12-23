@@ -1043,6 +1043,12 @@ int main()
 
 	// SDL and Amiga virtual keys, followed by Cocoa's historical virtual
 	// layout with independent physical keypad codes.
+	pp_uint16 lockedPad[3]={VK_NUMPAD5,0,0};
+	const PPEvent locked=ppKeyDown(lockedPad,true),plain=ppKeyDown(lockedPad,false);
+	CHECK(ppCapsLock(locked) && !ppCapsLock(plain));
+	CHECK(locked.getDataSize()==sizeof(lockedPad) && !std::memcmp(locked.getDataPtr(),lockedPad,sizeof(lockedPad)));
+	CHECK(MEDKeys::lookup(medRawKey(lockedPad[0],lockedPad[1]),medQualifier(locked,0),true)==InsertAdvance);
+	CHECK(MEDKeys::lookup(medRawKey(lockedPad[0],lockedPad[1]),medQualifier(plain,0),true)==None);
 	CHECK(medRawKey(VK_DIVIDE,0)==0x5c && medRawKey(VK_MULTIPLY,0)==0x5d);
 	CHECK(medRawKey(VK_SUBTRACT,0)==0x4a && medRawKey(VK_ADD,0)==0x5e);
 	CHECK(medRawKey(VK_SEPARATOR,0)==0x43 && medRawKey(VK_DECIMAL,0)==0x3c);

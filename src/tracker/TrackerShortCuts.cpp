@@ -224,6 +224,25 @@ void Tracker::processShortcuts(PPEvent* event)
 		}
 		return;
 	}
+	// Resolve programmed cells before an input map or CHRD can play
+	// the same physical number key. Text and data fields retain digits.
+	if (physical && event->getID()==eKeyDown && editMode==EditModeOctaMED4 && !screen->getModalControl()) {
+		const auto key=*static_cast<const pp_uint16 *>(event->getDataPtr());
+		if (key==VK_CAPITAL || scan==SC_CAPSLOCK) {
+			event->cancel();
+			return;
+		}
+		auto *grid=getPatternEditorControl();
+		const auto number=medTypingKey(key,scan);
+		if (number>=1 && number<=10 && grid->isVisible() && !grid->getCursorPosInner() &&
+		    !isActiveEditing() && !sectionDiskMenu->fileBrowserHasFocus()) {
+			const auto action=TrackerActions::MEDKeys::lookup(number,medQualifier(*event,getKeyModifier()),medLayout);
+			if (action!=TrackerActions::None && medAction(action)) {
+				event->cancel();
+				return;
+			}
+		}
+	}
 	if (scan<256 && event->getID()==eKeyDown &&
 	    (mapHeld[scan] || ((moduleEditor->inputMap.active || (medLayout && mapChord)) && !::getKeyModifier()))) {
 		const int pitch=getPatternEditorControl()->ScanCodeToNote(scan);
@@ -1021,10 +1040,6 @@ bool Tracker::processMEDShortcut(PPEvent *event)
 	    isActiveEditing() || sectionDiskMenu->fileBrowserHasFocus()) return false;
 	const unsigned key=*static_cast<const pp_uint16 *>(event->getDataPtr());
 	const int mod=::getKeyModifier();
-	if (medLayout && key>='0' && key<='9' && (mod&KeyModifierSHIFT) && !(mod&KeyModifierALT)) {
-		const auto first=(mod&KeyModifierCTRL) ? TrackerActions::PickKey0 : TrackerActions::WriteKey0;
-		return medAction(TrackerActions::Action(first+key-'0'));
-	}
 	const unsigned scan=event->getDataSize()>=4 ? static_cast<const pp_uint16 *>(event->getDataPtr())[1] : 0;
 	const auto letter=medTypingKey(key,scan);
 	if (!(mod&KeyModifierCTRL)) medCommandHeld=0x7f;
@@ -1042,10 +1057,9 @@ bool Tracker::processMEDShortcut(PPEvent *event)
 	// In the data fields A is a digit. Keep it out of the note handler.
 	if ((raw==0x20 || raw==0x44) && (!medLayout || !getPatternEditorControl()->isVisible() ||
 	    (raw==0x20 && mod!=KeyModifierCTRL && getPatternEditorControl()->getCursorPosInner()))) return false;
-	const unsigned qualifier=(mod&KeyModifierSHIFT ? 1:0) | (mod&KeyModifierALT ? 16:0) |
-		(mod&KeyModifierCTRL ? (key==VK_SPACE ? 64:8):0);
+	const unsigned qualifier=medQualifier(*event,mod,key==VK_SPACE);
 	auto action=TrackerActions::MEDKeys::lookup(raw,qualifier,medLayout);
-	if (!mod) {
+	if (!mod && (action==TrackerActions::None || raw==0x40)) {
 		auto pad=medPad(raw);
 		if (pad!=TrackerActions::None) action=pad;
 	}
