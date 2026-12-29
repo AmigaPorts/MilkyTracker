@@ -40,6 +40,15 @@ and RTG display initialization. The [classic PLAY panel](../src/tracker/MEDPlayL
 now defines its geometry, control IDs, slider ranges, order selection and
 highlights in tracker code. Native MUI and desktop PPUI share the
 [sequence commands](../src/tracker/MEDPageState.cpp) and the status strip.
+The standard order, tempo, octave and step controls share one
+[command map](../src/tracker/TrackerLayout.cpp) and the alternate panel
+positions. [Clone](../src/tracker/OrderEditor.h) preserves blocks outside
+the sequence. A test with an unsequenced block and line marks used 13
+order edits in 320×240 and 640×480 Linux PPUI and in 320×240 native MUI
+on an emulated 68040. All three saved byte-identical MMD3 files.
+The controls also passed a live insertion test in PPUI and a live clone
+test in MUI with muted host output.
+
 The Fairlight test compared the 640×64 PLAY toolbar in Linux PPUI and
 68040 MUI in FS-UAE. With matching octave and spacing, all pixels matched
 by colour role in 49 states, including all 32 tick settings. EDIT matched

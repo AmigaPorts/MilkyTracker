@@ -470,6 +470,7 @@ struct TXMPattern
 		return count>=4 && count*interval==rows && interval<=32 ? interval : 0;
 	}
 
+	bool copyFrom(const TXMPattern& src);
 	mp_sint32 compress(mp_ubyte* dest) const;
 	mp_sint32 decompress(mp_ubyte* src, mp_sint32 len);
 #ifdef MILKYTRACKER

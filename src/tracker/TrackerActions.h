@@ -125,8 +125,21 @@ namespace TrackerActions
 		SynthSelectWave, SynthSetLength, SynthSetStretch, SynthSetVolume, ActionCount
 	};
 
-	// Standard pattern panel, including the small editor's Song page.
-	Action patternAction(int control);
+	// Standard order, speed and pattern panels, including the small editor's Song page.
+	Action editorAction(int control);
+	// The panel displays octaves 0..7. The pattern editor stores them as 1..8.
+	inline int adjustOctave(int octave,Action action)
+	{
+		if (action==NextOctave && octave<7) return octave+1;
+		if (action==PrevOctave && octave>0) return octave-1;
+		return octave;
+	}
+	inline int adjustStep(int step,Action action)
+	{
+		if (action==MoreStep) return step<16 ? step+1 : 0;
+		if (action==LessStep) return step>0 ? step-1 : 16;
+		return step;
+	}
 	Action playButtonAction(int control,bool shift);
 	Action typingAction(int control,bool med,bool shift,bool caps,int octave,int &input);
 

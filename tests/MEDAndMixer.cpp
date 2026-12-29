@@ -6,6 +6,7 @@
 #include "../src/tracker/AuditionChannels.h"
 #include "../src/tracker/RecPosProvider.h"
 #include "../src/tracker/BlockEditor.h"
+#include "../src/tracker/OrderEditor.h"
 #include "../src/tracker/PatternEditorTools.h"
 #include "../src/tracker/MEDTranspose.h"
 #include "../src/tracker/MEDRange.h"
@@ -808,6 +809,46 @@ void testMEDRange()
 	CHECK(slide(m,p,0,1,1,Tone));
 	CHECK(at(0,1)[0]==49 && !at(0,4)[0] && at(0,1)[2*p.effnum]==3);
 	CHECK(!slide(m,p,0,8,1,Pitch));
+}
+
+void testOrderEditor()
+{
+	using namespace OrderEditor;
+	Fixture b(1);
+	XModule m;
+	CHECK(b.load(m)==MP_OK && m.prepareMEDEditor(m.header.channum));
+	auto &h=m.header;
+	auto &first=m.phead[0];
+	BlockEditor::highlight(m,0,0,1);
+	CHECK(BlockEditor::insert(m,1,first,12,2));
+	m.phead[1].patternData[0]=33;
+	BlockEditor::highlight(m,1,7,12);
+	CHECK(!insertAfter(m,-1,Insert::Duplicate) && !insertAfter(m,1,Insert::Clone));
+	CHECK(!shorten(h,-1) && !shorten(h,0));
+	CHECK(insertAfter(m,0,Insert::Duplicate));
+	CHECK(insertAfter(m,0,Insert::Clone));
+	CHECK(h.ordnum==3 && h.ord[0]==0 && h.ord[1]==2 && h.ord[2]==0 && h.patnum==3);
+	const auto &copy=m.phead[2];
+	CHECK(copy.patternData!=first.patternData && copy.medTracks==first.medTracks &&
+	      copy.medPages==first.medPages && copy.rows==first.rows && copy.effnum==first.effnum);
+	CHECK(!memcmp(copy.patternData,first.patternData,first.rows*BlockEditor::stride(first)));
+	m.clearHighlights(0);
+	CHECK(m.highlighted(2,0) && m.highlighted(1,7) && m.phead[1].patternData[0]==33);
+	h.restart=2;
+	CHECK(shorten(h,1) && h.restart==1 && h.ordnum==2 && h.ord[1]==0);
+	CHECK(insertAfter(m,1,Insert::Sequence) && h.ord[2]==1 && h.patnum==3);
+	CHECK(m.phead[1].patternData[0]==33 && m.highlighted(1,7));
+
+	h.ord[2]=255;
+	CHECK(!insertAfter(m,0,Insert::Sequence) && !insertAfter(m,0,Insert::Clone));
+	CHECK(h.ordnum==3 && h.ord[2]==255 && h.patnum==3);
+	h.ord[2]=0;
+	h.ordnum=255;
+	CHECK(!insertAfter(m,0,Insert::Clone) && h.patnum==3 && !m.phead[3].patternData);
+	h.ordnum=3;
+	h.patnum=255;
+	CHECK(insertAfter(m,0,Insert::Clone) && h.ord[1]==255 && h.patnum==256);
+	CHECK(shorten(h,1) && !insertAfter(m,0,Insert::Clone) && h.ordnum==3);
 }
 
 void testBlockEditor()
@@ -4280,6 +4321,7 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	for (unsigned i=0; i<4; ++i) { testMED(i); testMEDCollection(i); }
+	testOrderEditor();
 	testBlockEditor();
 	testProgramKeys();
 	testSamplePool();

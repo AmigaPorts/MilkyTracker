@@ -196,9 +196,23 @@ int MEDPageState::octaveCommand(ModuleEditor &doc,Action action,int current,bool
 	return MEDKeys::selectOctave(action,current,midi);
 }
 
+// Keep the mixer off the order array while it moves. Do not stop or
+// restart the transport when the user edits a playing song.
+namespace {
+struct OrderEditPause {
+	PlayerController &player;
+	const bool pause;
+	explicit OrderEditPause(PlayerController &p) : player(p),pause(p.isPlaying() && !p.isSuspended())
+	{
+		if (pause) player.suspendPlayer(false,false);
+	}
+	~OrderEditPause() { if (pause) player.resumePlayer(false); }
+};
+}
+
 // The v4 sequence cursor can sit on the blank line past the last order.
 // Keep that state out of the player and independent of the block being edited.
-MEDPageState::SequenceResult MEDPageState::sequenceCommand(ModuleEditor &doc,Action action,int value,bool playing,bool classic)
+MEDPageState::SequenceResult MEDPageState::sequenceCommand(ModuleEditor &doc,PlayerController &player,Action action,int value,bool classic)
 {
 	const int order=doc.getCurrentOrderIndex();
 	if (!classic) afterLast=false;
@@ -213,12 +227,28 @@ MEDPageState::SequenceResult MEDPageState::sequenceCommand(ModuleEditor &doc,Act
 	case NextOrder: ++index; break;
 	case FirstOrder: index=0; break;
 	case LastOrder: index=doc.getNumOrders()-1; break;
-	case InsertOrder: case InsertAdvance: case DuplicateOrder: case DeleteOrder: case IncBlock: case DecBlock:
-		if (playing || order<0 || order>=doc.getNumOrders()) return SequenceResult::Ignored;
-		result=SequenceResult::Edited;
+	case IncRepeat: case DecRepeat:
+		if (action==IncRepeat) doc.increaseRepeatPos();
+		else doc.decreaseRepeatPos();
 		estimate=-1;
-		if (action==DeleteOrder) {
-			if (!afterLast) doc.deleteOrderPosition(order);
+		return SequenceResult::Repeat;
+	case Longer: case Shorter: case SeqOrder: case CloneOrder:
+	case InsertOrder: case InsertAdvance: case DuplicateOrder: case DeleteOrder: case IncBlock: case DecBlock: {
+		if ((classic && player.isPlaying()) || order<0 || order>=doc.getNumOrders()) return SequenceResult::Ignored;
+		OrderEditPause pause(player);
+		result=SequenceResult::Edited;
+		if (action==Longer || action==Shorter) {
+			const auto length=doc.getNumOrders();
+			if (action==Longer) doc.increaseSongLength();
+			else doc.decreaseSongLength();
+			if (length==doc.getNumOrders()) return SequenceResult::Ignored;
+			if (index<doc.getNumOrders()) result=SequenceResult::Length;
+		} else if (action==SeqOrder || action==CloneOrder) {
+			if (!doc.seqCurrentOrderPosition(order,action==CloneOrder)) return SequenceResult::Ignored;
+			++index;
+		} else if (action==DeleteOrder) {
+			if (afterLast || doc.getNumOrders()==1) return SequenceResult::Ignored;
+			doc.deleteOrderPosition(order);
 		} else if (action==InsertOrder || action==InsertAdvance || action==DuplicateOrder || (afterLast && action==IncBlock)) {
 			// Standard Insert keeps both copies. MED INS and INS-down
 			// select the new position and assign zero or the open block.
@@ -232,7 +262,9 @@ MEDPageState::SequenceResult MEDPageState::sequenceCommand(ModuleEditor &doc,Act
 			doc.decreaseSongLength();
 			index=doc.getNumOrders();
 		} else doc.decreaseOrderPosition(order);
+		estimate=-1;
 		break;
+	}
 	default: return SequenceResult::Unhandled;
 	}
 	afterLast=classic && index>=doc.getNumOrders();

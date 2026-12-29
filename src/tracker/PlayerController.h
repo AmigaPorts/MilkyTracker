@@ -138,6 +138,7 @@ public:
 	void playSongFromUI(mp_sint32 order,mp_sint32 row,bool *muted);
 	void playPatternFromUI(mp_sint32 pattern,mp_sint32 order,mp_sint32 row,bool *muted);
 	void stopFromUI();
+	void followOrder(bool *muted,bool followSong,bool liveSwitch=false);
 	
 	void playSong(mp_sint32 startIndex, mp_sint32 rowPosition, bool* muteChannels, const SongGrid::Position &loop={});
 	void playPattern(mp_sint32 index, mp_sint32 songPosition, mp_sint32 rowPosition, bool* muteChannels, bool playRowOnly = false);

@@ -32,8 +32,8 @@ struct MEDPageState
 	int firstTrack=0,volumeTrack=0,estimate=-1,factor=2;
 	bool chord=false,chordReset=true;
 	bool afterLast=false;
-	enum class SequenceResult { Unhandled, Ignored, Moved, Edited };
-	SequenceResult sequenceCommand(ModuleEditor &doc,TrackerActions::Action action,int value,bool playing,bool classic=true);
+	enum class SequenceResult { Unhandled, Ignored, Moved, Edited, Length, Repeat };
+	SequenceResult sequenceCommand(ModuleEditor &doc,PlayerController &player,TrackerActions::Action action,int value,bool classic=true);
 	MEDTrackMask selectedTracks;
 	void changeVolume(ModuleEditor &doc,PlayerController &player,int bank,TrackerActions::Action action,int value);
 	MEDVolumeView volumeView(const TXMHeader &header,int firstVisible) const;

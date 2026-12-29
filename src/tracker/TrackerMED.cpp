@@ -4,6 +4,7 @@
 #include "MEDNavigation.h"
 #include "SectionSwitcher.h"
 #include "SectionDiskMenu.h"
+#include "SectionHDRecorder.h"
 #include "Font.h"
 #include "GlobalColorConfig.h"
 #include "Zapper.h"
@@ -689,12 +690,14 @@ public:
 	{
 		auto &doc=*tracker.moduleEditor;
 		using Result=MEDPageState::SequenceResult;
-		auto result=state.sequenceCommand(doc,action,value,tracker.playerController->isPlaying());
+		auto result=state.sequenceCommand(doc,*tracker.playerController,action,value);
 		if (result==Result::Unhandled) return false;
 		if (result==Result::Ignored) return true;
 		// Sync the regular order list without selecting the referenced block.
-		if (result==Result::Edited) {
+		if (result!=Result::Moved) {
+			tracker.updateSongRepeat(false);
 			tracker.updateSongLength(false);
+			tracker.sectionHDRecorder->adjustOrders();
 			tracker.updateWindowTitle();
 		}
 		tracker.listBoxOrderList->setSelectedIndex(doc.getCurrentOrderIndex());
@@ -1570,10 +1573,30 @@ bool Tracker::medAction(Action action,int value)
 		if (stopped && edit.getNumRows()) grid->setRow(MEDKeys::destination(action,edit.getNumRows()));
 		break;
 	case FirstOrder: case LastOrder: case PrevOrder: case NextOrder: case SetOrder:
-	case InsertOrder: case InsertAdvance: case DuplicateOrder: case DeleteOrder: case IncBlock: case DecBlock:
-		// In the standard layout the editor follows the selected order.
-		if (medState().sequenceCommand(doc,action,value,!stopped,false)!=MEDPageState::SequenceResult::Ignored)
+	case Longer: case Shorter: case SeqOrder: case CloneOrder: case IncRepeat: case DecRepeat:
+	case InsertOrder: case InsertAdvance: case DuplicateOrder: case DeleteOrder: case IncBlock: case DecBlock: {
+		using Result=MEDPageState::SequenceResult;
+		const auto length=doc.getNumOrders();
+		const auto change=medState().sequenceCommand(doc,*playerController,action,value,false);
+		if (change==Result::Repeat) updateSongRepeat();
+		if (length!=doc.getNumOrders()) {
+			updateSongRepeat(false);
+			updateSongLength(change==Result::Length);
+			sectionHDRecorder->adjustOrders();
+		}
+		// Only follow the order when selecting or editing it. Changing
+		// length or repeat alone keeps a separately opened pattern.
+		if (change==Result::Moved || change==Result::Edited)
 			setOrderListIndex(doc.getCurrentOrderIndex());
+		break;
+	}
+	case NextOctave: case PrevOctave:
+		edit.setCurrentOctave(1+adjustOctave(edit.getCurrentOctave()-1,action));
+		updatePatternAddAndOctave();
+		break;
+	case MoreStep: case LessStep:
+		grid->setRowInsertAdd(adjustStep(grid->getRowInsertAdd(),action));
+		updatePatternAddAndOctave();
 		break;
 	case PrevBlock: eventKeyDownBinding_PreviousPattern(); break;
 	case MoreRows: case FewerRows: case Expand: case Shrink:
@@ -1586,8 +1609,8 @@ bool Tracker::medAction(Action action,int value)
 	case ToggleTempoMode: case SetBPM: case SetTicks: case Slower: case Faster: case FewerTicks: case MoreTicks:
 	case Channels4: case Channels5: case Channels6: case Channels7: case Channels8:
 	case SplitHQ: case Hex: case Decimal: case ToggleSTSlides:
-		if (!medPanel) return false;
-		applyMEDPlayAction(doc,playerController,medPanel->current(),action,value,true);
+		if (medLayout && medPanel) applyMEDPlayAction(doc,playerController,medPanel->current(),action,value,true);
+		else applyMEDPlayAction(doc,playerController,MEDPlayView{},action,value,false);
 		updateSpeed();
 		break;
 	case SamplePage:

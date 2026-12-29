@@ -367,6 +367,20 @@ the tempo controls switches to octave, step and main volume. The instrument
 heading toggles writing the instrument number with each note. Use + and −
 to add or remove the last instrument slot. The arrows select an instrument.
 
+In the standard order panel, the wide **Ins.** or **Add** button repeats
+the selected order. Both entries point to the same pattern. The narrow
+**Seq** or **Add** button selects the pattern number after the highest one
+in the sequence. That pattern can already exist outside the sequence.
+**Cln** or **Dup** makes an independent copy after the last stored pattern,
+including its MED track count, command pages and line marks. The selection
+stays put if there is no room. Shortening a song moves an out-of-range
+Repeat position to the last remaining order.
+
+In the OctaMED layout the order cursor can move one line past the last
+entry. On that blank line, + appends a reference to block zero and −
+shortens the sequence, keeping at least one entry. **INS** inserts block
+zero and **INS↓** inserts the block open in the editor.
+
 Adv. Edit remaps instrument numbers. Transpose accepts a semitone offset,
 note range and optional instrument filter. Select track, pattern or whole
 song in either dialog. Track and pattern changes support Ctrl-Z. Whole-song

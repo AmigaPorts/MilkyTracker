@@ -29,6 +29,7 @@
 #include "MEDWaveBank.h"
 #include "MEDTranspose.h"
 #include "BlockEditor.h"
+#include "OrderEditor.h"
 #include "PatternEditor.h"
 #include "SampleEditor.h"
 #include "FilterParameters.h"
@@ -999,11 +1000,7 @@ void ModuleEditor::increaseSongLength()
 
 void ModuleEditor::decreaseSongLength()
 {
-	if (module->header.ordnum > 1)
-	{
-		module->header.ordnum--;
-		changed = true;
-	}
+	deleteOrderPosition(module->header.ordnum-1);
 }
 
 void ModuleEditor::increaseRepeatPos()
@@ -1031,87 +1028,21 @@ void ModuleEditor::decreaseRepeatPos()
 
 bool ModuleEditor::insertNewOrderPosition(mp_sint32 index)
 {
-
-	if (module->header.ordnum >= 255)
-		return false;
-
-	mp_ubyte temp[256];
-
-	mp_sint32 i;
-
-	for (i = 0; i <= index; i++)
-		temp[i] = module->header.ord[i];
-
-	temp[index+1] = module->header.ord[index];
-
-	for (i = index+2; i <= module->header.ordnum; i++)
-		temp[i] = module->header.ord[i-1];
-
-	module->header.ordnum++;
-
-	memcpy(module->header.ord, temp, module->header.ordnum);
-
+	if (!OrderEditor::insertAfter(*module,index,OrderEditor::Insert::Duplicate)) return false;
 	changed = true;
-
 	return true;
 }
 
 void ModuleEditor::deleteOrderPosition(mp_sint32 index)
 {
-	if (index < module->header.ordnum && module->header.ordnum > 1)
-	{
-		for (mp_sint32 i = index; i < module->header.ordnum - 1; i++)
-			module->header.ord[i] = module->header.ord[i+1];
-
-		module->header.ordnum--;
-
-		changed = true;
-	}
+	if (OrderEditor::shorten(module->header,index)) changed = true;
 }
 
 bool ModuleEditor::seqCurrentOrderPosition(mp_sint32 index, bool clone/* = false*/)
 {
-	mp_sint32 i;
-
-	if (module->header.ordnum >= 255)
-		return false;
-
-	pp_int32 srcPatternIndex = module->header.ord[index];
-
-	mp_sint32 highestPattern = module->header.ord[0];
-	for (i = 1; i < module->header.ordnum; i++)
-		if (module->header.ord[i] > highestPattern)
-			highestPattern = module->header.ord[i];
-
-	mp_ubyte temp[256];
-
-	for (i = 0; i <= index; i++)
-		temp[i] = module->header.ord[i];
-
-	temp[index+1] = /*module->header.ord[index] + 1*/highestPattern+1;
-
-	pp_int32 dstPatternIndex = highestPattern+1;
-
-	for (i = index+2; i <= module->header.ordnum; i++)
-		temp[i] = module->header.ord[i-1];
-
-	module->header.ordnum++;
-
-	memcpy(module->header.ord, temp, module->header.ordnum);
-
-	if (clone)
-	{
-		// now clone pattern
-		module->phead[dstPatternIndex] = module->phead[srcPatternIndex];
-		auto &marks=module->medHighlights;
-		if (unsigned(srcPatternIndex)<marks.size()) {
-			if (unsigned(dstPatternIndex)>=marks.size()) marks.resize(dstPatternIndex+1);
-			marks[dstPatternIndex]=marks[srcPatternIndex];
-		} else module->clearHighlights(dstPatternIndex);
-	}
-
+	const auto op = clone ? OrderEditor::Insert::Clone : OrderEditor::Insert::Sequence;
+	if (!OrderEditor::insertAfter(*module,index,op)) return false;
 	changed = true;
-
 	return true;
 }
 
@@ -1122,7 +1053,7 @@ mp_sint32 ModuleEditor::getOrderPosition(mp_sint32 index) const
 
 void ModuleEditor::increaseOrderPosition(mp_sint32 index)
 {
-	if (module->header.ord[index] < 255)
+	if (index >= 0 && index < module->header.ordnum && module->header.ord[index] < 255)
 	{
 		module->header.ord[index]++;
 
@@ -1132,7 +1063,7 @@ void ModuleEditor::increaseOrderPosition(mp_sint32 index)
 
 void ModuleEditor::decreaseOrderPosition(mp_sint32 index)
 {
-	if (module->header.ord[index] > 0)
+	if (index >= 0 && index < module->header.ordnum && module->header.ord[index] > 0)
 	{
 		module->header.ord[index]--;
 

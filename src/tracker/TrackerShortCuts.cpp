@@ -339,16 +339,14 @@ void Tracker::processShortcutsMilkyTracker(PPEvent* event)
 				// insert/delete  new order using  + / -
 				case SC_TICK:
 				{
-					moduleEditor->insertNewOrderPosition(listBoxOrderList->getSelectedIndex());
-					updateOrderlist();
+					eventKeyDownBinding_InsNewOrderPosition();
 					event->cancel();
 					break;
 				}
 
 				case SC_SS:
 				{
-					moduleEditor->deleteOrderPosition(listBoxOrderList->getSelectedIndex());
-					updateOrderlist();
+					eventKeyDownBinding_DelCurOrderPosition();
 					event->cancel();
 					break;
 				}
@@ -437,14 +435,12 @@ processBindings:
 
 							// Select pattern using Ctrl+SHIFT+Left/Right
 							case VK_LEFT:
-								moduleEditor->decreaseOrderPosition(listBoxOrderList->getSelectedIndex());
-								updateOrderlist();
+								eventKeyDownBinding_DecCurOrderPattern();
 								event->cancel();
 								break;
 
 							case VK_RIGHT:
-								moduleEditor->increaseOrderPosition(listBoxOrderList->getSelectedIndex());
-								updateOrderlist();
+								eventKeyDownBinding_IncCurOrderPattern();
 								event->cancel();
 								break;
 						}

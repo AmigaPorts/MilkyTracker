@@ -34,6 +34,7 @@
  *
  */
 #include "XModule.h"
+#include <new>
 #include "Loaders.h"
 
 #undef VERBOSE
@@ -1177,26 +1178,32 @@ mp_sint32 TXMPattern::decompress(mp_ubyte* src, mp_sint32 len)
 	return MP_OK;
 }
 
+bool TXMPattern::copyFrom(const TXMPattern& src)
+{
+	if (this == &src) return true;
+	if (!src.patternData) return false;
+	const mp_uint32 size = (mp_uint32)src.channum*(2+(mp_uint32)src.effnum*2)*(mp_uint32)src.rows;
+	mp_ubyte* data = new(std::nothrow) mp_ubyte[size];
+	if (!data) return false;
+	memcpy(data, src.patternData, size);
+	delete[] patternData;
+	patternData = data;
+	channum = src.channum;
+	medTracks = src.medTracks;
+	medPages = src.medPages;
+	effnum = src.effnum;
+	len = src.len;
+	patdata = src.patdata;
+	ptype = src.ptype;
+	rows = src.rows;
+	return true;
+}
+
 #ifdef MILKYTRACKER
 
 const TXMPattern& TXMPattern::operator=(const TXMPattern& src)
 {
-	if (this != &src)
-	{
-		delete[] patternData;
-		const mp_uint32 size = (mp_uint32)src.channum*(2+(mp_uint32)src.effnum*2)*(mp_uint32)src.rows;
-		patternData = new mp_ubyte[size];
-		memcpy(patternData, src.patternData, size);
-		channum = src.channum;
-		medTracks = src.medTracks;
-		medPages = src.medPages;
-		effnum = src.effnum;
-		len = src.len;
-		patdata = src.patdata;
-		ptype = src.ptype;
-		rows = src.rows;
-	}
-
+	copyFrom(src);
 	return *this;
 }
 

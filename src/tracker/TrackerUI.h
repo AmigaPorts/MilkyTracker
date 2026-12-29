@@ -93,5 +93,7 @@ void buildTrackerLayout(TrackerUI &ui, int width, int height, bool classic, int 
 struct TrackerPanelState {
 	bool extendedOrders=false, flippedSpeed=false;
 	TrackerUI::Item resolve(int panel,TrackerUI::Item item) const;
+	// Toolkits without retained layout descriptors can replay a single panel.
+	static void describe(TrackerUI &ui,int panel,int width,bool classic);
 };
 #endif

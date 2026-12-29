@@ -64,7 +64,6 @@ public:
 	void ensureSongStopped(bool bResetMainVolume, bool suspend);
 	void ensureSongPlaying(bool continuePlaying);
 	void continuePlayingPattern();
-	void continuePlayingSong();
 		
 	void storePosition();
 	void restorePosition();

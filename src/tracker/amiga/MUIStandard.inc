@@ -529,8 +529,8 @@ static void showList(int id,const char *entries,int count,int stride,int active)
 
 static Action standardAction(ULONG id)
 {
-	const Action pattern=patternAction(id);
-	if (pattern!=None) return pattern;
+	const Action editor=editorAction(id);
+	if (editor!=None) return editor;
 	auto section=trackerSectionFor(id);
 	if (section!=TrackerSection::None) {
 		input=int(section);
@@ -593,24 +593,6 @@ static Action standardAction(ULONG id)
 	case BUTTON_SAMPLE_EDIT_CLEAR: return ClearSample;
 	case BUTTON_INSTRUMENTEDITOR_LOAD: return LoadInstrument;
 	case BUTTON_INSTRUMENTEDITOR_SAVE: return SaveInstrument;
-	case BUTTON_ORDERLIST_INSERT: return DuplicateOrder;
-	case BUTTON_ORDERLIST_DELETE: return DeleteOrder;
-	case BUTTON_ORDERLIST_SEQENTRY: return SeqOrder;
-	case BUTTON_ORDERLIST_CLNENTRY: return CloneOrder;
-	case BUTTON_ORDERLIST_NEXT: return IncBlock;
-	case BUTTON_ORDERLIST_PREVIOUS: return DecBlock;
-	case BUTTON_ORDERLIST_SONGLENGTH_PLUS: return Longer;
-	case BUTTON_ORDERLIST_SONGLENGTH_MINUS: return Shorter;
-	case BUTTON_ORDERLIST_REPEAT_PLUS: return IncRepeat;
-	case BUTTON_ORDERLIST_REPEAT_MINUS: return DecRepeat;
-	case BUTTON_BPM_PLUS: return Faster;
-	case BUTTON_BPM_MINUS: return Slower;
-	case BUTTON_SPEED_PLUS: return MoreTicks;
-	case BUTTON_SPEED_MINUS: return FewerTicks;
-	case BUTTON_OCTAVE_PLUS: return NextOctave;
-	case BUTTON_OCTAVE_MINUS: return PrevOctave;
-	case BUTTON_ADD_PLUS: return MoreStep;
-	case BUTTON_ADD_MINUS: return LessStep;
 	case BUTTON_MENU_ITEM_ADDCHANNELS: return MoreChannels;
 	case BUTTON_MENU_ITEM_SUBCHANNELS: return FewerChannels;
 	case BUTTON_INSTRUMENTS_PLUS: return AddInstrument;

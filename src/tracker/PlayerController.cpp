@@ -502,6 +502,22 @@ void PlayerController::stopFromUI()
 	stopInternal(true,TransportSource::UI);
 }
 
+// A local selection follows the existing transport. It is not a new
+// Play button press and must not schedule another Link start.
+void PlayerController::followOrder(bool *muted,bool followSong,bool liveSwitch)
+{
+	if (!moduleEditor) return;
+	const auto order=moduleEditor->getCurrentOrderIndex();
+	const auto pattern=moduleEditor->getCurrentPatternIndex();
+	if (liveSwitch) {
+		if (isPlayingPattern()) setNextPatternToPlay(pattern);
+		else setNextOrderToPlay(order);
+	} else if (isPlaying() && !isPlayingRowOnly()) {
+		if (isPlayingPattern()) playPattern(pattern,order,-1,muted);
+		else if (followSong) playSong(order,0,muted);
+	}
+}
+
 void PlayerController::playSong(mp_sint32 startIndex, mp_sint32 rowPosition, bool* muteChannels, const SongGrid::Position &loop)
 {
 	playSongAt(startIndex,rowPosition,muteChannels,loop,-1);

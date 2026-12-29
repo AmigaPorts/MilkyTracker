@@ -59,9 +59,27 @@ TrackerActions::Action TrackerActions::typingAction(int control,bool med,bool sh
 	return None;
 }
 
-TrackerActions::Action TrackerActions::patternAction(int control)
+TrackerActions::Action TrackerActions::editorAction(int control)
 {
 	switch (control) {
+	case BUTTON_ORDERLIST_INSERT: return DuplicateOrder;
+	case BUTTON_ORDERLIST_DELETE: return DeleteOrder;
+	case BUTTON_ORDERLIST_SEQENTRY: return SeqOrder;
+	case BUTTON_ORDERLIST_CLNENTRY: return CloneOrder;
+	case BUTTON_ORDERLIST_NEXT: return IncBlock;
+	case BUTTON_ORDERLIST_PREVIOUS: return DecBlock;
+	case BUTTON_ORDERLIST_SONGLENGTH_PLUS: return Longer;
+	case BUTTON_ORDERLIST_SONGLENGTH_MINUS: return Shorter;
+	case BUTTON_ORDERLIST_REPEAT_PLUS: return IncRepeat;
+	case BUTTON_ORDERLIST_REPEAT_MINUS: return DecRepeat;
+	case BUTTON_BPM_PLUS: return Faster;
+	case BUTTON_BPM_MINUS: return Slower;
+	case BUTTON_SPEED_PLUS: return MoreTicks;
+	case BUTTON_SPEED_MINUS: return FewerTicks;
+	case BUTTON_OCTAVE_PLUS: return NextOctave;
+	case BUTTON_OCTAVE_MINUS: return PrevOctave;
+	case BUTTON_ADD_PLUS: return MoreStep;
+	case BUTTON_ADD_MINUS: return LessStep;
 	case BUTTON_PATTERN_PLUS: return NextBlock;
 	case BUTTON_PATTERN_MINUS: return PrevBlock;
 	case BUTTON_PATTERN_SIZE_PLUS: return MoreRows;
@@ -193,9 +211,12 @@ class EditorLayout
 		pair(BUTTON_ADD_PLUS,BUTTON_ADD_MINUS,56,26,14,13);
 		if (classic) key(BUTTON_SPEEDCONTAINERFLIP,85,1,10,37,"Flip",U::Flat|U::Caption|U::Vertical);
 		ui.endPanel();
-
+	}
+	void pattern()
+	{
 		panel(CONTAINER_PATTERN,211,small?184:24,109,classic?40:64);
-		y=classic?4:6;
+		const unsigned label=U::Caption|(classic?0:U::Tiny);
+		const int y=classic?4:6;
 		key(BUTTON_PATTERN_TOOLS,3,2,47,11,classic?"Patn.":"Pattern",U::Tiny);
 		text(STATICTEXT_PATTERN_INDEX,52,4,20,"",classic?0:U::Highlight);
 		text(0,2,y+12,40,classic?"Len.":" Rows",label);
@@ -287,6 +308,7 @@ class EditorLayout
 		ui.endPanel();
 		orders();
 		speed();
+		pattern();
 	}
 	void smallLists()
 	{
@@ -422,6 +444,11 @@ class EditorLayout
 		extendedInput();
 	}
 public:
+	void describe(int id)
+	{
+		if (id==CONTAINER_ORDERLIST) orders();
+		else if (id==CONTAINER_SPEED) speed();
+	}
 	EditorLayout(U &backend,int w,int h,bool c):ui(backend),width(w),height(h),classic(c || w==320),small(w==320) {}
 	void build(int scopeHeight)
 	{
@@ -429,6 +456,7 @@ public:
 		title();
 		orders();
 		speed();
+		pattern();
 		transport();
 		lists();
 		if (scopeHeight>0) ui.create({U::Scopes,SCOPES_CONTROL,0,118,width,scopeHeight,"",0});
@@ -445,6 +473,11 @@ public:
 void buildTrackerLayout(TrackerUI &ui,int width,int height,bool classic,int scopeHeight)
 {
 	EditorLayout(ui,width,height,classic).build(scopeHeight);
+}
+
+void TrackerPanelState::describe(TrackerUI &ui,int panel,int width,bool classic)
+{
+	EditorLayout(ui,width,0,classic).describe(panel);
 }
 
 TrackerUI::Item TrackerPanelState::resolve(int panel,TrackerUI::Item item) const

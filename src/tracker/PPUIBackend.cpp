@@ -192,3 +192,54 @@ void Tracker::initMainEditor()
 	PPUIBackend backend(*this);
 	buildTrackerLayout(backend,screen->getWidth(),screen->getHeight(),screen->getClassic(),SCOPESHEIGHT());
 }
+
+// Apply the same alternate positions and visibility as MUI without
+// replacing any live controls, list contents or selections.
+namespace {
+class PanelUpdate final : public TrackerUI
+{
+	PPContainer &panel;
+	TrackerPanelState state;
+	PPPoint offset;
+public:
+	PanelUpdate(PPContainer &container,bool expanded,bool flipped) : panel(container)
+	{
+		state.extendedOrders=expanded;
+		state.flippedSpeed=flipped;
+	}
+	void create(const Item &item) override
+	{
+		if (item.kind==Panel) {
+			offset=panel.getLocation();
+			offset.x-=item.x;
+			offset.y-=item.y;
+			return;
+		}
+		const auto layout=state.resolve(panel.getID(),item);
+		auto *control=panel.getControlByID(item.id);
+		control->hide((layout.style&Hidden)!=0);
+		control->setLocation(PPPoint(offset.x+layout.x,offset.y+layout.y));
+		if (item.kind==List && control->getSize().height!=layout.height)
+			control->setSize(PPSize(layout.width,layout.height));
+	}
+	void endPanel() override {}
+};
+}
+
+void Tracker::expandOrderlist(bool expanded)
+{
+	extendedOrderlist=expanded;
+	auto *panel=static_cast<PPContainer *>(screen->getControlByID(CONTAINER_ORDERLIST));
+	PanelUpdate update(*panel,expanded,false);
+	TrackerPanelState::describe(update,panel->getID(),screen->getWidth(),screen->getClassic());
+	static_cast<PPButton *>(panel->getControlByID(BUTTON_ORDERLIST_EXTENT))->setText(
+		expanded ? TrackerConfig::stringButtonExtended : TrackerConfig::stringButtonCollapsed);
+}
+
+void Tracker::flipSpeedSection()
+{
+	if (!screen->getClassic()) return;
+	auto *panel=static_cast<PPContainer *>(screen->getControlByID(CONTAINER_SPEED));
+	PanelUpdate update(*panel,false,panel->getControlByID(STATICTEXT_SPEED_OCTAVE)->isHidden());
+	TrackerPanelState::describe(update,panel->getID(),screen->getWidth(),screen->getClassic());
+}

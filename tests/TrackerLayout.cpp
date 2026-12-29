@@ -39,6 +39,24 @@ public:
 			if (item.id==id && item.kind==kind) return &item;
 		return nullptr;
 	}
+	bool checkPanelReplay(int width,bool classic) const
+	{
+		for (int id:{CONTAINER_ORDERLIST,CONTAINER_SPEED}) {
+			LayoutRecorder replay;
+			TrackerPanelState::describe(replay,id,width,classic);
+			auto *original=find(id,Panel);
+			if (!original || !replay.valid || replay.panel || replay.items.empty()) return false;
+			const auto *end=items.data()+items.size();
+			for (const auto &item:replay.items) {
+				if (original==end || item.id!=original->id || item.kind!=original->kind ||
+				    item.x!=original->x || item.y!=original->y || item.width!=original->width ||
+				    item.height!=original->height || item.style!=original->style) return false;
+				++original;
+			}
+			if (original!=end && original->kind!=Panel) return false;
+		}
+		return true;
+	}
 	bool checkSmall() const
 	{
 		if (!valid || panel || find(TABHEADER_CONTROL,Tabs)) return false;
@@ -860,10 +878,23 @@ int main()
 	}
 	{
 		using namespace TrackerActions;
-		if (patternAction(BUTTON_PATTERN_PLUS)!=NextBlock || patternAction(BUTTON_PATTERN_MINUS)!=PrevBlock ||
-		    patternAction(BUTTON_PATTERN_SIZE_PLUS)!=MoreRows || patternAction(BUTTON_PATTERN_SIZE_MINUS)!=FewerRows ||
-		    patternAction(BUTTON_PATTERN_CHORD)!=ToggleChord || patternAction(BUTTON_PATTERN_EXPAND)!=Expand ||
-		    patternAction(BUTTON_PATTERN_SHRINK)!=Shrink || patternAction(MAINMENU_CONFIG)!=None) return 1;
+		if (adjustOctave(7,NextOctave)!=7 || adjustOctave(0,PrevOctave)!=0 ||
+		    adjustOctave(4,PrevOctave)!=3 || adjustOctave(4,NextOctave)!=5 ||
+		    adjustStep(16,MoreStep)!=0 || adjustStep(0,LessStep)!=16 ||
+		    adjustStep(1,LessStep)!=0 || adjustStep(15,MoreStep)!=16) return 1;
+		if (editorAction(BUTTON_ORDERLIST_INSERT)!=DuplicateOrder || editorAction(BUTTON_ORDERLIST_DELETE)!=DeleteOrder ||
+		    editorAction(BUTTON_ORDERLIST_SEQENTRY)!=SeqOrder || editorAction(BUTTON_ORDERLIST_CLNENTRY)!=CloneOrder ||
+		    editorAction(BUTTON_ORDERLIST_NEXT)!=IncBlock || editorAction(BUTTON_ORDERLIST_PREVIOUS)!=DecBlock ||
+		    editorAction(BUTTON_ORDERLIST_SONGLENGTH_PLUS)!=Longer || editorAction(BUTTON_ORDERLIST_SONGLENGTH_MINUS)!=Shorter ||
+		    editorAction(BUTTON_ORDERLIST_REPEAT_PLUS)!=IncRepeat || editorAction(BUTTON_ORDERLIST_REPEAT_MINUS)!=DecRepeat ||
+		    editorAction(BUTTON_BPM_PLUS)!=Faster || editorAction(BUTTON_BPM_MINUS)!=Slower ||
+		    editorAction(BUTTON_SPEED_PLUS)!=MoreTicks || editorAction(BUTTON_SPEED_MINUS)!=FewerTicks ||
+		    editorAction(BUTTON_OCTAVE_PLUS)!=NextOctave || editorAction(BUTTON_OCTAVE_MINUS)!=PrevOctave ||
+		    editorAction(BUTTON_ADD_PLUS)!=MoreStep || editorAction(BUTTON_ADD_MINUS)!=LessStep) return 1;
+		if (editorAction(BUTTON_PATTERN_PLUS)!=NextBlock || editorAction(BUTTON_PATTERN_MINUS)!=PrevBlock ||
+		    editorAction(BUTTON_PATTERN_SIZE_PLUS)!=MoreRows || editorAction(BUTTON_PATTERN_SIZE_MINUS)!=FewerRows ||
+		    editorAction(BUTTON_PATTERN_CHORD)!=ToggleChord || editorAction(BUTTON_PATTERN_EXPAND)!=Expand ||
+		    editorAction(BUTTON_PATTERN_SHRINK)!=Shrink || editorAction(MAINMENU_CONFIG)!=None) return 1;
 	}
 	if (trackerSectionFor(MAINMENU_CONFIG)!=TrackerSection::Configuration ||
 	    trackerSectionFor(MAINMENU_HELP)!=TrackerSection::Help ||
@@ -943,7 +974,7 @@ int main()
 	for (bool classic:{false,true}) {
 		LayoutRecorder ui;
 		buildTrackerLayout(ui,320,240,classic,64);
-		if (!ui.checkSmall()) {
+		if (!ui.checkSmall() || !ui.checkPanelReplay(320,classic)) {
 			std::fprintf(stderr,"Invalid 320x240 layout\n");
 			return 1;
 		}
@@ -951,7 +982,7 @@ int main()
 	for (bool classic:{false,true}) for (int scopeHeight:{0,48}) {
 		LayoutRecorder ui;
 		buildTrackerLayout(ui,640,480,classic,scopeHeight);
-		if (!ui.check(classic,scopeHeight)) {
+		if (!ui.check(classic,scopeHeight) || !ui.checkPanelReplay(640,classic)) {
 			std::fprintf(stderr,"Invalid editor layout (classic=%d, scope height=%d)\n",classic,scopeHeight);
 			return 1;
 		}

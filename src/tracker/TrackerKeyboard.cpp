@@ -1045,26 +1045,22 @@ void Tracker::eventKeyDownBinding_ExitApplication()
 // Contributed by 8ch (http://modarchive.org/forums/index.php?topic=2713.0):
 void Tracker::eventKeyDownBinding_DelCurOrderPosition()
 {
-	moduleEditor->deleteOrderPosition(getOrderListBoxIndex());
-	updateOrderlist();
+	medAction(TrackerActions::DeleteOrder);
 }
 
 void Tracker::eventKeyDownBinding_InsNewOrderPosition()
 {
-	moduleEditor->insertNewOrderPosition(getOrderListBoxIndex());
-	updateOrderlist();
+	medAction(TrackerActions::DuplicateOrder);
 }
 
 void Tracker::eventKeyDownBinding_DecCurOrderPattern()
 {
-	moduleEditor->decreaseOrderPosition(getOrderListBoxIndex());
-	updateOrderlist();
+	medAction(TrackerActions::DecBlock);
 }
 
 void Tracker::eventKeyDownBinding_IncCurOrderPattern()
 {
-	moduleEditor->increaseOrderPosition(getOrderListBoxIndex());
-	updateOrderlist();
+	medAction(TrackerActions::IncBlock);
 }
 
 void Tracker::eventKeyDownBinding_InvokePatternCapture()

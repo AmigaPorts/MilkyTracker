@@ -215,23 +215,6 @@ void PlayerLogic::ensureSongPlaying(bool continuePlaying)
 		tracker.playerController->continuePlaying();
 }
 
-#define CONTINUEPATTERN \
-	if (tracker.playerController->isPlayingPattern() && \
-		!tracker.playerController->isPlayingRowOnly()) \
-		tracker.playerController->playPattern(tracker.moduleEditor->getCurrentPatternIndex(), \
-		tracker.moduleEditor->getCurrentOrderIndex(), \
-		0, \
-		tracker.muteChannels);
-
-#define CONTINUE \
-	CONTINUEPATTERN \
-	else if (tracker.playerController->isPlaying() && \
-			!tracker.playerController->isPlayingRowOnly() && \
-			tracker.shouldFollowSong()) \
-		tracker.playerController->playSong(tracker.moduleEditor->getCurrentOrderIndex(), \
-		0, \
-		tracker.muteChannels);
-
 void PlayerLogic::continuePlayingPattern()
 {
 	if (liveSwitch)
@@ -246,17 +229,6 @@ void PlayerLogic::continuePlayingPattern()
 											  tracker.moduleEditor->getCurrentOrderIndex(),
 											  -1,
 											  tracker.muteChannels);
-}
-
-void PlayerLogic::continuePlayingSong()
-{
-	if (liveSwitch)
-	{
-		tracker.playerController->setNextOrderToPlay(tracker.moduleEditor->getCurrentOrderIndex());
-		return;
-	}
-
-	CONTINUE
 }
 
 void PlayerLogic::finishTraceAndRowPlay()

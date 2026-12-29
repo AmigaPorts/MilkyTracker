@@ -774,13 +774,14 @@ class Session : private MEDPageState
 				firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(edit.getCursor().channel);
 			return;
 		}
-		auto sequence=sequenceCommand(doc,action,inputValue(),player->isPlaying(),isClassic());
+		auto sequence=sequenceCommand(doc,*player,action,inputValue(),isClassic());
 		if (sequence!=SequenceResult::Unhandled) {
-			if (!isClassic() && sequence!=SequenceResult::Ignored)
+			if (!isClassic() && (sequence==SequenceResult::Moved || sequence==SequenceResult::Edited)) {
 				selectBlock(doc.getOrderPosition(doc.getCurrentOrderIndex()));
+				player->followOrder(muted,prefs.follow);
+			}
 			return;
 		}
-		int index=order+int(afterLast);
 		switch (action) {
 		case MessageFile:
 			transferMessage();
@@ -1021,22 +1022,12 @@ class Session : private MEDPageState
 		case MoreRows: case FewerRows: case Expand: case Shrink:
 			if (resizePattern(edit,action)) estimate=-1;
 			return;
-		case NextOctave: if (prefs.octave<7) ++prefs.octave; return;
-		case PrevOctave: if (prefs.octave>0) --prefs.octave; return;
-		case MoreStep: if (prefs.step<16) ++prefs.step; return;
-		case LessStep: if (prefs.step>0) --prefs.step; return;
+		case NextOctave: case PrevOctave: prefs.octave=adjustOctave(prefs.octave,action); return;
+		case MoreStep: case LessStep: prefs.step=adjustStep(prefs.step,action); return;
 		case PrevBlock: case NextBlock:
 			if (!isClassic() || action==PrevBlock || block+1<doc.getModule()->header.patnum)
 				selectBlock(block+(action==NextBlock?1:-1));
 			return;
-		case Longer: if (!player->isPlaying()) doc.increaseSongLength(); break;
-		case Shorter: if (!player->isPlaying()) doc.decreaseSongLength(); break;
-		case IncRepeat: doc.increaseRepeatPos(); return;
-		case DecRepeat: doc.decreaseRepeatPos(); return;
-		case SeqOrder: case CloneOrder:
-			if (player->isPlaying()) return;
-			if (doc.seqCurrentOrderPosition(order,action==CloneOrder)) ++index;
-			break;
 		case Undo: if (edit.canUndo()) edit.undo(); return;
 		case Redo: if (edit.canRedo()) edit.redo(); return;
 		case CopyTrack: case CopyBlock: case CutTrack: case CutBlock: case PasteTrack: case PasteBlock: {
@@ -1100,12 +1091,6 @@ class Session : private MEDPageState
 			}
 			return;
 		}
-		if (action==Longer || action==Shorter || action==SeqOrder || action==CloneOrder) estimate=-1;
-		afterLast=isClassic() && index>=doc.getNumOrders();
-		if (index<0) index=0;
-		if (index>=doc.getNumOrders()) index=doc.getNumOrders()-1;
-		doc.setCurrentOrderIndex(index);
-		if (!isClassic()) selectBlock(doc.getOrderPosition(index));
 	}
 
 	unsigned lastExternalBPM=0;
