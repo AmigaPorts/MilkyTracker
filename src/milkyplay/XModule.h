@@ -315,6 +315,7 @@ private:
 	void restoreLoopArea();
 
 public:
+	enum { EditorFadeout=512 };
 	mp_uint32	samplen;
 	mp_uint32	loopstart;
 	mp_uint32	looplen;

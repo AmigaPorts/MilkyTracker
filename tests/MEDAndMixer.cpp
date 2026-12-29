@@ -357,6 +357,64 @@ void testMED(unsigned v)
 	CHECK(b.load(m)!=MP_OK);
 }
 
+void testMEDEditorSlots()
+{
+	// Reproduce a fresh desktop song after ModuleEditor builds its sample
+	// table. Keep the highest MED slot, including its MIDI routing.
+	XModule m;
+	m.createEmptySong();
+	auto &h=m.header;
+	h.patnum=1;
+	h.trackGain[1]=38;
+	h.mainvol=XModule::vol64to255(42);
+	h.med.midi[62].channel=4;
+	for (unsigned i=0;i<h.insnum;++i) {
+		m.instr[i].samp=16;
+		for (int n=0;n<96;++n) m.instr[i].snum[n]=i*16;
+		for (int n=0;n<16;++n) m.smp[16*i+n].volfade=TXMSample::EditorFadeout;
+	}
+	TEnvelope env={};
+	env.num=2;
+	env.loope=1;
+	env.env[1][0]=32;
+	env.env[0][1]=env.env[1][1]=256;
+	CHECK(m.addVolumeEnvelope(env));
+	m.smp[63*16].venvnum=1;
+	auto &p=m.phead[0];
+	p.rows=64; p.channum=h.channum; p.effnum=2;
+	p.patternData=new mp_ubyte[p.rows*p.channum*6]();
+	p.patternData[0]=49;
+	p.patternData[1]=63;
+	const char *out="milkyplay-editor-slots.med";
+	reserveOutput(out);
+	CHECK(m.saveMEDModule(out)==MP_OK);
+	CHECK(h.insnum==128 && h.smpnum==2048);
+	// Unsupported edits must fail before touching the previous file.
+	m.instr[63].name[0]='X';
+	CHECK(m.saveMEDModule(out,false)==MP_UNSUPPORTED);
+	m.instr[63].name[0]=0;
+	m.venvs[0].type=1;
+	CHECK(m.saveMEDModule(out)==MP_UNSUPPORTED);
+	m.venvs[0].type=0;
+	m.smp[h.smpnum-1].name[0]='X';
+	CHECK(m.saveMEDModule(out)==MP_UNSUPPORTED);
+	m.smp[h.smpnum-1].name[0]=0;
+	m.smp[h.smpnum-1].samplen=1;
+	CHECK(m.saveMEDModule(out)==MP_UNSUPPORTED);
+	m.smp[h.smpnum-1].samplen=0;
+	m.instr[64].snum[95]++;
+	CHECK(m.saveMEDModule(out)==MP_UNSUPPORTED);
+	m.instr[64].snum[95]--;
+	p.patternData[1]=64;
+	CHECK(m.saveMEDModule(out)==MP_UNSUPPORTED);
+	XModule saved;
+	CHECK(saved.loadModule(out)==MP_OK);
+	CHECK(saved.header.insnum==63 && saved.header.med.midi[62].channel==4 &&
+	      saved.header.trackVolume(1)==37 && XModule::vol255to64(saved.header.mainvol)==42);
+	CHECK(saved.phead[0].patternData[1]==63);
+	std::remove(out);
+}
+
 void testMEDTiming()
 {
 	Fixture b(2);
@@ -4132,6 +4190,7 @@ int main(int argc, char **argv)
 	testProgramKeys();
 	testSamplePool();
 	testSynchronousMixer();
+	testMEDEditorSlots();
 	testMEDTiming();
 	testMMDC();
 	testMEDNativeEditor();

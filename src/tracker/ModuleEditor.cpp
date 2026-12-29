@@ -624,7 +624,7 @@ void ModuleEditor::convertInstrument(mp_sint32 i)
 		//-----------------------------------------------------------
 		// this will only work if there are 16 sample per instrument
 		//-----------------------------------------------------------
-		pp_int32 defaultVolfade = 512; // default fade (better UX when enabling envelope or synth)
+		const pp_int32 defaultVolfade = TXMSample::EditorFadeout;
 		for (j = 0; j < 16; j++)
 		{
 			module->smp[i*16+j].venvnum = venvIndex + 1;

@@ -70,6 +70,13 @@ and other expansion data. It starts enabled. On MISC, **PATHS ADD** uses
 the sample or instrument path as its name if it fits. **REM** strips
 paths when exporting MED. **H>B** switches the grid between H and B.
 
+MED has room for 63 instruments. A new MilkyTracker song reserves 128
+slots. You can save it as MED while the slots above 63 still have their
+empty defaults. The exporter keeps the original instrument numbers.
+If you have used a higher slot, move its data and pattern references
+into slots 1–63 before exporting. A named but silent instrument still
+counts as used.
+
 On MISC, **UNDO** restores the palette from when you entered the panel.
 Clearing and quitting require a separate **CONFIRM** click. Leaving the
 panel cancels the choice. Confirming **CLEAR SONG ONLY** stops playback

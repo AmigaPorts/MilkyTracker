@@ -27,6 +27,42 @@ struct Image : std::vector<Byte>
 	}
 };
 
+// ModuleEditor reserves 16 sample slots per instrument even on a new
+// song. MED can omit unused slots above 63 without renumbering anything.
+// Only accept the editor's empty layout. A named, mapped or populated
+// instrument must never be dropped just because no pattern plays it.
+bool unusedEditorSlots(const XModule &module)
+{
+	const auto &h=module.header;
+	if (module.getType()!=XModule::ModuleType_XM || h.insnum>MP_MAXINS || h.smpnum!=16u*h.insnum)
+		return false;
+	auto defaultEnvelope=[](const TEnvelope *envs,unsigned count,unsigned index,unsigned level) {
+		if (!index) return true;
+		if (!envs || index>count) return false;
+		const auto &e=envs[index-1];
+		return !e.type && !e.speed && e.num==2 && !e.sustain && !e.susloope && !e.loops && e.loope==1 &&
+		       !e.env[0][0] && e.env[0][1]==level && e.env[1][0]==32 && e.env[1][1]==level;
+	};
+	for (unsigned i=63;i<h.insnum;++i) {
+		const auto &ins=module.instr[i];
+		if (ins.name[0] || ins.samp!=16 || ins.type || ins.flags || ins.tmm.type ||
+		    ins.volfade || ins.venvnum || ins.penvnum || ins.fenvnum || ins.vibenvnum || ins.pitchenvnum)
+			return false;
+		for (unsigned n=0;n<96;++n)
+			if (ins.snum[n]!=int(i*16)) return false;
+		for (unsigned n=0;n<16;++n) {
+			const auto &s=module.smp[i*16+n];
+			if (s.sample || s.samplen || s.name[0] || s.flags!=3 || s.type || s.loopstart || s.looplen ||
+			    s.vol!=255 || s.pan!=128 || s.finetune || s.relnote || s.freqadjust ||
+			    s.vibtype || s.vibrate || s.vibdepth || s.vibsweep || s.volfade!=TXMSample::EditorFadeout ||
+			    s.fenvnum || s.vibenvnum || s.pitchenvnum ||
+			    !defaultEnvelope(module.venvs,module.numVEnvs,s.venvnum,256) ||
+			    !defaultEnvelope(module.penvs,module.numPEnvs,s.penvnum,128)) return false;
+		}
+	}
+	return true;
+}
+
 unsigned tempoForRows(unsigned tempo,unsigned rows)
 {
 	return (tempo*4+rows/2)/rows;
@@ -122,9 +158,11 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 	const TXMHeader &h = header;
 	if (collection && !collection->available()) return MP_UNSUPPORTED;
 	if (!h.channum || h.channum>64 || !h.patnum || h.patnum>256 ||
-	    !h.ordnum || h.ordnum>256 || h.insnum>63 || h.smpnum>MP_MAXSAMPLES || h.restart ||
+	    !h.ordnum || h.ordnum>256 || h.smpnum>MP_MAXSAMPLES || h.restart ||
 	    !h.tempo || h.tempo>32 || !h.speed) return MP_UNSUPPORTED;
 
+	if (h.insnum>63 && !unusedEditorSlots(*this)) return MP_UNSUPPORTED;
+	const unsigned instrumentCount=std::min<unsigned>(h.insnum,63);
 	TXMSample *samples[63] = {};
 	const MEDProgram *programs[63] = {};
 	bool studio = h.channum>16 || (h.channum>4 && !h.med.channels);
@@ -144,7 +182,7 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 	if (!bpm || h.medTempo(bpm)!=h.speed) beat=4;
 	int lowest = 120;
 	unsigned pages[256] = {};
-	for (unsigned i=0; i<h.insnum; ++i)
+	for (unsigned i=0; i<instrumentCount; ++i)
 	{
 		if (!instr[i].samp) continue;
 		for (unsigned n=0; n<96; ++n)
@@ -238,7 +276,7 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 	b[song+768]=(studio ? 0x80 : 0) | (spd ? (h.med.savedBeat ? h.med.savedBeat-1 : 0) : 0x20|(beat-1));
 	b[song+769]=h.tempo;
 	b[song+786]=volume(h.mainvol);
-	b[song+787]=h.insnum;
+	b[song+787]=instrumentCount;
 	unsigned tracks=song+770;
 	if (studio)
 	{
@@ -260,9 +298,9 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 	for (unsigned c=0; c<(studio ? h.channum : 16); ++c)
 		b[tracks+c]=h.trackVolume(c);
 	unsigned blocks=b.pointer(16,h.patnum*4);
-	unsigned instruments=b.pointer(24,h.insnum*4);
+	unsigned instruments=b.pointer(24,instrumentCount*4);
 	unsigned masks[2]={};
-	for (unsigned i=0;i<h.insnum;++i)
+	for (unsigned i=0;i<instrumentCount;++i)
 		if (samples[i] && h.med.midi[i].externalOnly()) masks[i/32]|=1u<<(i%32);
 	const bool routing=masks[0] || masks[1];
 	unsigned exp=b.pointer(32,84+(routing ? 16 : 0));
@@ -306,8 +344,8 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 		memcpy(b.data()+notation,h.med.notation.data,MEDNotation::Bytes);
 	}
 	unsigned extSize=studio ? 18 : 10;
-	unsigned ext=b.pointer(exp+4,h.insnum*extSize);
-	b.word(exp+8,h.insnum); b.word(exp+10,extSize);
+	unsigned ext=b.pointer(exp+4,instrumentCount*extSize);
+	b.word(exp+8,instrumentCount); b.word(exp+10,extSize);
 	unsigned names=0, title=0, titleLength=0;
 	if (includeInfo) {
 		if (message && *message) {
@@ -316,8 +354,8 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 			b.dword(exp+16,bytes);
 			memcpy(b.data()+text,message,bytes);
 		}
-		names=b.pointer(exp+20,h.insnum*42);
-		b.word(exp+24,h.insnum); b.word(exp+26,42);
+		names=b.pointer(exp+20,instrumentCount*42);
+		b.word(exp+24,instrumentCount); b.word(exp+26,42);
 		title=b.pointer(exp+44,MP_MAXTEXT);
 		unsigned len=0;
 		while (len<MP_MAXTEXT-1 && h.name[len]) ++len;
@@ -444,7 +482,7 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 		b.dword(headers[i]+16,length+788);
 		length+=record.bytes.size();
 	}
-	for (unsigned i=0; i<h.insnum; ++i)
+	for (unsigned i=0; i<instrumentCount; ++i)
 	{
 		if (includeInfo) {
 			// REM applies to the exported instrument names only. A fixed
@@ -502,7 +540,7 @@ mp_sint32 XModule::saveMEDModule(const SYSCHAR *fileName, bool includeInfo, bool
 		if (!record.write(f,position,b.data()+song)) return MP_DEVICE_ERROR;
 		position+=record.bytes.size();
 	}
-	for (unsigned i=0; i<h.insnum; ++i)
+	for (unsigned i=0; i<instrumentCount; ++i)
 	{
 		if (!samples[i]) continue;
 		const MEDProgram *prog=programs[i];

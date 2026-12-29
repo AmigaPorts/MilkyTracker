@@ -394,8 +394,12 @@ now work directly in PPUI and both MUI layouts without a temporary XM file.
 | Playback | PCM, synth and hybrid instruments, live wave switching, hold and decay, BPM/SPD and many MED effects | Some table commands and hardware timing still need verification. SoundStudio echo and some extended effects are missing. Stereo samples are mixed to mono |
 | Synth editor | [Shared tools](Amiga.md#synth-playback-and-editing) for MilkySynth sample generation and live MED table, wave and bank editing | XM renders a live synth to a PCM sample. Its program and MIDI routing cannot be recovered from the XM |
 
-MED export supports up to 63 instruments. It rejects some edits, including
-multiple mapped samples in one instrument and effects it cannot encode.
+MED export supports up to 63 instruments. New XM documents can export
+with 128 reserved slots when every slot above 63 still has its empty
+editor defaults. Export rejects references above 63, multiple mapped
+samples in one instrument and effects it cannot encode. After identical
+VOL edits to a new eight-track document, Linux PPUI and native MUI on
+68040 FS-UAE exported byte-identical MMD3 files with INFO enabled.
 XM export rejects MED blocks over 256 rows when included in the output.
 
 ### Classic MED playback checks
