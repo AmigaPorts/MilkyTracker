@@ -206,11 +206,15 @@ On a 68040 FS-UAE guest, native MUI recorded a known test input,
 cancelled on right-click before recording and discarded a take on Esc.
 Stopping with the right button during a longer take saved exactly 1,088
 points of test data with the remaining 31,680 points unchanged. Undo and
-redo restored the corresponding traces. A separate run using the actual
-AHI driver reported an input failure and preserved all 32 source points.
+redo restored the corresponding traces. If the device reports half-duplex
+operation, the AHI stereo driver now gives up unit 0 for one input retry.
+The emulated Toccata accepted the retry but delivered no samples. After
+cancelling a take, auditioning a generated test signal produced five
+consecutive nonzero AHI output reports with no driver errors. In the
+same guest a missing WAV path produced an error dialog and a subsequent
+valid file loaded successfully.
 
-**Hardware checks remain open.** The production AHI input opened on the
-emulated Toccata but delivered no samples. The timeout preserved the
+**Hardware checks remain open.** The input timeout preserved the
 original waveform. Successful capture on a real Amiga, macOS and PPC
 still needs verification. MONITOR is visual only. The v4 parallel-port
 sampler and direct Paula input monitoring are not implemented.

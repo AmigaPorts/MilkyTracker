@@ -152,8 +152,10 @@ reverts the whole stroke.
   **====** returns to the pattern.
 
 On AmigaOS 3.x, select a recording-capable device and input for unit 0
-in AHI preferences. Recording uses ahi.device V4 or newer and can fail
-if playback already has exclusive use of the hardware. A parallel-port
+in AHI preferences. Recording uses ahi.device V4 or newer. When the device
+reports half-duplex operation, MilkyTracker releases its stereo output,
+retries the input once and reopens output after capture. Other applications
+and hybrid playback can still hold the hardware exclusively. A parallel-port
 sampler is not supported. On macOS, allow microphone access when prompted.
 Linux and the PPC SDL builds use the default SDL input (SDL 2.0.5 or
 newer). If the device fails or stops delivering data for three seconds,

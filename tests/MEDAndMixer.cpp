@@ -2,6 +2,7 @@
 #include "XModule.h"
 #include "MEDSongList.h"
 #include "XIInstrument.h"
+#include "SampleLoaderGeneric.h"
 #include "../src/tracker/AuditionChannels.h"
 #include "../src/tracker/RecPosProvider.h"
 #include "../src/tracker/BlockEditor.h"
@@ -4218,6 +4219,15 @@ static void testMEDResize()
 	}
 }
 
+static void testMissingSample()
+{
+	XModule module;
+	SampleLoaderGeneric missing("missing-sample-directory/absent.wav",module);
+	CHECK(!missing.identifySample());
+	CHECK(!missing.getNumChannels());
+	CHECK(missing.loadSample(0,0)==MP_UNSUPPORTED_FORMAT);
+}
+
 static void testMEDSampleTools()
 {
 	using namespace MEDSampleTools;
@@ -4273,6 +4283,7 @@ int main(int argc, char **argv)
 	testMMDC();
 	testMEDNativeEditor();
 	testMEDResize();
+	testMissingSample();
 	testMEDSampleTools();
 	testMEDNoiseAndTransfer();
 	testMEDRecorder();

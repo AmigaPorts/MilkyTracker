@@ -143,9 +143,46 @@ bool AHIOutput::playCard(bool play)
 	return AHI_ControlAudioA(control,tags)==AHIE_OK;
 }
 
+namespace {
+// Unit 0 is shared by the recorder and stereo playback. Both submit
+// their requests on the application task. The hybrid card uses AHI_NO_UNIT.
+AHIOutput *unitWriter=nullptr;
+bool readingUnit=false;
+}
+
+bool AHIOutput::suspendForInput()
+{
+	if (readingUnit || !unitWriter || !unitWriter->opened) return false;
+	// On half-duplex AHI devices draining CMD_WRITE does not clear
+	// IsPlaying. Release the unit before the recorder retries CMD_READ.
+	readingUnit=true;
+	unitWriter->drain();
+	CloseDevice((IORequest *)unitWriter->request[0]);
+	unitWriter->opened=false;
+	return true;
+}
+
+void AHIOutput::resumeAfterInput()
+{
+	if (!readingUnit) return;
+	readingUnit=false;
+	if (unitWriter && !unitWriter->openDevice(AHI_DEFAULT_UNIT))
+		printf("Could not reopen AHI unit 0 after recording.\n");
+}
+
+bool AHIOutput::openDevice(ULONG unit)
+{
+	request[0]->ahir_Version=4;
+	if (OpenDevice(AHINAME,unit,(IORequest *)request[0],0)) return false;
+	*request[1]=*request[0];
+	opened=true;
+	return true;
+}
+
 bool AHIOutput::open(bool hybrid)
 {
 	close();
+	if (!hybrid && (readingUnit || unitWriter)) return false;
 	port = CreateMsgPort();
 	if (!port) return false;
 	for (unsigned i=0; i<2; ++i)
@@ -153,20 +190,17 @@ bool AHIOutput::open(bool hybrid)
 		request[i] = reinterpret_cast<AHIRequest *>(CreateIORequest(port,sizeof(AHIRequest)));
 		if (!request[i]) { close(); return false; }
 	}
-	request[0]->ahir_Version = 4;
-	if (OpenDevice(AHINAME, hybrid ? AHI_NO_UNIT : AHI_DEFAULT_UNIT, (IORequest *)request[0], 0))
+	if (!openDevice(hybrid ? AHI_NO_UNIT : AHI_DEFAULT_UNIT))
 	{
 		close();
 		return false;
 	}
-	opened = true;
 	if (hybrid && !openCard())
 	{
 		printf("Hybrid mode requires a non-Paula sound card configured on AHI unit 0.\n");
 		close();
 		return false;
 	}
-	*request[1] = *request[0];
 	if (!hybrid) {
 		// The first CMD_WRITE can spend several PAL frames starting the
 		// AHI unit. Complete it before the song and MIDI clocks start.
@@ -176,6 +210,7 @@ bool AHIOutput::open(bool hybrid)
 			close();
 			return false;
 		}
+		unitWriter=this;
 	}
 	return true;
 }
@@ -202,6 +237,7 @@ void AHIOutput::drain()
 
 void AHIOutput::close()
 {
+	if (unitWriter==this) unitWriter=nullptr;
 	if (control) {
 		struct Library *AHIBase=(struct Library *)request[0]->ahir_Std.io_Device;
 		AHI_FreeAudio(control);
@@ -313,7 +349,7 @@ mp_sint32 AudioDriver_AHI::closeDevice()
 
 bool AudioDriver_AHI::serviceAudioFrame()
 {
-	if (!running || !isMixerActive()) return false;
+	if (!running || !output.isOpen() || !isMixerActive()) return false;
 	// Prime both requests, then wait for the oldest write to complete.
 	// A separate WaitTOF here would lose an entire packet on a late frame.
 	output.pump(*mixer,NULL,true);
@@ -322,7 +358,7 @@ bool AudioDriver_AHI::serviceAudioFrame()
 
 void AudioDriver_AHI::bufferAudio()
 {
-	if (running && isMixerActive()) output.pump(*mixer,NULL);
+	if (running && output.isOpen() && isMixerActive()) output.pump(*mixer,NULL);
 }
 
 void HybridDMA::clear()

@@ -1,4 +1,5 @@
 #include "MEDRecorder.h"
+#include "../../milkyplay/drivers/amiga/AudioDriver_AHI.h"
 #include <devices/ahi.h>
 #include <proto/exec.h>
 
@@ -8,10 +9,17 @@ namespace {
 class AHIInput final : public MEDInput {
 	MsgPort *port=nullptr;
 	AHIRequest *request=nullptr;
-	bool opened=false,pending=false;
+	bool opened=false,pending=false,reserved=false;
 	unsigned frequency=0;
 	short buffer[1024];
 	IORequest *io() const { return reinterpret_cast<IORequest *>(request); }
+	bool openUnit()
+	{
+		request->ahir_Version=4;
+		if (OpenDevice(AHINAME,AHI_DEFAULT_UNIT,io(),0)) return false;
+		opened=true;
+		return discard();
+	}
 	void submit()
 	{
 		auto &r=request->ahir_Std;
@@ -40,6 +48,7 @@ public:
 		if (opened) CloseDevice(io());
 		if (request) DeleteIORequest(io());
 		if (port) DeleteMsgPort(port);
+		if (reserved) AHIOutput::resumeAfterInput();
 	}
 	bool start(unsigned rate)
 	{
@@ -49,10 +58,7 @@ public:
 		if (!port) return false;
 		request=reinterpret_cast<AHIRequest *>(CreateIORequest(port,sizeof(AHIRequest)));
 		if (!request) return false;
-		request->ahir_Version=4;
-		if (OpenDevice(AHINAME,AHI_DEFAULT_UNIT,io(),0)) return false;
-		opened=true;
-		return discard();
+		return openUnit();
 	}
 	bool discard() override
 	{
@@ -65,7 +71,16 @@ public:
 	{
 		if (!pending || !CheckIO(io())) return 0;
 		pending=false;
-		if (WaitIO(io())) return -1;
+		const auto result=WaitIO(io());
+		if (result==AHIE_HALFDUPLEX && !reserved) {
+			// AHI releases a half-duplex unit on its last CloseDevice.
+			// Retry once, keeping the writer suspended until this input closes.
+			CloseDevice(io());
+			opened=false;
+			reserved=AHIOutput::suspendForInput();
+			return reserved && openUnit() ? 0 : -1;
+		}
+		if (result) return -1;
 		const unsigned n=request->ahir_Std.io_Actual/sizeof(short);
 		if (!n || n>1024 || n>unsigned(capacity)) return -1;
 		std::copy_n(buffer,n,data);
