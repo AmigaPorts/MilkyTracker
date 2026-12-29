@@ -1,6 +1,7 @@
 // The shared layout must be usable without linking either UI toolkit.
 #include "TrackerUI.h"
 #include "TrackerPiano.h"
+#include "SIPButtons.h"
 #include "MEDPlayLayout.h"
 #include "MEDNavigation.h"
 #include "ControlIDs.h"
@@ -13,8 +14,7 @@ class LayoutRecorder : public TrackerUI
 	std::vector<Item> items;
 	bool panel=false;
 public:
-	bool valid=true,extended=false;
-	bool supportsExtendedInput() const override { return extended; }
+	bool valid=true;
 	void create(const Item &item) override
 	{
 		if (item.kind==Panel) {
@@ -53,11 +53,29 @@ public:
 		for (const auto &i:items) if (i.kind==Piano) {
 			if (i.id!=PIANO_CONTROL) return false;
 			if (i.width==316 && i.y==108 && i.height==87) pianos|=1;
+			if (i.width==149 && i.y==109 && i.height==37) pianos|=4;
 			if (i.width==182 && i.y==122 && i.height==37) pianos|=2;
 		}
 		for (int k=0;k<16;++k) if (!find(INPUT_BUTTON_0+k,Button)) return false;
-		if (pianos!=3 || !find(BUTTON_JAMMENU_TOGGLEPIANOSIZE,Button) ||
-		    !find(extended?INPUT_BUTTON_EXPAND:MAINMENU_HELP,Button)) return false;
+		if (pianos!=7 || !find(BUTTON_JAMMENU_TOGGLEPIANOSIZE,Button) ||
+		    !find(INPUT_BUTTON_EXPAND,Button) || !find(MAINMENU_HELP,Button) ||
+		    !find(INPUT_BUTTON_SHRINK,Button)) return false;
+		auto full=find(CONTAINER_INPUTEXTENDED,Panel);
+		if (!full || full->y!=108 || full->height!=52) return false;
+		int letters=0;
+		for (auto a=full+1;a!=items.data()+items.size();++a) {
+			if (a->x<full->x || a->y<full->y || a->x+a->width>320 || a->y+a->height>160) return false;
+			for (auto b=full+1;b!=a;++b) {
+				if (a->id==b->id) return false;
+				if (a->x<b->x+b->width && b->x<a->x+a->width &&
+				    a->y<b->y+b->height && b->y<a->y+a->height) return false;
+			}
+			if (auto key=TrackerInputKeys::find(a->id)) {
+				if (a->kind!=Button || std::strcmp(a->text,key->plain)) return false;
+				++letters;
+			}
+		}
+		if (letters!=48) return false;
 		return checkPanels() && grid && keyboard && scopes && menu && grid->y==0 && grid->width==320 &&
 		       grid->height==keyboard->y && keyboard->y+keyboard->height==menu->y &&
 		       menu->y==160 && scopes->y==menu->y && find(PIANO_CONTROL,Piano) &&
@@ -457,7 +475,7 @@ int main()
 		TrackerPiano piano;
 		piano.resize(large);
 		if (piano.pitch(0)!=49 || piano.pitch(-1) || piano.pitch(12*piano.visible())) return 1;
-		for (int width:{182,316}) {
+		for (int width:{149,182,316}) {
 			int height=large ? 75 : 25;
 			for (int i=0;i<12*piano.visible();++i) {
 				auto a=piano.keyBounds(i,width,height);
@@ -478,9 +496,44 @@ int main()
 		piano.resize(false);
 		if (piano.pitch(23)!=96) return 1;
 	}
-	for (bool classic:{false,true}) for (bool extended:{false,true}) {
+	{
+		using namespace TrackerActions;
+		int input=0;
+		bool pitches[24]={};
+		for (const auto &key:TrackerInputKeys::keys()) {
+			int n=TrackerInputKeys::noteOffset(key.id);
+			if (n<0) continue;
+			if (n>=24 || pitches[n] ||
+			    typingAction(key.id,false,false,false,1,input)!=PreviewNote || input!=13+n) return 1;
+			pitches[n]=true;
+		}
+		for (bool found:pitches) if (!found) return 1;
+		if (typingAction(INPUT_BUTTON_2,true,false,false,1,input)!=PreviewNote || input!=26 ||
+		    typingAction(INPUT_BUTTON_2,true,true,false,1,input)!=WriteKey0+2 ||
+		    typingAction(INPUT_BUTTON_2,true,false,true,1,input)!=WriteKey0+2 ||
+		    typingAction(INPUT_BUTTON_ENTER,true,true,false,1,input)!=HoldChord ||
+		    typingAction(INPUT_BUTTON_A,true,false,false,1,input)!=HoldNote ||
+		    typingAction(INPUT_BUTTON_TAB,true,false,false,1,input)!=MarkRow ||
+		    typingAction(INPUT_BUTTON_SPACE,false,false,false,1,input)!=ToggleEntry ||
+		    typingAction(INPUT_BUTTON_SPACE,false,true,false,1,input)!=PlayRow ||
+		    typingAction(INPUT_BUTTON_ENTER,false,false,false,1,input)!=Play ||
+		    typingAction(INPUT_BUTTON_ENTER,false,true,false,1,input)!=ContinueSong ||
+		    typingAction(INPUT_BUTTON_TAB,false,true,false,1,input)!=CursorLeft ||
+		    typingAction(INPUT_BUTTON_1,false,false,false,1,input)!=EnterHex || input!=1) return 1;
+		TrackerInputKeys keys;
+		char text[5]="ab";
+		int pos=1;
+		if (!keys.toggle(INPUT_BUTTON_LSHIFT) || !keys.edit(text,4,pos,INPUT_BUTTON_2) ||
+		    !keys.consumeShift() || keys.shifted() || std::strcmp(text,"a@b")) return 1;
+		if (!keys.toggle(INPUT_BUTTON_CAPSLOCK) || !keys.edit(text,4,pos,INPUT_BUTTON_Z) ||
+		    keys.edit(text,4,pos,INPUT_BUTTON_SPACE) || std::strcmp(text,"a@Zb") || pos!=3) return 1;
+		if (!keys.edit(text,4,pos,INPUT_BUTTON_DEL) || !keys.edit(text,4,pos,INPUT_BUTTON_BACK) ||
+		    !keys.shifted() || std::strcmp(text,"a@") || pos!=2) return 1;
+		if (!keys.toggle(INPUT_BUTTON_CAPSLOCK) || !keys.edit(text,4,pos,INPUT_BUTTON_Q) ||
+		    std::strcmp(text,"a@q")) return 1;
+	}
+	for (bool classic:{false,true}) {
 		LayoutRecorder ui;
-		ui.extended=extended;
 		buildTrackerLayout(ui,320,240,classic,64);
 		if (!ui.checkSmall()) {
 			std::fprintf(stderr,"Invalid 320x240 layout\n");

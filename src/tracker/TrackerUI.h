@@ -44,7 +44,6 @@ public:
 			:kind(k),id(id),x(x),y(y),width(w),height(h),text(label),style(flags),range(values),bitmap(art) {}
 	};
 	virtual ~TrackerUI() {}
-	virtual bool supportsExtendedInput() const { return false; }
 	// Each panel is followed by its children, in drawing order. Coordinates
 	// are absolute so a backend can also implement the layout with gadgets.
 	virtual void create(const Item &item)=0;

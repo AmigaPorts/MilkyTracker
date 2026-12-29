@@ -1,8 +1,63 @@
 #include "TrackerUI.h"
 #include "TrackerPiano.h"
+#include "SIPButtons.h"
+#include "MEDShortcuts.h"
 #include "TrackerActions.h"
 #include "ControlIDs.h"
 #include <algorithm>
+
+// Use the physical keyboard's note map and MED commands for the
+// expanded input panel. The separate compact keypad always enters hex.
+namespace {
+unsigned typingRawKey(int id)
+{
+	if (id>=INPUT_BUTTON_A && id<=INPUT_BUTTON_Z)
+		return TrackerActions::MEDKeys::letters[id-INPUT_BUTTON_A];
+	if (id>=INPUT_BUTTON_0 && id<=INPUT_BUTTON_9)
+		return id==INPUT_BUTTON_0 ? 10 : id-INPUT_BUTTON_0;
+	switch (id) {
+	case INPUT_BUTTON_WTF: return 0;
+	case INPUT_BUTTON_SPACE: return 0x40;
+	case INPUT_BUTTON_BACK: return 0x41;
+	case INPUT_BUTTON_TAB: return 0x42;
+	case INPUT_BUTTON_ENTER: return 0x44;
+	case INPUT_BUTTON_DEL: return 0x46;
+	default: return 0xff;
+	}
+}
+}
+
+int TrackerInputKeys::noteOffset(int id)
+{
+	return TrackerActions::MEDKeys::noteOffset(typingRawKey(id));
+}
+
+TrackerActions::Action TrackerActions::typingAction(int control,bool med,bool shift,bool caps,int octave,int &input)
+{
+	const unsigned raw=typingRawKey(control);
+	if (med) {
+		const Action shortcut=MEDKeys::lookup(raw,(shift?1:0)|(caps?4:0),false);
+		if (shortcut!=None) return shortcut;
+	}
+	switch (control) {
+	case INPUT_BUTTON_SPACE: return shift ? PlayRow : ToggleEntry;
+	case INPUT_BUTTON_TAB: return shift ? CursorLeft : CursorRight;
+	case INPUT_BUTTON_ENTER: return shift ? ContinueSong : Play;
+	case INPUT_BUTTON_WTF: return NoteOff;
+	case INPUT_BUTTON_BACK: return EraseNote;
+	case INPUT_BUTTON_DEL: return DeleteCell;
+	}
+	const int offset=MEDKeys::noteOffset(raw);
+	if (offset>=0) {
+		input=MEDKeys::notePitch(octave,offset,false);
+		return PreviewNote;
+	}
+	if (control>=INPUT_BUTTON_0 && control<=INPUT_BUTTON_F) {
+		input=control-INPUT_BUTTON_0;
+		return EnterHex;
+	}
+	return None;
+}
 
 TrackerActions::Action TrackerActions::patternAction(int control)
 {
@@ -277,11 +332,43 @@ class EditorLayout
 		key(INPUT_BUTTON_INSLINE,2,26,44,12,"Insline",style);
 		key(INPUT_BUTTON_BACKLINE,46,26,44,12,"Backline",style);
 		ui.create({U::Piano,PIANO_CONTROL,113,top+1,182,TrackerPiano::CompactHeight,"",0});
-		key(INPUT_BUTTON_KEYOFF,296,2,22,18,"Off",style);
-		if (ui.supportsExtendedInput())
-			key(INPUT_BUTTON_EXPAND,296,20,22,17,"Exp.",style|U::Caption);
-		else
-			key(MAINMENU_HELP,296,20,22,17,"Help",style);
+		key(INPUT_BUTTON_KEYOFF,296,2,22,12,"Off",style);
+		key(MAINMENU_HELP,296,14,22,12,"Help",style);
+		key(INPUT_BUTTON_EXPAND,296,26,22,12,"Exp.",style|U::Caption);
+		ui.endPanel();
+	}
+	void extendedInput()
+	{
+		panel(CONTAINER_INPUTEXTENDED,0,TrackerPiano::ExtendedTop,320,
+		      TrackerPiano::ToolbarTop-TrackerPiano::ExtendedTop);
+		const unsigned style=U::Flat|U::Tiny;
+		const int widths[]={11,11,11,11,11,11,12,11,11,11,12,12};
+		const struct { int x,y,h,count; } rows[]={
+			{2,2,12,13},{17,14,12,12},{20,26,13,12},{16,39,12,11}
+		};
+		int at=0;
+		for (int line=0;line<4;++line) {
+			const auto &row=rows[line];
+			int x=row.x;
+			for (int i=0;i<row.count;++i) {
+				const auto &button=TrackerInputKeys::keys()[at++];
+				int w=line==1 ? widths[i] : 11;
+				key(button.id,x,row.y,w,row.h,button.plain,U::Flat);
+				x+=w;
+			}
+		}
+		key(INPUT_BUTTON_TAB,2,14,15,12,"->",style);
+		key(INPUT_BUTTON_CAPSLOCK,2,26,18,13,"Cap",style|U::Toggle);
+		key(INPUT_BUTTON_LSHIFT,2,39,14,12,"Sh",style|U::Toggle);
+		key(INPUT_BUTTON_BACK,145,2,23,12,"Back",style);
+		key(INPUT_BUTTON_ENTER,152,14,16,25,"Ret",style);
+		key(INPUT_BUTTON_SPACE,137,39,31,12,"Space",style);
+		ui.create({U::Piano,PIANO_CONTROL,170,top+1,149,TrackerPiano::CompactHeight,"",0});
+		key(INPUT_BUTTON_DEL,170,39,18,12,"Del",style);
+		key(INPUT_BUTTON_INS,188,39,18,12,"Ins",style);
+		key(INPUT_BUTTON_INSLINE,206,39,37,12,"Insline",style);
+		key(INPUT_BUTTON_BACKLINE,243,39,41,12,"Backline",style);
+		key(INPUT_BUTTON_SHRINK,285,39,33,12,"Shrink",style|U::Caption);
 		ui.endPanel();
 	}
 	void smallJam()
@@ -332,6 +419,7 @@ class EditorLayout
 		ui.endPanel();
 		ui.create({U::Pattern,PATTERN_EDITOR,0,0,320,TrackerPiano::InputTop,"",0});
 		smallInput();
+		extendedInput();
 	}
 public:
 	EditorLayout(U &backend,int w,int h,bool c):ui(backend),width(w),height(h),classic(c || w==320),small(w==320) {}

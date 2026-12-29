@@ -124,6 +124,7 @@ namespace TrackerActions
 	// Standard pattern panel, including the small editor's Song page.
 	Action patternAction(int control);
 	Action playButtonAction(int control,bool shift);
+	Action typingAction(int control,bool med,bool shift,bool caps,int octave,int &input);
 
 	struct ClassicOptions {
 		bool includeInfo=true,addPaths=false,removePaths=false,noteB=true,ptKeys=false;

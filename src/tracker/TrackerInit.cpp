@@ -35,7 +35,6 @@
 #include "MessageBoxContainer.h"
 #include "PatternEditorControl.h"
 #include "TransparentContainer.h"
-#include "PianoControl.h"
 #include "PeakLevelControl.h"
 #include "ScopesControl.h"
 #include "TabHeaderControl.h"
@@ -58,7 +57,6 @@
 #include "InputControlListener.h"
 
 #include "ControlIDs.h"
-#include "SIPButtons.h"
 
 void Tracker::initUI()
 {
@@ -753,166 +751,6 @@ void Tracker::initAdvEdit()
 	}
 	
 	screen->setModalControl(instrumentChooser);				
-}
-
-void Tracker::initInputContainerExtended(pp_int32 x, pp_int32 y)
-{
-	PPContainer* container = new PPContainer(CONTAINER_INPUTEXTENDED, screen, this, PPPoint(0, y), PPSize(screen->getWidth(),INPUTCONTAINERHEIGHT_EXTENDED), false);
-	container->setColor(TrackerConfig::colorThemeMain);
-
-	// First line of keys
-	PPButton* button;
-
-	pp_int32 bWidth = 11;
-	pp_int32 bHeight = 12;
-	pp_int32 j,i, offset = 0;
-	for (i = 0; i < (signed)sizeof(keyLine_0_lowerCase); i++)
-	{
-		button = new PPButton(keyLineIDs_0[i], screen, inputControlListener, PPPoint(x+2 + i*(bWidth)+offset, y + 2), PPSize(bWidth, bHeight), false, true, true);
-		button->setText(keyLine_0_lowerCase[i]);
-		container->addControl(button);
-	}
-
-	offset = bWidth+(bWidth>>1)-1;
-	pp_int32 y2 = y+bHeight;
-	j = x + 2 + offset;
-	for (i = 0; i < (signed)sizeof(keyLine_1_lowerCase); i++)
-	{
-		button = new PPButton(keyLineIDs_1[i], screen, inputControlListener, PPPoint(j, y2 + 2), PPSize(keyLineSizes_1[i], bHeight), false, true, true);
-		button->setText(keyLine_1_lowerCase[i]);
-		container->addControl(button);
-		j+=keyLineSizes_1[i];
-	}
-	y2+=bHeight;
-
-	bHeight++;
-	offset = (bWidth*2)-4;
-	for (i = 0; i < (signed)sizeof(keyLine_2_lowerCase); i++)
-	{
-		button = new PPButton(keyLineIDs_2[i], screen, inputControlListener, PPPoint(x+2 + i*(bWidth)+offset, y2 + 2), PPSize(bWidth, bHeight), false, true, true);
-		button->setText(keyLine_2_lowerCase[i]);
-		container->addControl(button);
-	}
-
-	y2+=bHeight;
-
-	bHeight--;
-	offset = (bWidth+2)+1;
-	for (i = 0; i < (signed)sizeof(keyLine_3_lowerCase); i++)
-	{
-		button = new PPButton(keyLineIDs_3[i], screen, inputControlListener, PPPoint(x+2 + i*(bWidth)+offset, y2 + 2), PPSize(bWidth, bHeight), false, true, true);
-		button->setText(keyLine_3_lowerCase[i]);
-		container->addControl(button);
-	}
-
-	y2 = y + bHeight;
-	bWidth = 15;
-	offset = 0;
-	button = new PPButton(INPUT_BUTTON_TAB, screen, inputControlListener, PPPoint(x+2 + offset, y2 + 2), PPSize(bWidth, bHeight), false, true, true);
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setText("->");
-	container->addControl(button);
-
-	y2 += bHeight;
-	bHeight++;
-	bWidth = 18;
-	offset = 0;
-	button = new PPButton(INPUT_BUTTON_CAPSLOCK, screen, inputControlListener, PPPoint(x+2 + offset, y2 + 2), PPSize(bWidth, bHeight), false, true, false);
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setText("Cap");
-	container->addControl(button);
-	y2 += bHeight;
-	bHeight--;
-
-	bWidth = 14;
-	offset = 0;
-	button = new PPButton(INPUT_BUTTON_LSHIFT, screen, inputControlListener, PPPoint(x+2 + offset, y2 + 2), PPSize(bWidth, bHeight), false, true, false);
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setText("Sh");
-	container->addControl(button);
-
-	bWidth = 23;
-	pp_int32 x3 = x + 145;
-	y2 = y;
-	button = new PPButton(INPUT_BUTTON_BACK, screen, inputControlListener, PPPoint(x3, y2+2), PPSize(bWidth, bHeight), false, true, true);
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setText("Back");
-	container->addControl(button);
-
-	y2+=bHeight;
-
-	x3+=7;
-	bWidth = 16;
-	bHeight*=2;
-	bHeight+=1;
-
-	button = new PPButton(INPUT_BUTTON_ENTER, screen, inputControlListener, PPPoint(x3, y2+2), PPSize(bWidth, bHeight), false, true, true);
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setText("Ret");
-	container->addControl(button);
-
-	y2+=bHeight;
-	bHeight = 12;
-	bWidth = 31;
-	x3 = x + 135;
-	button = new PPButton(INPUT_BUTTON_SPACE, screen, inputControlListener, PPPoint(x3+2 + offset, y2 + 2), PPSize(bWidth, bHeight), false, true, true);
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setText("Space");
-	container->addControl(button);
-
-	x3 += bWidth+2;
-
-	PianoControl* pianoControl = new PianoControl(PIANO_CONTROL, screen, inputControlListener, 
-												  PPPoint(x3+2, y+1), PPSize(screen->getWidth() - 3 - x3, 25+12), ModuleEditor::MAX_NOTE); 
-	// show C-3
-	pianoControl->assureNoteVisible(12*4);
-	pianoControl->setBorderColor(TrackerConfig::colorThemeMain);
-	pianoControl->setMode(PianoControl::ModePlay);
-	
-	container->addControl(pianoControl);
-
-	// more stuff
-	bWidth = 18;
-
-	button = new PPButton(INPUT_BUTTON_DEL, screen, inputControlListener, PPPoint(x3+2, y2+2), PPSize(bWidth, bHeight), false, true, true);
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setText("Del");
-	container->addControl(button);
-	x3+=button->getSize().width;
-
-	button = new PPButton(INPUT_BUTTON_INS, screen, inputControlListener, PPPoint(x3+2, y2+2), PPSize(bWidth, bHeight), false, true, true);
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setText("Ins");
-	container->addControl(button);
-	x3+=button->getSize().width;
-
-	bWidth = 37;
-	button = new PPButton(INPUT_BUTTON_INSLINE, screen, inputControlListener, PPPoint(x3+2, y2+2), PPSize(bWidth, bHeight), false, true, true);
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setText("Insline");
-	container->addControl(button);	
-
-	bWidth = 41;
-	x3+=button->getSize().width;
-	button = new PPButton(INPUT_BUTTON_BACKLINE, screen, inputControlListener, PPPoint(x3+2, y2+2), PPSize(bWidth, bHeight), false, true, true);
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setText("Backline");
-	container->addControl(button);		
-
-	x3+=button->getSize().width+1;
-	bWidth = 33;
-	button = new PPButton(INPUT_BUTTON_SHRINK, screen, inputControlListener, PPPoint(x3+2, y2+2), PPSize(bWidth, bHeight), false, true);
-	button->setFont(PPFont::getFont(PPFont::FONT_TINY));
-	button->setText("Shrink");
-	button->setColor(TrackerConfig::colorThemeMain);
-	button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
-	container->addControl(button);		
-
-	container->hide(true);
-
-	inputContainerExtended = container;
-	
-	screen->addControl(container);
 }
 
 void Tracker::moveInputControls(pp_uint32 deltay)

@@ -23,33 +23,119 @@
 #ifndef __SIPBUTTONS_H__
 #define __SIPBUTTONS_H__
 
-// ---------------------------- First row of buttons ----------------------------
-static const char keyLine_0_lowerCase[] = {'\x60','1','2','3','4','5','6','7','8','9','0','-','='};
-static const char keyLine_0_upperCase[] = {'\x60','!','@','#','$','%','^','&','*','(',')','_','+'};
-static const pp_int32 keyLineIDs_0[sizeof(keyLine_0_lowerCase)] = {INPUT_BUTTON_WTF, INPUT_BUTTON_1, INPUT_BUTTON_2, INPUT_BUTTON_3, 
-INPUT_BUTTON_4, INPUT_BUTTON_5, INPUT_BUTTON_6, INPUT_BUTTON_7,
-INPUT_BUTTON_8, INPUT_BUTTON_9, INPUT_BUTTON_0, INPUT_BUTTON_MINUS, INPUT_BUTTON_PLUS};
+#include "ControlIDs.h"
+#include <cstring>
 
-// ---------------------------- Second row of buttons ----------------------------
-static const char keyLine_1_lowerCase[] = {'q','w','e','r','t','y','u','i','o','p','[',']'};
-static const char keyLine_1_upperCase[] = {'Q','W','E','R','T','Y','U','I','O','P','{','}'};
-static const pp_int32 keyLineIDs_1[sizeof(keyLine_1_lowerCase)] = {INPUT_BUTTON_Q, INPUT_BUTTON_W, INPUT_BUTTON_E, INPUT_BUTTON_R, 
-INPUT_BUTTON_T, INPUT_BUTTON_Y, INPUT_BUTTON_U, INPUT_BUTTON_I,
-INPUT_BUTTON_O, INPUT_BUTTON_P, INPUT_BUTTON_BRACKETOPEN, INPUT_BUTTON_BRACKETCLOSE};
+// Both backends use the same persistent labels and one-shot Shift state.
+// The original small keyboard applies Caps to punctuation and digits too.
+struct TrackerInputKeys
+{
+	struct Key { int id; const char *plain,*shifted; };
+	typedef Key Keys[48];
+	static const Keys &keys()
+	{
+		static const Keys table={
+			{INPUT_BUTTON_WTF,"`","`"},
+			{INPUT_BUTTON_1,"1","!"},
+			{INPUT_BUTTON_2,"2","@"},
+			{INPUT_BUTTON_3,"3","#"},
+			{INPUT_BUTTON_4,"4","$"},
+			{INPUT_BUTTON_5,"5","%"},
+			{INPUT_BUTTON_6,"6","^"},
+			{INPUT_BUTTON_7,"7","&"},
+			{INPUT_BUTTON_8,"8","*"},
+			{INPUT_BUTTON_9,"9","("},
+			{INPUT_BUTTON_0,"0",")"},
+			{INPUT_BUTTON_MINUS,"-","_"},
+			{INPUT_BUTTON_PLUS,"=","+"},
 
-static const pp_int32 keyLineSizes_1[sizeof(keyLine_1_lowerCase)] = {11,11,11,11,11,11,12,11,11,11,12,12};
+			{INPUT_BUTTON_Q,"q","Q"},
+			{INPUT_BUTTON_W,"w","W"},
+			{INPUT_BUTTON_E,"e","E"},
+			{INPUT_BUTTON_R,"r","R"},
+			{INPUT_BUTTON_T,"t","T"},
+			{INPUT_BUTTON_Y,"y","Y"},
+			{INPUT_BUTTON_U,"u","U"},
+			{INPUT_BUTTON_I,"i","I"},
+			{INPUT_BUTTON_O,"o","O"},
+			{INPUT_BUTTON_P,"p","P"},
+			{INPUT_BUTTON_BRACKETOPEN,"[","{"},
+			{INPUT_BUTTON_BRACKETCLOSE,"]","}"},
 
-// ---------------------------- Third row of buttons ----------------------------
-static const char keyLine_2_lowerCase[] = {'a','s','d','f','g','h','j','k','l',';','\'','\\'};
-static const char keyLine_2_upperCase[] = {'A','S','D','F','G','H','J','K','L',':','\"','|'};
-static const pp_int32 keyLineIDs_2[sizeof(keyLine_2_lowerCase)] = {INPUT_BUTTON_A, INPUT_BUTTON_S, INPUT_BUTTON_D, INPUT_BUTTON_F, 
-INPUT_BUTTON_G, INPUT_BUTTON_H, INPUT_BUTTON_J, INPUT_BUTTON_K,
-INPUT_BUTTON_L, INPUT_BUTTON_SEMICOLON, INPUT_BUTTON_TICK, INPUT_BUTTON_BACKSLASH};
+			{INPUT_BUTTON_A,"a","A"},
+			{INPUT_BUTTON_S,"s","S"},
+			{INPUT_BUTTON_D,"d","D"},
+			{INPUT_BUTTON_F,"f","F"},
+			{INPUT_BUTTON_G,"g","G"},
+			{INPUT_BUTTON_H,"h","H"},
+			{INPUT_BUTTON_J,"j","J"},
+			{INPUT_BUTTON_K,"k","K"},
+			{INPUT_BUTTON_L,"l","L"},
+			{INPUT_BUTTON_SEMICOLON,";",":"},
+			{INPUT_BUTTON_TICK,"'","\""},
+			{INPUT_BUTTON_BACKSLASH,"\\","|"},
 
-// ---------------------------- Fourth row of buttons ----------------------------
-static const char keyLine_3_lowerCase[] = {'~','z','x','c','v','b','n','m',',','.','/'};
-static const char keyLine_3_upperCase[] = {'|','Z','X','C','V','B','N','M','<','>','?'};
-static const pp_int32 keyLineIDs_3[sizeof(keyLine_3_lowerCase)] = {INPUT_BUTTON_TILDE, INPUT_BUTTON_Z, INPUT_BUTTON_X, INPUT_BUTTON_C, INPUT_BUTTON_V, 
-INPUT_BUTTON_B, INPUT_BUTTON_N, INPUT_BUTTON_M, INPUT_BUTTON_COMMA, INPUT_BUTTON_PERIOD, INPUT_BUTTON_SLASH};
+			{INPUT_BUTTON_TILDE,"~","|"},
+			{INPUT_BUTTON_Z,"z","Z"},
+			{INPUT_BUTTON_X,"x","X"},
+			{INPUT_BUTTON_C,"c","C"},
+			{INPUT_BUTTON_V,"v","V"},
+			{INPUT_BUTTON_B,"b","B"},
+			{INPUT_BUTTON_N,"n","N"},
+			{INPUT_BUTTON_M,"m","M"},
+			{INPUT_BUTTON_COMMA,",","<"},
+			{INPUT_BUTTON_PERIOD,".",">"},
+			{INPUT_BUTTON_SLASH,"/","?"},
+		};
+		return table;
+	}
+	static const Key *find(int id)
+	{
+		for (const Key &key:keys()) if (key.id==id) return &key;
+		return nullptr;
+	}
 
+	static int noteOffset(int id);
+	static bool printable(int id)
+	{
+		return id==INPUT_BUTTON_TAB || id==INPUT_BUTTON_ENTER || id==INPUT_BUTTON_SPACE || find(id);
+	}
+
+	bool caps=false,shift=false;
+	bool shifted() const { return caps || shift; }
+	const char *label(const Key &key) const { return shifted() ? key.shifted : key.plain; }
+	bool toggle(int id)
+	{
+		if (id==INPUT_BUTTON_CAPSLOCK) caps=!caps;
+		else if (id==INPUT_BUTTON_LSHIFT) shift=!shift;
+		else return false;
+		return true;
+	}
+	// Native string gadgets expose a caret and a bounded byte string.
+	// PPUI delivers the same character via its focused control.
+	bool edit(char *text,int limit,int &caret,int id) const
+	{
+		int len=int(std::strlen(text));
+		if (caret<0 || caret>len || len>limit) return false;
+		if (id==INPUT_BUTTON_BACK || id==INPUT_BUTTON_DEL) {
+			if (id==INPUT_BUTTON_BACK) {
+				if (!caret) return false;
+				--caret;
+			} else if (caret==len) return false;
+			std::memmove(text+caret,text+caret+1,len-caret);
+			return true;
+		}
+		const auto *key=find(id);
+		if ((!key && id!=INPUT_BUTTON_SPACE) || len==limit) return false;
+		std::memmove(text+caret+1,text+caret,len-caret+1);
+		text[caret++]=key ? *label(*key) : ' ';
+		return true;
+	}
+	bool consumeShift()
+	{
+		bool wasDown=shift;
+		shift=false;
+		return wasDown;
+	}
+};
 #endif

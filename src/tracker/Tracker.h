@@ -33,8 +33,6 @@
 #include "XModule.h"
 #include "ASCIISTEP16.h"
 
-#define INPUTCONTAINERHEIGHT_DEFAULT	(25+SCROLLBUTTONSIZE+4)
-#define INPUTCONTAINERHEIGHT_EXTENDED	(25+SCROLLBUTTONSIZE+4+13)
 
 template<class Type>
 class PPSimpleVector;
@@ -229,7 +227,6 @@ private:
 	PPContainer* inputContainerCurrent;
 	PPContainer* inputContainerDefault;
 	PPContainer* inputContainerExtended;
-	void initInputContainerExtended(pp_int32 x, pp_int32 y);
 
 	enum SIPs
 	{

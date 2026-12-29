@@ -9,7 +9,7 @@ struct TrackerPiano
 		Octaves=8, Notes=12*Octaves, FirstOctave=4,
 		KeyHeight=25, ScrollSpace=12, LargeHeight=3*KeyHeight+ScrollSpace,
 		CompactHeight=KeyHeight+ScrollSpace, HeightChange=LargeHeight-CompactHeight,
-		JamTop=107, InputTop=121, ToolbarBottom=224
+		JamTop=107, InputTop=121, ExtendedTop=108, ToolbarTop=160, ToolbarBottom=224
 	};
 	static int xScale(bool large) { return large ? 6 : 3; }
 	static int yScale(bool large) { return large ? 3 : 1; }

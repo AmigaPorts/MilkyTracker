@@ -32,6 +32,7 @@
 
 #include "BasicTypes.h"
 #include "Event.h"
+#include "SIPButtons.h"
 
 class Tracker;
 
@@ -40,12 +41,8 @@ class InputControlListener : public EventListenerInterface
 private:
 	Tracker& tracker;
 
-	bool capsLockPressed;
-	bool lShiftPressed;
-	bool rShiftPressed;
-
-	bool uppercase() { return !(capsLockPressed | lShiftPressed | rShiftPressed); }
-
+	TrackerInputKeys keys;
+	void typeCharacter(const TrackerInputKeys::Key &key);
 	void refreshSIP();
 
 public:
@@ -56,10 +53,7 @@ public:
 	};
 
 	InputControlListener(Tracker& theTracker) :
-		tracker(theTracker),
-		capsLockPressed(false),
-		lShiftPressed(false),
-		rShiftPressed(false)
+		tracker(theTracker)
 	{
 	}
 

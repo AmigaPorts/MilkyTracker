@@ -258,6 +258,16 @@ and Jam. The editor uses one document at a time. In MUI the lower panel
 uses native page groups. Click Flip on the Ins. page to switch between
 instruments and samples.
 
+In either backend, press **Exp.** below **Help** to open the typing
+keyboard. **Shrink** returns to the hexadecimal keypad. To rename a
+song, select **Song**, activate its title field and type. **Sh** shifts
+the next character. **Cap** stays on until pressed again and also
+changes digits and punctuation. Press **Ret** to accept the title.
+
+With the pattern editor active, the Z and Q rows play two octaves at
+the selected keyboard octave. With OctaMED shortcuts enabled, **A**
+and **Ret** enter a hold and the arrow key labelled **->** acts as Tab.
+
 The small editor's piano covers C-0 through B-7. In MUI the native
 buttons start at C-4. Use the scrollbar below the keys to move by an
 octave. The upper buttons marked **#** play the sharps between the
@@ -268,7 +278,7 @@ rows, then **+** for one octave with larger keys.
 Press a key to audition it, enable **Rec** for step entry, or Shift-click
 **Play Sng** or **Pat** to record while playing. Releasing a held key
 records a key-off when that recording option is enabled. The physical
-keyboard's octave setting leaves the on-screen pitches unchanged.
+keyboard's octave setting leaves the piano pitches unchanged.
 
 Use `INTERLACED` to select the 640×480 editor. TrackerLayout supplies
 control IDs and dimensions to separate PPUI and MUI implementations.

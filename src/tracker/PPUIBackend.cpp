@@ -29,7 +29,8 @@ class PPUIBackend : public PPUIControlPanel
 	PPButton *button(const Item &item)
 	{
 		EventListenerInterface *listener=&tracker;
-		if (panel->getID()==CONTAINER_INPUTDEFAULT) listener=tracker.inputControlListener;
+		if ((panel->getID()==CONTAINER_INPUTDEFAULT && item.id!=MAINMENU_HELP) ||
+		    panel->getID()==CONTAINER_INPUTEXTENDED) listener=tracker.inputControlListener;
 		switch (item.id) {
 		case INPUT_BUTTON_INS: case INPUT_BUTTON_DEL: case INPUT_BUTTON_BACK: case INPUT_BUTTON_KEYOFF:
 			listener=tracker.inputControlListener;
@@ -111,7 +112,6 @@ class PPUIBackend : public PPUIControlPanel
 	}
 public:
 	explicit PPUIBackend(Tracker &t):PPUIControlPanel(t.screen,&t),tracker(t) {}
-	bool supportsExtendedInput() const override { return true; }
 	void create(const Item &item) override
 	{
 		const PPPoint p(item.x,item.y);
@@ -178,9 +178,11 @@ public:
 		const int id=panel->getID();
 		if (id==CONTAINER_INPUTDEFAULT)
 			tracker.inputContainerDefault=tracker.inputContainerCurrent=panel;
+		if (id==CONTAINER_INPUTEXTENDED) {
+			panel->hide(true);
+			tracker.inputContainerExtended=panel;
+		}
 		PPUIControlPanel::endPanel();
-		if (id==CONTAINER_INPUTDEFAULT)
-			tracker.initInputContainerExtended(0,TrackerPiano::InputTop+INPUTCONTAINERHEIGHT_DEFAULT-INPUTCONTAINERHEIGHT_EXTENDED);
 		if (id==CONTAINER_ORDERLIST) tracker.expandOrderlist(false);
 	}
 };

@@ -7,6 +7,7 @@
 #include "version.h"
 #include "TrackerUI.h"
 #include "TrackerPiano.h"
+#include "SIPButtons.h"
 #include "MidiPage.h"
 #include "ControlIDs.h"
 #include "ModuleEditor.h"
@@ -679,10 +680,11 @@ bool openInterface(bool welcome,bool classicLayout,bool depthTwo,const bool *eff
 	DoMethod(window,MUIM_Notify,MUIA_Window_InputEvent,(ULONG)"control q",application,2,MUIM_Application_ReturnID,KeyCommand+Quit);
 	// Use native input expressions so MUI keeps ownership of the window
 	// events. String fields and subwindows handle their own keystrokes.
-	static const char *notes[]={"z","s","x","d","c","v","g","b","h","n","j","m",
-		"q","2","w","3","e","r","5","t","6","y","7","u"};
-	for (unsigned i=0;i<sizeof(notes)/sizeof(notes[0]);++i)
-		DoMethod(window,MUIM_Notify,MUIA_Window_InputEvent,(ULONG)notes[i],application,2,MUIM_Application_ReturnID,NoteKey+i);
+	for (const auto &key:TrackerInputKeys::keys()) {
+		int note=TrackerInputKeys::noteOffset(key.id);
+		if (note>=0)
+			DoMethod(window,MUIM_Notify,MUIA_Window_InputEvent,(ULONG)key.plain,application,2,MUIM_Application_ReturnID,NoteKey+note);
+	}
 	static const struct { const char *key; Action action; } keys[]={
 		{"up",CursorUp},{"down",CursorDown},{"left",CursorLeft},{"right",CursorRight},
 		{"delete",EraseNote},{"control z",Undo},{"control y",Redo},

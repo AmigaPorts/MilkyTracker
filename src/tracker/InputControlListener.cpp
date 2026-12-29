@@ -28,13 +28,11 @@
  *
  */
 
-#include <ctype.h>
 #include "InputControlListener.h"
 #include "PPUI.h"
 #include "Tracker.h"
 #include "Screen.h"
 #include "ControlIDs.h"
-#include "SIPButtons.h"
 #include "PatternEditorControl.h"
 #include "RecorderLogic.h"
 
@@ -43,28 +41,12 @@ static const pp_uint16 scanCodesLetters[]	= {SC_A, SC_B, SC_C, SC_D, SC_E, SC_F,
 
 static const pp_uint16 scanCodesNumbers[]	= {SC_0, SC_1, SC_2, SC_3, SC_4, SC_5, SC_6, SC_7, SC_8, SC_9};
 
-static const pp_uint8 shiftNumbers[]		= {')','!','@','#','$','%','^','&','*','('};
-
 void InputControlListener::sendKey(EEventDescriptor event, pp_uint16 vk, pp_uint16 sc, pp_uint16 chr)
 {
-	PPScreen* screen = tracker.screen;
-
-	if (event == eKeyDown || eKeyUp)
-	{
-		// Send keydown to simulate note key press	
-		pp_uint16 vksc[3] = {vk, sc, chr};
-
-		PPEvent keyDown(event, &vksc, sizeof(vksc));
-		screen->raiseEvent(&keyDown);
-	}
-	else if (event == eKeyChar)
-	{
-		// Send keydown to simulate note key press	
-		pp_uint16 vksc[2] = {vk, sc};
-
-		PPEvent keyDown(event, &vksc, sizeof(vksc));
-		screen->raiseEvent(&keyDown);
-	}
+	// Preserve the same three-word event payload as the other PPUI input paths.
+	pp_uint16 data[]={vk,sc,chr};
+	PPEvent key(event,data,sizeof(data));
+	tracker.screen->raiseEvent(&key);
 }
 
 void InputControlListener::sendNote(pp_int32 v, pp_int32 volume/* = -1*/)
@@ -99,211 +81,67 @@ void InputControlListener::sendNote(pp_int32 v, pp_int32 volume/* = -1*/)
 	grid->setInputNote(previous);
 }
 
+void InputControlListener::typeCharacter(const TrackerInputKeys::Key &key)
+{
+	const int id=key.id;
+	pp_uint16 vk,sc;
+	if (id>=INPUT_BUTTON_0 && id<=INPUT_BUTTON_9) {
+		vk='0'+id-INPUT_BUTTON_0;
+		sc=scanCodesNumbers[id-INPUT_BUTTON_0];
+	} else if (id>=INPUT_BUTTON_A && id<=INPUT_BUTTON_Z) {
+		vk='A'+id-INPUT_BUTTON_A;
+		sc=scanCodesLetters[id-INPUT_BUTTON_A];
+	} else switch (id) {
+		case INPUT_BUTTON_MINUS: vk=189; sc=12; break;
+		case INPUT_BUTTON_PLUS: vk=187; sc=13; break;
+		case INPUT_BUTTON_BRACKETOPEN: vk=219; sc=26; break;
+		case INPUT_BUTTON_BRACKETCLOSE: vk=221; sc=27; break;
+		case INPUT_BUTTON_SEMICOLON: vk=186; sc=39; break;
+		case INPUT_BUTTON_TICK: vk=222; sc=40; break;
+		case INPUT_BUTTON_BACKSLASH: vk=220; sc=43; break;
+		case INPUT_BUTTON_TILDE: vk=226; sc=86; break;
+		case INPUT_BUTTON_COMMA: vk=188; sc=51; break;
+		case INPUT_BUTTON_PERIOD: vk=190; sc=52; break;
+		case INPUT_BUTTON_SLASH: vk=191; sc=53; break;
+		case INPUT_BUTTON_WTF: vk=VK_OEM_3; sc=SC_WTF; break;
+		default: return;
+	}
+	// Send actual modifiers to the shortcut dispatcher. Text fields
+	// already receive the converted character, including Caps symbols.
+	const bool medShift=tracker.editMode==EditModeOctaMED4 &&
+		tracker.inputContainerCurrent==tracker.inputContainerExtended && !tracker.isActiveEditing() &&
+		((id==INPUT_BUTTON_A && keys.shift) || (id>=INPUT_BUTTON_0 && id<=INPUT_BUTTON_9 && keys.shifted()));
+	const bool forceShift=medShift || (id==INPUT_BUTTON_WTF && keys.shifted());
+	if (forceShift) {
+		::setForceKeyModifier(KeyModifierSHIFT);
+		sendKey(eKeyDown,VK_SHIFT,0,0);
+	}
+	const char character=*keys.label(key);
+	sendKey(eKeyDown,vk,sc,character);
+	sendKey(eKeyChar,character,id==INPUT_BUTTON_WTF ? 53 : sc,0);
+	sendKey(eKeyUp,vk,sc,character);
+	if (forceShift) {
+		::clearForceKeyModifier(KeyModifierSHIFT);
+		sendKey(eKeyUp,VK_SHIFT,0,0);
+	}
+	handleModifiers();
+}
+
 pp_int32 InputControlListener::handleEvent(PPObject* sender, PPEvent* event)
 {
 	if (event->getID() == eCommand || event->getID() == eCommandRepeat)
 	{
-		switch (reinterpret_cast<PPControl*>(sender)->getID())
+		const int id=reinterpret_cast<PPControl*>(sender)->getID();
+		if (event->getID()==eCommand && keys.toggle(id)) {
+			refreshSIP();
+			return 0;
+		}
+		if (const auto *key=TrackerInputKeys::find(id)) {
+			typeCharacter(*key);
+			return 0;
+		}
+		switch (id)
 		{
-			case INPUT_BUTTON_CAPSLOCK:
-			{	
-				capsLockPressed = !capsLockPressed;
-				PPButton* button = reinterpret_cast<PPButton*>(sender);
-				button->setPressed(capsLockPressed);
-				refreshSIP();
-				break;
-			}
-
-			case INPUT_BUTTON_LSHIFT:
-			{	
-				lShiftPressed = !lShiftPressed;
-				PPButton* button = reinterpret_cast<PPButton*>(sender);
-				button->setPressed(lShiftPressed);
-				refreshSIP();
-				break;
-			}
-
-			case INPUT_BUTTON_RSHIFT:
-			{	
-				rShiftPressed = !rShiftPressed;
-				PPButton* button = reinterpret_cast<PPButton*>(sender);
-				button->setPressed(rShiftPressed);
-				refreshSIP();
-				break;
-			}
-		
-			case INPUT_BUTTON_0:
-			case INPUT_BUTTON_1:
-			case INPUT_BUTTON_2:
-			case INPUT_BUTTON_3:
-			case INPUT_BUTTON_4:
-			case INPUT_BUTTON_5:
-			case INPUT_BUTTON_6:
-			case INPUT_BUTTON_7:
-			case INPUT_BUTTON_8:
-			case INPUT_BUTTON_9:
-			{
-				pp_uint16 key[2];
-				key[0] = (pp_uint16)(reinterpret_cast<PPControl*>(sender)->getID() - INPUT_BUTTON_0 + '0');
-				key[1] = scanCodesNumbers[key[0] - '0'];
-				
-				sendKey(eKeyDown, key[0], key[1], uppercase() ? key[0] : shiftNumbers[key[0]-'0']);
-				sendKey(eKeyChar, uppercase() ? key[0] : shiftNumbers[key[0]-'0'], key[1], 0);
-				sendKey(eKeyUp, key[0], key[1], uppercase() ? key[0] : shiftNumbers[key[0]-'0']);
-
-				handleModifiers();
-				break;
-			}
-
-			case INPUT_BUTTON_A:
-			case INPUT_BUTTON_B:
-			case INPUT_BUTTON_C:
-			case INPUT_BUTTON_D:
-			case INPUT_BUTTON_E:
-			case INPUT_BUTTON_F:
-			case INPUT_BUTTON_G:
-			case INPUT_BUTTON_H:
-			case INPUT_BUTTON_I:
-			case INPUT_BUTTON_J:
-			case INPUT_BUTTON_K:
-			case INPUT_BUTTON_L:
-			case INPUT_BUTTON_M:
-			case INPUT_BUTTON_N:
-			case INPUT_BUTTON_O:
-			case INPUT_BUTTON_P:
-			case INPUT_BUTTON_Q:
-			case INPUT_BUTTON_R:
-			case INPUT_BUTTON_S:
-			case INPUT_BUTTON_T:
-			case INPUT_BUTTON_U:
-			case INPUT_BUTTON_V:
-			case INPUT_BUTTON_W:
-			case INPUT_BUTTON_X:
-			case INPUT_BUTTON_Y:
-			case INPUT_BUTTON_Z:
-			{
-				pp_uint16 key[2];
-				key[0] = (pp_uint16)(reinterpret_cast<PPControl*>(sender)->getID() - INPUT_BUTTON_A + 'A');
-				key[1] = scanCodesLetters[key[0] - 'A'];
-
-				sendKey(eKeyDown, key[0], key[1], !uppercase() ? key[0] : tolower(key[0]));
-				sendKey(eKeyChar, !uppercase() ? key[0] : tolower(key[0]), key[1], 0);
-				sendKey(eKeyUp, key[0], key[1], !uppercase() ? key[0] : tolower(key[0]));
-
-				handleModifiers();
-				break;
-			}
-			
-			case INPUT_BUTTON_MINUS:
-			{
-				sendKey(eKeyDown, 189, 12, !uppercase() ? '_' : '-');
-				sendKey(eKeyChar, !uppercase() ? '_' : '-', 12, 0);
-				sendKey(eKeyUp, 189, 12, !uppercase() ? '_' : '-');
-
-				handleModifiers();
-				break;
-			}
-			
-			case INPUT_BUTTON_PLUS:
-			{
-				sendKey(eKeyDown, 187, 13, !uppercase() ? '+' : '=');
-				sendKey(eKeyChar, !uppercase() ? '+' : '=', 13, 0);
-				sendKey(eKeyUp, 187, 13, !uppercase() ? '+' : '=');
-
-				handleModifiers();
-				break;
-			}
-			
-			case INPUT_BUTTON_BRACKETOPEN:
-			{
-				sendKey(eKeyDown, 219, 26, !uppercase() ? '{' : '[');
-				sendKey(eKeyChar,  !uppercase() ? '{' : '[', 26, 0);
-				sendKey(eKeyUp, 219, 26, !uppercase() ? '{' : '[');
-
-				handleModifiers();
-				break;
-			}
-
-			case INPUT_BUTTON_BRACKETCLOSE:
-			{
-				sendKey(eKeyDown, 221, 27, !uppercase() ? '}' : ']');
-				sendKey(eKeyChar, !uppercase() ? '}' : ']', 27, 0);
-				sendKey(eKeyUp, 221, 27, !uppercase() ? '}' : ']');
-
-				handleModifiers();
-				break;
-			}
-
-			case INPUT_BUTTON_SEMICOLON:
-			{
-				sendKey(eKeyDown, 186, 39, !uppercase() ? ':' : ';');
-				sendKey(eKeyChar, !uppercase() ? ':' : ';', 39, 0);
-				sendKey(eKeyUp, 186, 39, !uppercase() ? ':' : ';');
-
-				handleModifiers();
-				break;
-			}
-
-			case INPUT_BUTTON_TICK:
-			{
-				sendKey(eKeyDown, 222, 40, !uppercase() ? '\"' : '\'');
-				sendKey(eKeyChar, !uppercase() ? '\"' : '\'', 40, 0);
-				sendKey(eKeyUp, 222, 40, !uppercase() ? '\"' : '\'');
-
-				handleModifiers();
-				break;
-			}
-
-			case INPUT_BUTTON_BACKSLASH:
-			{
-				sendKey(eKeyDown, 220, 43, !uppercase() ? '|' : '\\');
-				sendKey(eKeyChar, !uppercase() ? '|' : '\\', 43, 0);
-				sendKey(eKeyUp, 220, 43, !uppercase() ? '|' : '\\');
-
-				handleModifiers();
-				break;
-			}
-
-			case INPUT_BUTTON_TILDE:
-			{
-				sendKey(eKeyDown, 226, 86, !uppercase() ? '|' : '~');
-				sendKey(eKeyChar, !uppercase() ? '|' : '~', 86, 0);
-				sendKey(eKeyUp, 226, 86, !uppercase() ? '|' : '~');
-
-				handleModifiers();
-				break;
-			}
-
-			case INPUT_BUTTON_COMMA:
-			{
-				sendKey(eKeyDown, 188, 51, !uppercase() ? '<' : ',');
-				sendKey(eKeyChar, !uppercase() ? '<' : ',', 51, 0);
-				sendKey(eKeyUp, 188, 51, !uppercase() ? '<' : ',');
-
-				handleModifiers();
-				break;
-			}
-
-			case INPUT_BUTTON_PERIOD:
-			{
-				sendKey(eKeyDown, 190, 52, !uppercase() ? '>' : '.');
-				sendKey(eKeyChar, !uppercase() ? '>' : '.', 52, 0);
-				sendKey(eKeyUp, 190, 52, !uppercase() ? '>' : '.');
-
-				handleModifiers();
-				break;
-			}
-
-			case INPUT_BUTTON_SLASH:
-			{
-				sendKey(eKeyDown, 191, 53, !uppercase() ? '?' : '/');
-				sendKey(eKeyChar, !uppercase() ? '?' : '/', 53, 0);
-				sendKey(eKeyUp, 191, 53, !uppercase() ? '?' : '/');
-
-				handleModifiers();
-				break;
-			}
-
 			case INPUT_BUTTON_INS:
 				sendKey(eKeyDown, VK_INSERT, 0, 0);
 				sendKey(eKeyUp, VK_INSERT, 0, 0);
@@ -337,24 +175,6 @@ pp_int32 InputControlListener::handleEvent(PPObject* sender, PPEvent* event)
 				sendKey(eKeyUp, VK_SHIFT, 0, 0);
 				break;
 
-			case INPUT_BUTTON_WTF:
-				if (!uppercase())
-				{
-					::setForceKeyModifier(KeyModifierSHIFT);
-					sendKey(eKeyDown, VK_SHIFT, 0, 0);
-				}
-				sendKey(eKeyDown, VK_OEM_3, SC_WTF, '\x60');
-				sendKey(eKeyChar, '\x60', 53, 0);
-				sendKey(eKeyUp, VK_OEM_3, SC_WTF, '\x60');
-
-				if (!uppercase())
-				{
-					::clearForceKeyModifier(KeyModifierSHIFT);
-					sendKey(eKeyUp, VK_SHIFT, 0, 0);
-				}
-				handleModifiers();
-				break;
-
 			case INPUT_BUTTON_KEYOFF:
 				sendKey(eKeyDown, 
 						tracker.editMode == EditModeMilkyTracker ? VK_OEM_3 : VK_OEM_102, 
@@ -365,29 +185,22 @@ pp_int32 InputControlListener::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 
 			case INPUT_BUTTON_SPACE:
-				sendKey(eKeyDown, VK_SPACE, 666, ' ');
-				sendKey(eKeyChar, ' ', 666, 0);
-				sendKey(eKeyUp, VK_SPACE, 666, ' ');
-
-				handleModifiers();
-				break;
-
 			case INPUT_BUTTON_ENTER:
-				sendKey(eKeyDown, VK_RETURN, 777, 0x0A);
-				sendKey(eKeyChar, 0x0A, 777, 0);
-				sendKey(eKeyUp, VK_RETURN, 777, 0x0A);
-
-				handleModifiers();
-				break;
-
 			case INPUT_BUTTON_TAB:
-				sendKey(eKeyDown, VK_TAB, 888, 0x08);
-				sendKey(eKeyChar, 0x08, 888, 0);
-				sendKey(eKeyUp, VK_TAB, 888, 0x08);
-
+			{
+				const bool shift=keys.shift && !tracker.isActiveEditing();
+				const pp_uint16 vk=id==INPUT_BUTTON_SPACE ? VK_SPACE : id==INPUT_BUTTON_ENTER ? VK_RETURN : VK_TAB;
+				const pp_uint16 scan=id==INPUT_BUTTON_SPACE ? 666 : id==INPUT_BUTTON_ENTER ? 777 : 888;
+				const pp_uint16 ch=id==INPUT_BUTTON_SPACE ? ' ' : id==INPUT_BUTTON_ENTER ? 0x0A : 0x08;
+				if (shift) ::setForceKeyModifier(KeyModifierSHIFT);
+				sendKey(eKeyDown,vk,scan,ch);
+				sendKey(eKeyChar,ch,scan,0);
+				sendKey(eKeyUp,vk,scan,ch);
+				if (shift) ::clearForceKeyModifier(KeyModifierSHIFT);
 				handleModifiers();
 				break;
-				
+			}
+
 			case INPUT_BUTTON_SHRINK:
 			{
 				if (event->getID() != eCommand)
@@ -426,48 +239,16 @@ pp_int32 InputControlListener::handleEvent(PPObject* sender, PPEvent* event)
 
 void InputControlListener::handleModifiers()
 {
-	PPButton* button = static_cast<PPButton*>(tracker.inputContainerExtended->getControlByID(INPUT_BUTTON_LSHIFT));
-	
-	ASSERT(button);
-	
-	if (lShiftPressed && button->isPressed())
-	{
-		button->setPressed(false);
-		lShiftPressed = false;
-	}
-
-	refreshSIP();
+	if (keys.consumeShift()) refreshSIP();
 }
 
 void InputControlListener::refreshSIP()
 {
-	pp_int32 i;
-
-	PPContainer* container = tracker.inputContainerExtended;
-
-	for (i = 0; i < (signed)sizeof(keyLine_0_lowerCase); i++)
-	{
-		PPButton* button = static_cast<PPButton*>(container->getControlByID(keyLineIDs_0[i]));
-		button->setText(uppercase() ? keyLine_0_lowerCase[i] : keyLine_0_upperCase[i]);
-	}
-
-	for (i = 0; i < (signed)sizeof(keyLine_1_lowerCase); i++)
-	{
-		PPButton* button = static_cast<PPButton*>(container->getControlByID(keyLineIDs_1[i]));
-		button->setText(uppercase() ? keyLine_1_lowerCase[i] : keyLine_1_upperCase[i]);
-	}
-
-	for (i = 0; i < (signed)sizeof(keyLine_2_lowerCase); i++)
-	{
-		PPButton* button = static_cast<PPButton*>(container->getControlByID(keyLineIDs_2[i]));
-		button->setText(uppercase() ? keyLine_2_lowerCase[i] : keyLine_2_upperCase[i]);
-	}
-
-	for (i = 0; i < (signed)sizeof(keyLine_3_lowerCase); i++)
-	{
-		PPButton* button = static_cast<PPButton*>(container->getControlByID(keyLineIDs_3[i]));
-		button->setText(uppercase() ? keyLine_3_lowerCase[i] : keyLine_3_upperCase[i]);
-	}
-
+	PPContainer *container=tracker.inputContainerExtended;
+	auto button=[&](int id) { return static_cast<PPButton*>(container->getControlByID(id)); };
+	button(INPUT_BUTTON_LSHIFT)->setPressed(keys.shift);
+	button(INPUT_BUTTON_CAPSLOCK)->setPressed(keys.caps);
+	for (const auto &key:TrackerInputKeys::keys())
+		button(key.id)->setText(keys.label(key));
 	tracker.screen->paintControl(container);
 }

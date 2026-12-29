@@ -26,24 +26,29 @@ static_assert(GridStart+GridRows*8+ScrollHeight==480,"Pattern must fit the scree
 static int cellWidth() { return smallLayout?5:8; }
 static int trackEdge(int column) { return (GridLeft+GridStride*column)*cellWidth(); }
 static int gridStart() { return smallLayout?17:GridStart; }
-enum { PianoKey=0x13000, JamKey=PianoKey+24, PianoRelease=JamKey+24, InputScroll, JamScroll };
+enum { PianoKey=0x13000, ExtendedKey=PianoKey+24, JamKey=ExtendedKey+24,
+       PianoRelease=JamKey+24, InputScroll, ExtendedScroll, JamScroll };
 
 class MUIBackend : public TrackerUI
 {
 	struct Slot { Item geometry; Object *object; };
-	Slot slots[224];
-	int panels[224];
-	enum Region { Main, Song, Instruments, Signals, Jam, Keyboard, Root, RegionCount };
+	enum { Capacity=320 };
+	Slot slots[Capacity];
+	int panels[Capacity];
+	enum Region { Main, Song, Instruments, Signals, Jam, Keyboard, CompactKeys, ExpandedKeys, Root, RegionCount };
 	Hook hooks[RegionCount];
 	Region page;
 	bool samples;
 	Action scopeMode;
-	Object *pages,*lower,*lists,*toolbar,*gauges[2],*editorGroup;
-	TrackerPiano keyboard,jam;
+	Object *pages,*inputPages,*lower,*lists,*toolbar,*gauges[2],*editorGroup;
+	TrackerPiano keyboard,typing,jam;
+	TrackerInputKeys keys;
+	bool expanded;
+	int inputTop() const { return expanded ? TrackerPiano::ExtendedTop : TrackerPiano::InputTop; }
 	Item jamArea;
 	int panelTop() const
 	{
-		if (page!=Jam) return TrackerPiano::InputTop;
+		if (page!=Jam) return inputTop();
 		return TrackerPiano::JamTop+(jam.large ? 0 : TrackerPiano::HeightChange);
 	}
 	TrackerPanelState panelsState;
@@ -80,7 +85,8 @@ class MUIBackend : public TrackerUI
 		case CONTAINER_LOWRES_TINYMENU: case CONTAINER_INSTRUMENTLIST: return Instruments;
 		case CONTAINER_SCOPECONTROL: case SCOPES_CONTROL: return Signals;
 		case CONTAINER_LOWRES_JAMMENU: return Jam;
-		case CONTAINER_INPUTDEFAULT: return Keyboard;
+		case CONTAINER_INPUTDEFAULT: return CompactKeys;
+		case CONTAINER_INPUTEXTENDED: return ExpandedKeys;
 		default: return Root;
 		}
 	}
@@ -88,7 +94,9 @@ class MUIBackend : public TrackerUI
 	{
 		if (part==Root) return 0;
 		if (part==Jam) return panelTop();
-		return part==Keyboard ? TrackerPiano::InputTop : 160;
+		if (part==CompactKeys) return TrackerPiano::InputTop;
+		if (part==ExpandedKeys) return TrackerPiano::ExtendedTop;
+		return TrackerPiano::ToolbarTop;
 	}
 	static Item pianoButton(const Item &area,const TrackerPiano &piano,int base,int k)
 	{
@@ -104,20 +112,22 @@ class MUIBackend : public TrackerUI
 	void addPiano(const Item &area)
 	{
 		const bool isJam=currentPanel==CONTAINER_LOWRES_JAMMENU;
+		const bool isTyping=currentPanel==CONTAINER_INPUTEXTENDED;
+		const int base=isJam ? JamKey : isTyping ? ExtendedKey : PianoKey;
 		if (isJam) jamArea=area;
 		// Allocate once. Resizing changes the visible set in place.
-		TrackerPiano &piano=isJam ? jam : keyboard;
+		TrackerPiano &piano=isJam ? jam : isTyping ? typing : keyboard;
 		TrackerPiano compact=piano;
 		compact.resize(false);
 		for (int k=0;k<24;++k)
-			create(pianoButton(area,compact,isJam ? JamKey : PianoKey,k));
+			create(pianoButton(area,compact,base,k));
 		if (failed || count>=sizeof(slots)/sizeof(slots[0])) { failed=true; return; }
 		Object *prop=MUI_NewObject(MUIC_Prop,MUIA_Prop_Horiz,TRUE,
 			MUIA_Prop_Entries,TrackerPiano::Octaves,MUIA_Prop_Visible,piano.visible(),
 			MUIA_Prop_First,piano.first,TAG_DONE);
 		if (!prop) { failed=true; return; }
 		panels[count]=currentPanel;
-		slots[count++]={{List,isJam ? JamScroll : InputScroll,area.x,
+		slots[count++]={{List,isJam ? JamScroll : isTyping ? ExtendedScroll : InputScroll,area.x,
 			area.y+area.height-TrackerPiano::ScrollSpace,area.width,TrackerPiano::ScrollSpace,"",0},prop};
 	}
 	unsigned count;
@@ -130,6 +140,7 @@ class MUIBackend : public TrackerUI
 			if (!smallLayout) msg->lm_MinMax={640,480,640,480,640,480};
 			else if (part==Root) msg->lm_MinMax={320,240,320,240,320,240};
 			else if (part==Jam || part==Keyboard) msg->lm_MinMax={320,67,320,117,320,103};
+			else if (part==CompactKeys || part==ExpandedKeys) msg->lm_MinMax={320,39,320,52,320,39};
 			else msg->lm_MinMax={320,64,320,64,320,64};
 			return 0;
 		}
@@ -143,7 +154,11 @@ class MUIBackend : public TrackerUI
 			Object *child=part==Instruments && r.id==LISTBOX_INSTRUMENTS ? b.lists : s.object;
 			MUI_Layout(child,r.x,r.y-b.top(part),r.width,r.height,0);
 		}
-		if (part==Keyboard) MUI_Layout(b.pages,0,39,320,64,0);
+		if (part==Keyboard) {
+			int height=TrackerPiano::ToolbarTop-b.inputTop();
+			MUI_Layout(b.inputPages,0,0,320,height,0);
+			MUI_Layout(b.pages,0,height,320,64,0);
+		}
 		if (part==Root && smallLayout) MUI_Layout(b.lower,0,b.panelTop(),320,TrackerPiano::ToolbarBottom-b.panelTop(),0);
 		return TRUE;
 	}
@@ -158,7 +173,7 @@ class MUIBackend : public TrackerUI
 		hook.h_SubEntry=(HOOKFUNC)layout;
 #endif
 		hook.h_Data=this;
-		TagItem tags[232]={{MUIA_Group_LayoutHook,(ULONG)&hook},{MUIA_InnerTop,0},
+		TagItem tags[Capacity+8]={{MUIA_Group_LayoutHook,(ULONG)&hook},{MUIA_InnerTop,0},
 			{MUIA_InnerLeft,0},{MUIA_InnerBottom,0},{MUIA_InnerRight,0}};
 		unsigned n=5;
 		for (unsigned i=0;i<count;++i) {
@@ -168,6 +183,7 @@ class MUIBackend : public TrackerUI
 			Object *child=part==Instruments && id==LISTBOX_INSTRUMENTS ? lists : slots[i].object;
 			tags[n++]={MUIA_Group_Child,(ULONG)child};
 		}
+		if (part==Keyboard) tags[n++]={MUIA_Group_Child,(ULONG)inputPages};
 		if (extra) tags[n++]={MUIA_Group_Child,(ULONG)extra};
 		Object *group=MUI_NewObjectA(MUIC_Group,tags);
 		if (part==(smallLayout?Song:Root)) toolbar=group;
@@ -209,15 +225,61 @@ public:
 	bool peaksShown() const { return titleTab==BUTTON_ABOUT_SHOWPEAK && (!smallLayout || page==Song); }
 	void peak(int channel,int level) { SetAttrs(gauges[channel],MUIA_Gauge_Current,level,TAG_DONE); }
 	int rows() const { return (panelTop()-ScrollHeight-gridStart())/8; }
-	int pianoPitch(int id) const { return id<JamKey ? keyboard.pitch(id-PianoKey) : jam.pitch(id-JamKey); }
+	int pianoPitch(int id) const { return id<ExtendedKey ? keyboard.pitch(id-PianoKey) :
+		id<JamKey ? typing.pitch(id-ExtendedKey) : jam.pitch(id-JamKey); }
 	void scrollPiano(int id) {
-		TrackerPiano &piano=id==JamScroll ? jam : keyboard;
-		int base=id==JamScroll ? JamKey : PianoKey;
+		TrackerPiano &piano=id==JamScroll ? jam : id==ExtendedScroll ? typing : keyboard;
+		int base=id==JamScroll ? JamKey : id==ExtendedScroll ? ExtendedKey : PianoKey;
 		piano.scroll(value(find(id),MUIA_Prop_First));
 		for (int k=0;k<12*piano.visible();k+=12) {
 			char name[]={'C',char('0'+piano.first+k/12),0};
 			SetAttrs(find(base+k),MUIA_Text_Contents,(ULONG)name,TAG_DONE);
 		}
+	}
+	void switchInput(bool show) {
+		if (expanded==show || !DoMethod(editorGroup,MUIM_Group_InitChange)) return;
+		expanded=show;
+		SetAttrs(inputPages,MUIA_Group_ActivePage,expanded ? 1 : 0,TAG_DONE);
+		DoMethod(editorGroup,MUIM_Group_ExitChange);
+		redraw=true;
+	}
+	void refreshInput() {
+		for (unsigned i=0;i<count;++i) {
+			if (panels[i]!=CONTAINER_INPUTEXTENDED) continue;
+			auto &s=slots[i];
+			int id=s.geometry.id;
+			if (id==INPUT_BUTTON_LSHIFT || id==INPUT_BUTTON_CAPSLOCK)
+				SetAttrs(s.object,MUIA_Selected,id==INPUT_BUTTON_LSHIFT ? keys.shift : keys.caps,TAG_DONE);
+			else if (const auto *key=TrackerInputKeys::find(id))
+				SetAttrs(s.object,MUIA_Text_Contents,(ULONG)keys.label(*key),TAG_DONE);
+		}
+	}
+	bool typingShown() const { return expanded && page!=Jam; }
+	bool editingTitle() {
+		return page==Song && titleTab==BUTTON_ABOUT_SHOWTITLE &&
+		       value(window,MUIA_Window_ActiveObject)==(ULONG)find(LISTBOX_SONGTITLE);
+	}
+	Action typeKey(int id) {
+		if (keys.toggle(id)) { refreshInput(); return None; }
+		Action action=None;
+		if (editingTitle()) {
+			Object *title=find(LISTBOX_SONGTITLE);
+			if (id==INPUT_BUTTON_ENTER || id==INPUT_BUTTON_TAB) {
+				SetAttrs(window,MUIA_Window_ActiveObject,0,TAG_DONE);
+				action=SetTitle;
+			} else {
+				char buffer[21];
+				const char *contents=(const char *)value(title,MUIA_String_Contents);
+				snprintf(buffer,sizeof(buffer),"%s",contents ? contents : "");
+				int caret=value(title,MUIA_String_BufferPos);
+				if (keys.edit(buffer,20,caret,id))
+					SetAttrs(title,MUIA_String_Contents,(ULONG)buffer,MUIA_String_BufferPos,caret,TAG_DONE);
+			}
+		} else if (activeView) {
+			action=typingAction(id,activeView->medKeys,keys.shift,keys.caps,activeView->octave,input);
+		}
+		if (TrackerInputKeys::printable(id) && keys.consumeShift()) refreshInput();
+		return action;
 	}
 	void resizeJam() {
 		if (page!=Jam || !DoMethod(editorGroup,MUIM_Group_InitChange)) return;
@@ -301,7 +363,7 @@ public:
 			obj=MUI_NewObject(MUIC_Text,MUIA_Frame,item.height<10?MUIV_Frame_None:MUIV_Frame_Button,
 				InnerSpacing(0,item.height>face->tf_YSize+2 ? (item.height-face->tf_YSize-2)/2 : 0),
 				MUIA_InputMode,MUIV_InputMode_RelVerify,MUIA_Background,MUII_ButtonBack,
-				MUIA_CycleChain,TRUE,
+				MUIA_CycleChain,currentPanel!=CONTAINER_INPUTEXTENDED && currentPanel!=CONTAINER_INPUTDEFAULT,
 				MUIA_Font,(ULONG)face,MUIA_Text_PreParse,(ULONG)"\33c",
 				MUIA_Text_SetVMax,FALSE,MUIA_Text_Contents,(ULONG)(item.style&Vertical ? "F":item.text),MUIA_Text_SetMin,FALSE,TAG_DONE);
 			break;
@@ -374,7 +436,9 @@ public:
 		titleTab=BUTTON_ABOUT_SHOWTITLE;
 		panelsState={};
 		page=Main;
-		keyboard=jam=TrackerPiano();
+		expanded=false;
+		keys=TrackerInputKeys();
+		keyboard=typing=jam=TrackerPiano();
 		jam.resize(true);
 		count=currentPanel=0;
 		buildTrackerLayout(*this,smallLayout?320:640,smallLayout?240:480,classicLayout,ScopeHeight);
@@ -390,6 +454,9 @@ public:
 		pages=MUI_NewObject(MUIC_Group,InnerSpacing(0,0),MUIA_Group_PageMode,TRUE,
 			Child,(ULONG)makeRegion(Main),Child,(ULONG)makeRegion(Song),
 			Child,(ULONG)makeRegion(Instruments),Child,(ULONG)makeRegion(Signals),TAG_DONE);
+		inputPages=MUI_NewObject(MUIC_Group,InnerSpacing(0,0),MUIA_Group_PageMode,TRUE,
+			Child,(ULONG)makeRegion(CompactKeys),Child,(ULONG)makeRegion(ExpandedKeys),TAG_DONE);
+		if (!inputPages) return NULL;
 		lower=MUI_NewObject(MUIC_Group,InnerSpacing(0,0),MUIA_Group_PageMode,TRUE,
 			Child,(ULONG)makeRegion(Keyboard,pages),Child,(ULONG)makeRegion(Jam),TAG_DONE);
 		if (!lists || !pages || !lower) return NULL;
@@ -402,14 +469,15 @@ public:
 			auto &s=slots[i];
 			int id=s.geometry.id;
 			if (s.geometry.kind==Label || s.geometry.kind==Peak) continue;
-			if (id>=PianoKey && id<PianoRelease) {
+			if ((id>=PianoKey && id<PianoRelease) ||
+			    (panels[i]==CONTAINER_INPUTEXTENDED && TrackerInputKeys::noteOffset(id)>=0)) {
 				DoMethod(s.object,MUIM_Notify,MUIA_Pressed,TRUE,application,2,MUIM_Application_ReturnID,id);
 				DoMethod(s.object,MUIM_Notify,MUIA_Pressed,FALSE,application,2,MUIM_Application_ReturnID,PianoRelease);
 				continue;
 			}
 			ULONG attr=MUIA_Pressed;
 			if (s.geometry.kind==List) attr=id==LISTBOX_SONGTITLE ? MUIA_String_Acknowledge : MUIA_List_Active;
-			if (id==TrackScroll || id==JamScroll || id==InputScroll) attr=MUIA_Prop_First;
+			if (id==TrackScroll || id==JamScroll || id==InputScroll || id==ExtendedScroll) attr=MUIA_Prop_First;
 			DoMethod(s.object,MUIM_Notify,attr,attr==MUIA_Pressed?FALSE:MUIV_EveryTime,
 				application,2,MUIM_Application_ReturnID,id);
 		}
@@ -475,9 +543,16 @@ static Action standardAction(ULONG id)
 	if (smallLayout && id>=BUTTON_0 && id<=BUTTON_4) { normal.switchPage(id-BUTTON_0); return None; }
 	if (id==PianoRelease) return ReleaseNote;
 	if (id>=PianoKey && id<PianoRelease) { input=normal.pianoPitch(id); return input ? PreviewNote : None; }
+	if (id==INPUT_BUTTON_EXPAND || id==INPUT_BUTTON_SHRINK) {
+		normal.switchInput(id==INPUT_BUTTON_EXPAND);
+		return None;
+	}
+	if (normal.typingShown() && (TrackerInputKeys::printable(id) || id==INPUT_BUTTON_BACK ||
+	    id==INPUT_BUTTON_DEL || id==INPUT_BUTTON_LSHIFT || id==INPUT_BUTTON_CAPSLOCK))
+		return normal.typeKey(id);
 	if (id>=INPUT_BUTTON_0 && id<=INPUT_BUTTON_F) { input=id-INPUT_BUTTON_0; return EnterHex; }
 	switch (id) {
-	case InputScroll: case JamScroll: normal.scrollPiano(id); return None;
+	case InputScroll: case ExtendedScroll: case JamScroll: normal.scrollPiano(id); return None;
 	case BUTTON_JAMMENU_TOGGLEPIANOSIZE: normal.resizeJam(); return None;
 	case BUTTON_APP_EXIT: return Quit;
 	case BUTTON_ABOUT_SHOWTITLE: case BUTTON_ABOUT_SHOWTIME: case BUTTON_ABOUT_SHOWPEAK:
