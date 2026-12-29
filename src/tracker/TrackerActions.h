@@ -32,7 +32,7 @@ namespace TrackerActions
 		PlayPage, FilePage, BlockPage, EditPage, InstrumentPage, MiscPage, VolumePage, TransposePage, RangePage,
 		Hex, Decimal, Open, Save, Instruments, Settings, Samples, Transpose, Advanced,
 		OpenSection, SectionApplied, ApplyPatternEdit, AddInstrument, RemoveInstrument, ToggleInstrument,
-		SynthEditor, SynthApplied, MessageEditor, MessageFile, LoadMessage, SaveMessage, CancelMessage, Volume, Quick, SampleFilter, WriteFilter, ToggleSTSlides, ToggleTempoMode,
+		SynthEditor, SynthApplied, MessageEditor, MessageFile, LoadMessage, SaveMessage, CancelMessage, Quick, SampleFilter, WriteFilter, ToggleSTSlides, ToggleTempoMode,
 		Directory, SelectEntry, EnterEntry, AcceptFile, SelectVolume, ScrollFiles, ScrollRoots, Parent, Rescan,
 		SampleWAV, SampleIFF, FormatMED, FormatXM, FormatTMM, FormatMOD,
 		SetSample, SetTitle, EstimateTime, Longer, Shorter, IncRepeat, DecRepeat, MoreRows, FewerRows, PrevBlock, NextBlock,

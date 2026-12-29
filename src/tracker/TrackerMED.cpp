@@ -1374,8 +1374,8 @@ bool Tracker::medAction(Action action,int value)
 		openInstrumentFields(action);
 		return true;
 	}
-	if ((action==BlockPage || action==RangePage) && !medLayout) {
-		openBlockMenu(action==RangePage);
+	if ((action==BlockPage || action==RangePage || action==VolumePage) && !medLayout) {
+		openBlockMenu(action);
 		return true;
 	}
 	if (medLayout && medPanel && (medPanel->octaveCommand(action) || medPanel->sequenceCommand(action,value))) return true;
@@ -1564,7 +1564,6 @@ bool Tracker::medAction(Action action,int value)
 	case Quick: eventKeyDownBinding_InvokeSectionQuickOptions(); break;
 	case Advanced:
 		eventKeyDownBinding_InvokeSectionAdvancedEdit(); break;
-	case Volume: eventKeyDownBinding_InvokePatternToolVolumeScalePattern(); break;
 	case Transpose: eventKeyDownBinding_InvokeSectionTranspose(); break;
 	case Optimize: eventKeyDownBinding_InvokeSectionOptimize(); break;
 	case About:

@@ -1,6 +1,7 @@
 #include "MEDPageState.h"
 #include "MEDScoreEditor.h"
 #include "MEDInstrumentFields.h"
+#include "MEDVolumeEditor.h"
 #include "MEDPlayLayout.h"
 #include "MEDShortcuts.h"
 #include "MEDMappedCell.h"
@@ -48,11 +49,70 @@ bool MEDPageState::pickTransposeNote(int note)
 MEDVolumeView MEDPageState::volumeView(const TXMHeader &h,int firstVisible) const
 {
 	MEDVolumeView v={};
-	v.bank=firstVisible&~15;
+	v.bank=std::max(0,firstVisible)&~15;
 	v.selected=volumeTrack;
 	v.master=XModule::vol255to64(h.mainvol);
 	for (int i=0;i<16;++i) v.levels[i]=h.trackVolume(v.bank+i);
 	return v;
+}
+
+void MEDPageState::changeVolume(ModuleEditor &doc,PlayerController &player,int bank,Action action,int input)
+{
+	if (action<VolumeTrack0 || action>MasterUp10) return;
+	auto &h=doc.getModule()->header;
+	const bool master=action>=MasterDown10;
+	if (!master && (bank<0 || bank>48)) return;
+	if (action<=VolumeTrack15) {
+		volumeTrack=action-VolumeTrack0;
+		return;
+	}
+	const int track=bank+volumeTrack;
+	const int current=master ? XModule::vol255to64(h.mainvol) : h.trackVolume(track);
+	const int delta=MEDVolumeView::step(action);
+	const int level=MEDVolumeView::clamp(delta ? current+delta : input);
+	if (level==current) return;
+	if (master) {
+		h.mainvol=XModule::vol64to255(level);
+		player.queueVolumeUpdate();
+	} else {
+		h.trackGain[track]=level+1;
+		player.queueVolumeUpdate(track);
+	}
+	doc.setChanged();
+}
+
+MEDVolumeEditor::MEDVolumeEditor(MEDPageState &state,ModuleEditor &doc,PlayerController &player)
+	:state(state),doc(doc),player(player),
+	 view(state.volumeView(doc.getModule()->header,doc.getPatternEditor()->getCursor().channel))
+{
+}
+
+void MEDVolumeEditor::handle(TrackerUIUpdates &ui,Action action,const char *text)
+{
+	if (action<VolumeTrack0 || action>MasterUp10) return;
+	const bool entry=action==SetTrackVolume || action==SetMasterVolume;
+	int value=0;
+	if (entry) {
+		if (!text) return;
+		for (const char *p=text;*p;++p) {
+			if (*p<'0' || *p>'9' || p-text>=2) {
+				ui.setValue(action,action==SetTrackVolume ? view.levels[view.selected] : view.master,64);
+				return;
+			}
+			value=value*10+(*p-'0');
+		}
+	}
+	state.changeVolume(doc,player,view.bank,action,value);
+	const auto next=state.volumeView(doc.getModule()->header,view.bank);
+	next.update(ui,&view);
+	// A clamped edit can leave the model unchanged. Restore the field
+	// even when there was no level change for update() to report.
+	if (entry) {
+		const int before=action==SetTrackVolume ? view.levels[view.selected] : view.master;
+		if (before==MEDVolumeView::clamp(value)) ui.setValue(action,before,64);
+	}
+	if (action==VolumeTrack0+view.selected) ui.select(action,true);
+	view=next;
 }
 
 MEDRangeView MEDPageState::selectionView(PatternEditor &edit)
@@ -761,31 +821,6 @@ struct Command
 		if (edit.editPattern([&](TXMPattern &p) { return op.apply(p); })) doc.setChanged();
 	}
 
-	void changeVolume(Action action)
-	{
-		auto &h=editor->getModule()->header;
-		const bool master=action>=MasterDown10;
-		const int bank=state.firstTrack&~15;
-		if (!master && bank>=64) return;
-		if (action<=VolumeTrack15) {
-			state.volumeTrack=action-VolumeTrack0;
-			return;
-		}
-		const int track=bank+state.volumeTrack;
-		const int current=master ? XModule::vol255to64(h.mainvol) : h.trackVolume(track);
-		const int delta=MEDVolumeView::step(action);
-		const int level=MEDVolumeView::clamp(delta ? current+delta : input);
-		if (level==current) return;
-		if (master) {
-			h.mainvol=XModule::vol64to255(level);
-			player->queueVolumeUpdate();
-		} else {
-			h.trackGain[track]=level+1;
-			player->queueVolumeUpdate(track);
-		}
-		editor->setChanged();
-	}
-
 	void widthCommand(Action action) {
 		auto &doc=*editor;
 		auto &edit=*doc.getPatternEditor();
@@ -891,7 +926,7 @@ MEDPageState::Result MEDPageState::execute(ModuleEditor &doc,PlayerController &p
 	if (a==SampleFilter || a==WriteFilter) cmd.filterCommand(a);
 	else if (a>=RangeTrack0 && a<=ChordReset) cmd.rangeCommand(a);
 	else if (a>=AffectSong && a<=CancelNotePick) cmd.transposeCommand(a);
-	else if (a>=VolumeTrack0 && a<=MasterUp10) cmd.changeVolume(a);
+	else if (a>=VolumeTrack0 && a<=MasterUp10) changeVolume(doc,player,firstTrack&~15,a,value);
 	else if (a>=InstrumentName && a<=LevelUp) cmd.editInstrument(a);
 	else if (a>=Width4 && a<=Width16) cmd.widthCommand(a);
 	else if (handles(a)) cmd.blockCommand(a);

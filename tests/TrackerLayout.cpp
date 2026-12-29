@@ -311,6 +311,21 @@ static bool checkMEDLibraryDialog()
 	return true;
 }
 
+static bool checkMEDVolumeDialog()
+{
+	using namespace TrackerActions;
+	DialogControls<MEDVolumeDialog> classic,standard;
+	buildMEDPageLayout(classic,VolumePage);
+	standard.footer=24;
+	MEDVolumeDialog::build(standard);
+	if (!classic.valid || !standard.valid || standard.rows!=MEDVolumeDialog::RowCount) return false;
+	for (int i=0;i<ActionCount;++i) {
+		const bool expected=i>=VolumeTrack0 && i<=MasterUp10;
+		if (classic.seen[i]!=expected || standard.seen[i]!=expected) return false;
+	}
+	return true;
+}
+
 static bool checkMEDBlockMenu()
 {
 	using namespace TrackerActions;
@@ -322,7 +337,7 @@ static bool checkMEDBlockMenu()
 	if (!classic.valid || !standard.valid || standard.rows!=MEDBlockMenu::RowCount ||
 	    !standard.seen[SetBlockRows] || !standard.seen[SetFactor] || !standard.seen[Mark16]) return false;
 	for (int i=0;i<ActionCount;++i) {
-		if ((classic.seen[i] || i==RangePage)!=standard.seen[i]) return false;
+		if ((classic.seen[i] || i==RangePage || i==VolumePage)!=standard.seen[i]) return false;
 		const bool accepted=!menu.choose(Action(i),"64","2");
 		if (accepted!=standard.seen[i]) return false;
 	}
@@ -472,6 +487,10 @@ int main()
 	}
 	if (!checkMEDRangeMenu()) {
 		std::fprintf(stderr,"Invalid RANGE controls, selection or echo values\n");
+		return 1;
+	}
+	if (!checkMEDVolumeDialog()) {
+		std::fprintf(stderr,"Invalid volume controls or missing VOL commands\n");
 		return 1;
 	}
 	if (!checkMEDBlockMenu()) {

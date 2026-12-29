@@ -34,6 +34,7 @@ struct MEDPageState
 	enum class SequenceResult { Unhandled, Ignored, Moved, Edited };
 	SequenceResult sequenceCommand(ModuleEditor &doc,TrackerActions::Action action,int value,bool playing,bool classic=true);
 	MEDTrackMask selectedTracks;
+	void changeVolume(ModuleEditor &doc,PlayerController &player,int bank,TrackerActions::Action action,int value);
 	MEDVolumeView volumeView(const TXMHeader &header,int firstVisible) const;
 	static MEDRangeView selectionView(PatternEditor &edit);
 	MEDRangeView rangeView(PatternEditor &edit,int firstVisible,bool chordEnabled) const;

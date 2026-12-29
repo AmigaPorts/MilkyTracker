@@ -295,7 +295,7 @@ private:
 	class LibraryDialog;
 	class LibraryCommand;
 	void openSampleList();
-	void openBlockMenu(bool range=false);
+	void openBlockMenu(TrackerActions::Action page=TrackerActions::BlockPage);
 	void refreshMEDEdit(TrackerActions::Action action);
 	class InstrumentDialog;
 	void openInstrumentFields(TrackerActions::Action key);

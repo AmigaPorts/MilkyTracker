@@ -673,7 +673,13 @@ use the current block dimensions. **App. DF** and **Ins. DF** use 64 rows
 and four or eight tracks according to the song's channel mode.
 
 Classic panel and sequence shortcuts above remain available. Ctrl-F7 opens
-VOL in the classic layout and sample controls in the standard layout.
+**VOL** in either layout with OctaMED shortcuts. In the standard layout
+you can also click **Pattern → Vol**. At 320×240 use **Song → Patn. → Vol**.
+The dialog uses the bank of 16 tracks containing the cursor when it opens.
+Each button shows the current level. Click one to select that track.
+Use the **Track** or **Master** row to change the level by 1 or 10,
+or type a value from 1 to 64 and press Return. Changes take effect
+during playback. Close the dialog when finished.
 Ctrl-F8 opens MIDI sync and Ableton Link in either layout.
 Ctrl-F9 opens transpose. Ctrl-F10 opens RANGE in either layout.
 

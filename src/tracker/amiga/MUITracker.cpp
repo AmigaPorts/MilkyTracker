@@ -655,6 +655,10 @@ class Session : private MEDPageState
 			openScore(doc,prefs,*this,entry);
 			return;
 		}
+		if (!isClassic() && action==VolumePage) {
+			openVolume(doc,prefs,*this,*player);
+			return;
+		}
 		if (!isClassic() && (action==BlockPage || action==RangePage ||
 		    (action==OpenSection && TrackerSection(inputValue())==TrackerSection::Block))) {
 			openBlockMenu(doc,prefs,blockMenu(doc,action==RangePage,chord));
@@ -991,11 +995,11 @@ class Session : private MEDPageState
 		case DeleteLine: edit.deleteLine(edit.getCursor().row); return;
 		case ApplyPatternEdit: applyPatternEdit(patternEdit()); return;
 		case Advanced: case Transpose: case Optimize:
-		case Volume: case OpenSection: case Instruments: case Samples: case Settings: case Quick: {
+		case OpenSection: case Instruments: case Samples: case Settings: case Quick: {
 			TrackerSection request=action==OpenSection ? TrackerSection(inputValue()) :
 				action==Advanced ? TrackerSection::Advanced : action==Transpose ? TrackerSection::Transpose :
 				action==Optimize ? TrackerSection::Optimize :
-				(action==Samples || action==Volume) ? TrackerSection::Sample : action==Instruments ?
+				action==Samples ? TrackerSection::Sample : action==Instruments ?
 				TrackerSection::Instrument : TrackerSection::Configuration;
 			// Keep the target pattern and track fixed until Apply or Cancel.
 			if (request==TrackerSection::Advanced || request==TrackerSection::Transpose ||

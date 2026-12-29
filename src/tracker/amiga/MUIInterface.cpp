@@ -12,6 +12,7 @@
 #include "ControlIDs.h"
 #include "ModuleEditor.h"
 #include "MEDInstrumentFields.h"
+#include "MEDVolumeEditor.h"
 #include "MEDScoreEditor.h"
 #include "MEDSongList.h"
 #include "SampleEditor.h"
@@ -473,6 +474,12 @@ void openScore(ModuleEditor &module,Preferences &prefs,MEDPageState &state,bool 
 	if (sections.active()) return;
 	sections.score.reset(new StandardScore(state,module,entry));
 	sections.open(TrackerSection::Score,module,prefs,nullptr);
+}
+void openVolume(ModuleEditor &module,Preferences &prefs,MEDPageState &state,PlayerController &player)
+{
+	if (sections.active()) return;
+	sections.volume.reset(new StandardVolume(state,module,player));
+	sections.open(TrackerSection::Volume,module,prefs,nullptr);
 }
 void openBlockMenu(ModuleEditor &module,Preferences &prefs,const MEDBlockMenu &menu)
 {

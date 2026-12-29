@@ -158,6 +158,13 @@ struct MEDVolumeView {
 	void update(TrackerUIUpdates &ui,const MEDVolumeView *previous=nullptr) const;
 };
 
+// Standard layout counterpart of the v4 VOL page. Rows are native
+// groups in MUI and use the declared bounds inside the PPUI dialog.
+struct MEDVolumeDialog {
+	enum { Width=308, Height=130, RowCount=5, MaxItems=8 };
+	static void build(TrackerUI &ui);
+};
+
 struct MEDPlayOptions {
 	bool effects[4];
 	TrackerActions::Action resolve(TrackerActions::Action action,int &input,const MEDPlayView &view);

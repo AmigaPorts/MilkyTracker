@@ -267,9 +267,10 @@ void MEDBlockMenu::build(TrackerUI &ui)
 	key(InsertDefault,222,78,"Ins. DF");
 	end();
 	row();
-	key(RemoveLast,8,108,"Remove last");
-	key(DeleteBlock,117,112,"Delete block");
-	key(RangePage,230,70,"Range");
+	key(RemoveLast,8,96,"Remove last");
+	key(DeleteBlock,105,104,"Delete block");
+	key(RangePage,210,50,"Range");
+	key(VolumePage,261,39,"Vol");
 	end();
 }
 
@@ -304,7 +305,7 @@ const char *MEDBlockMenu::choose(Action key,const char *lines,const char *scale)
 		}
 		return nullptr;
 	}
-	if (key==RangePage) { action=key; return nullptr; }
+	if (key==RangePage || key==VolumePage) { action=key; return nullptr; }
 	if (!((key>=CutTrack && key<=PasteBlock) || (key>=SwapTrack && key<=ClearMarks) ||
 	      (key>=AppendBlock && key<=JoinBlock) || (key>=Width4 && key<=Width16) ||
 	      key==Expand || key==Shrink)) return "Unknown block command.";
@@ -445,6 +446,36 @@ const VolumeStep volumeSteps[]={
 	{TrackDown10,MasterDown10,-10,"-10"}, {TrackDown1,MasterDown1,-1,"-1"},
 	{TrackUp1,MasterUp1,1,"+1"}, {TrackUp10,MasterUp10,10,"+10"}
 };
+}
+
+void MEDVolumeDialog::build(TrackerUI &ui)
+{
+	using U=TrackerUI;
+	int y=19;
+	auto row=[&]() { ui.create({U::Panel,None,8,y,292,15,"",0}); };
+	auto end=[&]() { ui.endPanel(); y+=17; };
+	row();
+	ui.create({U::Label,None,8,y,58,15,"Tracks",0});
+	ui.create({U::Label,TrackBank,66,y,70,15,"0 - 15:",0});
+	ui.create({U::Label,None,136,y,110,15,"Selected",0});
+	ui.create({U::Label,SelectedTrack,246,y,54,15,"00",0});
+	end();
+	for (int b=0;b<2;++b) {
+		row();
+		for (int i=0;i<8;++i)
+			ui.create({U::Button,VolumeTrack0+b*8+i,8+36*i,y,35,15,"64",0});
+		end();
+	}
+	for (int master=0;master<2;++master) {
+		row();
+		ui.create({U::Label,None,8,y,64,15,master?"Master":"Track",0});
+		ui.create({U::Entry,master?SetMasterVolume:SetTrackVolume,72,y,36,15,"64",0});
+		for (int i=0;i<4;++i) {
+			const auto &step=volumeSteps[i];
+			ui.create({U::Button,master?step.master:step.track,109+i*48,y,47,15,step.label,0});
+		}
+		end();
+	}
 }
 
 int MEDVolumeView::arrow(int id)

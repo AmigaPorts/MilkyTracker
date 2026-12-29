@@ -52,11 +52,64 @@ public:
 	}
 };
 
+class StandardVolume final : private TrackerUIUpdates
+{
+	MEDVolumeEditor model;
+	Object *commands[MasterUp10-VolumeTrack0+1]={};
+	Object *bank=nullptr,*selected=nullptr;
+	Object *&control(int id)
+	{
+		if (id==TrackBank) return bank;
+		if (id==SelectedTrack) return selected;
+		return commands[id-VolumeTrack0];
+	}
+	void setLabel(int id,const char *label) override
+	{
+		SetAttrs(control(id),MUIA_Text_Contents,(ULONG)label,TAG_DONE);
+	}
+	void select(int id,bool on) override { SetAttrs(control(id),MUIA_Selected,on,TAG_DONE); }
+	void setEnabled(int id,bool on) override { SetAttrs(control(id),MUIA_Disabled,!on,TAG_DONE); }
+	void setValue(int id,int level,int) override
+	{
+		SetAttrs(control(id),MUIA_NoNotify,TRUE,MUIA_String_Integer,level,TAG_DONE);
+	}
+public:
+	StandardVolume(MEDPageState &state,ModuleEditor &doc,PlayerController &player):model(state,doc,player) {}
+	Object *gadget(const TrackerUI::Item &item,ULONG key)
+	{
+		using U=TrackerUI;
+		Object *obj;
+		if (item.kind==U::Label)
+			obj=MUI_NewObject(MUIC_Text,MUIA_Font,(ULONG)font,MUIA_Text_Contents,(ULONG)item.text,TAG_DONE);
+		else if (item.kind==U::Entry)
+			obj=MUI_NewObject(MUIC_String,StringFrame,MUIA_Font,(ULONG)font,MUIA_String_MaxLen,3,
+				MUIA_String_Accept,(ULONG)"0123456789",MUIA_CycleChain,TRUE,TAG_DONE);
+		else obj=button(item.text);
+		if (item.id!=None) control(item.id)=obj;
+		if (obj && item.kind!=U::Label) {
+			const ULONG attr=item.kind==U::Entry ? MUIA_String_Acknowledge :
+				MEDVolumeView::arrow(item.id)>=0 ? MUIA_Timer : MUIA_Pressed;
+			DoMethod(obj,MUIM_Notify,attr,attr==MUIA_Pressed ? FALSE : MUIV_EveryTime,
+			         application,2,MUIM_Application_ReturnID,key);
+		}
+		return obj;
+	}
+	void update() { model.update(*this); }
+	void handle(Action action)
+	{
+		const char *text=nullptr;
+		if (action==SetTrackVolume || action==SetMasterVolume)
+			text=(const char *)value(control(action),MUIA_String_Contents);
+		model.handle(*this,action,text);
+	}
+};
+
 class NativeSections : private TrackerUI, private TrackerUIEntries
 {
 	enum { Done=0x40000, Cancel, Synth, Load, Save, Routing, PanelKey=0x50000 };
 	static constexpr int maxRows=MEDScoreDialog::RowCount, maxItems=MEDScoreDialog::MaxItems;
-	static_assert(MEDLibraryDialog::RowCount<=maxRows && MEDLibraryDialog::MaxItems<=maxItems &&
+	static_assert(MEDVolumeDialog::RowCount<=maxRows && MEDVolumeDialog::MaxItems<=maxItems &&
+	              MEDLibraryDialog::RowCount<=maxRows && MEDLibraryDialog::MaxItems<=maxItems &&
 	              MEDBlockMenu::RowCount<=maxRows && MEDBlockMenu::MaxItems<=maxItems,"Native row storage is too small");
 	TagItem panelRows[maxRows+2],panelItems[maxItems+3];
 	int rowCount,itemCount;
@@ -71,6 +124,7 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 			return;
 		}
 		if (section==TrackerSection::Score) obj=score->gadget(item,PanelKey+item.id);
+		else if (section==TrackerSection::Volume) obj=volume->gadget(item,PanelKey+item.id);
 		else if (section==TrackerSection::Library) {
 			if (item.kind==List) obj=library.listView(item,PanelKey+item.id);
 			else if (item.kind==Label) obj=library.statusField();
@@ -398,8 +452,9 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 	}
 public:
 	void closePanel() { DoMethod(application,MUIM_Application_ReturnID,Cancel); }
-	bool hasRows() const { return section==TrackerSection::Block || section==TrackerSection::Library || section==TrackerSection::Score; }
+	bool hasRows() const { return section==TrackerSection::Block || section==TrackerSection::Volume || section==TrackerSection::Library || section==TrackerSection::Score; }
 	std::unique_ptr<StandardScore> score;
+	std::unique_ptr<StandardVolume> volume;
 	bool scoreActive() const { return dialog && section==TrackerSection::Score; }
 	StandardLibrary library;
 	bool libraryActive() const { return dialog && section==TrackerSection::Library; }
@@ -473,13 +528,16 @@ public:
 			break;
 		case TrackerSection::Score:
 		case TrackerSection::Library:
+		case TrackerSection::Volume:
 		case TrackerSection::Block:
-			title=section==TrackerSection::Score ? "Score" : section==TrackerSection::Library ? "SLIST" :
+			title=section==TrackerSection::Volume ? "Volume" :
+			      section==TrackerSection::Score ? "Score" : section==TrackerSection::Library ? "SLIST" :
 			      block.rangeMode ? "Range" : "Block";
 			rowCount=0;
 			panelRows[rowCount++]={MUIA_Group_Spacing,1};
 			if (section==TrackerSection::Library) MEDLibraryDialog::build(*this,true);
 			else if (section==TrackerSection::Score) { MEDScoreDialog::build(*this,smallLayout); score->update(); }
+			else if (section==TrackerSection::Volume) { MEDVolumeDialog::build(*this); volume->update(); }
 			else block.build(*this);
 			panelRows[rowCount]={TAG_DONE,0};
 			body=MUI_NewObjectA(MUIC_Group,panelRows);
@@ -556,6 +614,7 @@ public:
 		dialog=NULL;
 		instrumentPage.reset();
 		score.reset();
+		volume.reset();
 		SetAttrs(window,MUIA_Window_Sleep,FALSE,MUIA_Window_Activate,TRUE,TAG_DONE);
 		redraw=true;
 	}
@@ -570,6 +629,11 @@ public:
 			if (id==Cancel) { close(); return None; }
 			if (id<PanelKey+SelectName || id>PanelKey+SavePathsSystem) return None;
 			return library.handle(Action(id-PanelKey));
+		}
+		if (section==TrackerSection::Volume) {
+			if (id==Cancel) close();
+			else if (id>=PanelKey+VolumeTrack0 && id<=PanelKey+MasterUp10) volume->handle(Action(id-PanelKey));
+			return None;
 		}
 		if (section==TrackerSection::Block) {
 			if (id==Cancel) { close(); return None; }
@@ -590,7 +654,7 @@ public:
 				return None;
 			}
 			close();
-			return block.action==RangePage ? RangePage : ApplyBlockEdit;
+			return block.action==RangePage || block.action==VolumePage ? block.action : ApplyBlockEdit;
 		}
 		if (instrumentPage) {
 			if (id!=Done && id!=Cancel) return None;
