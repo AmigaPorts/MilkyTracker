@@ -4,11 +4,28 @@
 #include "XModule.h"
 #include "TrackerActions.h"
 #include "MEDWaveEditor.h"
+#include <cstring>
 
 // All ranges use the sample editor's exclusive upper bound. The v4
 // routines work on signed bytes. Keep the extra precision for 16-bit PCM.
 namespace MEDSampleTools {
 inline int clamp(int x,int low,int high) { return x<low ? low : x>high ? high : x; }
+
+// Hunk 32+$690 allocates a zeroed replacement and retains the common
+// prefix. Shrinking calls +$2334 with zero, even if the old loop fits.
+inline void resize(TXMSample &sample,mp_ubyte *output,unsigned count,bool retain,unsigned &start,unsigned &size)
+{
+	start=size=0;
+	const unsigned copied=retain && sample.sample ? (count<sample.samplen ? count : sample.samplen) : 0;
+	for (unsigned i=0;i<copied;++i) sample.setSampleValue(output,i,sample.getSampleValue(i));
+	const unsigned bytes=sample.type&16 ? 2 : 1;
+	std::memset(output+copied*bytes,0,(count-copied)*bytes);
+	if (copied && count>=sample.samplen && sample.loopstart<sample.samplen &&
+	    sample.looplen<=sample.samplen-sample.loopstart) {
+		start=sample.loopstart;
+		size=sample.looplen;
+	}
+}
 
 // SMPED stores PITCH and DEST as Paula periods. Hunk 32+$1416
 // scales the whole buffer, even when only a range is selected.

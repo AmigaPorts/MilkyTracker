@@ -545,7 +545,7 @@ static bool checkMEDSampleDialog()
 	if (!layout.valid || layout.rows!=MEDSampleDialog::RowCount) return false;
 	for (int i=0;i<ActionCount;++i)
 		if (layout.seen[i]!=MEDSampleDialog::includes(i)) return false;
-	for (auto key:{PCMStart,PCMEnd,PCMRangeAll,PCMPlayRange,PCMUndo,PCMRedo,PCMFilter,PCMVolume,PCMNoise,
+	for (auto key:{PCMLength,PCMResize,PCMStart,PCMEnd,PCMRangeAll,PCMPlayRange,PCMUndo,PCMRedo,PCMFilter,PCMVolume,PCMNoise,
 	               PCMChangeRate,PCMOctaveUp,PCMOctaveDown,PCMLoop,PCMLoopRange,PCMFromLoop})
 		if (!layout.seen[key]) return false;
 	return true;

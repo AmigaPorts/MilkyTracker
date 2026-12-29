@@ -195,10 +195,16 @@ class StandardSampleTools final : private TrackerUIUpdates
 {
 	MEDSampleToolEditor model;
 	Object *controls[PCMFromLoop-PCMLength+1]={};
-	Object *&control(int id) { return controls[id-PCMLength]; }
+	Object *status=nullptr,*resizeButton=nullptr;
+	Object *&control(int id)
+	{
+		if (id==PCMStatus) return status;
+		if (id==PCMResize) return resizeButton;
+		return controls[id-PCMLength];
+	}
 	void setLabel(int id,const char *label) override
 	{
-		const ULONG attr=id==PCMLength ? MUIA_Text_Contents : MUIA_String_Contents;
+		const ULONG attr=id==PCMStatus ? MUIA_Text_Contents : MUIA_String_Contents;
 		SetAttrs(control(id),MUIA_NoNotify,TRUE,attr,(ULONG)label,TAG_DONE);
 	}
 	void select(int id,bool on) override { SetAttrs(control(id),MUIA_NoNotify,TRUE,MUIA_Selected,on,TAG_DONE); }
@@ -212,7 +218,7 @@ public:
 		Object *obj;
 		if (item.kind==U::Label)
 			obj=MUI_NewObject(MUIC_Text,MUIA_Font,(ULONG)font,MUIA_Text_Contents,(ULONG)item.text,
-			                  MUIA_FixWidth,item.id==PCMLength ? 268 : item.width,TAG_DONE);
+			                  MUIA_FixWidth,item.id==PCMStatus ? 268 : item.width,TAG_DONE);
 		else if (item.kind==U::Entry)
 			obj=MUI_NewObject(MUIC_String,StringFrame,MUIA_Font,(ULONG)font,MUIA_FixWidth,item.width,
 			                  MUIA_String_MaxLen,MEDSampleDialog::digits(item.id)+1,
@@ -227,11 +233,17 @@ public:
 		return obj;
 	}
 	void update() { model.update(*this); }
-	void handle(Action key)
+	void handle(Action key,Object *parent)
 	{
 		MEDSampleToolEditor::Fields fields;
-		for (int i=PCMStart;i<=PCMPhase;++i) fields[i]=(const char *)value(control(i),MUIA_String_Contents);
+		for (int i=PCMLength;i<=PCMPhase;++i) fields[i]=(const char *)value(control(i),MUIA_String_Contents);
 		model.handle(*this,key,fields);
+		char question[48];
+		if (model.resizeQuestion(question)) {
+			char title[]="Sample size",choices[]="_Retain|_Clear|Cancel";
+			const LONG answer=MUI_RequestA(application,parent,0,title,choices,question,NULL);
+			model.resolveResize(*this,answer==1 ? MEDRecorder::Retain : answer==2 ? MEDRecorder::Clear : MEDRecorder::Escape);
+		}
 	}
 };
 
@@ -437,8 +449,8 @@ public:
 class NativeSections : private TrackerUI, private TrackerUIEntries
 {
 	enum { Done=0x40000, Cancel, Synth, Load, Save, Routing, PanelKey=0x50000 };
-	static constexpr int maxRows=MEDScoreDialog::RowCount, maxItems=MEDScoreDialog::MaxItems;
-	static_assert(MEDSampleDialog::RowCount<=maxRows && MEDSampleDialog::MaxItems<=maxItems &&
+	static constexpr int maxRows=MEDSampleDialog::RowCount, maxItems=MEDScoreDialog::MaxItems;
+	static_assert(MEDScoreDialog::RowCount<=maxRows && MEDSampleDialog::MaxItems<=maxItems &&
 	              MEDFileDialog::RowCount<=maxRows && MEDFileDialog::MaxItems<=maxItems &&
 	              MEDPlayDialog::RowCount<=maxRows && MEDPlayDialog::MaxItems<=maxItems &&
 	              MEDMiscDialog::RowCount<=maxRows && MEDMiscDialog::MaxItems<=maxItems &&

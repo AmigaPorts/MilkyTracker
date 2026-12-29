@@ -44,6 +44,7 @@
 #include "MEDMappedCell.h"
 #include "MEDShortcuts.h"
 #include "PPUIMEDKeys.h"
+#include "PPUIControlPanel.h"
 #include "MEDNavigation.h"
 #include "PatternTools.h"
 #include "TrackerConfig.h"
@@ -997,53 +998,23 @@ bool Tracker::processMessageBoxShortcuts(PPEvent* event)
 			&& event->getID() != eKeyChar))
 		return false;
 
-	PPSimpleVector<PPControl>& controls = static_cast<PPContainer*>(ctrl)->getControls();
-
-	pp_int32 i;
-	// if dialog contains list (list can also be an edit field btw.)
-	// and something is being edited in that list we don't simulate
-	// yes/no/cancel button presses
-	for (i = 0; i < controls.size(); i++)
-	{
-		PPControl* ctrl = controls.get(i);
-		if (ctrl->isListBox() && static_cast<PPListBox*>(ctrl)->isEditing())
+	auto &dialog=*static_cast<PPContainer *>(ctrl);
+	auto &controls=dialog.getControls();
+	for (pp_int32 i=0;i<controls.size();++i) {
+		auto *item=controls.get(i);
+		if (item->isListBox() && static_cast<PPListBox*>(item)->isEditing())
 			return true;
 	}
 
-	// A confirmation can reopen its parent dialog synchronously. Consume
-	// the shortcut so Escape or Return cannot act on the new dialog too.
-	if (event->getID() == eKeyDown)
-	{
-		pp_uint16 keyCode = *((pp_uint16*)event->getDataPtr());
+	if (event->getID()!=eKeyDown) return false;
+	const auto key=*static_cast<const pp_uint16 *>(event->getDataPtr());
+	auto *button=PPUIControlPanel::messageButton(dialog,key);
+	if (!button) return false;
 
-		for (i = 0; i < controls.size(); i++)
-		{
-			PPControl* ctrl = controls.get(i);
-			switch (ctrl->getID())
-			{
-				case PP_MESSAGEBOX_BUTTON_YES:
-					if (keyCode == VK_RETURN)
-					{
-						event->cancel();
-						simulateMouseClickEvent(ctrl);
-						return true;
-					}
-					break;
-
-				case PP_MESSAGEBOX_BUTTON_CANCEL:
-				case PP_MESSAGEBOX_BUTTON_NO:
-					if (keyCode == VK_ESCAPE)
-					{
-						event->cancel();
-						simulateMouseClickEvent(ctrl);
-						return true;
-					}
-					break;
-			}
-		}
-	}
-
-	return false;
+	// Consume the key before a confirmation synchronously reopens its parent.
+	event->cancel();
+	simulateMouseClickEvent(button);
+	return true;
 }
 
 void Tracker::doASCIISTEP16( pp_uint8 character, bool chselect ){

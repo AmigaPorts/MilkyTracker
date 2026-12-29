@@ -1737,9 +1737,9 @@ void buildMEDSynthLayout(TrackerUI &ui)
 void MEDSampleDialog::build(TrackerUI &ui)
 {
 	using U=TrackerUI;
-	int x=8,y=19;
+	int x=8,y=30;
 	auto row=[&]() { ui.create({U::Panel,None,8,y,292,15,"",0}); };
-	auto end=[&]() { ui.endPanel(); y+=17; x=8; };
+	auto end=[&]() { ui.endPanel(); y+=16; x=8; };
 	auto key=[&](Action a,int w,const char *label) {
 		ui.create({U::Button,a,x,y,w,15,label,0});
 		x+=w+1;
@@ -1750,8 +1750,13 @@ void MEDSampleDialog::build(TrackerUI &ui)
 		ui.create({U::Entry,a,x,y,w,15,"",0});
 		x+=w+3;
 	};
+	ui.create({U::Panel,None,8,17,292,12,"",0});
+	ui.create({U::Label,PCMStatus,8,17,292,12,"",0});
+	ui.endPanel();
 	row();
-	ui.create({U::Label,PCMLength,x,y,292,15,"",0});
+	field(PCMLength,68,"Size",44);
+	key(PCMResize,74,"Resize");
+	key(PCMPlayRange,102,"Play range");
 	end();
 	row();
 	field(PCMStart,68,"Start",44);
@@ -1759,10 +1764,9 @@ void MEDSampleDialog::build(TrackerUI &ui)
 	key(PCMRangeAll,74,"All");
 	end();
 	row();
-	key(PCMPlayRange,107,"Play range");
-	key(PCMUndo,61,"Undo");
-	key(PCMRedo,61,"Redo");
-	key(PCMReverse,60,"Reverse");
+	key(PCMUndo,96,"Undo");
+	key(PCMRedo,96,"Redo");
+	key(PCMReverse,98,"Reverse");
 	end();
 	row();
 	key(PCMCut,42,"Cut");

@@ -4173,6 +4173,37 @@ static void testMEDNoiseAndTransfer()
 	CHECK(wide[0]==-16384 && wide[1]>=-16384 && wide[1]<16384 && wide[3]==-1);
 }
 
+static void testMEDResize()
+{
+	for (int bits:{8,16}) {
+		mp_sword output[16]={};
+		auto *source=TXMSample::allocPaddedMem(12*(bits/8));
+		TXMSample s={};
+		s.sample=reinterpret_cast<mp_sbyte *>(source);
+		s.samplen=12;
+		s.type=bits==16 ? 17 : 1;
+		s.loopstart=2;
+		s.looplen=4;
+		for (unsigned i=0;i<12;++i) s.setSampleValue(source,i,int(i)*(bits==16 ? 700 : 7)-32);
+		s.postProcessSamples();
+		auto *bytes=reinterpret_cast<mp_ubyte *>(output);
+		for (unsigned count:{2u,7u,12u,15u}) for (bool retain:{false,true}) {
+			std::memset(output,0x55,sizeof(output));
+			unsigned start=99,size=99;
+			MEDSampleTools::resize(s,bytes,count,retain,start,size);
+			// Hunk 32+$6d4 clears the loop on *every* shrink, including 12 to 7.
+			CHECK(start==(retain && count>=12 ? 2u : 0u));
+			CHECK(size==(retain && count>=12 ? 4u : 0u));
+			for (unsigned i=0;i<count;++i) {
+				const int actual=bits==16 ? output[i] : reinterpret_cast<mp_sbyte *>(bytes)[i];
+				CHECK(actual==(retain && i<12 ? int(i)*(bits==16 ? 700 : 7)-32 : 0));
+			}
+			CHECK(bytes[count*(bits/8)]==0x55);
+		}
+		TXMSample::freePaddedMem(source);
+	}
+}
+
 static void testMEDSampleTools()
 {
 	using namespace MEDSampleTools;
@@ -4227,6 +4258,7 @@ int main(int argc, char **argv)
 	testMEDTiming();
 	testMMDC();
 	testMEDNativeEditor();
+	testMEDResize();
 	testMEDSampleTools();
 	testMEDNoiseAndTransfer();
 	testMEDRecorder();

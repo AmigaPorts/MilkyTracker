@@ -158,7 +158,39 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 		parentScreen->paintControl(getMessageBoxContainer());
 		return 1;
 	}
-	pp_int32 ActionCancel(PPObject *) override { return transpose ? resumeTranspose(false) : 0; }
+	struct ResizeDialog : PPDialogBase {
+		BlockDialog &owner;
+		ResizeDialog(BlockDialog &owner,const char *question):owner(owner)
+		{
+			initDialog(owner.parentScreen,&owner,MESSAGEBOX_MEDBLOCK,question,290,54,26,"Retain","Clear","Cancel");
+		}
+		pp_int32 handleEvent(PPObject *sender,PPEvent *event) override
+		{
+			if (event->getID()!=eKeyDown) return PPDialogBase::handleEvent(sender,event);
+			const int key=*static_cast<const pp_uint16 *>(event->getDataPtr());
+			event->cancel();
+			if (key=='R') return owner.resumeResize(MEDRecorder::Retain);
+			if (key=='C') return owner.resumeResize(MEDRecorder::Clear);
+			if (key==VK_ESCAPE) return owner.resumeResize(MEDRecorder::Escape);
+			return 0;
+		}
+	};
+	pp_int32 resumeResize(MEDRecorder::Event choice)
+	{
+		confirmation->show(false);
+		if (tracker.moduleEditor==&doc) {
+			sample->resolveResize(*this,choice);
+			tracker.updateWindowTitle();
+			show();
+		}
+		return 1;
+	}
+	pp_int32 ActionCancel(PPObject *) override
+	{
+		if (sample) return resumeResize(MEDRecorder::Escape);
+		return transpose ? resumeTranspose(false) : 0;
+	}
+	pp_int32 ActionNo(PPObject *) override { return sample ? resumeResize(MEDRecorder::Clear) : 0; }
 	void apply(bool approved)
 	{
 		if (tracker.moduleEditor!=&doc) return;
@@ -182,6 +214,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	}
 	pp_int32 ActionOkay(PPObject *) override
 	{
+		if (sample) return resumeResize(MEDRecorder::Retain);
 		if (transpose) return resumeTranspose(true);
 		apply(true);
 		return 0;
@@ -198,8 +231,15 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 		if (sample) {
 			if (MEDSampleEditor::editsSample(key)) tracker.ensureSongStopped(true,false);
 			MEDSampleToolEditor::Fields fields;
-			for (int i=PCMStart;i<=PCMPhase;++i) fields[i]=static_cast<PPListBox *>(find(i))->getItem(0);
+			for (int i=PCMLength;i<=PCMPhase;++i) fields[i]=static_cast<PPListBox *>(find(i))->getItem(0);
 			sample->handle(*this,key,fields);
+			char question[48];
+			if (sample->resizeQuestion(question)) {
+				show(false);
+				confirmation.reset(new ResizeDialog(*this,question));
+				confirmation->show();
+				return;
+			}
 			tracker.updateWindowTitle();
 			parentScreen->paintControl(getMessageBoxContainer());
 		} else if (files) {

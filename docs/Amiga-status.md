@@ -144,10 +144,13 @@ into the next repeat.
 **Pattern → Files → SMPED** opens the standard sample tools in PPUI and
 native MUI. Numeric range editing, audition, clipboard operations, loops,
 effects, conversion and undo use the same commands as the OctaMED page.
-The standard dialog skips waveform generation. Drawing, buffer sizing,
-recording and transfer to the live synth still use the OctaMED page.
+The standard dialog skips waveform generation. Its Size field shares
+the v4 buffer rules with the OctaMED page. Retain pads growth with
+silence and removes loops on shrink. In PPUI three-button dialogs,
+Escape now selects Cancel even if the second button appears first.
+Drawing, recording and transfer to the live synth still use the OctaMED page.
 Linux PPUI at 320×240 and 640×480 and native MUI at 320×240 produced
-byte-identical WAV files after range, loop, reverse and octave edits.
+byte-identical WAV files after range, loop, reverse, octave and resize edits.
 
 Linux PPUI tests covered dragging in reverse, zoom, clipboard edits, loop
 positions, preserving a hybrid program through undo and returning from

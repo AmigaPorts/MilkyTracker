@@ -14,6 +14,7 @@
 #include "TrackerSettingsDatabase.h"
 #include "XMFile.h"
 #include "Button.h"
+#include "Container.h"
 #include "StaticText.h"
 #include "Slider.h"
 #include <cstdio>
@@ -95,6 +96,22 @@ int main()
 	Display display;
 	Commands commands;
 	PPScreen screen(&display,&commands);
+	{
+		// In the resize requester the second button clears the sample.
+		PPContainer dialog(1,&screen,&commands,PPPoint(0,0),PPSize(240,60));
+		auto add=[&](int id,int x) {
+			auto *button=new PPButton(id,&screen,&commands,PPPoint(x,20),PPSize(60,11));
+			dialog.addControl(button);
+			return button;
+		};
+		auto *retain=add(PP_MESSAGEBOX_BUTTON_YES,10);
+		auto *clear=add(PP_MESSAGEBOX_BUTTON_NO,80);
+		CHECK(PPUIControlPanel::messageButton(dialog,VK_ESCAPE)==clear);
+		auto *cancel=add(PP_MESSAGEBOX_BUTTON_CANCEL,150);
+		CHECK(PPUIControlPanel::messageButton(dialog,VK_ESCAPE)==cancel);
+		CHECK(PPUIControlPanel::messageButton(dialog,VK_RETURN)==retain);
+		CHECK(!PPUIControlPanel::messageButton(dialog,VK_TAB));
+	}
 	PPUIControlPanel backend(&screen,&commands);
 	const std::string systemFace=PPFont::getCurrentFontFace(PPFont::FONT_SYSTEM);
 	buildMEDPlayLayout(backend);
@@ -830,7 +847,7 @@ int main()
 		struct SampleControls : TrackerUIUpdates {
 			bool enabled[ActionCount]={},seen[ActionCount]={},valid=true;
 			void setLabel(int id,const char *) override {
-				if (id!=PCMLength && !MEDSampleDialog::entry(id)) valid=false;
+				if (id!=PCMStatus && !MEDSampleDialog::entry(id)) valid=false;
 			}
 			void select(int id,bool) override { if (!MEDSampleDialog::includes(id)) valid=false; }
 			void setEnabled(int id,bool on) override { seen[id]=true; enabled[id]=on; }
@@ -860,6 +877,10 @@ int main()
 		v.length=0;
 		v.update(ui,true);
 		CHECK(!ui.enabled[PCMChangeRate] && !ui.enabled[PCMEcho] && !ui.enabled[PCMVolume]);
+		CHECK(ui.enabled[PCMLength] && ui.enabled[PCMResize]);
+		v.synth=true;
+		v.update(ui,true);
+		CHECK(!ui.enabled[PCMLength] && !ui.enabled[PCMResize]);
 	}
 	samples.update(wave);
 	CHECK(!strcmp(key(commands.base+PCMPickPitch)->getText(),"c-2"));

@@ -136,6 +136,7 @@ public:
 	MEDRecorder::Mode mode() const { return recorder.mode(); }
 	bool live() const { return recorder.live(); }
 	Action poll(unsigned now) { return recorder.poll(now); }
+	int pendingLength() const { return mode()==MEDRecorder::Resize ? recorder.length() : 0; }
 	bool pickingNote() const { return picking!=0; }
 	void pickNote(int note);
 	static bool editsSample(Action a);
@@ -156,11 +157,13 @@ class MEDSampleToolEditor {
 	PlayerController &player;
 public:
 	struct Fields {
-		const char *text[TrackerActions::PCMPhase-TrackerActions::PCMStart+1]={};
-		const char *&operator[](int id) { return text[id-TrackerActions::PCMStart]; }
+		const char *text[TrackerActions::PCMPhase-TrackerActions::PCMLength+1]={};
+		const char *&operator[](int id) { return text[id-TrackerActions::PCMLength]; }
 	};
 	MEDSampleToolEditor(ModuleEditor &doc,PlayerController &player):doc(doc),player(player) {}
 	void update(TrackerUIUpdates &ui,const char *error=nullptr);
 	void handle(TrackerUIUpdates &ui,Action key,Fields &fields);
+	bool resizeQuestion(char (&question)[48]) const;
+	void resolveResize(TrackerUIUpdates &ui,MEDRecorder::Event choice);
 };
 #endif

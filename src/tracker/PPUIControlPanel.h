@@ -23,6 +23,7 @@ protected:
 	PPContainer *panel;
 public:
 	PPUIControlPanel(PPScreen *screen,EventListenerInterface *listener,int idBase=0,const PPColor *panelColor=nullptr);
+	static PPControl *messageButton(PPContainer &dialog,int key);
 	void mount(PPContainer *parent) { host=parent; }
 	PPControl *find(int id) const;
 	void create(const Item &item) override;

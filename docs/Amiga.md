@@ -135,7 +135,10 @@ reverts the whole stroke.
 * **BUFF SIZE** sets the length in sample points, from 2 to 131,072.
   An empty slot gets a silent buffer. For existing audio press **C** to
   clear it, **R** to retain it or **Esc** to cancel. Retaining audio
-  trims the end or pads it with silence. You can undo either edit.
+  trims the end or pads it with silence. As in v4, shortening a sample
+  removes its loop even when both loop points would still fit. Retaining
+  the same size or growing the sample preserves the loop. Clearing the
+  buffer removes the loop. Undo restores the previous audio and loop.
 * **MONITOR** shows the incoming waveform without changing the sample
   or sending the input to the speakers. Click either mouse button to exit.
 * **RECORD** arms the input. Left-click to start at the beginning of the
@@ -753,6 +756,12 @@ For example, Start 4 and End 19 select 16 samples. **All** selects the
 whole sample. Press Return to apply numeric fields or click a command
 directly. The dialog checks the values before editing audio.
 
+* Enter **Size** in sample points (2–131,072), then press Return or
+  **Resize**. An empty slot gets a silent sample. For an existing sample,
+  choose **Retain** (R), **Clear** (C) or **Cancel** (Esc). Retain preserves
+  the beginning of the sample and pads any extra space with silence.
+  Shortening the sample clears the loop. Clear replaces all audio with
+  silence. Undo restores the previous sample and loop.
 * **Play range** auditions the selection at the current **Pitch** period.
   **Change rate** converts the whole sample using **Dest** divided by
   **Pitch**. Both periods accept 113–999.
@@ -764,8 +773,8 @@ directly. The dialog checks the values before editing audio.
   **Filt** and **Boost** use depth and phase. **Echo** uses delay in
   samples, **Dec** for the gain decrement and **N** for the repeat count.
 
-Use the OctaMED sample page for the waveform, freehand editing, capture,
-buffer sizing and copying a range into the synth work wave.
+Use the OctaMED sample page for the waveform, freehand editing, capture
+and copying a range into the synth work wave.
 
 The standard layout opens the usual file picker for each operation. The
 OctaMED layout keeps the browser on the FILES page. Ctrl-O and the regular

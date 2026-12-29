@@ -43,7 +43,9 @@ void MEDSampleView::update(TrackerUIUpdates &ui,bool tools) const
 		char status[48];
 		if (loop) std::snprintf(status,sizeof(status),"Len %d  Loop %d..%d",length,loopStart,loopEnd-1);
 		else std::snprintf(status,sizeof(status),"Length %d  Loop off",length);
-		ui.setLabel(PCMLength,synth ? "Use SYNTH for a pure synth wave" : !length ? "Select a non-empty sample" : status);
+		ui.setLabel(PCMStatus,synth ? "Use SYNTH for a pure synth wave" : !length ? "Set size to create a sample" : status);
+		field(PCMLength,length);
+		ui.setEnabled(PCMResize,!synth);
 	} else if (synth) ui.setLabel(PCMLength,"SYNTH");
 	else field(PCMLength,length);
 	field(PCMStart,start);

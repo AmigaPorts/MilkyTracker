@@ -497,7 +497,7 @@ void openSampleTools(ModuleEditor &module,Preferences &prefs,PlayerController &p
 }
 void applySampleTools(Action action)
 {
-	if (sections.sampleTools) sections.sampleTools->handle(action);
+	if (sections.sampleTools) sections.sampleTools->handle(action,sections.nativeWindow());
 }
 void openFiles(ModuleEditor &module,Preferences &prefs,MEDFileDialog &files,ClassicOptions &options)
 {

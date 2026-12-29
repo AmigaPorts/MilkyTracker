@@ -1,4 +1,5 @@
 #include "PPUIControlPanel.h"
+#include "VirtualKeys.h"
 #include "PPUIClassicControls.h"
 #include "Screen.h"
 #include "Container.h"
@@ -14,6 +15,21 @@
 PPUIControlPanel::PPUIControlPanel(PPScreen *s,EventListenerInterface *events,int base,const PPColor *color)
 	:listener(events),root(nullptr),idBase(base),panelColor(color),screen(s),panel(nullptr)
 {
+}
+
+PPControl *PPUIControlPanel::messageButton(PPContainer &dialog,int key)
+{
+	// A three-button dialog can assign a destructive action to No.
+	// Only use it for Escape when there is no explicit Cancel.
+	auto &items=dialog.getControls();
+	PPControl *fallback=nullptr;
+	for (pp_int32 i=0;i<items.size();++i) {
+		auto *item=items.get(i);
+		if (key==VK_RETURN && item->getID()==PP_MESSAGEBOX_BUTTON_YES) return item;
+		if (key==VK_ESCAPE && item->getID()==PP_MESSAGEBOX_BUTTON_CANCEL) return item;
+		if (key==VK_ESCAPE && item->getID()==PP_MESSAGEBOX_BUTTON_NO) fallback=item;
+	}
+	return fallback;
 }
 
 void PPUIControlPanel::create(const Item &item)

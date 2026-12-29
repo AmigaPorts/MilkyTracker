@@ -6,6 +6,7 @@
 #include "PlayerController.h"
 #include "PlayerSTD.h"
 #include <memory>
+#include <cstdio>
 #include <cstring>
 #if defined(__AMIGA__) && defined(__mc68000__)
 #include <proto/graphics.h>
@@ -134,7 +135,7 @@ void MEDSampleEditor::pickNote(int note)
 bool MEDSampleEditor::editsSample(Action a)
 {
 	return a==PCMUndo || a==PCMRedo ||
-	       a==PCMLength || a==PCMBlank || a==PCMRetain || a==PCMFinish ||
+	       a==PCMLength || a==PCMResize || a==PCMBlank || a==PCMRetain || a==PCMFinish ||
 	       (a>=PCMChangeRate && a<=PCMLoopRange && a!=PCMCopy && a!=PCMLoopStart && a!=PCMLoopEnd);
 }
 
@@ -207,16 +208,8 @@ const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,
 		std::unique_ptr<SampleEditor::WorkSample> output(e.createWorkSample(count,bits,0));
 		if (!output) return "Not enough memory to resize this sample.";
 		auto *data=static_cast<mp_ubyte *>(output->getBuffer());
-		std::memset(data,0,count*(bits/8));
-		unsigned start=0,size=0;
-		if (a==PCMRetain) {
-			for (int i=0;i<std::min(length,count);++i)
-				base->setSampleValue(data,i,base->getSampleValue(i));
-			if (base->loopstart<unsigned(count) && base->looplen<=unsigned(count)-base->loopstart) {
-				start=base->loopstart;
-				size=base->looplen;
-			}
-		}
+		unsigned start,size;
+		MEDSampleTools::resize(*base,data,count,a==PCMRetain,start,size);
 		e.replacePCM(*output,start,size);
 		if (program) program->identity=base->sample;
 		offset=0;
@@ -395,12 +388,32 @@ void MEDSampleToolEditor::update(TrackerUIUpdates &ui,const char *error)
 {
 	editor.refresh(doc,view,false);
 	view.update(ui,true);
-	if (error) ui.setLabel(PCMLength,error);
+	if (error || view.notice) ui.setLabel(PCMStatus,error ? error : view.notice);
+}
+
+bool MEDSampleToolEditor::resizeQuestion(char (&question)[48]) const
+{
+	if (!editor.pendingLength()) return false;
+	std::snprintf(question,sizeof(question),"Resize %d to %d samples?",view.length,editor.pendingLength());
+	return true;
+}
+
+void MEDSampleToolEditor::resolveResize(TrackerUIUpdates &ui,MEDRecorder::Event choice)
+{
+	if (!editor.pendingLength()) return;
+	const auto action=MEDRecorder::control(editor.mode(),choice);
+	update(ui,editor.command(doc,player,nullptr,action,0));
 }
 
 void MEDSampleToolEditor::handle(TrackerUIUpdates &ui,Action key,Fields &fields)
 {
-	if (!MEDSampleDialog::includes(key)) return;
+	if (!MEDSampleDialog::includes(key) || editor.pendingLength()) return;
+	if (key==PCMLength || key==PCMResize) {
+		int size;
+		if (!editor.number(fields[PCMLength],size)) return update(ui,"Enter a numeric size");
+		update(ui,editor.command(doc,player,nullptr,PCMLength,size));
+		return;
+	}
 	if (view.length) {
 		// Validate the full set before changing the inclusive range or audio.
 		const int previous[]={view.start,view.end,view.gain,view.gainEnd,view.delay,view.decay,
