@@ -13,6 +13,7 @@
 #include "ModuleEditor.h"
 #include "MEDInstrumentFields.h"
 #include "MEDVolumeEditor.h"
+#include "MEDPlayCommands.h"
 #include "MEDPageState.h"
 #include "MEDScoreEditor.h"
 #include "MEDSongList.h"
@@ -487,6 +488,12 @@ void openEdit(ModuleEditor &module,Preferences &prefs,const EditView &view)
 	sections.open(TrackerSection::MEDEdit,module,prefs,nullptr);
 }
 bool editActive() { return sections.active() && sections.keyEditor!=nullptr; }
+void openPlay(ModuleEditor &module,Preferences &prefs,PlayerController &player)
+{
+	if (sections.active()) return;
+	sections.play.reset(new StandardPlay(module,player));
+	sections.open(TrackerSection::MEDPlay,module,prefs,nullptr);
+}
 void openMisc(ModuleEditor &module,Preferences &prefs,ClassicOptions &options)
 {
 	if (sections.active()) return;
@@ -948,6 +955,7 @@ void draw(const View &view)
 		SetAttrs(window,MUIA_Window_DisableKeys,disabled,TAG_DONE);
 	}
 	activeView=&view;
+	if (sections.active() && sections.play) sections.play->update();
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) paintClassic(view,redraw);
 #endif

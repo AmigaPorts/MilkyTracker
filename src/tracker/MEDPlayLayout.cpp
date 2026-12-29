@@ -2,6 +2,7 @@
 #include "TrackerUI.h"
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 using namespace TrackerActions;
 
@@ -78,8 +79,58 @@ Action MEDPlayOptions::resolve(Action action,int &input,const MEDPlayView &view)
 	return action;
 }
 
-void updateMEDPlayLayout(TrackerUIUpdates &ui,const MEDPlayOptions &options,
-                         const MEDPlayView &v,const MEDPlayView *old)
+void MEDPlayDialog::build(TrackerUI &ui)
+{
+	using U=TrackerUI;
+	static const U::Range rate={1,240,125},length={1,32,6};
+	int y=19;
+	auto row=[&]() { ui.create({U::Panel,None,8,y,292,16,"",0}); };
+	auto end=[&]() { ui.endPanel(); y+=18; };
+	auto key=[&](Action a,int x,int w,const char *label) { ui.create({U::Button,a,x,y,w,16,label,0}); };
+	row();
+	ui.create({U::Label,TempoPanel,8,y,292,16,"",0});
+	end();
+	for (int i=0;i<2;++i) {
+		row();
+		if (i) ui.create({U::Label,None,8,y,52,16,"Length",0});
+		else key(ToggleTempoMode,8,52,"BPM");
+		key(i?FewerTicks:Slower,61,24,"-");
+		ui.create({U::Slider,i?SetTicks:SetBPM,86,y,149,16,i?"Length":"Tempo",0,i?&length:&rate});
+		key(i?MoreTicks:Faster,236,24,"+");
+		ui.create({U::Label,i?LengthValue:TempoValue,262,y,38,16,"",0});
+		end();
+	}
+	row();
+	ui.create({U::Label,None,8,y,74,16,"CH.MODE",0});
+	static const char *const modes[]={"4","5","6","7","8"};
+	for (int i=0;i<5;++i) key(Action(Channels4+i),83+34*i,33,modes[i]);
+	key(SplitHQ,253,47,"HQ");
+	end();
+	row();
+	key(Hex,8,65,"HEX");
+	key(Decimal,74,65,"DEC");
+	key(SampleFilter,140,94,"Filter");
+	key(ToggleSTSlides,235,65,"STS");
+	end();
+	row();
+	key(Play,8,145,"Play song");
+	key(ContinueSong,154,146,"Cont. song");
+	end();
+	row();
+	key(PlayBlock,8,106,"Play block");
+	key(ContinueBlock,115,113,"Cont. block");
+	key(Stop,229,71,"Stop");
+	end();
+}
+
+Action MEDPlayDialog::command(Action key,bool shift)
+{
+	if (key>=Play && key<=ContinueBlock) return recordTransport(key,shift);
+	if (key==SampleFilter) return shift ? WriteFilter : SampleFilter;
+	return None;
+}
+
+static void updatePlaySettings(TrackerUIUpdates &ui,const MEDPlayView &v,const MEDPlayView *old)
 {
 	if (!old || v.playing!=old->playing || v.patternPlay!=old->patternPlay) {
 		ui.select(Play,v.playing && !v.patternPlay);
@@ -92,15 +143,6 @@ void updateMEDPlayLayout(TrackerUIUpdates &ui,const MEDPlayOptions &options,
 		ui.select(Decimal,v.decimal);
 	}
 	char buf[16];
-	if (!old || v.orderCount!=old->orderCount || v.order!=old->order ||
-	    std::memcmp(v.orders,old->orders,sizeof(v.orders))) {
-		for (int i=0;i<5;++i) {
-			const int pos=v.order+i-2;
-			buf[0]=0;
-			if (pos>=0 && pos<v.orderCount) std::snprintf(buf,sizeof(buf),"%02d",v.orders[pos]);
-			ui.setButtonText(OrderAbove2+i,buf);
-		}
-	}
 	if (!old || v.spd!=old->spd) ui.setButtonText(ToggleTempoMode,v.spd?"SPD":"BPM");
 	if (!old || v.bpm!=old->bpm) {
 		std::snprintf(buf,sizeof(buf),"%03d",v.bpm);
@@ -115,6 +157,33 @@ void updateMEDPlayLayout(TrackerUIUpdates &ui,const MEDPlayOptions &options,
 	if (!old || v.soundMode!=old->soundMode)
 		for (int i=0;i<5;++i) ui.select(Channels4+i,i+4==v.soundMode);
 	if (!old || v.splitHQ!=old->splitHQ) ui.select(SplitHQ,v.splitHQ);
+}
+
+void MEDPlayDialog::update(TrackerUIUpdates &ui,const MEDPlayView &v,bool beatMode,bool external,bool invalid)
+{
+	updatePlaySettings(ui,v,nullptr);
+	ui.setLabel(TempoPanel,invalid ? "SPD requires a rate of 1 to 240" :
+	            external ? "External BPM / ticks per line" :
+	            v.spd ? "MED speed / ticks per line (hex)" :
+	            beatMode ? "MED BPM / lines per beat" : "BPM / ticks per line");
+	for (auto key:{ToggleTempoMode,Slower,SetBPM,Faster}) ui.setEnabled(key,!external);
+	for (int i=Channels4;i<=SplitHQ;++i) ui.setEnabled(i,!v.playing);
+}
+
+void updateMEDPlayLayout(TrackerUIUpdates &ui,const MEDPlayOptions &options,
+                         const MEDPlayView &v,const MEDPlayView *old)
+{
+	updatePlaySettings(ui,v,old);
+	char buf[16];
+	if (!old || v.orderCount!=old->orderCount || v.order!=old->order ||
+	    std::memcmp(v.orders,old->orders,sizeof(v.orders))) {
+		for (int i=0;i<5;++i) {
+			const int pos=v.order+i-2;
+			buf[0]=0;
+			if (pos>=0 && pos<v.orderCount) std::snprintf(buf,sizeof(buf),"%02d",v.orders[pos]);
+			ui.setButtonText(OrderAbove2+i,buf);
+		}
+	}
 	if (!old)
 		for (int i=0;i<4;++i) ui.select(History+i,options.effects[i]);
 }

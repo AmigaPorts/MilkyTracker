@@ -363,12 +363,13 @@ void MEDBlockMenu::build(TrackerUI &ui)
 	key(DeleteBlock,154,146,"Delete block");
 	end();
 	row();
-	key(EditPage,8,47,"Edit");
-	key(FocusInstrumentName,56,50,"Instr");
-	key(MiscPage,107,46,"Misc");
-	key(VolumePage,154,42,"Vol");
-	key(TransposePage,197,50,"Trans");
-	key(RangePage,248,52,"Range");
+	key(PlayPage,8,38,"Play");
+	key(EditPage,47,38,"Edit");
+	key(FocusInstrumentName,86,46,"Instr");
+	key(MiscPage,133,38,"Misc");
+	key(VolumePage,172,32,"Vol");
+	key(TransposePage,205,47,"Trans");
+	key(RangePage,253,47,"Range");
 	end();
 }
 

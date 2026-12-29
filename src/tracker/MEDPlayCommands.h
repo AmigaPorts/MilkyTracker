@@ -128,4 +128,47 @@ inline bool applyMEDPlayAction(ModuleEditor &doc,PlayerController *player,const 
 	}
 }
 
+// Standard editors use MED units in this dialog only. Their main toolbar
+// continues to show the replayer tempo and ticks per row.
+class MEDPlayEditor {
+	ModuleEditor &doc;
+	PlayerController &player;
+	MEDPlayView view={};
+	bool external=false;
+
+	// Commands may change the document even when the displayed rate stays
+	// constant. During playback only the clock and transport need polling.
+	bool refresh(TrackerUIUpdates &ui,bool force,bool invalid)
+	{
+		mp_sint32 bpm,ticks;
+		player.getSpeed(bpm,ticks);
+		const unsigned clock=player.externalBPM();
+		const auto &module=*doc.getModule();
+		const int oldRate=view.bpm,oldLength=view.ticks;
+		const bool playing=player.isPlaying(),pattern=player.isPlayingPattern(),filter=player.getAmigaFilter();
+		readMEDTempo(view,module,bpm,ticks,true,clock);
+		if (!force && view.bpm==oldRate && view.ticks==oldLength && external==(clock!=0) &&
+		    view.playing==playing && view.patternPlay==pattern && view.filter==filter) return false;
+		external=clock!=0;
+		view.playing=playing;
+		view.patternPlay=pattern;
+		view.filter=filter;
+		view.stSlides=!module.header.med.slideFirstTick;
+		view.decimal=module.header.med.decimalVolume;
+		MEDPlayDialog::update(ui,view,module.header.medRowsPerBeat!=0,external,invalid);
+		return true;
+	}
+public:
+	MEDPlayEditor(ModuleEditor &module,PlayerController &controller):doc(module),player(controller) {}
+	bool update(TrackerUIUpdates &ui) { return refresh(ui,false,false); }
+	TrackerActions::Action handle(TrackerUIUpdates &ui,TrackerActions::Action key,int value,bool shift)
+	{
+		const auto action=MEDPlayDialog::command(key,shift);
+		if (action!=TrackerActions::None) return action;
+		const bool valid=applyMEDPlayAction(doc,&player,view,key,value,true);
+		refresh(ui,true,!valid);
+		return TrackerActions::None;
+	}
+};
+
 #endif

@@ -1009,6 +1009,12 @@ void PlayerController::getSpeed(mp_sint32& BPM, mp_sint32& speed)
 	}
 }
 
+static bool usesMEDTiming(const XModule *module)
+{
+	return module && ((module->header.flags & XModule::MODULE_MEDTIMING) ||
+	                   module->header.medSPD() || module->header.medRowsPerBeat);
+}
+
 void PlayerController::setSpeed(mp_sint32 BPM, mp_sint32 speed, bool adjustModuleHeader/* = true*/)
 {
 	if (!player)
@@ -1016,8 +1022,7 @@ void PlayerController::setSpeed(mp_sint32 BPM, mp_sint32 speed, bool adjustModul
 
 	// MED beat lengths can put the effective tempo outside FT2's range.
 	// Keep it intact when selecting a tab or readjusting playback speed.
-	const bool med = module && ((module->header.flags & XModule::MODULE_MEDTIMING) ||
-		module->header.medSPD() || module->header.medRowsPerBeat);
+	const bool med = usesMEDTiming(module);
 	const int minBPM = med ? 1 : 32;
 	const int maxBPM = med ? XModule::MED_MAX_BPM : 255;
 	const int maxSpeed = med ? 32 : 31;
@@ -1046,7 +1051,10 @@ void PlayerController::readjustSpeed(bool adjustModuleHeader/* = true*/)
 {
 	mp_sint32 speed, bpm;
 	getSpeed(bpm, speed);
-	setSpeed(bpm, speed, adjustModuleHeader);
+	// A MED effect can change the live tick rate independently of the
+	// initial speed word and beat grouping. Transport resets must keep
+	// those in sync. Explicit editor changes call setSpeed directly.
+	setSpeed(bpm, speed, adjustModuleHeader && !usesMEDTiming(module));
 }
 
 void PlayerController::playSample(const TXMSample& smp, mp_sint32 currentSamplePlayNote, mp_sint32 rangeStart/* = -1*/, mp_sint32 rangeEnd/* = -1*/, mp_uint32 paulaPeriod)

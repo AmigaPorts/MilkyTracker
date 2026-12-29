@@ -737,6 +737,26 @@ before cutting or pasting.
 | Amiga-T, Shift-Amiga-T | Create a tone slide or pitch slide in edit mode |
 | Shift-Amiga-O | Create a volume slide in edit mode. Native MUI also accepts Amiga-O. Desktop Ctrl-O or Command-O still opens files |
 
+Ctrl-F2 opens **PLAY** in either layout with OctaMED shortcuts. In the
+standard layout choose **Pattern → Play**, or **Song → Patn. → Play**
+at 320×240. The dialog shows the units for the current song.
+
+- **SPD** shows the MED speed number. Length shows ticks per line in hex
+  in this mode. **BPM** on a MED song uses lines per beat.
+  Switching modes keeps the tempo word and remembers the beat grouping.
+- The regular tracker toolbar still shows the effective replayer tempo.
+  The dialog follows tempo changes during playback. When a MIDI or Link
+  input supplies the tempo, the rate and mode controls are disabled.
+- Stop playback to change **CH.MODE** or **HQ**. The channel buttons
+  set the sound mode independently of the block width. HQ is a session
+  setting for the split Paula mixer.
+- **Play song** and **Play block** start at the beginning. Hold Shift
+  to record. **Cont. song** and **Cont. block** start at the cursor.
+  Transport and filter buttons return to the editor.
+
+Ctrl-F3 opens **INSTR** or the standard instrument fields. Ctrl-F6
+opens **MISC** in either layout. Use **Config** for application settings.
+
 Ctrl-F4 opens **BLOCK** in either layout. In the standard layout you can
 also click **Pattern** or **Patn.** with any shortcut scheme. On the
 320×240 editor, select **Song** first.

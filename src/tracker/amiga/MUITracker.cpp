@@ -681,6 +681,11 @@ class Session : private MEDPageState
 			openEdit(doc,prefs,editView());
 			return;
 		}
+		if (!isClassic() && action==PlayPage) {
+			estimate=-1;
+			openPlay(doc,prefs,*player);
+			return;
+		}
 		if (!isClassic() && action==MiscPage) {
 			openMisc(doc,prefs,options);
 			return;

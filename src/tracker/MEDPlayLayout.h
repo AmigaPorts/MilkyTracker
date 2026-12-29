@@ -98,7 +98,7 @@ struct MEDBlockMenu {
 	static bool opensDialog(Action key)
 	{
 		using namespace TrackerActions;
-		return key==EditPage || key==FocusInstrumentName || key==MiscPage || key==RangePage ||
+		return key==PlayPage || key==EditPage || key==FocusInstrumentName || key==MiscPage || key==RangePage ||
 		       key==VolumePage || key==TransposePage;
 	}
 	static int fieldDigits(int id) { return id==TrackerActions::BlockRowsValue ? 4 : id==TrackerActions::EchoDistance ? 3 : 2; }
@@ -165,6 +165,14 @@ struct MEDPlayView {
 	unsigned char orders[256];
 	int order,orderCount,soundMode,bpm,ticks;
 	bool filter,stSlides,splitHQ,spd,playing,patternPlay,decimal;
+};
+
+struct MEDPlayDialog {
+	enum { Width=308, Height=178, RowCount=7, MaxItems=7 };
+	static void build(TrackerUI &ui);
+	static void update(TrackerUIUpdates &ui,const MEDPlayView &view,bool beatMode,bool external,bool invalid);
+	static bool arrow(int id) { return id>=TrackerActions::Slower && id<=TrackerActions::MoreTicks; }
+	static TrackerActions::Action command(TrackerActions::Action key,bool shift);
 };
 
 struct MEDStatusView : MEDPlayView {

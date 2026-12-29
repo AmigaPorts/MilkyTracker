@@ -2,6 +2,7 @@
 #include "ControlIDs.h"
 #include "MEDPageState.h"
 #include "MEDVolumeEditor.h"
+#include "MEDPlayCommands.h"
 #include "MEDPlayLayout.h"
 #include "GlobalColorConfig.h"
 #include "ModuleEditor.h"
@@ -34,6 +35,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	std::unique_ptr<PPDialogBase> confirmation;
 	std::unique_ptr<PPDialogBase> child;
 	std::unique_ptr<MEDVolumeEditor> volume;
+	std::unique_ptr<MEDPlayEditor> play;
 	struct Misc : MEDMiscDialog { PPColor swatches[8]; };
 	std::unique_ptr<Misc> misc;
 	bool transpose,editing;
@@ -91,8 +93,17 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 		color=PPColor(17*((rgb>>8)&15),17*((rgb>>4)&15),17*(rgb&15));
 		static_cast<PPButton *>(find(id))->setColor(color);
 	}
-	void setValue(int id,int level,int) override
+	void setValue(int id,int level,int maximum) override
 	{
+		if (id==SetBPM || id==SetTicks) {
+			auto *slider=static_cast<PPSlider *>(find(id));
+			if (slider->getMaxValue()!=maximum) {
+				slider->setMaxValue(maximum);
+				slider->setBarSize(65536/maximum);
+			}
+			slider->setCurrentValue(level);
+			return;
+		}
 		if (id==SetPlayTranspose || (id>=RedLevel && id<=BlueLevel)) {
 			static_cast<PPSlider *>(find(id))->setCurrentValue(level);
 			return;
@@ -178,7 +189,18 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	void choose(Action key)
 	{
 		if (tracker.moduleEditor!=&doc) return;
-		if (misc) {
+		if (play) {
+			const int level=key==SetBPM || key==SetTicks ? static_cast<PPSlider *>(find(key))->getCurrentValue() : 0;
+			const auto command=play->handle(*this,key,level,getKeyModifier()&KeyModifierSHIFT);
+			if (command!=None) {
+				show(false);
+				tracker.medAction(command);
+				return;
+			}
+			tracker.updateSpeed(false);
+			tracker.updateWindowTitle();
+			parentScreen->paintControl(getMessageBoxContainer());
+		} else if (misc) {
 			const int level=key>=RedLevel && key<=BlueLevel ? static_cast<PPSlider *>(find(key))->getCurrentValue() : 0;
 			const auto command=misc->handle(key,level,tracker.medOptions);
 			if (command!=None && command!=PaletteChanged) {
@@ -234,11 +256,15 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	}
 	pp_int32 handleEvent(PPObject *sender,PPEvent *event) override
 	{
-		if (event->getID()==eCommand || ((volume || transpose || editing || misc) && (event->getID()==eValueChanged || event->getID()==eCommandRepeat))) {
+		if (play && event->getID()==eTimer) {
+			if (play->update(*this)) parentScreen->paintControl(getMessageBoxContainer());
+			return 0;
+		}
+		if (event->getID()==eCommand || ((volume || transpose || editing || misc || play) && (event->getID()==eValueChanged || event->getID()==eCommandRepeat))) {
 			const int id=static_cast<PPControl *>(sender)->getID();
 			if (id>=MESSAGEBOX_CONTROL_USER1 && id<MESSAGEBOX_CONTROL_USER1+ActionCount) {
 				const auto action=Action(id-MESSAGEBOX_CONTROL_USER1);
-				if (event->getID()!=eCommandRepeat || MEDVolumeView::arrow(action)>=0 ||
+				if (event->getID()!=eCommandRepeat || MEDPlayDialog::arrow(action) || MEDVolumeView::arrow(action)>=0 ||
 				    action==PlayTransposeDown || action==PlayTransposeUp) choose(action);
 				return 0;
 			}
@@ -279,6 +305,13 @@ public:
 	BlockDialog(Tracker &t,Action page,bool entry):tracker(t),doc(*t.moduleEditor),
 		transpose(page==TransposePage),editing(page==EditPage),entryOnClose(entry)
 	{
+		if (page==PlayPage) {
+			play.reset(new MEDPlayEditor(doc,*t.playerController));
+			initDialog(t.screen,nullptr,MESSAGEBOX_MEDBLOCK,"Play",MEDPlayDialog::Width,MEDPlayDialog::Height,19,"Close");
+			MEDPlayDialog::build(*this);
+			play->update(*this);
+			return;
+		}
 		if (page==MiscPage) {
 			misc.reset(new Misc);
 			const auto &med=doc.getModule()->header.med;

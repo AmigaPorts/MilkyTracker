@@ -3904,6 +3904,9 @@ static void checkMEDShortcuts()
 	CHECK(lookup(0x23,128,true)==SampleFilter && lookup(0x23,65,true)==WriteFilter);
 	CHECK(lookup(0x45,0,false)==ToggleEntry);
 	CHECK(lookup(0xc5,0,true)==None);
+	CHECK(lookup(0x51,8,true)==PlayPage && lookup(0x51,8,false)==PlayPage);
+	CHECK(lookup(0x52,8,true)==InstrumentPage && lookup(0x52,8,false)==FocusInstrumentName);
+	CHECK(lookup(0x55,8,true)==MiscPage && lookup(0x55,8,false)==MiscPage);
 	CHECK(lookup(0x53,8,true)==BlockPage && lookup(0x53,8,false)==BlockPage);
 	CHECK(lookup(0x59,8,true)==RangePage && lookup(0x59,8,false)==RangePage);
 	CHECK(lookup(0x14,64,true)==RangeSlide1 && lookup(0x14,65,true)==RangeSlide2);

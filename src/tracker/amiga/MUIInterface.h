@@ -106,6 +106,7 @@ namespace MUIInterface
 	void openScore(ModuleEditor &module,Preferences &prefs,MEDPageState &state,bool entry);
 	void openEdit(ModuleEditor &module,Preferences &prefs,const EditView &view);
 	void openMisc(ModuleEditor &module,Preferences &prefs,ClassicOptions &options);
+	void openPlay(ModuleEditor &module,Preferences &prefs,PlayerController &player);
 	bool editActive();
 	void refreshEdit(const EditView &view);
 	void openTranspose(ModuleEditor &module,Preferences &prefs,MEDPageState &state);

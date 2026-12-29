@@ -1405,7 +1405,7 @@ bool Tracker::medAction(Action action,int value)
 		openInstrumentFields(action);
 		return true;
 	}
-	if ((action==BlockPage || action==EditPage || action==RangePage || action==VolumePage || action==TransposePage) && !medLayout) {
+	if (!medLayout && (action==BlockPage || MEDBlockMenu::opensDialog(action))) {
 		openBlockMenu(action);
 		return true;
 	}

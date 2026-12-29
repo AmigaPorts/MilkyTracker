@@ -273,7 +273,7 @@ struct DialogControls : TrackerUI {
 			right=item.x+item.width;
 		}
 		if (item.kind!=List && item.kind!=Button && item.kind!=Entry && item.kind!=Staff &&
-		    !(item.kind==Slider && (item.id==SetPlayTranspose || (item.id>=RedLevel && item.id<=BlueLevel)))) return;
+		    !(item.kind==Slider && (item.id==SetBPM || item.id==SetTicks || item.id==SetPlayTranspose || (item.id>=RedLevel && item.id<=BlueLevel)))) return;
 		// In the compact BLOCK dialog a field and its Set button share a command.
 		const int id=item.kind==Entry && blockEntries ? int(MEDBlockMenu::entryAction(item.id)) : item.id;
 		if (id<=None || id>=ActionCount) { valid=false; return; }
@@ -498,6 +498,47 @@ static bool checkMEDVolumeDialog()
 	return true;
 }
 
+static bool checkMEDPlayDialog()
+{
+	using namespace TrackerActions;
+	DialogControls<MEDPlayDialog> layout;
+	MEDPlayDialog::build(layout);
+	if (!layout.valid || layout.rows!=MEDPlayDialog::RowCount) return false;
+	for (auto key:{Play,Stop,ContinueSong,PlayBlock,ContinueBlock,SetBPM,SetTicks,Slower,Faster,
+	               FewerTicks,MoreTicks,ToggleTempoMode,Hex,Decimal,SampleFilter,ToggleSTSlides,SplitHQ})
+		if (!layout.seen[key]) return false;
+	for (int i=Channels4;i<=Channels8;++i) if (!layout.seen[i]) return false;
+	struct Updates : TrackerUIUpdates {
+		bool selected[ActionCount]={},disabled[ActionCount]={};
+		int length=0,maximum=0;
+		char rate[12]={},ticks[12]={};
+		void setLabel(int id,const char *label) override {
+			if (id==TempoValue) std::snprintf(rate,sizeof(rate),"%s",label);
+			if (id==LengthValue) std::snprintf(ticks,sizeof(ticks),"%s",label);
+		}
+		void select(int id,bool on) override { selected[id]=on; }
+		void setEnabled(int id,bool on) override { disabled[id]=!on; }
+		void setValue(int id,int n,int max) override {
+			if (id==SetTicks) length=n;
+			if (id==SetBPM) maximum=max;
+		}
+	} ui;
+	MEDPlayView v={};
+	v.bpm=33; v.spd=true; v.ticks=12; v.soundMode=6; v.splitHQ=true;
+	MEDPlayDialog::update(ui,v,false,false,false);
+	if (std::strcmp(ui.rate,"033") || std::strcmp(ui.ticks,"0C") || ui.length!=12 || ui.maximum!=240 ||
+	    !ui.selected[Channels6] || !ui.selected[SplitHQ] || ui.disabled[Channels6]) return false;
+	v.playing=v.patternPlay=true;
+	v.bpm=320; v.spd=false;
+	MEDPlayDialog::update(ui,v,true,false,false);
+	if (std::strcmp(ui.ticks,"12") || ui.maximum!=624 || !ui.selected[PlayBlock] || ui.selected[Play] ||
+	    !ui.disabled[Channels6] || !ui.disabled[SplitHQ] || ui.disabled[SetBPM]) return false;
+	MEDPlayDialog::update(ui,v,true,true,false);
+	return ui.disabled[SetBPM] && ui.disabled[ToggleTempoMode] && !ui.disabled[SetTicks] &&
+	       MEDPlayDialog::command(Play,true)==RecordSong && MEDPlayDialog::command(PlayBlock,true)==RecordBlock &&
+	       MEDPlayDialog::command(SampleFilter,true)==WriteFilter && MEDPlayDialog::command(Stop,false)==Stop;
+}
+
 static bool checkMEDBlockMenu()
 {
 	using namespace TrackerActions;
@@ -509,7 +550,7 @@ static bool checkMEDBlockMenu()
 	if (!classic.valid || !standard.valid || standard.rows!=MEDBlockMenu::RowCount ||
 	    !standard.seen[SetBlockRows] || !standard.seen[SetFactor] || !standard.seen[Mark16]) return false;
 	for (int i=0;i<ActionCount;++i) {
-		if ((classic.seen[i] || i==EditPage || i==FocusInstrumentName || i==MiscPage || i==RangePage || i==VolumePage || i==TransposePage)!=standard.seen[i]) return false;
+		if ((classic.seen[i] || i==PlayPage || i==EditPage || i==FocusInstrumentName || i==MiscPage || i==RangePage || i==VolumePage || i==TransposePage)!=standard.seen[i]) return false;
 		const bool accepted=!menu.choose(Action(i),"64","2");
 		if (accepted!=standard.seen[i]) return false;
 	}
@@ -711,6 +752,10 @@ int main()
 	}
 	if (!checkMEDVolumeDialog()) {
 		std::fprintf(stderr,"Invalid volume controls or missing VOL commands\n");
+		return 1;
+	}
+	if (!checkMEDPlayDialog()) {
+		std::fprintf(stderr,"Invalid standard PLAY controls\n");
 		return 1;
 	}
 	if (!checkMEDBlockMenu()) {
