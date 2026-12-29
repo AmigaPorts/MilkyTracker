@@ -737,6 +737,18 @@ before cutting or pasting.
 | Amiga-T, Shift-Amiga-T | Create a tone slide or pitch slide in edit mode |
 | Shift-Amiga-O | Create a volume slide in edit mode. Native MUI also accepts Amiga-O. Desktop Ctrl-O or Command-O still opens files |
 
+Ctrl-F1 opens **FILES** in either layout with OctaMED shortcuts. In the
+standard layout use **Pattern → Files**, or **Song → Patn. → Files** at
+320×240. Pick MED, XM, TMM or MOD before **Save song**. **MED info**
+controls whether MED exports include song information. **Save XI** writes
+the current instrument. Choose WAV or IFF before **Save sample**. The two
+format choices are independent and last until you quit. **Message** opens
+the MIDI message editor in builds with synth support.
+
+The standard layout opens the usual file picker for each operation. The
+OctaMED layout keeps the browser on the FILES page. Ctrl-O and the regular
+Save buttons keep their existing behaviour.
+
 Ctrl-F2 opens **PLAY** in either layout with OctaMED shortcuts. In the
 standard layout choose **Pattern → Play**, or **Song → Patn. → Play**
 at 320×240. The dialog shows the units for the current song.

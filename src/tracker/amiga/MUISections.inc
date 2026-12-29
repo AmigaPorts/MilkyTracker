@@ -191,6 +191,33 @@ public:
 	int spacing() const { return value(controls[index(SetSpacing)],MUIA_String_Integer); }
 };
 
+class StandardFiles final : private TrackerUIUpdates
+{
+	MEDFileDialog &files;
+	ClassicOptions &options;
+	Object *info,*formats[FormatMOD-SampleWAV+1];
+	void setLabel(int,const char *) override {}
+	void setValue(int,int,int) override {}
+	void select(int id,bool on) override
+	{
+		SetAttrs(id==FileInfo ? info : formats[id-SampleWAV],MUIA_NoNotify,TRUE,MUIA_Selected,on,TAG_DONE);
+	}
+public:
+	StandardFiles(MEDFileDialog &files,ClassicOptions &options):files(files),options(options) {}
+	void bind(int id,Object *obj)
+	{
+		if (id==FileInfo) info=obj;
+		else if (id>=SampleWAV && id<=FormatMOD) formats[id-SampleWAV]=obj;
+	}
+	void update() { files.refresh(*this,options); }
+	Action handle(Action key)
+	{
+		const auto command=files.handle(key,options);
+		if (command==None) update();
+		return command;
+	}
+};
+
 class StandardPlay final : private TrackerUIUpdates
 {
 	MEDPlayEditor model;
@@ -367,7 +394,8 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 {
 	enum { Done=0x40000, Cancel, Synth, Load, Save, Routing, PanelKey=0x50000 };
 	static constexpr int maxRows=MEDScoreDialog::RowCount, maxItems=MEDScoreDialog::MaxItems;
-	static_assert(MEDPlayDialog::RowCount<=maxRows && MEDPlayDialog::MaxItems<=maxItems &&
+	static_assert(MEDFileDialog::RowCount<=maxRows && MEDFileDialog::MaxItems<=maxItems &&
+	              MEDPlayDialog::RowCount<=maxRows && MEDPlayDialog::MaxItems<=maxItems &&
 	              MEDMiscDialog::RowCount<=maxRows && MEDMiscDialog::MaxItems<=maxItems &&
 	              MEDEditDialog::RowCount<=maxRows && MEDEditDialog::MaxItems<=maxItems &&
 	              MEDTransposeDialog::RowCount<=maxRows && MEDTransposeDialog::MaxItems<=maxItems &&
@@ -387,6 +415,10 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 			return;
 		}
 		if (section==TrackerSection::Score) obj=score->gadget(item,PanelKey+item.id);
+		else if (section==TrackerSection::MEDFiles) {
+			obj=action(item.text,PanelKey+item.id);
+			files->bind(item.id,obj);
+		}
 		else if (section==TrackerSection::MEDPlay) obj=play->gadget(item,PanelKey+item.id);
 		else if (section==TrackerSection::MEDMisc) obj=misc->gadget(item,PanelKey+item.id);
 		else if (section==TrackerSection::MEDEdit) obj=keyEditor->gadget(item,PanelKey+item.id);
@@ -720,11 +752,12 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 	}
 public:
 	void closePanel() { DoMethod(application,MUIM_Application_ReturnID,Cancel); }
-	bool hasRows() const { return section==TrackerSection::Block || section==TrackerSection::MEDPlay || section==TrackerSection::MEDMisc || section==TrackerSection::MEDEdit || section==TrackerSection::MEDTranspose || section==TrackerSection::Volume || section==TrackerSection::Library || section==TrackerSection::Score; }
+	bool hasRows() const { return section==TrackerSection::Block || section==TrackerSection::MEDFiles || section==TrackerSection::MEDPlay || section==TrackerSection::MEDMisc || section==TrackerSection::MEDEdit || section==TrackerSection::MEDTranspose || section==TrackerSection::Volume || section==TrackerSection::Library || section==TrackerSection::Score; }
 	std::unique_ptr<StandardScore> score;
 	std::unique_ptr<StandardVolume> volume;
 	std::unique_ptr<StandardEdit> keyEditor;
 	std::unique_ptr<StandardMisc> misc;
+	std::unique_ptr<StandardFiles> files;
 	std::unique_ptr<StandardPlay> play;
 	std::unique_ptr<StandardTranspose> transpose;
 	bool transposeActive() const { return dialog && section==TrackerSection::MEDTranspose; }
@@ -802,12 +835,13 @@ public:
 		case TrackerSection::Score:
 		case TrackerSection::Library:
 		case TrackerSection::MEDEdit:
+		case TrackerSection::MEDFiles:
 		case TrackerSection::MEDPlay:
 		case TrackerSection::MEDMisc:
 		case TrackerSection::MEDTranspose:
 		case TrackerSection::Volume:
 		case TrackerSection::Block:
-			title=section==TrackerSection::MEDPlay ? "Play" : section==TrackerSection::MEDMisc ? "Misc" : section==TrackerSection::MEDEdit ? "Edit" :
+			title=section==TrackerSection::MEDFiles ? "Files" : section==TrackerSection::MEDPlay ? "Play" : section==TrackerSection::MEDMisc ? "Misc" : section==TrackerSection::MEDEdit ? "Edit" :
 			      section==TrackerSection::MEDTranspose ? "Transpose" : section==TrackerSection::Volume ? "Volume" :
 			      section==TrackerSection::Score ? "Score" : section==TrackerSection::Library ? "SLIST" :
 			      block.rangeMode ? "Range" : "Block";
@@ -819,6 +853,7 @@ public:
 			else if (section==TrackerSection::Volume) { MEDVolumeDialog::build(*this); volume->update(); }
 			else if (section==TrackerSection::MEDTranspose) { MEDTransposeDialog::build(*this); transpose->update(true); }
 			else if (section==TrackerSection::MEDEdit) { MEDEditDialog::build(*this); keyEditor->update(); }
+			else if (section==TrackerSection::MEDFiles) { MEDFileDialog::build(*this); files->update(); }
 			else if (section==TrackerSection::MEDPlay) { MEDPlayDialog::build(*this); play->update(); }
 			else if (section==TrackerSection::MEDMisc) misc->build(*this);
 			else block.build(*this);
@@ -901,6 +936,7 @@ public:
 		volume.reset();
 		keyEditor.reset();
 		misc.reset();
+		files.reset();
 		play.reset();
 		if (transpose) { transpose->close(); transpose.reset(); }
 		SetAttrs(window,MUIA_Window_Sleep,FALSE,MUIA_Window_Activate,TRUE,TAG_DONE);
@@ -908,10 +944,11 @@ public:
 	}
 	Action handle(ULONG id)
 	{
-		if (section==TrackerSection::MEDPlay) {
+		if (section==TrackerSection::MEDPlay || section==TrackerSection::MEDFiles) {
 			if (id==Cancel) close();
 			else if (id>=PanelKey && id<PanelKey+ActionCount) {
-				const auto command=play->handle(Action(id-PanelKey));
+				const Action key=Action(id-PanelKey);
+				const auto command=files ? files->handle(key) : play->handle(key);
 				if (command!=None) close();
 				return command;
 			}

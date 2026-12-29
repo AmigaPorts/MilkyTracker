@@ -23,6 +23,15 @@ struct MEDFileView {
 	bool saving() const;
 	const char *extension() const;
 	void update(TrackerUIUpdates &ui) const;
+	void updateFormats(TrackerUIUpdates &ui) const;
+};
+
+// Standard layouts choose an operation here, then use their own file requester.
+struct MEDFileDialog : MEDFileView {
+	enum { Width=308, Height=138, RowCount=5, MaxItems=5 };
+	static void build(TrackerUI &ui);
+	void refresh(TrackerUIUpdates &ui,const TrackerActions::ClassicOptions &options) const;
+	Action handle(Action key,TrackerActions::ClassicOptions &options);
 };
 
 // MISC snapshots the eight RGB4 words on entry, independently of
@@ -81,7 +90,7 @@ struct MEDRangeView {
 // command IDs feed the classic page and the compact dialog.
 struct MEDBlockMenu {
 	using Action=TrackerActions::Action;
-	enum { Width=308, Height=221, RowCount=10, RangeRows=9, MaxItems=8 };
+	enum { Width=308, Height=238, RangeHeight=221, RowCount=11, RangeRows=9, MaxItems=8 };
 	bool rangeMode=false;
 	MEDRangeView range={};
 	char summary[40]={},trackNumbers[16][4]={};
@@ -98,7 +107,7 @@ struct MEDBlockMenu {
 	static bool opensDialog(Action key)
 	{
 		using namespace TrackerActions;
-		return key==PlayPage || key==EditPage || key==FocusInstrumentName || key==MiscPage || key==RangePage ||
+		return key==FilePage || key==PlayPage || key==EditPage || key==FocusInstrumentName || key==MiscPage || key==RangePage ||
 		       key==VolumePage || key==TransposePage;
 	}
 	static int fieldDigits(int id) { return id==TrackerActions::BlockRowsValue ? 4 : id==TrackerActions::EchoDistance ? 3 : 2; }

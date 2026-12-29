@@ -49,11 +49,46 @@
 #include "RecorderLogic.h"
 #include "SectionSamples.h"
 #include "SampleEditorControl.h"
+#include "SampleEditor.h"
 #include "version.h"
 #include <cstdio>
 #include <cstring>
 
 using namespace TrackerActions;
+
+static FileTypes::Types medFileType(const MEDFileView &files)
+{
+	static const FileTypes::Types types[]={FileTypes::FileTypeSongMED,FileTypes::FileTypeSongXM,
+	                                      FileTypes::FileTypeSongTMM,FileTypes::FileTypeSongMOD};
+	switch (files.command) {
+	case Save: return types[files.format-FormatMED];
+	case SaveInstrument: return FileTypes::FileTypeInstrumentXI;
+	case SaveSample: return files.sample==SampleIFF ? FileTypes::FileTypeSampleIFF : FileTypes::FileTypeSampleWAV;
+	case LoadSample: return FileTypes::FileTypeSongAllSamples;
+	case LoadInstrument: return FileTypes::FileTypeSongAllInstruments;
+	default: return FileTypes::FileTypeSongAllModules;
+	}
+}
+
+void Tracker::runMEDFileDialog()
+{
+	const Action command=standardFiles.command;
+	if (command!=Open && command!=Save) {
+		const int i=listBoxInstruments->getSelectedIndex();
+		if (i<0 || i>=moduleEditor->getNumInstruments()) return;
+		if (command==LoadSample || command==SaveSample) {
+			const int s=listBoxSamples->getSelectedIndex();
+			if (s<0 || s>=moduleEditor->getNumSamples(i)) return;
+			if (command==SaveSample && !moduleEditor->getSampleEditor()->isEditableSample()) {
+				showMessageBox(MESSAGEBOX_UNIVERSAL,"Select a non-empty sample.",MessageBox_OK);
+				return;
+			}
+		}
+	}
+	if (playerController->isPlaying()) playerLogic->stopSong();
+	if (standardFiles.saving()) saveTypeWithDialog(medFileType(standardFiles));
+	else loadTypeWithDialog(medFileType(standardFiles));
+}
 
 struct FileConfirm : PPDialogBase {
 	FileConfirm(PPScreen *screen,DialogResponder *owner,const char *question,const std::string &path)
@@ -394,20 +429,15 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 			if (!selected && name.empty()) return;
 			auto full=list->getCurrentPathAsString();
 			full.append(selected ? *selected : PPSystemString(name.c_str()));
+			const auto type=medFileType(*this);
 			if (saving()) {
-				static const FileTypes::Types types[]={FileTypes::FileTypeSongMED,FileTypes::FileTypeSongXM,
-				                                      FileTypes::FileTypeSongTMM,FileTypes::FileTypeSongMOD};
-				const auto type=command==SaveInstrument ? FileTypes::FileTypeInstrumentXI : command==SaveSample ?
-					(sample==SampleIFF ? FileTypes::FileTypeSampleIFF : FileTypes::FileTypeSampleWAV) : types[format-FormatMED];
 				if (!full.compareToExtension(extension()+1) &&
 				    !(command==SaveSample && sample==SampleIFF && full.compareToExtension("8svx")))
 					full.append(extension());
 				t.saveBrowserFile(type,full,target);
 				return;
 			}
-			t.loadTypeFromFile(command==LoadSample ? FileTypes::FileTypeSongAllSamples :
-			                   command==LoadInstrument ? FileTypes::FileTypeSongAllInstruments :
-			                   FileTypes::FileTypeSongAllModules,full);
+			t.loadTypeFromFile(type,full);
 		}
 		bool handle(Action action,const std::string &text)
 		{

@@ -76,10 +76,9 @@ namespace MUIInterface
 	MEDSaveScope chooseMEDSaveScope(bool all);
 	bool confirm(const char *message);
 	void message(const char *message);
-	const char *fileName(Action action);
+	const char *fileName(Action action,const char *suffix=nullptr);
 	const char *songTitle();
-	Action saveFormat();
-	bool saveSampleAsIFF();
+	const MEDFileView *fileSelection();
 	void refreshFiles();
 	MEDPaths::Directory *listDirectory();
 	void refreshSampleList();
@@ -106,6 +105,7 @@ namespace MUIInterface
 	void openScore(ModuleEditor &module,Preferences &prefs,MEDPageState &state,bool entry);
 	void openEdit(ModuleEditor &module,Preferences &prefs,const EditView &view);
 	void openMisc(ModuleEditor &module,Preferences &prefs,ClassicOptions &options);
+	void openFiles(ModuleEditor &module,Preferences &prefs,MEDFileDialog &files,ClassicOptions &options);
 	void openPlay(ModuleEditor &module,Preferences &prefs,PlayerController &player);
 	bool editActive();
 	void refreshEdit(const EditView &view);

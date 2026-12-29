@@ -52,7 +52,7 @@ struct SongFormat {
 	ModuleEditor::ModSaveTypes type;
 };
 
-static const SongFormat &songFormatFor(const char *name)
+static const SongFormat &songFormatFor(const char *name,Action selected)
 {
 	static const SongFormat formats[]={
 		{FormatXM,".xm",ModuleEditor::ModSaveTypeXM},
@@ -60,7 +60,6 @@ static const SongFormat &songFormatFor(const char *name)
 		{FormatMOD,".mod",ModuleEditor::ModSaveTypeMOD},
 		{FormatTMM,".tmm",ModuleEditor::ModSaveTypeTMM}
 	};
-	const Action selected=saveFormat();
 	const char *ext=strrchr(name,'.');
 	for (const auto &format:formats) {
 		if (selected==format.action || (selected==None && ext && !strcasecmp(ext,format.extension)))
@@ -232,6 +231,7 @@ class Session : private MEDPageState
 #endif
 	Preferences prefs;
 	ClassicOptions options;
+	MEDFileDialog standardFiles;
 	bool effects[4]={true,true,true,false};
 	int savedStep=1;
 	MEDChordEntry chordEntry;
@@ -347,7 +347,7 @@ class Session : private MEDPageState
 		if (edit.getCursor().row>=edit.getNumRows()) edit.getCursor().row=0;
 	}
 
-	void loadOrSave(Action action)
+	void loadOrSave(Action action,const MEDFileView *selection)
 	{
 		const bool save=action==Save || action==SaveInstrument || action==SaveSample;
 		const bool instrument=action==LoadInstrument || action==SaveInstrument;
@@ -365,19 +365,19 @@ class Session : private MEDPageState
 			message("Select a non-empty sample.");
 			return;
 		}
-		PPSystemString path(fileName(action));
+		MEDFileView request=selection ? *selection : MEDFileView();
+		request.command=action;
+		const char *suffix=selection && save ? request.extension() : nullptr;
+		PPSystemString path(fileName(action,suffix));
 		const char *name=path.getStrBuffer();
 		if (!name || !*name) {
 			if (isClassic()) message("Select a file or enter a filename.");
 			return;
 		}
-		const SongFormat &songFormat=songFormatFor(name);
-		if (save && isClassic()) {
+		const SongFormat &songFormat=songFormatFor(name,selection ? request.format : None);
+		if (suffix) {
 			const char *ext=strrchr(name,'.');
-			const char *suffix=songFormat.extension;
-			if (instrument) suffix=".xi";
-			if (sample) suffix=saveSampleAsIFF() ? ".iff" : ".wav";
-			const bool sampleExtension=sample && saveSampleAsIFF() && ext && !strcasecmp(ext,".8svx");
+			const bool sampleExtension=sample && request.sample==SampleIFF && ext && !strcasecmp(ext,".8svx");
 			if (!sampleExtension && (!ext || strcasecmp(ext,suffix))) {
 				path.append(suffix);
 				name=path.getStrBuffer();
@@ -681,6 +681,10 @@ class Session : private MEDPageState
 			openEdit(doc,prefs,editView());
 			return;
 		}
+		if (!isClassic() && action==FilePage) {
+			openFiles(doc,prefs,standardFiles,options);
+			return;
+		}
 		if (!isClassic() && action==PlayPage) {
 			estimate=-1;
 			openPlay(doc,prefs,*player);
@@ -767,7 +771,10 @@ class Session : private MEDPageState
 			transferMessage();
 			return;
 		case Open: case Save: case SaveInstrument: case LoadInstrument: case LoadSample: case SaveSample:
-			loadOrSave(action);
+			loadOrSave(action,fileSelection());
+			return;
+		case AcceptFile:
+			if (!isClassic()) loadOrSave(standardFiles.command,&standardFiles);
 			return;
 		case PaletteChanged:
 			storeColors(doc);
@@ -1378,7 +1385,7 @@ public:
 			const Action blockAction=action==ApplyBlockEdit ? blockSelection().action : action;
 			const bool blocking=bankEdit || transform || (action>=ListAddDir && action<=SavePathsSystem) || (action==SetAnnotation && editor->getModule()->message &&
 				strlen(editor->getModule()->message)>70) || action==Open || action==Save || action==LoadInstrument ||
-				action==SaveInstrument || action==LoadSample || action==SaveSample || action==MessageFile ||
+				action==SaveInstrument || action==LoadSample || action==SaveSample || action==MessageFile || action==AcceptFile ||
 				action==ClearAllConfirmed || action==ClearSequence || action==SaveClassicPrefs ||
 				action==WorkbenchOpen || action==WorkbenchClose || action==ScorePrint ||
 				action==ClearSong || action==ClearInstrument || action==ClearSample ||

@@ -242,6 +242,14 @@ tempo, saving and reloading, and editing a command without changing a
 separate volume. The 68040 MUI test checked cursor positions in native
 screen memory, including track boundaries and Alt-arrow navigation.
 
+**FILES in the standard layout** opens from **Pattern → Files** or Ctrl-F1
+with OctaMED shortcuts. Both backends use the [shared file controls](../src/tracker/MEDPageLayout.cpp)
+and the same format choices as the OctaMED browser. The 320×240 native
+MUI guest and Linux PPUI at 320×240 and 640×480 exported byte-identical
+MED, XM, TMM, XI, WAV and IFF files from the same test document. MOD
+selection is covered by the layout tests. The standard dialog keeps
+each platform’s file picker.
+
 **PLAY in the standard layout** opens from **Pattern → Play** or Ctrl-F2
 with OctaMED shortcuts. The [shared controls](../src/tracker/MEDPlayLayout.cpp)
 use the same [tempo and sound commands](../src/tracker/MEDPlayCommands.h)
@@ -258,7 +266,7 @@ The [shared dialog layout](../src/tracker/MEDPageLayout.cpp) exposes
 the same 40 commands as the classic panel. Both use the same editor
 and clipboard. Linux tests checked command coverage, typed values,
 width changes, split and deletion confirmation. The 320×240 MUI guest
-ran the dialog at 310×154 and verified row marks, track cut and paste,
+verified the expanded 310×180 dialog, row marks, track cut and paste,
 expansion and shrinking.
 
 **Chord entry and holds** work in both layouts with PPUI and native MUI.

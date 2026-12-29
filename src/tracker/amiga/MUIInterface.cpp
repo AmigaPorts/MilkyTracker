@@ -488,6 +488,12 @@ void openEdit(ModuleEditor &module,Preferences &prefs,const EditView &view)
 	sections.open(TrackerSection::MEDEdit,module,prefs,nullptr);
 }
 bool editActive() { return sections.active() && sections.keyEditor!=nullptr; }
+void openFiles(ModuleEditor &module,Preferences &prefs,MEDFileDialog &files,ClassicOptions &options)
+{
+	if (sections.active()) return;
+	sections.files.reset(new StandardFiles(files,options));
+	sections.open(TrackerSection::MEDFiles,module,prefs,nullptr);
+}
 void openPlay(ModuleEditor &module,Preferences &prefs,PlayerController &player)
 {
 	if (sections.active()) return;
@@ -978,7 +984,7 @@ const char *songTitle()
 #endif
 	return "";
 }
-const char *fileName(Action action)
+const char *fileName(Action action,const char *suffix)
 {
 	if (sections.libraryActive()) return sections.library.path();
 #ifdef MILKY_MUI_OCTAMED
@@ -994,6 +1000,11 @@ const char *fileName(Action action)
 	case LoadSample: title="Load sample"; break;
 	case Save: title="Save module (.med, .xm, .tmm, .mod)"; break;
 	default: title="Load module"; break;
+	}
+	char prompt[48];
+	if (save && suffix) {
+		snprintf(prompt,sizeof(prompt),"Save %s (%s)",action==Save ? "module" : action==SaveInstrument ? "instrument" : "sample",suffix);
+		title=prompt;
 	}
 	return requestPath(window,title,save);
 #else
@@ -1027,21 +1038,12 @@ void storeColors(ModuleEditor &module)
 #endif
 }
 
-bool saveSampleAsIFF()
+const MEDFileView *fileSelection()
 {
 #ifdef MILKY_MUI_OCTAMED
-	return classic && browser.sampleIFF();
-#else
-	return false;
+	if (classic) return &browser.selection();
 #endif
-}
-
-Action saveFormat()
-{
-#ifdef MILKY_MUI_OCTAMED
-	if (classic) return browser.format();
-#endif
-	return None;
+	return nullptr;
 }
 void selectPage(Action page)
 {

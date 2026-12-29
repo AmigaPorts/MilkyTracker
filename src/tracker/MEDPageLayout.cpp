@@ -31,6 +31,7 @@ void buildMEDWelcomeLayout(TrackerUI &ui)
 
 using namespace TrackerActions;
 
+static const char *const songFormats[]={"MED","XM","TMM","MOD"};
 static const Action fileCommands[]={Open,Save,LoadInstrument,SaveInstrument,LoadSample,SaveSample};
 
 bool MEDFileView::operation(Action a)
@@ -76,9 +77,60 @@ void MEDFileView::update(TrackerUIUpdates &ui) const
 		ui.setEnabled(SaveMessage,command==SaveMessage);
 		return;
 	}
+	updateFormats(ui);
+}
+
+void MEDFileView::updateFormats(TrackerUIUpdates &ui) const
+{
 	for (int i=FormatMED;i<=FormatMOD;++i) ui.select(i,format==i);
 	ui.select(SampleWAV,sample==SampleWAV);
 	ui.select(SampleIFF,sample==SampleIFF);
+}
+
+void MEDFileDialog::build(TrackerUI &ui)
+{
+	using U=TrackerUI;
+	int y=19;
+	auto row=[&]() { ui.create({U::Panel,None,8,y,292,16,"",0}); };
+	auto end=[&]() { ui.endPanel(); y+=18; };
+	auto key=[&](Action a,int x,int w,const char *label) {
+		ui.create({U::Button,a,x,y,w,16,label,0});
+	};
+	auto pair=[&](Action load,const char *open,Action save,const char *write) {
+		row();
+		key(load,8,145,open);
+		key(save,154,146,write);
+		end();
+	};
+	row();
+	for (int i=FormatMED;i<=FormatMOD;++i)
+		key(Action(i),8+54*(i-FormatMED),53,songFormats[i-FormatMED]);
+	key(FileInfo,224,76,"MED info");
+	end();
+	pair(Open,"Load song",Save,"Save song");
+	pair(LoadInstrument,"Load instrument",SaveInstrument,"Save XI");
+	pair(LoadSample,"Load sample",SaveSample,"Save sample");
+	row();
+	key(SampleWAV,8,72,"WAV");
+	key(SampleIFF,81,72,"IFF");
+#ifdef SYNTH
+	key(MessageEditor,154,146,"Message");
+#endif
+	end();
+}
+
+void MEDFileDialog::refresh(TrackerUIUpdates &ui,const ClassicOptions &options) const
+{
+	updateFormats(ui);
+	ui.select(FileInfo,options.includeInfo);
+}
+
+Action MEDFileDialog::handle(Action key,ClassicOptions &options)
+{
+	if (key==MessageEditor) return key;
+	if (key==FileInfo) options.toggle(key);
+	else if (choose(key) && operation(key)) return AcceptFile;
+	return None;
 }
 
 void MEDMiscView::begin(const unsigned short *rgb,bool hasPalette)
@@ -363,13 +415,16 @@ void MEDBlockMenu::build(TrackerUI &ui)
 	key(DeleteBlock,154,146,"Delete block");
 	end();
 	row();
-	key(PlayPage,8,38,"Play");
-	key(EditPage,47,38,"Edit");
-	key(FocusInstrumentName,86,46,"Instr");
-	key(MiscPage,133,38,"Misc");
-	key(VolumePage,172,32,"Vol");
-	key(TransposePage,205,47,"Trans");
-	key(RangePage,253,47,"Range");
+	key(FilePage,8,72,"Files");
+	key(PlayPage,81,72,"Play");
+	key(FocusInstrumentName,154,72,"Instr");
+	key(EditPage,227,73,"Edit");
+	end();
+	row();
+	key(MiscPage,8,72,"Misc");
+	key(VolumePage,81,72,"Vol");
+	key(TransposePage,154,72,"Trans");
+	key(RangePage,227,73,"Range");
 	end();
 }
 
@@ -1515,10 +1570,8 @@ void buildMEDPageLayout(TrackerUI &ui,Action page)
 	}
 	case SaveFormatGroup:
 		text(None,12,19,86,7,"SAVE FORMAT:",U::Caption|U::ClassicCaption);
-		key(FormatMED,12,26,86,9,"MED",U::ClassicBevel);
-		key(FormatXM,12,35,86,9,"XM",U::ClassicBevel);
-		key(FormatTMM,12,44,86,9,"TMM",U::ClassicBevel);
-		key(FormatMOD,12,53,86,9,"MOD",U::ClassicBevel);
+		for (int i=FormatMED;i<=FormatMOD;++i)
+			key(Action(i),12,26+9*(i-FormatMED),86,9,songFormats[i-FormatMED],U::ClassicBevel);
 		break;
 	case MessageTools: case MapTools: {
 		// v4 FILES commands 13/14 at x392..420 and 15/16 at x425..453.

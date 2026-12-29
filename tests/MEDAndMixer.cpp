@@ -3916,7 +3916,7 @@ static void checkMEDShortcuts()
 	CHECK(lookup(0x54,8,true)==EditPage && lookup(0x54,8,false)==EditPage);
 	CHECK(lookup(0x58,8,true)==TransposePage && lookup(0x58,8,false)==TransposePage);
 	CHECK(lookup(0x56,8,true)==VolumePage && lookup(0x56,8,false)==VolumePage);
-	CHECK(lookup(0x50,8,true)==FilePage && lookup(0x50,8,false)==Open);
+	CHECK(lookup(0x50,8,true)==FilePage && lookup(0x50,8,false)==FilePage);
 	CHECK(lookup(0x50,0,true)==Octave12 && lookup(0x54,0,true)==Octave56);
 	for (int octave=1;octave<=9;++octave) {
 		const Action button=Action(EditOctave1+octave-1);

@@ -152,6 +152,9 @@ private:
 
 	DialogResponder* responder;
 	PPDialogBase* dialog;
+	// A block menu button can open a file, synth or confirmation dialog
+	// while PPUI is still dispatching the click to that button.
+	std::unique_ptr<PPDialogBase> blockDialog;
 	ToolInvokeHelper* toolInvokeHelper;
 
 	PPScreen* screen;
@@ -325,6 +328,8 @@ private:
 	TrackerActions::Action medPad(unsigned raw) const;
 	bool medLayout = false;
 	TrackerActions::ClassicOptions medOptions,otherLayoutOptions;
+	MEDFileDialog standardFiles;
+	void runMEDFileDialog();
 	PPUIProTrackerKeys ptKeys;
 	void editorPreferences(bool save,TrackerActions::MEDKeySettings &keys,bool *effects=nullptr);
 	void showMidiPage(bool instrument);

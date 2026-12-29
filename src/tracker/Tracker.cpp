@@ -228,6 +228,7 @@ Tracker::~Tracker()
 
 	delete toolInvokeHelper;
 	delete responder;
+	blockDialog.reset();
 	delete dialog;
 	delete inputControlListener;
 
@@ -2931,9 +2932,8 @@ bool Tracker::loadTypeWithDialog(FileTypes eLoadType, bool suspendPlayer/* = tru
 			PPSystemString fileName = file;
 			res = loadTypeFromFile(eLoadType, fileName, suspendPlayer, repaint, false);
 		}
-
-		delete openPanel;
 	}
+	delete openPanel;
 
 	return res;
 }

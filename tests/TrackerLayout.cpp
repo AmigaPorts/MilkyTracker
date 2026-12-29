@@ -498,6 +498,44 @@ static bool checkMEDVolumeDialog()
 	return true;
 }
 
+static bool checkMEDFileDialog()
+{
+	using namespace TrackerActions;
+	DialogControls<MEDFileDialog> layout;
+	MEDFileDialog::build(layout);
+	if (!layout.valid || layout.rows!=MEDFileDialog::RowCount || !layout.seen[FileInfo] ||
+	    !MEDBlockMenu::opensDialog(FilePage)) return false;
+	struct Updates : TrackerUIUpdates {
+		bool selected[ActionCount]={};
+		void setLabel(int,const char *) override {}
+		void select(int id,bool on) override { selected[id]=on; }
+		void setValue(int,int,int) override {}
+	} ui;
+	MEDFileDialog files;
+	ClassicOptions options;
+	files.refresh(ui,options);
+	if (!ui.selected[FormatMED] || !ui.selected[SampleWAV] || !ui.selected[FileInfo]) return false;
+	if (files.handle(FileInfo,options)!=None || options.includeInfo) return false;
+	const char *extensions[]={".med",".xm",".tmm",".mod"};
+	for (auto sample:{SampleIFF,SampleWAV}) {
+		if (!layout.seen[sample] || files.handle(sample,options)!=None) return false;
+		for (int format=FormatMED;format<=FormatMOD;++format) {
+			if (!layout.seen[format] || files.handle(Action(format),options)!=None) return false;
+			files.refresh(ui,options);
+			if (ui.selected[FileInfo]) return false;
+			for (int id=SampleWAV;id<=FormatMOD;++id)
+				if (ui.selected[id]!=(id==format || id==sample)) return false;
+			for (auto key:{Open,Save,LoadInstrument,SaveInstrument,LoadSample,SaveSample}) {
+				if (!layout.seen[key] || files.handle(key,options)!=AcceptFile || files.command!=key) return false;
+				const char *suffix=key==Save ? extensions[format-FormatMED] : key==SaveInstrument ? ".xi" :
+					key==SaveSample ? (sample==SampleIFF ? ".iff" : ".wav") : nullptr;
+				if (files.saving()!=bool(suffix) || (suffix && std::strcmp(files.extension(),suffix))) return false;
+			}
+		}
+	}
+	return files.handle(MessageEditor,options)==MessageEditor;
+}
+
 static bool checkMEDPlayDialog()
 {
 	using namespace TrackerActions;
@@ -550,7 +588,7 @@ static bool checkMEDBlockMenu()
 	if (!classic.valid || !standard.valid || standard.rows!=MEDBlockMenu::RowCount ||
 	    !standard.seen[SetBlockRows] || !standard.seen[SetFactor] || !standard.seen[Mark16]) return false;
 	for (int i=0;i<ActionCount;++i) {
-		if ((classic.seen[i] || i==PlayPage || i==EditPage || i==FocusInstrumentName || i==MiscPage || i==RangePage || i==VolumePage || i==TransposePage)!=standard.seen[i]) return false;
+		if ((classic.seen[i] || i==FilePage || i==PlayPage || i==EditPage || i==FocusInstrumentName || i==MiscPage || i==RangePage || i==VolumePage || i==TransposePage)!=standard.seen[i]) return false;
 		const bool accepted=!menu.choose(Action(i),"64","2");
 		if (accepted!=standard.seen[i]) return false;
 	}
@@ -752,6 +790,10 @@ int main()
 	}
 	if (!checkMEDVolumeDialog()) {
 		std::fprintf(stderr,"Invalid volume controls or missing VOL commands\n");
+		return 1;
+	}
+	if (!checkMEDFileDialog()) {
+		std::fprintf(stderr,"Invalid standard FILES controls\n");
 		return 1;
 	}
 	if (!checkMEDPlayDialog()) {

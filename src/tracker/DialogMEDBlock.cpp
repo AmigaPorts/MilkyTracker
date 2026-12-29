@@ -38,7 +38,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	std::unique_ptr<MEDPlayEditor> play;
 	struct Misc : MEDMiscDialog { PPColor swatches[8]; };
 	std::unique_ptr<Misc> misc;
-	bool transpose,editing;
+	bool transpose,editing,files;
 	bool entryOnClose=false;
 	MEDTransposeView previous={};
 	Action pending=None;
@@ -189,7 +189,17 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	void choose(Action key)
 	{
 		if (tracker.moduleEditor!=&doc) return;
-		if (play) {
+		if (files) {
+			const auto command=tracker.standardFiles.handle(key,tracker.medOptions);
+			if (command!=None) {
+				show(false);
+				if (command==AcceptFile) tracker.runMEDFileDialog();
+				else tracker.medAction(command);
+				return;
+			}
+			tracker.standardFiles.refresh(*this,tracker.medOptions);
+			parentScreen->paintControl(getMessageBoxContainer());
+		} else if (play) {
 			const int level=key==SetBPM || key==SetTicks ? static_cast<PPSlider *>(find(key))->getCurrentValue() : 0;
 			const auto command=play->handle(*this,key,level,getKeyModifier()&KeyModifierSHIFT);
 			if (command!=None) {
@@ -303,8 +313,14 @@ public:
 			parentScreen->setFocus(tracker.getPatternEditorControl());
 	}
 	BlockDialog(Tracker &t,Action page,bool entry):tracker(t),doc(*t.moduleEditor),
-		transpose(page==TransposePage),editing(page==EditPage),entryOnClose(entry)
+		transpose(page==TransposePage),editing(page==EditPage),files(page==FilePage),entryOnClose(entry)
 	{
+		if (files) {
+			initDialog(t.screen,nullptr,MESSAGEBOX_MEDBLOCK,"Files",MEDFileDialog::Width,MEDFileDialog::Height,19,"Close");
+			MEDFileDialog::build(*this);
+			t.standardFiles.refresh(*this,t.medOptions);
+			return;
+		}
 		if (page==PlayPage) {
 			play.reset(new MEDPlayEditor(doc,*t.playerController));
 			initDialog(t.screen,nullptr,MESSAGEBOX_MEDBLOCK,"Play",MEDPlayDialog::Width,MEDPlayDialog::Height,19,"Close");
@@ -341,12 +357,12 @@ public:
 			updateTranspose(true);
 		} else {
 			menu=t.medState().blockMenu(doc,page==RangePage,t.mapChord);
-			initDialog(t.screen,nullptr,MESSAGEBOX_MEDBLOCK,menu.rangeMode?"Range":"Block",menu.Width,menu.Height,19,"Close");
+			initDialog(t.screen,nullptr,MESSAGEBOX_MEDBLOCK,menu.rangeMode?"Range":"Block",menu.Width,menu.rangeMode?menu.RangeHeight:menu.Height,19,"Close");
 			menu.build(*this);
 		}
 		auto *box=getMessageBoxContainer();
 		const auto origin=box->getLocation();
-		status=new PPStaticText(0,parentScreen,this,PPPoint(origin.x+8,origin.y+(transpose?174:191)),"",true);
+		status=new PPStaticText(0,parentScreen,this,PPPoint(origin.x+8,origin.y+box->getSize().height-30),"",true);
 		status->setFont(PPFont::getFont(PPFont::FONT_TINY));
 		box->addControl(status);
 	}
@@ -355,7 +371,6 @@ public:
 void Tracker::openBlockMenu(TrackerActions::Action page)
 {
 	if (screen->getModalControl()) return;
-	delete dialog;
-	dialog=new BlockDialog(*this,page,screen->hasFocus(getPatternEditorControl()));
-	dialog->show();
+	blockDialog.reset(new BlockDialog(*this,page,screen->hasFocus(getPatternEditorControl())));
+	blockDialog->show();
 }

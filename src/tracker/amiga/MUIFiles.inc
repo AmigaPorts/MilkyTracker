@@ -143,8 +143,7 @@ class FileBrowser : private ClassicLists, private TrackerUIUpdates
 		SetAttrs(roots,MUIA_List_Quiet,FALSE,TAG_DONE);
 	}
 public:
-	Action format() const { return state.format; }
-	bool sampleIFF() const { return state.sample==SampleIFF; }
+	const MEDFileView &selection() const { return state; }
 	Action currentCommand() const { return state.command; }
 	void focusFile() { SetAttrs(window,MUIA_Window_ActiveObject,(ULONG)file,TAG_DONE); }
 	bool editing(ULONG active) const { return active==(ULONG)file || active==(ULONG)drawer; }
