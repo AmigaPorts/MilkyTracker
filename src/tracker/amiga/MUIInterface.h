@@ -65,7 +65,7 @@ namespace MUIInterface
 	void setSmall(bool small);
 	bool isSmall();
 	inline int gridTracks() { return isSmall()?5:GridTracks; }
-	inline int gridRows() { return isSmall()?11:GridRows; }
+	int gridRows();
 	bool enabled();
 	bool setup(char **screens, const char **drivers, const char **mixers,
 	           unsigned &screen, unsigned &driver, unsigned &mixer);

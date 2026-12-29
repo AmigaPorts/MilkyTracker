@@ -1,6 +1,6 @@
 # Amiga integration status
 
-**23 December 2026** · [Feature branch](https://github.com/AmigaPorts/MilkyTracker/tree/feature/amiga-integration) · [PR #57](https://github.com/AmigaPorts/MilkyTracker/pull/57) · [Baseline 7315306](https://github.com/AmigaPorts/MilkyTracker/commit/73153069a3d9881717e63524fa0927078b4fdc11)
+**29 December 2026** · [Feature branch](https://github.com/AmigaPorts/MilkyTracker/tree/feature/amiga-integration) · [PR #57](https://github.com/AmigaPorts/MilkyTracker/pull/57) · [Baseline 7315306](https://github.com/AmigaPorts/MilkyTracker/commit/73153069a3d9881717e63524fa0927078b4fdc11)
 
 **AmigaOS 3.x is ready for wider testing. The branch still needs work before merge.**
 The 68k builds run in FS-UAE. All three interfaces open MED files directly,
@@ -311,6 +311,15 @@ produced identical HTML scores and pattern listings. Chrome printed
 the HTML header and four bars to a two-page PDF. Direct Amiga text
 printing through `PRT:` has not been tested with a physical printer.
 
+The 320×240 editor now shares the default input panel and Jam geometry.
+PPUI uses its existing piano widget. MUI uses native keys and a scrollbar
+to reach [all 96 pitches](../src/tracker/TrackerPiano.h). In FS-UAE the
+saved XM cells confirmed C-0, C#0, B-7 and notes entered after switching
+keyboards and resizing Jam. With a CAMD clock, a held on-screen C-4
+started in the first pattern and ended on row 0 of the next. A tap on
+row 1 kept its key-off effect. In planar PPUI, two cycles through the
+expanded typing keyboard restored the original input panel each time.
+
 **The shared interface is incomplete.** Many dialogs still construct PPUI
 controls directly. Some tools are available only in the classic layout.
 Adding a full GadTools backend would still require moving those controls
@@ -318,7 +327,7 @@ and actions behind the shared interface.
 
 | Area | Working today | Remaining gaps |
 | --- | --- | --- |
-| Standard MUI | Small and full layouts, native buttons, lists and strings, clickable numbered scopes, live MIDI song and block recording, pattern entry, undo and ASL file requests | One document at a time, one-octave piano, incomplete tabs and editing tools |
+| Standard MUI | Small and full layouts, native buttons, lists and strings, clickable numbered scopes, live MIDI song and block recording, pattern entry, undo and ASL file requests | One document at a time, extended typing keyboard still PPUI-only, incomplete tabs and editing tools |
 | Config, Help, Instr and Sample | Separate native actions. Synth opens explicitly from the editors | Configuration, sample and instrument editors cover a subset of desktop controls |
 | Classic MUI | 640×256 layout, MilkyTracker title and version, low-colour in-app welcome page, native controls, in-app FILES browser and saved MED palettes | Typography, remaining control details and complete parity across screens |
 | Classic transport and display | PLAY and transport highlights, order controls, BPM/SPD sliders, channel mutes, track borders, activity bars and waveforms | The vertical meters approximate the original copper gradient using eight dithered pens |

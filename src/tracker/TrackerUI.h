@@ -11,7 +11,7 @@ TrackerSection trackerSectionFor(int control);
 class TrackerUI
 {
 public:
-	enum Kind { Panel, Button, Label, List, Peak, Scopes, Tabs, Pattern, Piano, InputPanel, Slider, Divider, Entry, Choice, Staff, Waveform };
+	enum Kind { Panel, Button, Label, List, Peak, Scopes, Tabs, Pattern, Piano, Slider, Divider, Entry, Choice, Staff, Waveform };
 	enum Style {
 		Tiny=1, Flat=2, Toggle=4, Selected=8, Hidden=16, Caption=32,
 		Accent=64, Vertical=128, Compact=256, Highlight=512,
@@ -44,6 +44,7 @@ public:
 			:kind(k),id(id),x(x),y(y),width(w),height(h),text(label),style(flags),range(values),bitmap(art) {}
 	};
 	virtual ~TrackerUI() {}
+	virtual bool supportsExtendedInput() const { return false; }
 	// Each panel is followed by its children, in drawing order. Coordinates
 	// are absolute so a backend can also implement the layout with gadgets.
 	virtual void create(const Item &item)=0;

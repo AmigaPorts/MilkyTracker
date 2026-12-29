@@ -229,7 +229,6 @@ private:
 	PPContainer* inputContainerCurrent;
 	PPContainer* inputContainerDefault;
 	PPContainer* inputContainerExtended;
-	void initInputContainerDefault(pp_int32 x, pp_int32 y);
 	void initInputContainerExtended(pp_int32 x, pp_int32 y);
 
 	enum SIPs

@@ -97,7 +97,25 @@ class Session : private MEDPageState
 		command(actions[fn]);
 	}
 
-	bool mappedInput(int key,int pitch,int volume,int source,bool preview)
+	// Raw keyboard offsets occupy 0..23. The pointer has one independent
+	// held key, even if the octave or selected instrument changes.
+	enum { PianoSource=MEDChordEntry::MidiBase-1 };
+	struct PianoVoice {
+		int channel=-1,instrument=0,row=-1,order=-1;
+		void hold(int track,int ins,int r=-1,int o=-1)
+		{
+			channel=track; instrument=ins; row=r; order=o;
+		}
+	} preview;
+
+	void playLocal(int source,int track,int note,int ins,int volume,int row=-1,int order=-1)
+	{
+		if (source==PianoSource) preview.hold(track,ins,row,order);
+		else if (preview.channel==track) preview.channel=-1;
+		player->playNote(track,note,ins,volume);
+	}
+
+	bool mappedInput(int key,int pitch,int volume,int source)
 	{
 		const auto *binding=editor->inputMap.lookup(key);
 		if (!binding) return false;
@@ -105,7 +123,6 @@ class Session : private MEDPageState
 			mapFunction(binding->function);
 			return true;
 		}
-		const bool midi=source>=MEDChordEntry::MidiBase;
 		auto &edit=*editor->getPatternEditor();
 		const auto &header=editor->getModule()->header;
 		const int track=edit.getCursor().channel,row=edit.getCursor().row;
@@ -113,19 +130,16 @@ class Session : private MEDPageState
 		int note=MEDMappedCell::pitch(header,*binding,key,pitch);
 		int ins=editor->getCurrentInstrumentIndex()+1;
 		if (binding->keep[1]!=63) ins=binding->merge(1,ins)&63;
-		if (liveRecording() && (midi || !preview)) {
-			recordNote(midi ? key : -1,track,note,ins,volume,binding);
+		if (liveRecording()) {
+			recordNote(source,track,note,ins,volume,binding);
 			return true;
 		}
 		if (note && ins>0 && ins<=editor->getNumInstruments()) {
 #ifdef MILKY_CAMD
-			if (midi) auditionMidi(key,track,note,ins,volume);
+			if (source>=MEDChordEntry::MidiBase) auditionMidi(key,track,note,ins,volume);
 			else
 #endif
-			{
-				if (!midi) previewChannel=preview ? track : -1;
-				player->playNote(track,note,ins,volume);
-			}
+			playLocal(source,track,note,ins,volume);
 		}
 		if (entry && !player->isPlaying() && edit.getNumRows()) {
 			bool written=edit.editPattern([&](TXMPattern &p) {
@@ -145,7 +159,7 @@ class Session : private MEDPageState
 
 	// The player may have crossed an order boundary since the last GUI
 	// refresh. Both local keys and CAMD must target the sounding block.
-	void recordNote(int midiKey,int track,int pitch,int ins,int volume,const MEDInputMap::Entry *binding,int alt=-1)
+	void recordNote(int source,int track,int pitch,int ins,int volume,const MEDInputMap::Entry *binding,int alt=-1)
 	{
 		RecPosProvider take(*player,roundRows && !recordDelay);
 		const auto pos=take.position();
@@ -156,23 +170,28 @@ class Session : private MEDPageState
 		if (alt>=0) program.apply(*take.patternAt(pos.order),alt,channel,pos.row,take.tracks(pos.order));
 		if (sounds) {
 #ifdef MILKY_CAMD
-			if (midiKey>=0) auditionMidi(midiKey,channel,pitch,ins,volume,pos.row,pos.order);
+			if (source>=MEDChordEntry::MidiBase)
+				auditionMidi(source-MEDChordEntry::MidiBase,channel,pitch,ins,volume,pos.row,pos.order);
 			else
 #endif
-			{
-				previewChannel=-1;
-				player->playNote(channel,pitch,ins,volume);
-			}
+			playLocal(source,channel,pitch,ins,volume,pos.row,pos.order);
 		}
 		editor->getPatternEditor()->getCursor().channel=channel;
 		showTrack(channel);
 		editor->setChanged();
 	}
+	void recordRelease(int channel,int order,int row)
+	{
+		if (row<0 || !liveRecording() || !recordKeyOff) return;
+		RecPosProvider take(*player,roundRows && !recordDelay);
+		if (take.writeRelease(take.position(),channel,order,row,recordDelay))
+			editor->setChanged();
+	}
 #ifdef MILKY_CAMD
 	void auditionMidi(int key,int track,int pitch,int ins,int volume,int recordRow=-1,int recordOrder=-1)
 	{
 		const int channel=player->auditionMidi(key,track,pitch,ins,volume,recordRow,recordOrder);
-		if (previewChannel==channel) previewChannel=-1;
+		if (preview.channel==channel) preview.channel=-1;
 	}
 	void midiInput(int key,int volume)
 	{
@@ -181,22 +200,18 @@ class Session : private MEDPageState
 		auto &edit=*editor->getPatternEditor();
 		if (!volume) {
 			const auto voice=player->releaseMidi(key);
-			if (voice.instrument && voice.row>=0 && liveRecording() && recordKeyOff) {
-				RecPosProvider take(*player,roundRows && !recordDelay);
-				if (take.writeRelease(take.position(),voice.channel,voice.order,voice.row,recordDelay))
-					editor->setChanged();
-			}
+			if (voice.instrument) recordRelease(voice.channel,voice.order,voice.row);
 			finishChord(source);
 			return;
 		}
 		// Still deliver key releases when a dialog has taken focus.
 		if (!acceptsNotes()) return;
 		int pitch=key-11;
-		if (mappedInput(key,pitch,volume,source,false) || pitch<1 || pitch>96) return;
+		if (mappedInput(key,pitch,volume,source) || pitch<1 || pitch>96) return;
 		int track=edit.getCursor().channel,ins=editor->getCurrentInstrumentIndex()+1;
 		if (track<0 || track>=int(editor->getNumChannels()) || ins<1 || ins>editor->getNumInstruments()) return;
 		if (liveRecording()) {
-			recordNote(key,track,pitch,ins,volume,nullptr);
+			recordNote(source,track,pitch,ins,volume,nullptr);
 			return;
 		}
 		auditionMidi(key,track,pitch,ins,volume);
@@ -220,11 +235,12 @@ class Session : private MEDPageState
 	bool effects[4]={true,true,true,false};
 	int savedStep=1;
 	MEDChordEntry chordEntry;
-	int nextScope=0,previewChannel=-1;
+	int nextScope=0;
 	unsigned start=0, elapsed=0;
 	unsigned lastPeak=0;
 	EditView editState={};
-	bool wasPlaying=false, gridReady=false;
+	bool wasPlaying=false;
+	int formattedRows=0;
 	bool entry=false;
 	Action recording=None;
 	View view;
@@ -297,7 +313,7 @@ class Session : private MEDPageState
 		trans={};
 		selectedTracks.set();
 		chordEntry.cancel();
-		previewChannel=-1;
+		preview.channel=-1;
 		elapsed=0;
 		estimate=-1;
 		wasPlaying=false;
@@ -588,7 +604,7 @@ class Session : private MEDPageState
 		if (action==Stop || action==Play || action==PlayBlock || action==RecordBlock || action==RecordSong ||
 		    action==ContinueSong || action==ContinueBlock) {
 			recording=None;
-			previewChannel=-1;
+			preview.channel=-1;
 			chordEntry.cancel();
 #ifndef MILKY_AMIGA_PPC
 			auto *driver=static_cast<AudioDriverInterface_Amiga *>(const_cast<AudioDriverInterface *>(master.getCurrentDriver()));
@@ -790,9 +806,12 @@ class Session : private MEDPageState
 		case ToggleFollow: prefs.follow=!prefs.follow; return;
 		case ToggleWrap: prefs.wrap=!prefs.wrap; return;
 		case ReleaseNote:
-			if (previewChannel>=0 && previewChannel<int(doc.getNumChannels()))
-				player->playNote(previewChannel,PatternTools::getNoteOffNote(),ins+1);
-			previewChannel=-1;
+			if (preview.channel>=0 && preview.channel<int(doc.getNumChannels())) {
+				player->playNote(preview.channel,PatternTools::getNoteOffNote(),preview.instrument);
+				recordRelease(preview.channel,preview.order,preview.row);
+			}
+			preview.channel=-1;
+			finishChord(PianoSource);
 			return;
 		case ScreenLeft: case ScreenRight: case CursorLeft: case CursorRight: {
 			if (isClassic()) { moveField(action); return; }
@@ -824,24 +843,26 @@ class Session : private MEDPageState
 		}
 		case PreviewNote: case NoteOff: case EraseNote: case EnterNote: {
 			const bool med=isClassic() && (doc.getModule()->header.flags&XModule::MODULE_MEDTIMING);
-			const int pitch=MEDKeys::notePitch(prefs.octave,noteKey,med);
+			// The on-screen piano supplies an absolute, one-based pitch.
+			const int source=action==PreviewNote ? PianoSource : noteKey;
+			const int pitch=action==PreviewNote ? noteKey : MEDKeys::notePitch(prefs.octave,noteKey,med);
 			if (trans.picking && (action==EnterNote || action==PreviewNote)) {
 				pickTransposeNote(pitch);
 				return;
 			}
 			if (alt<0 && (action==PreviewNote || action==EnterNote) &&
-			    mappedInput(MEDMappedCell::keyboardKey(doc.getModule()->header,pitch),pitch,-1,noteKey,action==PreviewNote))
+			    mappedInput(MEDMappedCell::keyboardKey(doc.getModule()->header,pitch),pitch,-1,source))
 				return;
-			if (action==EnterNote && player->isPlaying()) {
-				if (liveRecording() && pitch>0 && pitch<PatternTools::getNoteOffNote())
-					recordNote(-1,edit.getCursor().channel,pitch,ins+1,-1,nullptr,alt);
+			if ((action==EnterNote || action==PreviewNote) && liveRecording()) {
+				if (pitch>0 && pitch<PatternTools::getNoteOffNote())
+					recordNote(source,edit.getCursor().channel,pitch,ins+1,-1,nullptr,alt);
 				return;
 			}
+			if (action==EnterNote && player->isPlaying()) return;
 			if (action==PreviewNote || action==NoteOff || (prefs.medKeys && action==EnterNote)) {
 				int key=action==NoteOff ? PatternTools::getNoteOffNote() : pitch;
 				if ((action!=NoteOff && key>=PatternTools::getNoteOffNote()) || edit.getCursor().channel>=int(doc.getNumChannels())) return;
-				previewChannel=action==PreviewNote ? edit.getCursor().channel : -1;
-				player->playNote(edit.getCursor().channel,key,ins+1);
+				playLocal(action==NoteOff ? -1 : source,edit.getCursor().channel,key,ins+1,-1);
 				if (!entry) return;
 			}
 			if (!entry || player->isPlaying() || !edit.getNumRows()) return;
@@ -864,7 +885,7 @@ class Session : private MEDPageState
 				});
 			} else written=edit.writeNote(note,true);
 			if (written) {
-				if (action==EnterNote && alt<0) advanceNote(noteKey);
+				if ((action==EnterNote || action==PreviewNote) && alt<0) advanceNote(source);
 				else advanceEdit();
 			}
 			return;
@@ -1076,7 +1097,7 @@ class Session : private MEDPageState
 #else
 		const bool gridVisible=true;
 #endif
-		const bool reuse=gridVisible && gridReady && !edited && playing && view.playing && advance>=0 && advance<visibleRows &&
+		const bool reuse=gridVisible && formattedRows==visibleRows && !edited && playing && view.playing && advance>=0 && advance<visibleRows &&
 			view.block==editor->getCurrentPatternIndex() && view.firstTrack==firstTrack &&
 			view.tracks==tracks && view.rowCount==edit.getNumRows();
 		const int retained=reuse ? visibleRows-advance : 0;
@@ -1237,7 +1258,7 @@ class Session : private MEDPageState
 				else memcpy(line+GridLeft+1+c*GridStride,buf,10);
 			}
 		}
-		gridReady=gridVisible;
+		formattedRows=gridVisible ? visibleRows : 0;
 		draw(view);
 	}
 

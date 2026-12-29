@@ -18,6 +18,9 @@
 #include "PPUIConfig.h"
 #include "InputControlListener.h"
 #include "PianoControl.h"
+#include "TrackerPiano.h"
+
+static_assert(int(TrackerPiano::Notes)==int(ModuleEditor::MAX_NOTE),"Piano range must match the editor");
 
 class PPUIBackend : public PPUIControlPanel
 {
@@ -26,6 +29,7 @@ class PPUIBackend : public PPUIControlPanel
 	PPButton *button(const Item &item)
 	{
 		EventListenerInterface *listener=&tracker;
+		if (panel->getID()==CONTAINER_INPUTDEFAULT) listener=tracker.inputControlListener;
 		switch (item.id) {
 		case INPUT_BUTTON_INS: case INPUT_BUTTON_DEL: case INPUT_BUTTON_BACK: case INPUT_BUTTON_KEYOFF:
 			listener=tracker.inputControlListener;
@@ -107,6 +111,7 @@ class PPUIBackend : public PPUIControlPanel
 	}
 public:
 	explicit PPUIBackend(Tracker &t):PPUIControlPanel(t.screen,&t),tracker(t) {}
+	bool supportsExtendedInput() const override { return true; }
 	void create(const Item &item) override
 	{
 		const PPPoint p(item.x,item.y);
@@ -149,17 +154,15 @@ public:
 			screen->addControl(tabs);
 			return;
 		}
-		case InputPanel:
-			tracker.initInputContainerDefault(item.x,item.y);
-			tracker.initInputContainerExtended(item.x,item.y+item.height-INPUTCONTAINERHEIGHT_EXTENDED);
-			return;
 		case Piano: {
 			auto *piano=new PianoControl(item.id,screen,tracker.inputControlListener,p,size,ModuleEditor::MAX_NOTE);
 			piano->setBorderColor(TrackerConfig::colorThemeMain);
 			piano->setMode(PianoControl::ModePlay);
-			piano->setxScale(6);
-			piano->setyScale(3);
-			piano->assureNoteVisible(12*4);
+			if (panel->getID()==CONTAINER_LOWRES_JAMMENU) {
+				piano->setxScale(TrackerPiano::xScale(true));
+				piano->setyScale(TrackerPiano::yScale(true));
+			}
+			piano->assureNoteVisible(TrackerPiano::FirstOctave*12);
 			control=piano;
 			break;
 		}
@@ -173,7 +176,11 @@ public:
 	void endPanel() override
 	{
 		const int id=panel->getID();
+		if (id==CONTAINER_INPUTDEFAULT)
+			tracker.inputContainerDefault=tracker.inputContainerCurrent=panel;
 		PPUIControlPanel::endPanel();
+		if (id==CONTAINER_INPUTDEFAULT)
+			tracker.initInputContainerExtended(0,TrackerPiano::InputTop+INPUTCONTAINERHEIGHT_DEFAULT-INPUTCONTAINERHEIGHT_EXTENDED);
 		if (id==CONTAINER_ORDERLIST) tracker.expandOrderlist(false);
 	}
 };

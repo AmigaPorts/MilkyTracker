@@ -1,4 +1,5 @@
 #include "TrackerUI.h"
+#include "TrackerPiano.h"
 #include "TrackerActions.h"
 #include "ControlIDs.h"
 #include <algorithm>
@@ -263,10 +264,30 @@ class EditorLayout
 		ui.create({U::List,LISTBOX_SAMPLES,110,173,207,48,"",U::Hidden});
 		ui.endPanel();
 	}
+	void smallInput()
+	{
+		static const char *digits[]={"0","1","2","3","4","5","6","7","8","9","A","B","C","D","E","F"};
+		panel(CONTAINER_INPUTDEFAULT,0,TrackerPiano::InputTop,320,39);
+		for (int k=0;k<16;++k)
+			key(INPUT_BUTTON_0+k,2+11*(k%8),2+12*(k/8),11,12,digits[k],U::Flat);
+		const unsigned style=U::Flat|U::Tiny;
+		key(INPUT_BUTTON_DEL,90,2,22,12,"Del",style);
+		key(INPUT_BUTTON_INS,90,14,22,12,"Ins",style);
+		key(INPUT_BUTTON_BACK,90,26,22,12,"Back",style);
+		key(INPUT_BUTTON_INSLINE,2,26,44,12,"Insline",style);
+		key(INPUT_BUTTON_BACKLINE,46,26,44,12,"Backline",style);
+		ui.create({U::Piano,PIANO_CONTROL,113,top+1,182,TrackerPiano::CompactHeight,"",0});
+		key(INPUT_BUTTON_KEYOFF,296,2,22,18,"Off",style);
+		if (ui.supportsExtendedInput())
+			key(INPUT_BUTTON_EXPAND,296,20,22,17,"Exp.",style|U::Caption);
+		else
+			key(MAINMENU_HELP,296,20,22,17,"Help",style);
+		ui.endPanel();
+	}
 	void smallJam()
 	{
-		panel(CONTAINER_LOWRES_JAMMENU,0,107,320,117);
-		ui.create({U::Piano,PIANO_CONTROL,2,108,316,87,"",0});
+		panel(CONTAINER_LOWRES_JAMMENU,0,TrackerPiano::JamTop,320,TrackerPiano::ToolbarBottom-TrackerPiano::JamTop);
+		ui.create({U::Piano,PIANO_CONTROL,2,top+1,316,TrackerPiano::LargeHeight,"",0});
 		text(0,4,91,26,"Pos",U::Caption);
 		text(STATICTEXT_JAMMENU_CURORDER,32,91,17);
 		pair(BUTTON_JAMMENU_NEXTORDERLIST,BUTTON_JAMMENU_PREVORDERLIST,49,89,12,12);
@@ -309,8 +330,8 @@ class EditorLayout
 		for (int i=0;i<5;++i) key(BUTTON_0+i,2+i*55,1,55,13,names[i],U::Caption|U::Flat|U::Toggle);
 		key(BUTTON_APP_EXIT,281,2,35,11,"Exit");
 		ui.endPanel();
-		ui.create({U::Pattern,PATTERN_EDITOR,0,0,320,121,"",0});
-		ui.create({U::InputPanel,CONTAINER_INPUTDEFAULT,0,121,320,39,"",0});
+		ui.create({U::Pattern,PATTERN_EDITOR,0,0,320,TrackerPiano::InputTop,"",0});
+		smallInput();
 	}
 public:
 	EditorLayout(U &backend,int w,int h,bool c):ui(backend),width(w),height(h),classic(c || w==320),small(w==320) {}

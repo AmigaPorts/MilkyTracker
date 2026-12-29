@@ -256,8 +256,19 @@ On 68k, standard MUI and native planar PPUI default to the 320×240
 editor. The five buttons at the bottom select Main, Song, Ins., Scopes
 and Jam. The editor uses one document at a time. In MUI the lower panel
 uses native page groups. Click Flip on the Ins. page to switch between
-instruments and samples. Use the note buttons to audition notes, or
-enable Rec for step entry. The MUI piano currently spans one octave.
+instruments and samples.
+
+The small editor's piano covers C-0 through B-7. In MUI the native
+buttons start at C-4. Use the scrollbar below the keys to move by an
+octave. The upper buttons marked **#** play the sharps between the
+white keys below. The regular keyboard and Jam remember their own
+scroll positions. On Jam, press **=** for two octaves and more pattern
+rows, then **+** for one octave with larger keys.
+
+Press a key to audition it, enable **Rec** for step entry, or Shift-click
+**Play Sng** or **Pat** to record while playing. Releasing a held key
+records a key-off when that recording option is enabled. The physical
+keyboard's octave setting leaves the on-screen pitches unchanged.
 
 Use `INTERLACED` to select the 640×480 editor. TrackerLayout supplies
 control IDs and dimensions to separate PPUI and MUI implementations.

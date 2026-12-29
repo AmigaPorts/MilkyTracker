@@ -6,6 +6,7 @@
 #include "MEDPalette.h"
 #include "version.h"
 #include "TrackerUI.h"
+#include "TrackerPiano.h"
 #include "MidiPage.h"
 #include "ControlIDs.h"
 #include "ModuleEditor.h"
@@ -451,6 +452,8 @@ static void transportHelp(Object *obj,Action action)
 #endif
 #ifdef MILKY_MUI_STANDARD
 #include "MUIStandard.inc"
+#else
+int gridRows() { return GridRows; }
 #endif
 
 #include "MUISections.inc"

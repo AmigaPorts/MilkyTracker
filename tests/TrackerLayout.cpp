@@ -1,5 +1,6 @@
 // The shared layout must be usable without linking either UI toolkit.
 #include "TrackerUI.h"
+#include "TrackerPiano.h"
 #include "MEDPlayLayout.h"
 #include "MEDNavigation.h"
 #include "ControlIDs.h"
@@ -12,7 +13,8 @@ class LayoutRecorder : public TrackerUI
 	std::vector<Item> items;
 	bool panel=false;
 public:
-	bool valid=true;
+	bool valid=true,extended=false;
+	bool supportsExtendedInput() const override { return extended; }
 	void create(const Item &item) override
 	{
 		if (item.kind==Panel) {
@@ -44,9 +46,18 @@ public:
 			if (!page || page->y!=225) return false;
 		}
 		auto grid=find(PATTERN_EDITOR,Pattern);
-		auto keyboard=find(CONTAINER_INPUTDEFAULT,InputPanel);
+		auto keyboard=find(CONTAINER_INPUTDEFAULT,Panel);
 		auto scopes=find(SCOPES_CONTROL,Scopes);
 		auto menu=find(CONTAINER_MENU,Panel);
+		int pianos=0;
+		for (const auto &i:items) if (i.kind==Piano) {
+			if (i.id!=PIANO_CONTROL) return false;
+			if (i.width==316 && i.y==108 && i.height==87) pianos|=1;
+			if (i.width==182 && i.y==122 && i.height==37) pianos|=2;
+		}
+		for (int k=0;k<16;++k) if (!find(INPUT_BUTTON_0+k,Button)) return false;
+		if (pianos!=3 || !find(BUTTON_JAMMENU_TOGGLEPIANOSIZE,Button) ||
+		    !find(extended?INPUT_BUTTON_EXPAND:MAINMENU_HELP,Button)) return false;
 		return checkPanels() && grid && keyboard && scopes && menu && grid->y==0 && grid->width==320 &&
 		       grid->height==keyboard->y && keyboard->y+keyboard->height==menu->y &&
 		       menu->y==160 && scopes->y==menu->y && find(PIANO_CONTROL,Piano) &&
@@ -442,8 +453,34 @@ int main()
 		std::fprintf(stderr,"Incorrect tracker section binding\n");
 		return 1;
 	}
-	for (bool classic:{false,true}) {
+	for (bool large:{false,true}) {
+		TrackerPiano piano;
+		piano.resize(large);
+		if (piano.pitch(0)!=49 || piano.pitch(-1) || piano.pitch(12*piano.visible())) return 1;
+		for (int width:{182,316}) {
+			int height=large ? 75 : 25;
+			for (int i=0;i<12*piano.visible();++i) {
+				auto a=piano.keyBounds(i,width,height);
+				if (a.width<=0 || a.height<=0 || a.x<0 || a.x+a.width>width || a.y<0 || a.y+a.height>height) return 1;
+				for (int j=0;j<i;++j) {
+					auto b=piano.keyBounds(j,width,height);
+					if (a.y==b.y && a.x<b.x+b.width && b.x<a.x+a.width) return 1;
+				}
+			}
+		}
+		piano.scroll(-1);
+		if (piano.pitch(0)!=1) return 1;
+		for (int i=0;i<96;++i) {
+			piano.scroll(i/12);
+			if (piano.pitch(i-piano.first*12)!=i+1) return 1;
+		}
+		piano.scroll(8);
+		piano.resize(false);
+		if (piano.pitch(23)!=96) return 1;
+	}
+	for (bool classic:{false,true}) for (bool extended:{false,true}) {
 		LayoutRecorder ui;
+		ui.extended=extended;
 		buildTrackerLayout(ui,320,240,classic,64);
 		if (!ui.checkSmall()) {
 			std::fprintf(stderr,"Invalid 320x240 layout\n");

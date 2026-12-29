@@ -23,6 +23,7 @@
 #include "Tracker.h"
 #include "MEDPageState.h"
 #include "TrackerUI.h"
+#include "TrackerPiano.h"
 #ifdef MILKY_DESKTOP_MIDI
 #include "DesktopMIDI.h"
 #endif
@@ -475,35 +476,19 @@ void Tracker::toggleJamMenuPianoSize()
 	PianoControl* pCtrl = static_cast<PianoControl*>(container->getControlByID(PIANO_CONTROL));
 	ASSERT(pCtrl);
 
-	bool largePiano = (pCtrl->getxScale() == 6 && pCtrl->getyScale() == 3);
+	const bool expand=pCtrl->getxScale()!=TrackerPiano::xScale(true);
+	const int delta=expand ? TrackerPiano::HeightChange : -TrackerPiano::HeightChange;
+	auto *button=static_cast<PPButton*>(container->getControlByID(BUTTON_JAMMENU_TOGGLEPIANOSIZE));
+	button->setText(expand ? TrackerConfig::stringButtonExtended : TrackerConfig::stringButtonCollapsed);
 
-	PPButton* button = static_cast<PPButton*>(container->getControlByID(BUTTON_JAMMENU_TOGGLEPIANOSIZE));
-	ASSERT(button);
-
-	button->setText(largePiano ? TrackerConfig::stringButtonCollapsed : TrackerConfig::stringButtonExtended);
-
-	if (largePiano)
-	{
-		container->setSize(PPSize(container->getSize().width, container->getSize().height - 25*2));
-		container->setLocation(PPPoint(container->getLocation().x, container->getLocation().y + 25*2));
-		pCtrl->setLocation(PPPoint(pCtrl->getLocation().x, pCtrl->getLocation().y + 25*2));
-		pCtrl->setxScale(3);
-		pCtrl->setyScale(1);
-		pCtrl->setSize(PPSize(screen->getWidth() - 4, 25*1+12));
-
-		getPatternEditorControl()->setSize(PPSize(getPatternEditorControl()->getSize().width, getPatternEditorControl()->getSize().height + 25*2));
-	}
-	else
-	{
-		container->setSize(PPSize(container->getSize().width, container->getSize().height + 25*2));
-		container->setLocation(PPPoint(container->getLocation().x, container->getLocation().y - 25*2));
-		pCtrl->setLocation(PPPoint(pCtrl->getLocation().x, pCtrl->getLocation().y - 25*2));
-		pCtrl->setxScale(6);
-		pCtrl->setyScale(3);
-		pCtrl->setSize(PPSize(screen->getWidth() - 4, 25*3+12));
-
-		getPatternEditorControl()->setSize(PPSize(getPatternEditorControl()->getSize().width, getPatternEditorControl()->getSize().height - 25*2));
-	}
+	container->setSize(PPSize(container->getSize().width,container->getSize().height+delta));
+	container->setLocation(PPPoint(container->getLocation().x,container->getLocation().y-delta));
+	pCtrl->setLocation(PPPoint(pCtrl->getLocation().x,pCtrl->getLocation().y-delta));
+	pCtrl->setxScale(TrackerPiano::xScale(expand));
+	pCtrl->setyScale(TrackerPiano::yScale(expand));
+	pCtrl->setSize(PPSize(screen->getWidth()-4,expand ? TrackerPiano::LargeHeight : TrackerPiano::CompactHeight));
+	auto *grid=getPatternEditorControl();
+	grid->setSize(PPSize(grid->getSize().width,grid->getSize().height-delta));
 
 	screen->paint();
 }
