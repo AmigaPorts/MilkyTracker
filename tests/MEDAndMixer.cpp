@@ -941,12 +941,12 @@ void testProgramKeys()
 	CHECK(MEDKeyEditor::nearestInstrument(p,1,7)==9);
 	CHECK(!MEDKeyEditor::nearestInstrument(p,-1,0) && !MEDKeyEditor::nearestInstrument(p,p.channum,0));
 	CHECK(!MEDKeyEditor::nearestInstrument(p,1,-1) && !MEDKeyEditor::nearestInstrument(p,1,p.rows));
-	CHECK(MEDKeyEditor::advanceRow(5,64,1,4,true)==8);
-	CHECK(MEDKeyEditor::advanceRow(5,64,-1,4,true)==4);
-	CHECK(MEDKeyEditor::advanceRow(0,64,-1,4,true)==60);
-	CHECK(MEDKeyEditor::advanceRow(63,64,1,4,true)==0);
-	CHECK(MEDKeyEditor::advanceRow(63,64,1,4,false)==63);
-	CHECK(MEDKeyEditor::advanceRow(7,8,0,2,true)==7);
+	CHECK(MEDAdvance::advanceRow(5,64,1,4,true)==8);
+	CHECK(MEDAdvance::advanceRow(5,64,-1,4,true)==4);
+	CHECK(MEDAdvance::advanceRow(0,64,-1,4,true)==60);
+	CHECK(MEDAdvance::advanceRow(63,64,1,4,true)==0);
+	CHECK(MEDAdvance::advanceRow(63,64,1,4,false)==63);
+	CHECK(MEDAdvance::advanceRow(7,8,0,2,true)==7);
 	for (int instruments:{31,63,64,255}) {
 		using namespace TrackerActions;
 		MEDFields fields(instruments);
@@ -3814,6 +3814,7 @@ static void checkMEDShortcuts()
 		CHECK(lookup(0x0f,12,classic)==InsertOrder && lookup(0x3c,12,classic)==DeleteOrder);
 	}
 	CHECK(lookup(0x10,32,true)==RightAltNote+12);
+	CHECK(lookup(0x31,16,false)==LeftAltNote && lookup(0x10,32,false)==RightAltNote+12);
 	CHECK(MEDKeys::keypad(0x5a,false,false)==Mute0 && MEDKeys::keypad(0x3c,false,false)==Mute15);
 	CHECK(MEDKeys::keypad(0x5a,true,false)==PadInstrument0);
 	CHECK(MEDKeys::keypad(0x3c,false,true)==TracksOff && MEDKeys::keypad(0x43,false,true)==TracksOn);
@@ -3881,6 +3882,7 @@ static void checkMEDShortcuts()
 	CHECK(lookup(0x18,65,true)==RangeSlideVolume && lookup(0x18,65,false)==RangeSlideVolume);
 	CHECK(lookup(0x18,128,true)==RangeSlideVolume && lookup(0x14,128,false)==RangeSlide1);
 	CHECK(lookup(0x57,8,true)==MidiSettings && lookup(0x57,8,false)==MidiSettings);
+	CHECK(lookup(0x54,8,true)==EditPage && lookup(0x54,8,false)==EditPage);
 	CHECK(lookup(0x58,8,true)==TransposePage && lookup(0x58,8,false)==TransposePage);
 	CHECK(lookup(0x56,8,true)==VolumePage && lookup(0x56,8,false)==VolumePage);
 	CHECK(lookup(0x50,8,true)==FilePage && lookup(0x50,8,false)==Open);

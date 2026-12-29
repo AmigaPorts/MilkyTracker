@@ -18,6 +18,7 @@
 #include "Font.h"
 #include "VirtualKeys.h"
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 
 using namespace TrackerActions;
@@ -32,7 +33,8 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	std::unique_ptr<PPDialogBase> confirmation;
 	std::unique_ptr<BlockDialog> child;
 	std::unique_ptr<MEDVolumeEditor> volume;
-	bool transpose;
+	bool transpose,editing;
+	bool entryOnClose=false;
 	MEDTransposeView previous={};
 	Action pending=None;
 
@@ -49,7 +51,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 			auto *field=new PPListBox(id,parentScreen,this,p,size,true,true,false);
 			field->showSelection(false);
 			field->setSingleButtonClickEdit(true);
-			field->setMaxEditSize(transpose ? MEDTransposeView::AnnotationLength : volume ? 2 : menu.fieldDigits(item.id));
+			field->setMaxEditSize(transpose ? MEDTransposeView::AnnotationLength : (volume || editing) ? 2 : menu.fieldDigits(item.id));
 			field->addItem(item.text);
 			if (!first) first=field;
 			else second=field;
@@ -158,10 +160,27 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 		apply(true);
 		return 0;
 	}
+	void updateEdit()
+	{
+		auto view=tracker.standardEditView();
+		if (tracker.editMode==EditModeMilkyTracker) view.entry=entryOnClose;
+		view.update(*this,nullptr,true);
+	}
 	void choose(Action key)
 	{
 		if (tracker.moduleEditor!=&doc) return;
-		if (transpose) transform(key);
+		if (editing) {
+			int value=0;
+			if (key==SetSpacing) value=std::atoi(first->getItem(0));
+			if (key==AutoSpace || (key==SetSpacing && value>=1 && value<=16))
+				tracker.enableEditNavigation(true);
+			// MilkyTracker key bindings use grid focus for entry. Keep the
+			// modal keyboard focus here until the user closes the dialog.
+			if (key==ToggleEntry && tracker.editMode==EditModeMilkyTracker) entryOnClose=!entryOnClose;
+			else tracker.medAction(key,value);
+			updateEdit();
+			parentScreen->paintControl(getMessageBoxContainer());
+		} else if (transpose) transform(key);
 		else if (volume) {
 			const char *text=nullptr;
 			if (key==SetTrackVolume || key==SetMasterVolume)
@@ -172,9 +191,9 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 		} else if (const char *error=menu.choose(key,first->getItem(0),second->getItem(0))) {
 			status->setText(error);
 			parentScreen->paintControl(getMessageBoxContainer());
-		} else if (menu.action==RangePage || menu.action==VolumePage || menu.action==TransposePage) {
+		} else if (menu.action==EditPage || menu.action==RangePage || menu.action==VolumePage || menu.action==TransposePage) {
 			show(false);
-			child.reset(new BlockDialog(tracker,menu.action));
+			child.reset(new BlockDialog(tracker,menu.action,entryOnClose));
 			child->show();
 		} else if (menu.action==None) {
 			auto *box=getMessageBoxContainer();
@@ -185,7 +204,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	}
 	pp_int32 handleEvent(PPObject *sender,PPEvent *event) override
 	{
-		if (event->getID()==eCommand || ((volume || transpose) && (event->getID()==eValueChanged || event->getID()==eCommandRepeat))) {
+		if (event->getID()==eCommand || ((volume || transpose || editing) && (event->getID()==eValueChanged || event->getID()==eCommandRepeat))) {
 			const int id=static_cast<PPControl *>(sender)->getID();
 			if (id>=MESSAGEBOX_CONTROL_USER1 && id<MESSAGEBOX_CONTROL_USER1+ActionCount) {
 				const auto action=Action(id-MESSAGEBOX_CONTROL_USER1);
@@ -211,7 +230,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 				next->placeCursorAtStart();
 				parentScreen->paintControl(next);
 			} else if (field && (field==first || field==second)) {
-				if (!volume && !transpose && key==VK_RETURN) choose(MEDBlockMenu::entryAction(field->getID()-MESSAGEBOX_CONTROL_USER1));
+				if (!volume && !transpose && !editing && key==VK_RETURN) choose(MEDBlockMenu::entryAction(field->getID()-MESSAGEBOX_CONTROL_USER1));
 				else field->dispatchEvent(event);
 			}
 			event->cancel();
@@ -224,9 +243,18 @@ public:
 	{
 		if (!on && transpose && pending==None) tracker.medState().trans.picking=0;
 		PPDialogBase::show(on);
+		if (!on && editing && tracker.editMode==EditModeMilkyTracker && entryOnClose)
+			parentScreen->setFocus(tracker.getPatternEditorControl());
 	}
-	BlockDialog(Tracker &t,Action page):tracker(t),doc(*t.moduleEditor),transpose(page==TransposePage)
+	BlockDialog(Tracker &t,Action page,bool entry):tracker(t),doc(*t.moduleEditor),
+		transpose(page==TransposePage),editing(page==EditPage),entryOnClose(entry)
 	{
+		if (editing) {
+			initDialog(t.screen,nullptr,MESSAGEBOX_MEDBLOCK,"Edit",MEDEditDialog::Width,MEDEditDialog::Height,19,"Close");
+			MEDEditDialog::build(*this);
+			updateEdit();
+			return;
+		}
 		if (page==VolumePage) {
 			volume.reset(new MEDVolumeEditor(t.medState(),doc,*t.playerController));
 			initDialog(t.screen,nullptr,MESSAGEBOX_MEDBLOCK,"Volume",MEDVolumeDialog::Width,MEDVolumeDialog::Height,19,"Close");
@@ -245,7 +273,7 @@ public:
 		}
 		auto *box=getMessageBoxContainer();
 		const auto origin=box->getLocation();
-		status=new PPStaticText(0,parentScreen,this,PPPoint(origin.x+8,origin.y+174),"",true);
+		status=new PPStaticText(0,parentScreen,this,PPPoint(origin.x+8,origin.y+(transpose?174:191)),"",true);
 		status->setFont(PPFont::getFont(PPFont::FONT_TINY));
 		box->addControl(status);
 	}
@@ -255,6 +283,6 @@ void Tracker::openBlockMenu(TrackerActions::Action page)
 {
 	if (screen->getModalControl()) return;
 	delete dialog;
-	dialog=new BlockDialog(*this,page);
+	dialog=new BlockDialog(*this,page,screen->hasFocus(getPatternEditorControl()));
 	dialog->show();
 }

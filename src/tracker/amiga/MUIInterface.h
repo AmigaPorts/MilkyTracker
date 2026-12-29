@@ -2,7 +2,7 @@
 #define MILKYTRACKER_MUI_INTERFACE_H
 
 #include "../MEDPlayLayout.h"
-#include "../MEDPreferences.h"
+#include "../MEDEditView.h"
 #include "../ClassicGrid.h"
 #include "../ClassicMeters.h"
 #include "../MEDLibrary.h"
@@ -27,10 +27,7 @@ namespace MUIInterface
 	// Standard grid columns use 11 cells per channel after the row number.
 	enum { GridTracks=7, GridRows=35, GridLeft=3, GridStride=11 };
 	using TrackerActions::InstrumentView;
-	struct EditView : MEDKeySettings {
-		int spacing, program, column;
-		char contents[10];
-	};
+	using EditView=MEDEditView;
 	using TrackerActions::ClassicOptions;
 	struct View : MEDStatusView {
 #ifdef MILKY_MUI_OCTAMED
@@ -107,6 +104,9 @@ namespace MUIInterface
 	};
 	const PatternEdit &patternEdit();
 	void openScore(ModuleEditor &module,Preferences &prefs,MEDPageState &state,bool entry);
+	void openEdit(ModuleEditor &module,Preferences &prefs,const EditView &view);
+	bool editActive();
+	void refreshEdit(const EditView &view);
 	void openTranspose(ModuleEditor &module,Preferences &prefs,MEDPageState &state);
 	void openVolume(ModuleEditor &module,Preferences &prefs,MEDPageState &state,PlayerController &player);
 	void openBlockMenu(ModuleEditor &module,Preferences &prefs,const MEDBlockMenu &menu);
@@ -121,6 +121,7 @@ namespace MUIInterface
 	Action poll();
 	bool acceptsNotes();
 	int inputValue();
+	int patternColumn();
 	const char *annotationText();
 	bool needsUpdate(unsigned now,bool playing,bool edited);
 	bool showScopes();

@@ -80,7 +80,7 @@ public:
 	void reset();
 	
 	void sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, PatternEditorControl* patternEditorControl,
-	                                 const MEDInputMap::Entry *binding=nullptr, int source=-1);
+	                                 const MEDInputMap::Entry *binding=nullptr, int source=-1,int alt=-1);
 	void sendNoteUpToPatternEditor(PPEvent* event, pp_int32 note, PatternEditorControl* patternEditorControl,
 	                               int source=-1);
 	

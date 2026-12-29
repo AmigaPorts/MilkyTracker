@@ -12,6 +12,7 @@ namespace TrackerActions { struct MEDKeySettings; }
 class ModuleEditor;
 class PlayerController;
 class PatternEditor;
+struct MEDEditView;
 struct MEDRangeView;
 struct MEDBlockMenu;
 struct MEDVolumeView;
@@ -53,10 +54,13 @@ struct MEDPageState
 	int echoDistance=4,echoMinimum=1;
 	BlockEditor::Clipboard blockBuffer;
 	MEDKeyEditor program;
+	void describeProgram(MEDEditView &view,bool med,bool decimal) const;
 	bool programCommand(PatternEditor &edit,TrackerActions::Action action);
 	static bool resizePattern(PatternEditor &edit,TrackerActions::Action action);
 	enum class CellEdit { Unhandled, Ignored, Stay, Advance };
 	static CellEdit editCell(PatternEditor &edit,TrackerActions::Action action,int tracks,bool writable);
+	static bool writeStandardField(PatternEditor &edit,int inner,int digit);
+	bool writeModifiedNote(PatternEditor &edit,int tracks,int note,int instrument,int alt);
 	bool writeField(ModuleEditor &doc,TrackerActions::Action action,int column,int tracks);
 	bool writeEntry(ModuleEditor &doc,TrackerActions::Action action,int tracks,const MEDChordEntry &chordKeys);
 	// A handled command with target -1 leaves the selection unchanged.

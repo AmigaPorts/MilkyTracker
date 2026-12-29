@@ -35,6 +35,7 @@
 #include "PlayerLogic.h"
 #include "PatternEditorControl.h"
 #include "RecPosProvider.h"
+#include "MEDPageState.h"
 #include "ModuleEditor.h"
 
 #include "Screen.h"
@@ -64,7 +65,7 @@ RecorderLogic::~RecorderLogic()
 }
 
 void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, PatternEditorControl* patternEditorControl,
-                                               const MEDInputMap::Entry *binding,int source)
+                                               const MEDInputMap::Entry *binding,int source,int alt)
 {
 	PlayerController* playerController = tracker.playerController;
 	PatternEditor* patternEditor = patternEditorControl->getPatternEditor();
@@ -214,7 +215,8 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 				pp_int32 posInner = patternEditorControl->getCursorPosInner();
 				patternEditorControl->setChannel(chn, posInner);
 				patternEditorControl->setRow(row);
-				recPosProvider.writeNote(cursor,chn,note,ins,keyVolume,binding,recordNoteDelay);
+				if (recPosProvider.writeNote(cursor,chn,note,ins,keyVolume,binding,recordNoteDelay) && alt>=0)
+					tracker.medState().program.apply(*recPosProvider.patternAt(pos),alt,chn,row,recPosProvider.tracks(pos));
 				tracker.screen->paintControl(patternEditorControl);
 				
 				// update cursor to song position in case we're blocking refresh timer
@@ -223,6 +225,9 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 				if (event)
 					event->cancel();
 			}
+			else if (record && alt>=0 && !playerController->isPlaying() &&
+			         tracker.medState().writeModifiedNote(*patternEditor,patternEditor->getNumChannels(),note,ins,alt))
+				patternEditorControl->advanceRow(true);
 			patternEditor->setCurrentInstrument(currentIns); // undo rr if any
 		}
 		else if (event)

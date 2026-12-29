@@ -3,10 +3,12 @@
 #include "TrackerPiano.h"
 #include "SIPButtons.h"
 #include "MEDPlayLayout.h"
+#include "MEDEditView.h"
 #include "MEDNavigation.h"
 #include "ControlIDs.h"
 #include "ClassicGrid.h"
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 class LayoutRecorder : public TrackerUI
@@ -312,6 +314,56 @@ static bool checkMEDLibraryDialog()
 	return true;
 }
 
+static bool checkMEDEditDialog()
+{
+	using namespace TrackerActions;
+	const int characters[]={0,4,5,7,8,9};
+	const int editorColumns[]={0,1,2,5,6,7};
+	for (int i=0;i<MEDStandardFields::Count;++i)
+		if (MEDStandardFields::offset(i)!=characters[i] || MEDStandardFields::at(characters[i])!=i ||
+		    MEDStandardFields::inner(i)!=editorColumns[i]) return false;
+	if (MEDStandardFields::at(3) || MEDStandardFields::at(6)) return false;
+
+	struct EditUpdates : TrackerUIUpdates {
+		bool on[ActionCount]={},enabled[ActionCount]={};
+		bool bank=false,left=false;
+		int step=0;
+		void setLabel(int id,const char *label) override {
+			if (id==TrackBank) bank=!std::strcmp(label,"16 - 31");
+			if (id==NumberProgram) left=!std::strcmp(label,"L");
+		}
+		void select(int id,bool value) override { on[id]=value; }
+		void setEnabled(int id,bool value) override { enabled[id]=value; }
+		void setValue(int id,int value,int maximum) override {
+			if (id==SetSpacing && maximum==16) step=value;
+		}
+	} updates;
+	bool mute[18]={};
+	mute[16]=true;
+	MEDEditView view={};
+	view.readTracks(mute,17,18);
+	view.spacing=3;
+	view.program=10;
+	view.update(updates,nullptr,true);
+	if (!updates.bank || !updates.left || updates.step!=3 || !updates.on[LeftProgram] ||
+	    !updates.enabled[Mute0] || updates.on[Mute0] || !updates.on[Mute0+1] ||
+	    updates.enabled[Mute0+2] || updates.on[Mute0+2]) return false;
+	const MEDEditView previous=view;
+	view.readTracks(mute,15,18);
+	view.program=1;
+	view.update(updates,&previous,true);
+	if (updates.bank || updates.left || updates.on[LeftProgram] || !updates.on[Mute0] ||
+	    !updates.enabled[Mute0+15] || !updates.on[Mute0+15]) return false;
+
+	DialogControls<MEDEditDialog> classic,standard;
+	buildMEDPageLayout(classic,EditPage);
+	MEDEditDialog::build(standard);
+	if (!classic.valid || !standard.valid || standard.rows!=MEDEditDialog::RowCount) return false;
+	for (int i=0;i<ActionCount;++i)
+		if (standard.seen[i]!=(classic.seen[i] && i!=EditOctave9)) return false;
+	return standard.seen[SetSpacing] && standard.seen[AdvanceFieldLeft] && standard.seen[PickBuffer];
+}
+
 static bool checkMEDTransposeDialog()
 {
 	using namespace TrackerActions;
@@ -352,7 +404,7 @@ static bool checkMEDBlockMenu()
 	if (!classic.valid || !standard.valid || standard.rows!=MEDBlockMenu::RowCount ||
 	    !standard.seen[SetBlockRows] || !standard.seen[SetFactor] || !standard.seen[Mark16]) return false;
 	for (int i=0;i<ActionCount;++i) {
-		if ((classic.seen[i] || i==RangePage || i==VolumePage || i==TransposePage)!=standard.seen[i]) return false;
+		if ((classic.seen[i] || i==EditPage || i==RangePage || i==VolumePage || i==TransposePage)!=standard.seen[i]) return false;
 		const bool accepted=!menu.choose(Action(i),"64","2");
 		if (accepted!=standard.seen[i]) return false;
 	}
@@ -378,7 +430,7 @@ static bool checkMEDRangeMenu()
 	v.firstTrack=14; v.lastTrack=18;
 	v.minimum=1; v.distance=4;
 	menu.build(standard);
-	if (!standard.valid || standard.rows!=MEDBlockMenu::RowCount || !standard.seen[SetRangeOptions]) return false;
+	if (!standard.valid || standard.rows!=MEDBlockMenu::RangeRows || !standard.seen[SetRangeOptions]) return false;
 	for (int i=RangeTrack0;i<=ChordReset;++i) {
 		// Classic CHRD and RST are in their own nested panel.
 		if (!standard.seen[i] || (i<ChordMode && !classic.seen[i])) return false;
@@ -502,6 +554,10 @@ int main()
 	}
 	if (!checkMEDRangeMenu()) {
 		std::fprintf(stderr,"Invalid RANGE controls, selection or echo values\n");
+		return 1;
+	}
+	if (!checkMEDEditDialog()) {
+		std::fprintf(stderr,"Invalid EDIT controls or standard dialog geometry.\n");
 		return 1;
 	}
 	if (!checkMEDTransposeDialog()) {

@@ -1,4 +1,5 @@
 #include "MEDPageState.h"
+#include "MEDEditView.h"
 #include "MEDScoreEditor.h"
 #include "MEDInstrumentFields.h"
 #include "MEDVolumeEditor.h"
@@ -325,6 +326,37 @@ MEDPageState::CellEdit MEDPageState::editCell(PatternEditor &edit,Action action,
 	return CellEdit::Stay;
 }
 
+// Standard grid columns use the regular tracker nibble editors. MUI omits
+// the two volume digits and maps its displayed columns to these same IDs.
+bool MEDPageState::writeStandardField(PatternEditor &edit,int inner,int digit)
+{
+	if (digit<0 || digit>(inner==5 ? 35 : 15)) return false;
+	using E=PatternEditor;
+	switch (inner) {
+	case 1: case 2: return edit.writeInstrument(inner==1 ? E::NibbleTypeHigh : E::NibbleTypeLow,digit,true);
+	case 3: case 4: return edit.writeFT2Volume(inner==3 ? E::NibbleTypeHigh : E::NibbleTypeLow,digit,true);
+	case 5: return edit.writeEffectNumber(digit,true);
+	case 6: case 7: return edit.writeEffectOperand(inner==6 ? E::NibbleTypeHigh : E::NibbleTypeLow,digit,true);
+	default: return false;
+	}
+}
+
+// A modified note and the programmed effect rectangle are one undo step.
+bool MEDPageState::writeModifiedNote(PatternEditor &edit,int tracks,int note,int instrument,int alt)
+{
+	const auto pos=edit.getCursor();
+	if (pos.channel<0 || pos.channel>=tracks || pos.row<0 || note<1 ||
+	    note>=PatternTools::getNoteOffNote() || (alt!=10 && alt!=11)) return false;
+	return edit.editPattern([&](TXMPattern &p) {
+		auto *slot=MEDMappedCell::slotAt(p,pos.channel,pos.row);
+		if (!slot) return false;
+		slot[0]=note;
+		slot[1]=instrument;
+		program.apply(p,alt,pos.channel,pos.row,tracks);
+		return true;
+	});
+}
+
 bool MEDPageState::writeField(ModuleEditor &doc,Action action,int column,int tracks)
 {
 	if (action<FieldDigit0 || action>FieldAlt15) return false;
@@ -399,6 +431,18 @@ bool MEDPageState::writeEntry(ModuleEditor &doc,Action action,int tracks,const M
 		return action>=WriteKey0 && action<=WriteKey9 &&
 		       program.apply(p,action-WriteKey0,pos.channel,pos.row,tracks);
 	});
+}
+
+void MEDPageState::describeProgram(MEDEditView &v,bool med,bool decimal) const
+{
+	v.program=program.current();
+	unsigned effects;
+	const auto &key=program.key();
+	if (v.alpha) std::strcpy(v.contents," A - V  ");
+	else if (auto *slot=key.singleCell(effects)) {
+		cell(v.contents,slot,effects,true,med,decimal);
+		if (v.program>=10) std::memset(v.contents,'-',5);
+	} else std::strcpy(v.contents,key.empty() ? "--- 00000" : "  Range  ");
 }
 
 bool MEDPageState::programCommand(PatternEditor &edit,Action action)

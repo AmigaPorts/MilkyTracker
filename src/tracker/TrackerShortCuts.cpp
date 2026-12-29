@@ -198,6 +198,7 @@ void Tracker::processShortcuts(PPEvent* event)
 	const bool physical=moduleEditor && !forwardingMidi && event->getDataSize()>=4 &&
 	                    (event->getID()==eKeyDown || event->getID()==eKeyUp);
 	const unsigned scan=physical ? static_cast<const pp_uint16 *>(event->getDataPtr())[1] : 256;
+	if (physical && scan==SC_RALT) medRightAlt=event->getID()==eKeyDown;
 	if (medMarkHeld && !forwardingMidi && event->getID()==eKeyUp && event->getDataSize()>=2 &&
 	    *static_cast<const pp_uint16 *>(event->getDataPtr())==VK_TAB) medMarkHeld=false;
 	if (medCommandHeld!=0x7f && !forwardingMidi && event->getID()==eKeyUp && event->getDataSize()>=2) {
@@ -245,7 +246,28 @@ void Tracker::processShortcuts(PPEvent* event)
 			return;
 		}
 		auto *grid=getPatternEditorControl();
+		if (!medLayout && standardKeys.alpha && !getKeyModifier() && !isActiveEditing()) {
+			const auto selection=medAlphaKey(key,scan);
+			if (selection!=TrackerActions::None && medAction(selection)) {
+				event->cancel();
+				return;
+			}
+		}
 		const auto number=medTypingKey(key,scan);
+		if (scan<256 && getKeyModifier()==KeyModifierALT && grid->isVisible() &&
+		    !grid->getCursorPosInner() && !isActiveEditing() && !sectionDiskMenu->fileBrowserHasFocus()) {
+			const auto action=TrackerActions::MEDKeys::lookup(number,medRightAlt?32:16,medLayout);
+			if (action>=TrackerActions::LeftAltNote && action<=TrackerActions::LastAltNote) {
+				const int pitch=grid->ScanCodeToNote(scan);
+				if (!mapHeld[scan] && pitch>0 && pitch<PatternTools::getNoteOffNote()) {
+					mapHeld[scan]=pitch;
+					recorderLogic->sendNoteDownToPatternEditor(nullptr,pitch,grid,nullptr,scan,
+						action>=TrackerActions::RightAltNote ? 11 : 10);
+				}
+				event->cancel();
+				return;
+			}
+		}
 		if (number>=1 && number<=10 && grid->isVisible() && !grid->getCursorPosInner() &&
 		    !isActiveEditing() && !sectionDiskMenu->fileBrowserHasFocus()) {
 			const auto action=TrackerActions::MEDKeys::lookup(number,medQualifier(*event,getKeyModifier()),medLayout);

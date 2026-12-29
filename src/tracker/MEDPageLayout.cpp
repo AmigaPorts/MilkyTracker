@@ -1,4 +1,5 @@
 #include "MEDPlayLayout.h"
+#include "MEDEditView.h"
 #include "MEDScoreSymbols.h"
 #include "ClassicGlyphs.h"
 #include "TrackerUI.h"
@@ -267,11 +268,14 @@ void MEDBlockMenu::build(TrackerUI &ui)
 	key(InsertDefault,222,78,"Ins. DF");
 	end();
 	row();
-	key(RemoveLast,8,76,"Del.last");
-	key(DeleteBlock,85,76,"Del.blk");
-	key(RangePage,162,50,"Range");
-	key(VolumePage,213,35,"Vol");
-	key(TransposePage,249,51,"Trans");
+	key(RemoveLast,8,145,"Remove last");
+	key(DeleteBlock,154,146,"Delete block");
+	end();
+	row();
+	key(EditPage,8,72,"Edit");
+	key(VolumePage,81,72,"Vol");
+	key(TransposePage,154,72,"Trans");
+	key(RangePage,227,73,"Range");
 	end();
 }
 
@@ -306,7 +310,7 @@ const char *MEDBlockMenu::choose(Action key,const char *lines,const char *scale)
 		}
 		return nullptr;
 	}
-	if (key==RangePage || key==VolumePage || key==TransposePage) { action=key; return nullptr; }
+	if (key==EditPage || key==RangePage || key==VolumePage || key==TransposePage) { action=key; return nullptr; }
 	if (!((key>=CutTrack && key<=PasteBlock) || (key>=SwapTrack && key<=ClearMarks) ||
 	      (key>=AppendBlock && key<=JoinBlock) || (key>=Width4 && key<=Width16) ||
 	      key==Expand || key==Shrink)) return "Unknown block command.";
@@ -410,6 +414,119 @@ void MEDInstrumentView::update(TrackerUIUpdates &ui,const MEDInstrumentView *old
 		ui.setLabel(LevelValue,text);
 		ui.setValue(SampleLevel,s.level,64);
 	}
+}
+
+void MEDEditDialog::build(TrackerUI &ui)
+{
+	using U=TrackerUI;
+	int y=19;
+	auto row=[&]() { ui.create({U::Panel,None,8,y,292,15,"",0}); };
+	auto end=[&]() { ui.endPanel(); y+=17; };
+	auto label=[&](const char *name,int w) { ui.create({U::Label,None,8,y,w,15,name,0}); };
+	auto key=[&](int a,int x,int w,const char *name) { ui.create({U::Button,a,x,y,w,15,name,0}); };
+	row();
+	label("Tracks",52);
+	ui.create({U::Label,TrackBank,62,y,80,15,"00 - 15",0});
+	key(TracksOn,144,76,"All on");
+	key(TracksOff,221,79,"All off");
+	end();
+	for (int b=0;b<2;++b) {
+		row();
+		for (int i=0;i<8;++i) key(Mute0+b*8+i,8+36*i,35,"00");
+		end();
+	}
+	row();
+	label("Keypad",56);
+	key(PadTracks,64,76,"Tracks");
+	key(PadInstrument,141,96,"Instrument");
+	key(PadMap2,238,62,"MAP2");
+	end();
+	row();
+	label("Octave",52);
+	static const char *numbers[]={"0","1","2","3","4","5","6","7"};
+	for (int i=0;i<8;++i) key(EditOctave1+i,60+30*i,29,numbers[i]);
+	end();
+	row();
+	label("Advance",64);
+	key(AuditionRow,72,86,"Audition");
+	key(AdvanceUp,159,70,"Up");
+	key(AdvanceDown,230,70,"Down");
+	end();
+	row();
+	key(AdvanceTrackLeft,8,72,"Track <");
+	key(AdvanceTrackRight,81,72,"Track >");
+	key(AdvanceFieldLeft,154,72,"Field <");
+	key(AdvanceFieldRight,227,73,"Field >");
+	end();
+	row();
+	key(SpaceDelete,8,88,"Space=Del");
+	key(ToggleEntry,97,62,"Entry");
+	key(AutoSpace,160,91,"Spacing");
+	ui.create({U::Entry,SetSpacing,252,y,48,15,"1",0});
+	end();
+	row();
+	label("Key",32);
+	key(PrevProgram,40,22,"<");
+	key(NumberProgram,63,22,"0");
+	key(NextProgram,86,22,">");
+	key(LeftProgram,109,54,"L.Alt");
+	key(RightProgram,164,54,"R.Alt");
+	ui.create({U::Label,ProgramContents,221,y,79,15,"--- 00000",0});
+	end();
+	row();
+	label("Pick",40);
+	key(PickNote,48,54,"Note");
+	key(PickRange,103,63,"Range");
+	key(PickBuffer,167,70,"Buffer");
+	key(ClearProgram,238,62,"Clear");
+	end();
+}
+
+void MEDEditView::readTracks(const bool *mute,int first,int count)
+{
+	bank=first&~15;
+	tracks=count;
+	muted=0;
+	for (int i=0;i<16 && bank+i<count;++i) if (mute[bank+i]) muted|=1u<<i;
+}
+
+void MEDEditView::update(TrackerUIUpdates &ui,const MEDEditView *old,bool compact,bool refreshSpacing) const
+{
+	char text[24];
+	const bool bankChanged=!old || tracks!=old->tracks || bank!=old->bank;
+	if (compact && bankChanged) {
+		std::snprintf(text,sizeof(text),"%02d - %02d",bank,bank+15);
+		ui.setLabel(TrackBank,text);
+	}
+	if (bankChanged || muted!=old->muted) for (int i=0;i<16;++i) {
+		const bool present=bank+i<tracks;
+		if (compact && bankChanged) {
+			std::snprintf(text,sizeof(text),"%02d",bank+i);
+			ui.setButtonText(Mute0+i,text);
+		}
+		ui.select(Mute0+i,present && !(muted&(1u<<i)));
+		if (bankChanged) ui.setEnabled(Mute0+i,present);
+	}
+	if (!old || octave!=old->octave)
+		for (int i=0;i<(compact?8:9);++i) ui.select(EditOctave1+i,octave==i+1);
+	if (!old || instrumentPad!=old->instrumentPad) {
+		ui.select(PadTracks,!instrumentPad);
+		ui.select(PadInstrument,instrumentPad);
+	}
+	if (!old || map2!=old->map2) ui.select(PadMap2,map2);
+	if (!old || spaceDelete!=old->spaceDelete) ui.select(SpaceDelete,spaceDelete);
+	if (!old || entry!=old->entry) ui.select(ToggleEntry,entry);
+	if (!old || automatic!=old->automatic) ui.select(AutoSpace,automatic);
+	if (!old || refreshSpacing || spacing!=old->spacing) ui.setValue(SetSpacing,spacing,16);
+	for (int i=0;i<7;++i)
+		if (!old || selected(i)!=old->selected(i)) ui.select(AuditionRow+i,selected(i));
+	if (!old || program!=old->program) {
+		char id[]={program<10 ? char('0'+program) : program==10 ? 'L' : 'R',0};
+		ui.setButtonText(NumberProgram,id);
+		ui.select(LeftProgram,program==10);
+		ui.select(RightProgram,program==11);
+	}
+	if (!old || std::strcmp(contents,old->contents)) ui.setLabel(ProgramContents,contents);
 }
 
 bool MEDTransposeDialog::editsPattern(Action action)

@@ -1,11 +1,17 @@
 #ifndef MILKYTRACKER_MED_PREFERENCES_H
 #define MILKYTRACKER_MED_PREFERENCES_H
 
-#include "MEDKeyEditor.h"
+#include "MEDAdvance.h"
 
 namespace TrackerActions {
 struct MEDKeySettings : MEDAdvance {
 	bool instrumentPad=false, map2=false, spaceDelete=false;
+	static MEDKeySettings standard()
+	{
+		MEDKeySettings keys;
+		keys.map2=true;
+		return keys;
+	}
 	bool alpha=false; // One pending key, never part of the saved settings.
 
 	// Hunk 16+$127a and +$305e. MAP2 addresses two groups of 31

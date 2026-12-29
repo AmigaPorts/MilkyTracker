@@ -628,6 +628,7 @@ static Action standardAction(ULONG id)
 		if (x<GridLeft*cellWidth() || y<0 || y>=gridRows()*8) return None;
 		input=(x-GridLeft*cellWidth())/(GridStride*cellWidth());
 		if (input>=gridTracks()) return None;
+		selectedColumn=MEDStandardFields::at((x-trackEdge(input))/cellWidth()-1);
 		input+=(y/8)*gridTracks();
 		return shiftClick ? SelectRange : GridSelect;
 	}
@@ -761,7 +762,7 @@ static void paintNormal(const View &v,bool all)
 		    memcmp(v.trace[c],last.trace[c],sizeof(v.trace[c])))
 			MUI_Redraw(normal.find(ScopeButton+c),all?MADF_DRAWOBJECT:MADF_DRAWUPDATE);
 	if (all || v.entry!=last.entry || v.firstTrack!=last.firstTrack || v.tracks!=last.tracks ||
-	    v.cursor!=last.cursor || v.row!=last.row || memcmp(v.highlighted,last.highlighted,sizeof(v.highlighted)) ||
+	    v.cursor!=last.cursor || v.editing.column!=last.editing.column || v.row!=last.row || memcmp(v.highlighted,last.highlighted,sizeof(v.highlighted)) ||
 	    memcmp(v.selected,last.selected,sizeof(v.selected)) || memcmp(v.lines,last.lines,sizeof(v.lines)))
 		MUI_Redraw(normal.find(PATTERN_EDITOR),all?MADF_DRAWOBJECT:MADF_DRAWUPDATE);
 	last=v;
@@ -805,7 +806,7 @@ static void paintPattern(RastPort &rp,const View &v,const View &last,bool all)
 		for (int r=0;r<gridRows();++r) {
 			int y=base+r*8;
 			if (y+8<=0 || y>=bottom) continue;
-			bool selection=r==center && (v.cursor!=last.cursor || v.entry!=last.entry);
+			bool selection=r==center && (v.cursor!=last.cursor || v.entry!=last.entry || v.editing.column!=last.editing.column);
 			if (!rebuild && !selection && v.selected[r]==last.selected[r] && v.highlighted[r]==last.highlighted[r] &&
 			    !memcmp(v.lines[r],last.lines[r],80)) continue;
 			SetAPen(&rp,pen(r==center?1:2));
@@ -825,8 +826,9 @@ static void paintPattern(RastPort &rp,const View &v,const View &last,bool all)
 				if (selected) SetDrMd(&rp,JAM2);
 				if (r==center && v.cursor==v.firstTrack+c) {
 					SetBPen(&rp,pen(v.entry?5:6));
-					Move(&rp,left+x*cellWidth(),y+baseline);
-					Text(&rp,v.lines[r]+x,3);
+					const int field=x+MEDStandardFields::offset(v.editing.column);
+					Move(&rp,left+field*cellWidth(),y+baseline);
+					Text(&rp,v.lines[r]+field,v.editing.column ? 1 : 3);
 					SetBPen(&rp,pen(2));
 				}
 			}
@@ -839,14 +841,14 @@ static void paintPattern(RastPort &rp,const View &v,const View &last,bool all)
 		SetAPen(&rp,pen(1));
 		RectFill(&rp,0,gridStart(),width-1,gridStart()+gridRows()*8-1);
 	}
-	if (rebuild || last.cursor!=v.cursor || last.entry!=v.entry) {
+	if (rebuild || last.cursor!=v.cursor || last.entry!=v.entry || last.editing.column!=v.editing.column) {
 		SetWriteMask(&rp,7);
 		SetAPen(&rp,pen(4));
 		RectFill(&rp,0,middle,width-1,middle+7);
 		if (v.cursor>=v.firstTrack && v.cursor<v.firstTrack+gridTracks()) {
-			int x=trackEdge(v.cursor-v.firstTrack)+cellWidth();
+			int x=trackEdge(v.cursor-v.firstTrack)+(1+MEDStandardFields::offset(v.editing.column))*cellWidth();
 			SetAPen(&rp,pen(v.entry?5:6));
-			RectFill(&rp,x,middle,x+3*cellWidth()-1,middle+7);
+			RectFill(&rp,x,middle,x+(v.editing.column?1:3)*cellWidth()-1,middle+7);
 		}
 		SetAPen(&rp,pen(0));
 		for (int c=0;c<gridTracks() && v.firstTrack+c<=v.tracks;++c) {

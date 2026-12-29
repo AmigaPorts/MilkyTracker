@@ -162,9 +162,9 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 		if (!mod && code==0x4f) return FieldLeft;
 		if (!mod && code==0x4e) return FieldRight;
 		if (mod==Control && code==0x20) return ToggleAdvance;
-		if (mod==Alt && noteOffset(code)>=0)
-			return Action(((qualifier&16)?LeftAltNote:RightAltNote)+noteOffset(code));
 	}
+	if (mod==Alt && noteOffset(code)>=0)
+		return Action(((qualifier&16)?LeftAltNote:RightAltNote)+noteOffset(code));
 	// Hunk 6+$aea accepts Return and A. Shift uses the last chord's
 	// participating tracks instead of the cursor track.
 	if (code==0x44 || code==0x20) {
@@ -188,7 +188,7 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 			// v4 hunk 16+$8e0 maps Ctrl-F8 separately to the MIDI editor.
 			static const Action panels[]={FilePage,PlayPage,InstrumentPage,BlockPage,EditPage,MiscPage,
 				VolumePage,MidiSettings,TransposePage,RangePage};
-			static const Action standard[]={Open,None,Instruments,BlockPage,None,Settings,
+			static const Action standard[]={Open,None,Instruments,BlockPage,EditPage,Settings,
 				VolumePage,MidiSettings,TransposePage,RangePage};
 			return (classic?panels:standard)[code-0x50];
 		}

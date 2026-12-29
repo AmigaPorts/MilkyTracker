@@ -73,7 +73,8 @@ public:
 	// changing the pattern editor's input bindings or undo transactions.
 	struct Navigation {
 		virtual void beforeRowMove()=0;
-		virtual void afterEntry()=0;
+		// Return false to keep normal row advance and pattern wrapping.
+		virtual bool afterEntry()=0;
 		virtual void setKeyboardOctave(pp_int32 octave)=0;
 		virtual pp_int32 keyboardPitch(pp_int32 semitones) const=0;
 	protected:

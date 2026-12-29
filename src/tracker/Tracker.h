@@ -28,6 +28,7 @@
 #include "Event.h"
 #include "EditModes.h"
 #include "MEDPlayLayout.h"
+#include "MEDEditView.h"
 #include "MEDChordEntry.h"
 #include "FileTypes.h"
 #include "XModule.h"
@@ -289,6 +290,12 @@ private:
 	void flipInstrumentListBoxes();
 
 	class MEDPanel;
+	class StandardEditNavigation;
+	StandardEditNavigation *editNavigation=nullptr;
+	TrackerActions::MEDKeySettings standardKeys=TrackerActions::MEDKeySettings::standard();
+	MEDEditView standardEditView();
+	void enableEditNavigation(bool advance);
+
 	class BlockDialog;
 	class ScoreDialog;
 	void openScore();
@@ -306,7 +313,7 @@ private:
 	std::unique_ptr<MEDPageState> medCommands;
 	MEDPageState &medState();
 	unsigned medCommandHeld=0x7f;
-	bool medMarkHeld=false;
+	bool medMarkHeld=false,medRightAlt=false;
 	bool editingMEDField() const;
 	int chordTrack(int source,bool pressed);
 	void setChordMode(bool enabled);

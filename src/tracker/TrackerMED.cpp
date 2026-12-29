@@ -1,5 +1,6 @@
 #include "Tracker.h"
 #include "MEDPageState.h"
+#include "MEDEditView.h"
 #include "MEDNavigation.h"
 #include "SectionSwitcher.h"
 #include "SectionDiskMenu.h"
@@ -118,6 +119,60 @@ public:
 		return result;
 	}
 };
+
+// Only install this policy after an EDIT navigation choice. The ordinary
+// tracker keeps its own key bindings, note numbering and pattern wrap.
+class Tracker::StandardEditNavigation final : public PatternEditorControl::Navigation
+{
+	Tracker &tracker;
+public:
+	bool advance=false;
+	explicit StandardEditNavigation(Tracker &owner):tracker(owner) {}
+	void setKeyboardOctave(pp_int32 octave) override { tracker.getPatternEditor()->setCurrentOctave(octave); }
+	pp_int32 keyboardPitch(pp_int32 semitones) const override
+	{
+		return TONOTE(tracker.getPatternEditor()->getCurrentOctave()-1,semitones);
+	}
+	void beforeRowMove() override
+	{
+		if (tracker.standardKeys.audition)
+			MEDPageState::auditionRow(*tracker.moduleEditor,*tracker.playerController,
+			                          tracker.getPatternEditor()->getNumChannels(),tracker.muteChannels);
+	}
+	bool afterEntry() override
+	{
+		if (!advance) return false;
+		auto &edit=*tracker.getPatternEditor();
+		auto &pos=edit.getCursor();
+		auto *grid=tracker.getPatternEditorControl();
+		tracker.standardKeys.step(pos,pos.inner,8,edit.getNumChannels(),edit.getNumRows(),
+		                          grid->getRowInsertAdd(),grid->getWrapAround());
+		return true;
+	}
+};
+
+void Tracker::enableEditNavigation(bool advance)
+{
+	if (!editNavigation) editNavigation=new StandardEditNavigation(*this);
+	editNavigation->advance|=advance;
+	getPatternEditorControl()->setNavigation(editNavigation);
+}
+
+MEDEditView Tracker::standardEditView()
+{
+	MEDEditView e={};
+	static_cast<MEDKeySettings &>(e)=standardKeys;
+	auto &edit=*getPatternEditor();
+	const auto &h=moduleEditor->getModule()->header;
+	const int step=getPatternEditorControl()->getRowInsertAdd();
+	e.octave=edit.getCurrentOctave();
+	e.entry=recorderLogic->getRecordMode();
+	e.automatic=step!=0;
+	e.spacing=step ? step : mapSpacing;
+	e.readTracks(muteChannels,edit.getCursor().channel,h.channum);
+	medState().describeProgram(e,h.flags&XModule::MODULE_MEDTIMING,h.med.decimalVolume);
+	return e;
+}
 
 class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, private DialogResponder, private PatternEditorControl::Navigation, private PatternEditorControl::Presentation
 {
@@ -287,7 +342,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 		if (advance.audition)
 			state.auditionRow(*tracker.moduleEditor,*tracker.playerController,tracks(),tracker.muteChannels);
 	}
-	void afterEntry() override
+	bool afterEntry() override
 	{
 		auto &edit=*tracker.moduleEditor->getPatternEditor();
 		auto &pos=edit.getCursor();
@@ -295,6 +350,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 		// The PPUI grid exposes both volume digits alongside the effect.
 		const int columns=tracker.editMode==EditModeOctaMED4 ? MEDFields(tracker.moduleEditor->getNumInstruments()).count : 8;
 		advance.step(pos,pos.inner,columns,tracks(),edit.getNumRows(),grid->getRowInsertAdd(),grid->getWrapAround());
+		return true;
 	}
 	Action pending=None;
 	ModuleEditor *pendingDoc=nullptr;
@@ -416,7 +472,6 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 		const auto *pattern=edit.getPattern();
 		const int width=tracks();
 		const int bank=state.firstTrack=edit.getCursor().channel&~15;
-		char buf[48];
 		switch (active) {
 		case FilePage:
 			browser.refresh(p);
@@ -450,31 +505,15 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 			MEDInstrumentView{view.ins,view.instrument,state.instrumentDetails(&doc)}.update(p);
 			break;
 		case EditPage: {
-			const auto &program=state.program;
-			const int key=program.current();
-			char id[]={key<10 ? char('0'+key) : key==10 ? 'L' : 'R',0};
-			p.setButtonText(NumberProgram,id);
-			p.select(LeftProgram,key==10);
-			p.select(RightProgram,key==11);
-			unsigned effects;
-			if (auto *slot=program.key().singleCell(effects)) {
-				MEDPageState::cell(buf,slot,effects,true,(h.flags&XModule::MODULE_MEDTIMING)!=0,view.decimal);
-				if (key>=10) std::memset(buf,'-',5);
-			} else std::strcpy(buf,program.key().empty() ? "--- 00000" : "  Range  ");
-			p.setLabel(ProgramContents,advance.alpha ? " A - V  " : buf);
-			p.select(PadTracks,!advance.instrumentPad);
-			p.select(PadInstrument,advance.instrumentPad);
-			p.select(PadMap2,advance.map2);
-			p.select(SpaceDelete,advance.spaceDelete);
-			for (int i=0;i<7;++i) p.select(AuditionRow+i,advance.selected(i));
-			for (int i=0;i<16;++i) {
-				p.find(Mute0+i)->enable(bank+i<width);
-				p.select(Mute0+i,!(muted&(1u<<i)));
-			}
-			for (int i=0;i<9;++i) p.select(EditOctave1+i,view.octave==i+1);
-			p.select(ToggleEntry,view.entry);
-			p.select(AutoSpace,view.step!=0);
-			p.number(SetSpacing,view.step ? view.step : tracker.mapSpacing);
+			MEDEditView e={};
+			static_cast<MEDKeySettings &>(e)=advance;
+			e.octave=view.octave;
+			e.entry=view.entry;
+			e.automatic=view.step!=0;
+			e.spacing=view.step ? view.step : tracker.mapSpacing;
+			e.readTracks(tracker.muteChannels,bank,width);
+			state.describeProgram(e,h.flags&XModule::MODULE_MEDTIMING,view.decimal);
+			e.update(p,nullptr,false);
 			break;
 		}
 		default: break;
@@ -1013,7 +1052,7 @@ public:
 			state.afterLast=false;
 			if (tracker.moduleEditor) syncGridWidth(tracker.moduleEditor->getNumChannels());
 		}
-		tracker.getPatternEditorControl()->setNavigation(on ? this : nullptr);
+		tracker.getPatternEditorControl()->setNavigation(on ? static_cast<PatternEditorControl::Navigation *>(this) : tracker.editNavigation);
 		tracker.getPatternEditorControl()->setPresentation(on ? this : nullptr);
 		tracker.getPatternEditorControl()->setNoteB(!on || tracker.medOptions.noteB);
 		showBody(on);
@@ -1287,14 +1326,15 @@ public:
 
 Action Tracker::medPad(unsigned raw) const
 {
-	if (!medPanel || !medLayout) return MEDKeys::keypad(raw,false,true);
-	if (raw==0x40) return MEDKeys::spaceKey(medPanel->advance.spaceDelete,playerController->isPlaying(),
+	const auto &keys=medLayout && medPanel ? medPanel->advance : standardKeys;
+	if (raw==0x40) return MEDKeys::spaceKey(keys.spaceDelete,playerController->isPlaying(),
 	                                      patternEditorControl->getCursorPosInner());
-	return MEDKeys::keypad(raw,medPanel->advance.instrumentPad,medPanel->advance.map2);
+	return MEDKeys::keypad(raw,keys.instrumentPad,keys.map2);
 }
 
 void Tracker::resetMEDDocument()
 {
+	standardKeys.alpha=false;
 	if (medCommands) medCommands->scoreOwner=nullptr;
 	if (medPanel) medPanel->resetDocument();
 }
@@ -1351,6 +1391,8 @@ void Tracker::disposeMEDPanel()
 {
 	delete medPanel;
 	medPanel=nullptr;
+	delete editNavigation;
+	editNavigation=nullptr;
 }
 
 #ifdef SYNTH
@@ -1374,7 +1416,7 @@ bool Tracker::medAction(Action action,int value)
 		openInstrumentFields(action);
 		return true;
 	}
-	if ((action==BlockPage || action==RangePage || action==VolumePage || action==TransposePage) && !medLayout) {
+	if ((action==BlockPage || action==EditPage || action==RangePage || action==VolumePage || action==TransposePage) && !medLayout) {
 		openBlockMenu(action);
 		return true;
 	}
@@ -1382,7 +1424,29 @@ bool Tracker::medAction(Action action,int value)
 	if (medLayout && medPanel && editMode==EditModeOctaMED4 && grid->isVisible() &&
 	    (action==FieldLeft || action==FieldRight || action==CursorLeft || action==CursorRight ||
 	     action==ScreenLeft || action==ScreenRight)) return medPanel->moveField(action);
-	const int bank=medLayout ? pos.channel&~15 : 0;
+	const int bank=pos.channel&~15;
+	if (!medLayout) {
+		if (action>=EditOctave1 && action<=EditOctave8) {
+			setOctave(1+action-EditOctave1);
+			return true;
+		}
+		if (standardKeys.toggle(action)) {
+			enableEditNavigation(action!=AuditionRow);
+			return true;
+		}
+		if (action==SpaceDelete) { standardKeys.spaceDelete=!standardKeys.spaceDelete; return true; }
+		if (action==FieldDigit0 && pos.inner && !standardKeys.alpha) {
+			if (stopped && grid->isVisible() && recorderLogic->getRecordMode() &&
+			    MEDPageState::writeStandardField(edit,pos.inner,0)) grid->advanceRow(true);
+			return true;
+		}
+		if (action>=ClearProgram && action<=PickBuffer) return medState().programCommand(edit,action);
+		if (action==LevelUp || action==LevelDown) {
+			medState().execute(doc,*playerController,action,0,false);
+			updateWindowTitle();
+			return true;
+		}
+	}
 	const int width=medLayout && medPanel ? medPanel->tracks() : int(doc.getNumChannels());
 	if (action==ArmTrack) {
 		const int i=bank+value;
@@ -1414,7 +1478,7 @@ bool Tracker::medAction(Action action,int value)
 		return true;
 	}
 	int target;
-	if (MEDPageState::instrumentCommand(doc,action,medLayout && medPanel ? &medPanel->advance : nullptr,target)) {
+	if (MEDPageState::instrumentCommand(doc,action,medLayout && medPanel ? &medPanel->advance : &standardKeys,target)) {
 		if (target>=0) {
 			listBoxInstruments->setSelectedIndex(target,false);
 			selectInstrument(target+1);

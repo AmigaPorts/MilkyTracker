@@ -1,6 +1,6 @@
 // The EDIT page shares track state, octave, entry and spacing with the
 // permanent strip. All interaction is handled by native MUI gadgets.
-class EditPanel
+class EditPanel : private TrackerUIUpdates
 {
 	ClassicPanel<57> panel;
 	ClassicPanel<1> spacingBox;
@@ -96,39 +96,33 @@ public:
 
 	void update(const View &v,const View &old,bool all)
 	{
-		const auto &e=v.editing, &last=old.editing;
-		if (all || v.tracks!=old.tracks || v.firstTrack!=old.firstTrack ||
-		    memcmp(v.muted,old.muted,sizeof(v.muted))) {
-			for (int i=0;i<16;++i) {
-				const bool present=(v.firstTrack&~15)+i<v.tracks;
-				highlight(tracks[i],present && !v.muted[i]);
-				SetAttrs(tracks[i],MUIA_Disabled,!present,TAG_DONE);
-			}
+		v.editing.update(*this,all ? nullptr : &old.editing,false,refreshSpacing);
+		refreshSpacing=false;
+	}
+private:
+	void select(int id,bool on) override
+	{
+		Object *obj;
+		if (id>=Mute0 && id<=Mute15) obj=tracks[id-Mute0];
+		else if (id>=EditOctave1 && id<=EditOctave9) obj=octaves[id-EditOctave1];
+		else if (id>=PadTracks && id<=PadMap2) obj=pad[id-PadTracks];
+		else if (id>=AuditionRow && id<=AdvanceFieldLeft) obj=advance[id-AuditionRow];
+		else switch (id) {
+		case SpaceDelete: obj=spaceDelete; break;
+		case ToggleEntry: obj=editingKey; break;
+		case AutoSpace: obj=spaceKey; break;
+		case LeftProgram: obj=leftAlt; break;
+		case RightProgram: obj=rightAlt; break;
+		default: return;
 		}
-		if (all || v.octave!=old.octave)
-			for (int i=0;i<9;++i) highlight(octaves[i],v.octave==i+1);
-		if (all || e.instrumentPad!=last.instrumentPad) {
-			highlight(pad[0],!e.instrumentPad);
-			highlight(pad[1],e.instrumentPad);
-		}
-		if (all || e.map2!=last.map2) highlight(pad[2],e.map2);
-		if (all || e.spaceDelete!=last.spaceDelete) highlight(spaceDelete,e.spaceDelete);
-		if (all || v.entry!=old.entry) highlight(editingKey,v.entry);
-		if (all || v.step!=old.step) highlight(spaceKey,v.step!=0);
-		if (all || refreshSpacing || e.spacing!=last.spacing) {
-			char s[12];
-			snprintf(s,sizeof(s),"%d",e.spacing);
-			quiet(spacing,MUIA_String_Contents,(ULONG)s);
-			refreshSpacing=false;
-		}
-		for (int i=0;i<7;++i)
-			if (all || e.selected(i)!=last.selected(i)) highlight(advance[i],e.selected(i));
-		if (all || e.program!=last.program) {
-			char label[]={e.program<10?char('0'+e.program):e.program==10?'L':'R',0};
-			textField(program,label);
-			highlight(leftAlt,e.program==10);
-			highlight(rightAlt,e.program==11);
-		}
-		if (all || strcmp(e.contents,last.contents)) textField(contents,e.contents);
+		highlight(obj,on);
+	}
+	void setEnabled(int id,bool on) override { SetAttrs(tracks[id-Mute0],MUIA_Disabled,!on,TAG_DONE); }
+	void setLabel(int id,const char *label) override { textField(id==NumberProgram ? program : contents,label); }
+	void setValue(int,int n,int) override
+	{
+		char s[12];
+		std::snprintf(s,sizeof(s),"%d",n);
+		quiet(spacing,MUIA_String_Contents,(ULONG)s);
 	}
 } editPanel;

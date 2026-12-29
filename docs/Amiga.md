@@ -689,6 +689,26 @@ chosen interval, and **0** clears the marks. **Append** and **Insert**
 use the current block dimensions. **App. DF** and **Ins. DF** use 64 rows
 and four or eight tracks according to the song's channel mode.
 
+Ctrl-F5 opens **EDIT** in either layout with OctaMED shortcuts. In the
+standard layout choose **Pattern → Edit** or **Song → Patn. → Edit** at
+320×240. **All on** and **All off** affect the bank of 16 tracks containing
+the cursor. The standard octave buttons use the tracker's 0–7 numbering.
+Classic EDIT shows the lower octave of each pair as 1–9.
+
+Choose **Entry** to write notes. **Up** and **Down** set the row direction.
+Combine one with **Track <** or **Track >** to change tracks after each
+note. Press a selected direction again to turn it off. Type a step from
+1 to 16 and press Return. With **Spacing** on, the cursor moves to the
+next multiple of that step. With it off, vertical advance moves one row.
+In a data column, **Field <** or **Field >** takes precedence. Standard
+MUI shows instrument and effect digits. PPUI also has two volume digits.
+
+Use the arrows beside **Key** to choose a numbered slot, or select
+**L.Alt** or **R.Alt** for an effect modifier. **Note** copies the cursor
+cell, **Range** copies the selection and **Buffer** copies the BLOCK
+clipboard. **Clear** empties the selected slot. Use OctaMED shortcuts
+to play programmed keys, change the keypad mapping or use **Space=Del**.
+
 Classic panel and sequence shortcuts above remain available. Ctrl-F7 opens
 **VOL** in either layout with OctaMED shortcuts. In the standard layout
 you can also click **Pattern → Vol**. At 320×240 use **Song → Patn. → Vol**.

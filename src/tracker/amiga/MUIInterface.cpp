@@ -135,7 +135,8 @@ static Object *pattern;
 static struct Screen *classicScreen;
 static bool redraw;
 static unsigned lastDraw;
-static int input;
+static int input,selectedColumn;
+int patternColumn() { return selectedColumn; }
 int inputValue() { return input; }
 static TextFont *font;
 static BitMap *meter, *patternBitmap;
@@ -476,6 +477,18 @@ void openScore(ModuleEditor &module,Preferences &prefs,MEDPageState &state,bool 
 	sections.score.reset(new StandardScore(state,module,entry));
 	sections.open(TrackerSection::Score,module,prefs,nullptr);
 }
+void openEdit(ModuleEditor &module,Preferences &prefs,const EditView &view)
+{
+	if (sections.active()) return;
+	sections.keyEditor.reset(new StandardEdit(view));
+	sections.open(TrackerSection::MEDEdit,module,prefs,nullptr);
+}
+bool editActive() { return sections.active() && sections.keyEditor!=nullptr; }
+void refreshEdit(const EditView &view)
+{
+	sections.keyEditor->view=view;
+	sections.keyEditor->update();
+}
 void openTranspose(ModuleEditor &module,Preferences &prefs,MEDPageState &state)
 {
 	if (sections.active()) return;
@@ -607,8 +620,7 @@ static bool handleKey(const IntuiMessage *event)
 	    ui.shows(SamplePage) && !sections.active() && samplePanel.button(*event,activeView->pcm)) return true;
 #endif
 	if (!event || event->Class!=IDCMP_RAWKEY || !acceptsNotes()) return false;
-	#ifdef MILKY_MUI_OCTAMED
-	if (classic && activeView->medKeys && activeView->editing.alpha && !(event->Qualifier & (3|8|48|192))) {
+	if (activeView->medKeys && activeView->editing.alpha && !(event->Qualifier & (3|8|48|192))) {
 		const Action selection=MEDKeys::alphaKey(event->Code);
 		if (selection!=None) {
 			if (!(event->Qualifier&IEQUALIFIER_REPEAT))
@@ -616,6 +628,7 @@ static bool handleKey(const IntuiMessage *event)
 			return true;
 		}
 	}
+#ifdef MILKY_MUI_OCTAMED
 	if (classic && ui.shows(LiveSynthPage) && activeView->live.count &&
 	    event->Code<128 && !(event->Qualifier & (3|8|48|192))) {
 		Action edit=SynthView::shortcut(event->Code,MEDKeys::digit(event->Code),activeView->entry);
@@ -640,11 +653,18 @@ static bool handleKey(const IntuiMessage *event)
 	else pt.reset();
 	const bool ptAction=action!=None;
 	if (!ptAction) action=MEDKeys::lookup(event->Code,event->Qualifier,classic);
-	if (!ptAction && classic && activeView->medKeys && event->Code<128) {
+	if (!ptAction && activeView->medKeys && event->Code<128) {
 		const auto &e=activeView->editing;
 		Action field=None;
+		if (!classic && e.column && !(event->Qualifier & (3|8|48|192))) {
+			int digit=MEDKeys::digit(event->Code);
+			if (e.column==3 && digit<0)
+				for (int i=22;i<26;++i) if (MEDKeys::letters[i]==event->Code) digit=i+10;
+			if (event->Code==0x46) digit=0;
+			if (digit>=0) field=Action(FieldDigit0+digit);
+		}
 #ifdef MILKY_MUI_OCTAMED
-		if (e.column && ui.shows(PatternPage) && !activeView->trans.picking)
+		if (classic && e.column && ui.shows(PatternPage) && !activeView->trans.picking)
 			field=MEDKeys::fieldKey(event->Code,event->Qualifier);
 #endif
 		if (field!=None) action=field;
@@ -654,8 +674,6 @@ static bool handleKey(const IntuiMessage *event)
 			if (action==None) action=MEDKeys::keypad(event->Code,e.instrumentPad,e.map2);
 		}
 	}
-	if (!classic && activeView->medKeys && action==None && !(event->Qualifier & (3|8|48|192)))
-		action=MEDKeys::keypad(event->Code,false,true);
 	if (action==None) return false;
 	// Keep the panel and sequence shortcuts available in the classic layout.
 	if (!ptAction && !activeView->medKeys && !(classic && (event->Qualifier&IEQUALIFIER_CONTROL) &&
@@ -782,7 +800,10 @@ Action poll()
 		if (!shortcut && key==ToggleEntry && classic && activeView && activeView->options.ptKeys) return None;
 		if (med && !shortcut && (key==ToggleEntry || key==EraseNote ||
 		    (key>=CursorUp && key<=CursorRight))) return None;
-		if (key==EnterNote) input=id-NoteKey;
+		if (key==EnterNote) {
+			if (!classic && med && activeView && (activeView->editing.alpha || activeView->editing.column)) return None;
+			input=id-NoteKey;
+		}
 #ifdef MILKY_MUI_OCTAMED
 		if (classic) {
 			if (key==Open || key==Save) return classicAction(FilePage,key);

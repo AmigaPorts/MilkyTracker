@@ -1288,8 +1288,7 @@ void PatternEditorControl::advanceRow(bool assureCursor/* = true*/, bool repaint
 	if (!properties.rowAdvance)
 		return;
 
-	if (navigation) navigation->afterEntry();
-	else {
+	if (!navigation || !navigation->afterEntry()) {
 		auto &cursor=patternEditor->getCursor();
 		cursor.row+=properties.rowInsertAdd;
 		if (cursor.row>=pattern->rows && !notifyUpdate(AdvanceCodeWrappedEnd) && cursor.row>=pattern->rows)

@@ -239,6 +239,23 @@ class Session : private MEDPageState
 	unsigned start=0, elapsed=0;
 	unsigned lastPeak=0;
 	EditView editState={};
+	bool useEditAdvance=false;
+	int editBank() const
+	{
+		return (isClassic() ? firstTrack : editor->getPatternEditor()->getCursor().channel)&~15;
+	}
+	EditView editView() const
+	{
+		auto e=editState;
+		const auto &header=editor->getModule()->header;
+		e.octave=prefs.octave+(isClassic()?0:1);
+		e.entry=entry;
+		e.automatic=prefs.step!=0;
+		e.spacing=prefs.step ? prefs.step : savedStep;
+		e.readTracks(muted,editBank(),view.tracks);
+		describeProgram(e,header.flags&XModule::MODULE_MEDTIMING,header.med.decimalVolume);
+		return e;
+	}
 	bool wasPlaying=false;
 	int formattedRows=0;
 	bool entry=false;
@@ -524,10 +541,11 @@ class Session : private MEDPageState
 		auto &edit=*editor->getPatternEditor();
 		auto &pos=edit.getCursor();
 		const auto &e=editState;
-		if (!isClassic()) { moveRow(edit,prefs.step); return; }
+		if (!isClassic() && !useEditAdvance) { moveRow(edit,prefs.step); return; }
 		if (view.tracks<1) return;
-		e.step(pos,editState.column,MEDFields(editor->getNumInstruments()).count,view.tracks,edit.getNumRows(),prefs.step,prefs.wrap);
-		firstTrack=ClassicGrid(view.tracks,options.eightColumns).bank(pos.channel);
+		const int fields=isClassic() ? MEDFields(editor->getNumInstruments()).count : MEDStandardFields::Count;
+		e.step(pos,editState.column,fields,view.tracks,edit.getNumRows(),prefs.step,prefs.wrap);
+		showTrack(pos.channel);
 	}
 
 	void editCommand(Action action)
@@ -537,10 +555,13 @@ class Session : private MEDPageState
 		auto &pos=edit.getCursor();
 		const int track=pos.channel, row=pos.row;
 		auto &p=*edit.getPattern();
-		if (e.toggle(action)) return;
+		if (e.toggle(action)) {
+			if (action!=AuditionRow) useEditAdvance=true;
+			return;
+		}
 		switch (action) {
 		case TracksOn: case TracksOff:
-			for (int i=firstTrack&~15;i<view.tracks && i<(firstTrack&~15)+16;++i) {
+			for (int i=editBank(),end=i+16;i<view.tracks && i<end;++i) {
 				muted[i]=action==TracksOff;
 				player->muteChannel(i,muted[i]);
 			}
@@ -549,6 +570,7 @@ class Session : private MEDPageState
 		case SpaceDelete: e.spaceDelete=!e.spaceDelete; return;
 		case SetSpacing:
 			if (inputValue()>=1 && inputValue()<=16) {
+				useEditAdvance=true;
 				savedStep=inputValue();
 				if (prefs.step) prefs.step=savedStep;
 			}
@@ -559,7 +581,9 @@ class Session : private MEDPageState
 		if (!entry || player->isPlaying() || !p.patternData || track<0 || track>=view.tracks ||
 		    track>=p.channum || row<0 || row>=p.rows) return;
 		if (action>=FieldDigit0 && action<=FieldAlt15) {
-			if (writeField(*editor,action,e.column,view.tracks)) advanceEdit();
+			const bool written=isClassic() ? writeField(*editor,action,e.column,view.tracks) :
+				writeStandardField(edit,MEDStandardFields::inner(e.column),action-FieldDigit0);
+			if (written) advanceEdit();
 		} else if (writeEntry(*editor,action,view.tracks,chordEntry)) advanceEdit();
 		estimate=-1;
 	}
@@ -622,7 +646,8 @@ class Session : private MEDPageState
 			return;
 		}
 		if (int selected=octaveCommand(doc,action,prefs.octave,isClassic())) {
-			prefs.octave=selected;
+			// The standard octave buttons are numbered 0 through 7.
+			prefs.octave=selected-(!isClassic() && action>=EditOctave1 && action<=EditOctave8 ? 1 : 0);
 			return;
 		}
 #ifdef MILKY_MUI_OCTAMED
@@ -653,6 +678,10 @@ class Session : private MEDPageState
 			if (!edit.getPattern()) return;
 			if (player->isPlaying()) player->stop();
 			openScore(doc,prefs,*this,entry);
+			return;
+		}
+		if (!isClassic() && action==EditPage) {
+			openEdit(doc,prefs,editView());
 			return;
 		}
 		if (!isClassic() && action==TransposePage) {
@@ -800,6 +829,7 @@ class Session : private MEDPageState
 			if (inputValue()>=0 && inputValue()<int(doc.getNumChannels())) firstTrack=inputValue();
 			return;
 		case AutoSpace:
+			if (editActive()) useEditAdvance=true;
 			if (prefs.step) { savedStep=prefs.step; prefs.step=0; }
 			else prefs.step=savedStep;
 			return;
@@ -837,12 +867,16 @@ class Session : private MEDPageState
 		}
 		case CursorUp: case CursorDown:
 			if (!player->isPlaying() && edit.getNumRows()) {
-				if (isClassic() && editState.audition) auditionRow(doc,*player,view.tracks,muted);
+				if (editState.audition) auditionRow(doc,*player,view.tracks,muted);
 				moveRow(edit,action==CursorDown?1:-1);
 			}
 			return;
 		case EnterHex: {
 			if (!entry || player->isPlaying()) return;
+			if (!isClassic() && editState.column) {
+				if (writeStandardField(edit,MEDStandardFields::inner(editState.column),inputValue())) advanceEdit();
+				return;
+			}
 			bool high=edit.getCursor().inner!=2;
 			if (edit.writeInstrument(high?PatternEditor::NibbleTypeHigh:PatternEditor::NibbleTypeLow,inputValue(),true)) {
 				edit.getCursor().inner=high?2:0;
@@ -882,17 +916,8 @@ class Session : private MEDPageState
 			else if (note>=PatternTools::getNoteOffNote()) return;
 			edit.setCurrentInstrument(ins+1);
 			bool written;
-			if (alt>=0) {
-				written=edit.editPattern([&](TXMPattern &p) {
-					const int ch=edit.getCursor().channel;
-					if (!p.patternData || ch>=p.channum || row>=p.rows) return false;
-					auto *slot=p.patternData+(row*p.channum+ch)*BlockEditor::slotSize(p);
-					slot[0]=note;
-					slot[1]=ins+1;
-					program.apply(p,alt,ch,row,view.tracks);
-					return true;
-				});
-			} else written=edit.writeNote(note,true);
+			if (alt>=0) written=writeModifiedNote(edit,view.tracks,note,ins+1,alt);
+			else written=edit.writeNote(note,true);
 			if (written) {
 				if ((action==EnterNote || action==PreviewNote) && alt<0) advanceNote(source);
 				else advanceEdit();
@@ -913,7 +938,7 @@ class Session : private MEDPageState
 					return;
 				}
 				edit.resetSelection();
-				editState.column=0;
+				editState.column=!isClassic() && prefs.medKeys ? patternColumn() : 0;
 				edit.getCursor().channel=c;
 			}
 			if (r>=0 && r<edit.getNumRows()) {
@@ -1041,7 +1066,7 @@ class Session : private MEDPageState
 		case About: message(MILKYTRACKER_VERSION_STRING); return;
 		default:
 			if (action==MuteVisible || (action>=Mute0 && action<=Mute15)) {
-				int c=action==MuteVisible ? firstTrack+inputValue() : (firstTrack&~15)+action-Mute0;
+				int c=action==MuteVisible ? firstTrack+inputValue() : editBank()+action-Mute0;
 				if (c>=0 && c<(isClassic() ? view.tracks : int(doc.getNumChannels()))) {
 					muted[c]=!muted[c];
 					player->muteChannel(c,muted[c]);
@@ -1176,18 +1201,8 @@ class Session : private MEDPageState
 		view.cursor=edit.getCursor().channel;
 		view.rowCount=edit.getNumRows();
 		view.factor=factor;
-		if (classic) {
-			auto &e=view.editing;
-			e=editState;
-			e.program=program.current();
-			e.spacing=prefs.step?prefs.step:savedStep;
-			unsigned effects;
-			if (auto *slot=program.key().singleCell(effects)) {
-				cell(e.contents,slot,effects,true,(m.header.flags&XModule::MODULE_MEDTIMING)!=0,view.decimal);
-				if (e.program>=10) memset(e.contents,'-',5);
-			} else strcpy(e.contents,program.key().empty()?"--- 00000":"  Range  ");
-			if (e.alpha) strcpy(e.contents," A - V  ");
-		}
+		if (classic) view.editing=editView();
+		else view.editing=editState;
 		if (isClassic()) {
 			for (int i=0;i<16;++i) {
 				const int c=(firstTrack&~15)+i;
@@ -1278,6 +1293,7 @@ public:
 	int loop(const char *file)
 	{
 		editState.vertical=1;
+		editState.map2=!isClassic();
 		if (initialMedKeys() || isClassic()) prefs.octave=1;
 		if (isClassic()) ClassicPreferences::load(options,prefs,editState,savedStep,effects);
 		if (initialMedKeys()) prefs.medKeys=true;
@@ -1375,7 +1391,10 @@ public:
 				}
 				if (action==Quit && confirm("Discard unsaved changes and quit?")) break;
 			}
-			if (action!=None && action!=Quit) command(action);
+			if (action!=None && action!=Quit) {
+				command(action);
+				if (action!=EditPage && editActive()) refreshEdit(editView());
+			}
 			if (blocking && !master.start()) {
 				message("Could not restart the audio driver.");
 				return -1;

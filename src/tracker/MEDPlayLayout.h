@@ -67,7 +67,7 @@ struct MEDRangeView {
 // command IDs feed the classic page and the compact dialog.
 struct MEDBlockMenu {
 	using Action=TrackerActions::Action;
-	enum { Width=308, Height=204, RowCount=9, MaxItems=8 };
+	enum { Width=308, Height=221, RowCount=10, RangeRows=9, MaxItems=8 };
 	bool rangeMode=false;
 	MEDRangeView range={};
 	char summary[40]={},trackNumbers[16][4]={};
