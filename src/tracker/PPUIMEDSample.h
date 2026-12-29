@@ -15,7 +15,7 @@ public:
 private:
 	struct Plot {
 		PPGraphicsAbstract &g;
-		int x,y;
+		int x,y,width;
 		Palette colors;
 		void range(int a,int b)
 		{
@@ -25,13 +25,13 @@ private:
 		void baseline()
 		{
 			g.setColor(colors.ink);
-			g.drawLine(x,y+32,x+639,y+32);
+			g.drawLine(x,y+32,x+width-1,y+32);
 		}
 		void marker(int i) { g.drawLine(x+i,y,x+i,y+63); }
 		void signal(const unsigned char *points,bool dots)
 		{
 			g.setColor(colors.signal);
-			for (int i=0;i<640;++i)
+			for (int i=0;i<width;++i)
 				if (!i || dots) g.setPixel(x+i,y+points[i]);
 				else g.drawLine(x+i-1,y+points[i-1],x+i,y+points[i]);
 		}
@@ -41,13 +41,14 @@ private:
 			g.fill(PPRect(x+a,y+59,x+b+1,y+63));
 		}
 	};
+public:
 	class Graph : public PPControl {
 		const MEDSampleView &view;
 		Palette colors;
 		MEDSampleStroke &stroke;
 	public:
-		Graph(int id,PPScreen *screen,EventListenerInterface *owner,PPPoint pos,const MEDSampleView &s,Palette p,MEDSampleStroke &drag)
-			:PPControl(id,screen,owner,pos,PPSize(640,64)),view(s),colors(p),stroke(drag) {}
+		Graph(int id,PPScreen *screen,EventListenerInterface *owner,PPPoint pos,const MEDSampleView &s,Palette p,MEDSampleStroke &drag,int width=MEDSampleView::Width)
+			:PPControl(id,screen,owner,pos,PPSize(width,MEDSampleView::Height)),view(s),colors(p),stroke(drag) {}
 		pp_int32 dispatchEvent(PPEvent *event) override
 		{
 			const auto id=event->getID();
@@ -66,13 +67,14 @@ private:
 		void paint(PPGraphicsAbstract *g) override
 		{
 			if (!isVisible()) return;
-			Plot plot={*g,location.x,location.y,colors};
-			g->setRect(plot.x,plot.y,plot.x+640,plot.y+64);
+			Plot plot={*g,location.x,location.y,size.width,colors};
+			g->setRect(plot.x,plot.y,plot.x+size.width,plot.y+size.height);
 			g->setColor(colors.paper);
 			g->fill();
 			(stroke.active ? stroke.preview : view).plot(plot);
 		}
 	};
+private:
 	Palette palette;
 	MEDSampleView view={};
 public:

@@ -1388,6 +1388,7 @@ public:
 			// this thread. Stop both clocks before leaving the audio loop.
 			const bool transform=MEDTransposeDialog::editsPattern(action);
 			bool bankEdit=(action>=WaveLength && action<=WaveReset) || MEDSampleEditor::editsSample(action);
+			if (action==PCMGraph) bankEdit=sampleToolsChangeAudio(action);
 #ifdef MILKY_MUI_OCTAMED
 			bankEdit|=action==PCMGraph && pcm.changesAudio(action);
 #endif

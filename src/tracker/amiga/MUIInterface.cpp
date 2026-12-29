@@ -456,6 +456,7 @@ static void transportHelp(Object *obj,Action action)
 
 #include "MUILibrary.inc"
 #include "MUIScore.inc"
+#include "MUISampleGraph.inc"
 #ifdef MILKY_MUI_OCTAMED
 #include "MUIClassic.inc"
 #endif
@@ -494,6 +495,10 @@ void openSampleTools(ModuleEditor &module,Preferences &prefs,PlayerController &p
 	if (sections.active()) return;
 	sections.sampleTools.reset(new StandardSampleTools(module,player));
 	sections.open(TrackerSection::MEDSample,module,prefs,nullptr);
+}
+bool sampleToolsChangeAudio(Action action)
+{
+	return sections.sampleTools && sections.sampleTools->model.changesAudio(action);
 }
 void applySampleTools(Action action)
 {
@@ -629,6 +634,8 @@ static bool handleKey(const IntuiMessage *event)
 		return sections.libraryActive() && activeView && activeView->medKeys && (event->Qualifier & 48) &&
 		       !(event->Qualifier & (3|8|192)) && sections.library.shortcut(event->Code);
 	}
+	if (event && event->Class==IDCMP_MOUSEBUTTONS && sections.sampleTools && sections.sampleTools->press(*event))
+		return true;
 	if (event && event->Class==IDCMP_MOUSEBUTTONS && event->Code==SELECTDOWN) {
 		pt.reset();
 		shiftClick=(event->Qualifier & (IEQUALIFIER_LSHIFT|IEQUALIFIER_RSHIFT))!=0;
@@ -796,6 +803,7 @@ Action poll()
 	if (sections.active()) {
 		sections.focusInstrumentField();
 		sections.updateMidi();
+		if (!id && sections.sampleTools) sections.sampleTools->motion(sections.nativeWindow());
 	}
 #ifdef MILKY_MUI_OCTAMED
 	if (classic && !id) {
@@ -930,6 +938,7 @@ static void renderArea(Object *obj,const View &v,bool all)
 	struct RastPort rp=*_rp(obj);
 	SetFont(&rp,font);
 	SetDrMd(&rp,JAM2);
+	if (sections.sampleTools && obj==sections.sampleTools->graph) { sections.sampleTools->paint(rp,all); return; }
 	if (sections.scoreActive() && obj==sections.score->staff()) { sections.score->draw(rp); return; }
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) {

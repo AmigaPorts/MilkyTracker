@@ -950,6 +950,44 @@ int main()
 	samples.show(&grid,false);
 	CHECK(!samples.find(PCMGraph)->isVisible());
 
+	// The compact waveform occupies only 288 columns. A click selects
+	// the same sample that was painted there, including after a zoom.
+	{
+		MEDSampleView compact={};
+		compact.columns=MEDSampleDialog::GraphWidth;
+		compact.offset=50;
+		compact.length=1024;
+		for (int span:{1,7,32,151,287,288,289,639,640,957}) {
+			compact.span=span;
+			for (int x=0;x<compact.columns;++x) {
+				const int pos=compact.position(x);
+				CHECK(compact.column(pos)<=x && x<compact.column(pos+1));
+			}
+		}
+		MEDSampleStroke stroke;
+		PPUIMEDSample::Graph graph(commands.base+PCMGraph,&screen,&commands,PPPoint(16,123),compact,
+		                           {theme,paper,ink,theme,ink},stroke,compact.columns);
+		auto point=[&](EEventDescriptor kind,int x,int y) {
+			PPPoint pos(16+x,123+y);
+			PPEvent event(kind,&pos,sizeof(pos));
+			graph.dispatchEvent(&event);
+		};
+		compact.span=32;
+		point(eLMouseDown,251,0);
+		point(eLMouseUp,9,63);
+		CHECK(commands.action==PCMGraph && stroke.first==51 && stroke.last==77);
+		compact.freehand=true;
+		point(eLMouseDown,45,12);
+		point(eLMouseUp,45,12);
+		CHECK(stroke.first==55 && stroke.last==55 && !stroke.preview.y[44] && !stroke.preview.y[54]);
+		for (int x=45;x<54;++x) CHECK(stroke.preview.y[x]==12);
+		point(eLMouseDown,0,0);
+		point(eLMouseUp,300,65);
+		CHECK(stroke.first==50 && stroke.last==81 && stroke.preview.y[287]==63);
+		compact.span=289;
+		CHECK(!stroke.begin(compact,287,0));
+	}
+
 	// The PPUI grid grows in whole rows. Clicks in the header or
 	// history band must never land in a neighbouring row.
 	struct GridCase { int width,height,rows; };

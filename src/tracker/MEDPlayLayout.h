@@ -36,8 +36,9 @@ struct MEDFileDialog : MEDFileView {
 
 // Standard sample tools share the SMPED command IDs and inclusive range.
 struct MEDSampleDialog {
-	enum { Width=308, Height=238, RowCount=12, MaxItems=7 };
-	static void build(TrackerUI &ui);
+	enum { Width=308, Height=238, RowCount=12, MaxItems=7, GraphWidth=288 };
+	enum Part { Common, Effects, Wave };
+	static void build(TrackerUI &ui,Part part);
 	static bool entry(int id) { return id>=TrackerActions::PCMLength && id<=TrackerActions::PCMPhase; }
 	static int digits(int id)
 	{
@@ -50,7 +51,8 @@ struct MEDSampleDialog {
 	static bool includes(int id)
 	{
 		using namespace TrackerActions;
-		return entry(id) || id==PCMResize || id==PCMPlayRange || id==PCMRangeAll || id==PCMUndo || id==PCMRedo ||
+		return entry(id) || id==PCMResize || id==PCMWavePage || id==PCMGraph ||
+		       (id>=PCMPlayDisplay && id<=PCMRedo) ||
 		       id==PCMDiscard || (id>=PCMChangeRate && id<=PCMFromLoop);
 	}
 };

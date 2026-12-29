@@ -106,6 +106,7 @@ namespace MUIInterface
 	void openEdit(ModuleEditor &module,Preferences &prefs,const EditView &view);
 	void openMisc(ModuleEditor &module,Preferences &prefs,ClassicOptions &options);
 	void openSampleTools(ModuleEditor &module,Preferences &prefs,PlayerController &player);
+	bool sampleToolsChangeAudio(Action action);
 	void applySampleTools(Action action);
 	void openFiles(ModuleEditor &module,Preferences &prefs,MEDFileDialog &files,ClassicOptions &options);
 	void openPlay(ModuleEditor &module,Preferences &prefs,PlayerController &player);

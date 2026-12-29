@@ -272,7 +272,7 @@ struct DialogControls : TrackerUI {
 			    item.x+item.width>width || item.y+item.height>bottom) valid=false;
 			right=item.x+item.width;
 		}
-		if (item.kind!=List && item.kind!=Button && item.kind!=Entry && item.kind!=Staff &&
+		if (item.kind!=List && item.kind!=Button && item.kind!=Entry && item.kind!=Staff && item.kind!=Waveform &&
 		    !(item.kind==Slider && (item.id==SetBPM || item.id==SetTicks || item.id==SetPlayTranspose || (item.id>=RedLevel && item.id<=BlueLevel)))) return;
 		// In the compact BLOCK dialog a field and its Set button share a command.
 		const int id=item.kind==Entry && blockEntries ? int(MEDBlockMenu::entryAction(item.id)) : item.id;
@@ -541,10 +541,15 @@ static bool checkMEDSampleDialog()
 {
 	using namespace TrackerActions;
 	DialogControls<MEDSampleDialog> layout;
-	MEDSampleDialog::build(layout);
-	if (!layout.valid || layout.rows!=MEDSampleDialog::RowCount) return false;
+	MEDSampleDialog::build(layout,MEDSampleDialog::Common);
+	auto wave=layout;
+	MEDSampleDialog::build(layout,MEDSampleDialog::Effects);
+	MEDSampleDialog::build(wave,MEDSampleDialog::Wave);
+	if (!layout.valid || layout.rows!=MEDSampleDialog::RowCount || !wave.valid ||
+	    !wave.seen[PCMWavePage] || !wave.seen[PCMGraph] || !wave.seen[PCMFreehand] ||
+	    wave.seen[PCMNoise] || layout.seen[PCMGraph]) return false;
 	for (int i=0;i<ActionCount;++i)
-		if (layout.seen[i]!=MEDSampleDialog::includes(i)) return false;
+		if ((layout.seen[i] || wave.seen[i])!=MEDSampleDialog::includes(i)) return false;
 	for (auto key:{PCMLength,PCMResize,PCMStart,PCMEnd,PCMRangeAll,PCMPlayRange,PCMUndo,PCMRedo,PCMFilter,PCMVolume,PCMNoise,
 	               PCMChangeRate,PCMOctaveUp,PCMOctaveDown,PCMLoop,PCMLoopRange,PCMFromLoop})
 		if (!layout.seen[key]) return false;

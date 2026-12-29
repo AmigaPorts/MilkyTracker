@@ -753,7 +753,7 @@ the standard layout. At 320×240 use **Song → Patn. → Files → SMPED**.
 The dialog uses the same range and effect commands as the OctaMED sample
 page. **Start** and **End** count from zero and include both endpoints.
 For example, Start 4 and End 19 select 16 samples. **All** selects the
-whole sample. Press Return to apply numeric fields or click a command
+visible part of the sample. Press Return to apply numeric fields or click a command
 directly. The dialog checks the values before editing audio.
 
 * Enter **Size** in sample points (2–131,072), then press Return or
@@ -762,7 +762,16 @@ directly. The dialog checks the values before editing audio.
   the beginning of the sample and pads any extra space with silence.
   Shortening the sample clears the loop. Clear replaces all audio with
   silence. Undo restores the previous sample and loop.
-* **Play range** auditions the selection at the current **Pitch** period.
+* **Wave** switches the bottom of the dialog between effects and a
+  288×64 waveform. Drag in either direction to select a range. **Range**
+  fills the view with that selection. **+** and **−** zoom around the
+  centre. **Full** restores the whole sample.
+* **Dots** switches between points and a connected trace. **Draw** edits
+  the waveform directly. If necessary it zooms to 288 sample points so
+  each point has a column. Each drag is one undo step. Switching back to
+  the effects turns off drawing.
+* **Play** auditions the selection at the current **Pitch** period.
+  **Hear** auditions the visible part of the waveform.
   **Change rate** converts the whole sample using **Dest** divided by
   **Pitch**. Both periods accept 113–999.
 * **Set loop** uses the selection. **Get loop** restores the loop as a
@@ -773,8 +782,8 @@ directly. The dialog checks the values before editing audio.
   **Filt** and **Boost** use depth and phase. **Echo** uses delay in
   samples, **Dec** for the gain decrement and **N** for the repeat count.
 
-Use the OctaMED sample page for the waveform, freehand editing, capture
-and copying a range into the synth work wave.
+Use the OctaMED sample page for recording and copying a range into
+the synth work wave.
 
 The standard layout opens the usual file picker for each operation. The
 OctaMED layout keeps the browser on the FILES page. Ctrl-O and the regular

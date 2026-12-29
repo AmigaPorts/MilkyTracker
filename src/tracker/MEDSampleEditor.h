@@ -2,7 +2,7 @@
 #define TRACKER_MED_SAMPLE_EDITOR_H
 
 #include "TrackerActions.h"
-#include "TrackerUI.h"
+#include "MEDPlayLayout.h"
 #include "MEDRecorder.h"
 
 class ModuleEditor;
@@ -22,16 +22,18 @@ struct MEDSampleView {
 	bool loop,editEnd,dots,freehand,undo,redo,clipboard,synth;
 	unsigned char y[Width];
 
-	static int position(int offset,int span,int x)
+	// Compact and classic views use the same sample-to-column mapping.
+	int columns=Width;
+	int position(int x) const
 	{
-		return offset+int(static_cast<long long>(span)*x/Width);
+		return offset+int(static_cast<long long>(span)*x/columns);
 	}
 	int column(int pos) const
 	{
 		if (pos<=offset) return 0;
-		if (pos>=offset+span) return Width;
-		if (span==Width) return pos-offset;
-		return int((static_cast<long long>(pos-offset)*Width+span-1)/span);
+		if (pos>=offset+span) return columns;
+		if (span==columns) return pos-offset;
+		return int((static_cast<long long>(pos-offset)*columns+span-1)/span);
 	}
 	const char *rangeError(TrackerActions::Action action) const;
 	void update(TrackerUIUpdates &ui,bool tools=false) const;
@@ -45,13 +47,13 @@ struct MEDSampleView {
 		if (loop) {
 			if (loopStart>=offset && loopStart<offset+span) {
 				const int x=column(loopStart);
-				p.marker(x<Width ? x : Width-1);
+				p.marker(x<columns ? x : columns-1);
 			}
 			if (loopEnd>offset && loopEnd<=offset+span) p.marker(column(loopEnd)-1);
 		}
 		p.signal(y,dots || freehand);
-		p.overview(int(static_cast<long long>(offset)*639/length),
-		           int(static_cast<long long>(offset+span)*639/length));
+		p.overview(int(static_cast<long long>(offset)*(columns-1)/length),
+		           int(static_cast<long long>(offset+span)*(columns-1)/length));
 	}
 };
 
@@ -67,10 +69,10 @@ public:
 	bool begin(const MEDSampleView &v,int x,int y)
 	{
 		active=false;
-		if (v.span<=0 || (v.freehand && v.span>v.Width) || x<0 || x>=v.Width || y<0 || y>=v.Height) return false;
+		if (v.span<=0 || (v.freehand && v.span>v.columns) || x<0 || x>=v.columns || y<0 || y>=v.Height) return false;
 		preview=v;
 		active=true;
-		first=last=anchor=previous=MEDSampleView::position(v.offset,v.span,x);
+		first=last=anchor=previous=v.position(x);
 		level=y;
 		move(x,y);
 		return true;
@@ -79,9 +81,9 @@ public:
 	{
 		if (!active) return false;
 		auto &v=preview;
-		x=x<0 ? 0 : x>=v.Width ? v.Width-1 : x;
+		x=x<0 ? 0 : x>=v.columns ? v.columns-1 : x;
 		y=y<0 ? 0 : y>=v.Height ? v.Height-1 : y;
-		const int pos=MEDSampleView::position(v.offset,v.span,x);
+		const int pos=v.position(x);
 		if (!v.freehand) {
 			first=pos<anchor ? pos : anchor;
 			last=pos>anchor ? pos : anchor;
@@ -89,7 +91,7 @@ public:
 			v.start=first;
 			v.end=last;
 			left=0;
-			right=v.Width;
+			right=v.columns;
 			return true;
 		}
 		// Hunk 32+$24c2 writes all columns for the touched sample.
@@ -103,7 +105,7 @@ public:
 		int column=left;
 		for (int i=a;i<=b;++i) {
 			const int row=a==b ? y : level+(y-level)*(i-previous)/(pos-previous);
-			const int end=v.span==v.Width ? column+1 : v.column(i+1);
+			const int end=v.span==v.columns ? column+1 : v.column(i+1);
 			while (column<end) v.y[column++]=static_cast<unsigned char>(row);
 		}
 		previous=pos;
@@ -123,6 +125,7 @@ class MEDSampleEditor {
 	using Action=TrackerActions::Action;
 	const TXMSample *source=nullptr;
 	const void *original=nullptr;
+	const int columns;
 	MEDRecorder recorder;
 	const char *notice=nullptr;
 	int length=0,offset=0,span=0;
@@ -131,6 +134,7 @@ class MEDSampleEditor {
 	int pitch=428,destination=428,picking=0;
 	bool editEnd=false,dots=false,freehand=false;
 public:
+	explicit MEDSampleEditor(bool compact=false):columns(compact ? int(MEDSampleDialog::GraphWidth) : int(MEDSampleView::Width)) {}
 	void reset() { source=nullptr; length=span=offset=0; leave(); }
 	void leave() { recorder.close(); picking=0; notice=nullptr; }
 	MEDRecorder::Mode mode() const { return recorder.mode(); }
@@ -151,11 +155,16 @@ public:
 // without a Return key in the last edited string gadget.
 class MEDSampleToolEditor {
 	using Action=TrackerActions::Action;
-	MEDSampleEditor editor;
+	MEDSampleEditor editor{true};
 	MEDSampleView view={};
+	bool wave=false;
 	ModuleEditor &doc;
 	PlayerController &player;
 public:
+	MEDSampleStroke stroke;
+	const MEDSampleView &graph() const { return view; }
+	bool showingWave() const { return wave; }
+	bool changesAudio(Action key) const { return editor.changesAudio(key); }
 	struct Fields {
 		const char *text[TrackerActions::PCMPhase-TrackerActions::PCMLength+1]={};
 		const char *&operator[](int id) { return text[id-TrackerActions::PCMLength]; }

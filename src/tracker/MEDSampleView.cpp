@@ -46,6 +46,8 @@ void MEDSampleView::update(TrackerUIUpdates &ui,bool tools) const
 		ui.setLabel(PCMStatus,synth ? "Use SYNTH for a pure synth wave" : !length ? "Set size to create a sample" : status);
 		field(PCMLength,length);
 		ui.setEnabled(PCMResize,!synth);
+		ui.setEnabled(PCMWavePage,true);
+		ui.setEnabled(PCMGraph,length>0);
 	} else if (synth) ui.setLabel(PCMLength,"SYNTH");
 	else field(PCMLength,length);
 	field(PCMStart,start);
@@ -73,9 +75,9 @@ void MEDSampleView::update(TrackerUIUpdates &ui,bool tools) const
 	period(PCMDestination,PCMPickDestination,destination);
 	field(PCMDepth,depth);
 	field(PCMPhase,phase);
+	ui.select(PCMDots,dots);
+	ui.select(PCMFreehand,freehand);
 	if (!tools) {
-		ui.select(PCMDots,dots);
-		ui.select(PCMFreehand,freehand);
 		ui.select(PCMMonitor,mode==MEDRecorder::Monitor);
 		ui.select(PCMRecord,mode==MEDRecorder::Armed || mode==MEDRecorder::Recording);
 	}

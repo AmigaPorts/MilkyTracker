@@ -3,7 +3,8 @@
 #include "MEDPageState.h"
 #include "MEDVolumeEditor.h"
 #include "MEDPlayCommands.h"
-#include "MEDSampleEditor.h"
+#include "PPUIMEDSample.h"
+#include "TrackerConfig.h"
 #include "MEDPlayLayout.h"
 #include "GlobalColorConfig.h"
 #include "ModuleEditor.h"
@@ -38,6 +39,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	std::unique_ptr<MEDVolumeEditor> volume;
 	std::unique_ptr<MEDPlayEditor> play;
 	std::unique_ptr<MEDSampleToolEditor> sample;
+	int effectStart=0,waveStart=0;
 	struct Misc : MEDMiscDialog { PPColor swatches[8]; };
 	std::unique_ptr<Misc> misc;
 	bool transpose,editing,files;
@@ -52,7 +54,12 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 		const PPPoint p(origin.x+item.x,origin.y+item.y);
 		const PPSize size(item.width,item.height);
 		const int id=MESSAGEBOX_CONTROL_USER1+item.id;
-		if (item.kind==Label) {
+		if (item.kind==Waveform) {
+			box->addControl(new PPUIMEDSample::Graph(id,parentScreen,this,p,sample->graph(),
+				{TrackerConfig::colorThemeMain,TrackerConfig::colorPatternEditorBackground,
+				 TrackerConfig::colorPatternEditorNote,TrackerConfig::colorPatternEditorCursorLine,
+				 TrackerConfig::colorSampleEditorWaveform},sample->stroke,item.width));
+		} else if (item.kind==Label) {
 			box->addControl(new PPStaticText(item.id==None ? 0 : id,parentScreen,this,PPPoint(p.x,p.y+3),item.text,true));
 		} else if (item.kind==Entry) {
 			auto *field=new PPListBox(id,parentScreen,this,p,size,true,true,false);
@@ -91,7 +98,13 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 		} else static_cast<PPStaticText *>(find(id))->setText(label);
 	}
 	void setButtonText(int id,const char *label) override { static_cast<PPButton *>(find(id))->setText(label); }
-	void select(int id,bool on) override { static_cast<PPButton *>(find(id))->setPressed(on); }
+	void select(int id,bool on) override
+	{
+		static_cast<PPButton *>(find(id))->setPressed(on);
+		if (id!=PCMWavePage) return;
+		auto &items=getMessageBoxContainer()->getControls();
+		for (int i=effectStart;i<items.size();++i) items.get(i)->show((i>=waveStart)==on);
+	}
 	void setEnabled(int id,bool on) override { find(id)->enable(on); }
 	void setSwatch(int id,unsigned short rgb) override
 	{
@@ -229,7 +242,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	{
 		if (tracker.moduleEditor!=&doc) return;
 		if (sample) {
-			if (MEDSampleEditor::editsSample(key)) tracker.ensureSongStopped(true,false);
+			if (sample->changesAudio(key)) tracker.ensureSongStopped(true,false);
 			MEDSampleToolEditor::Fields fields;
 			for (int i=PCMLength;i<=PCMPhase;++i) fields[i]=static_cast<PPListBox *>(find(i))->getItem(0);
 			sample->handle(*this,key,fields);
@@ -362,7 +375,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 					for (int n=0;n<count;++n) {
 						i=(i+step+count)%count;
 						auto *item=items.get(i);
-						if (!MEDSampleDialog::entry(item->getID()-MESSAGEBOX_CONTROL_USER1) || !item->isEnabled()) continue;
+						if (!MEDSampleDialog::entry(item->getID()-MESSAGEBOX_CONTROL_USER1) || !item->isEnabled() || !item->isVisible()) continue;
 						next=static_cast<PPListBox *>(item);
 						break;
 					}
@@ -406,7 +419,12 @@ public:
 		if (page==SampleTools) {
 			sample.reset(new MEDSampleToolEditor(doc,*t.playerController));
 			initDialog(t.screen,nullptr,MESSAGEBOX_MEDBLOCK,"Sample tools",MEDSampleDialog::Width,MEDSampleDialog::Height,19,"Close");
-			MEDSampleDialog::build(*this);
+			auto &items=getMessageBoxContainer()->getControls();
+			MEDSampleDialog::build(*this,MEDSampleDialog::Common);
+			effectStart=items.size();
+			MEDSampleDialog::build(*this,MEDSampleDialog::Effects);
+			waveStart=items.size();
+			MEDSampleDialog::build(*this,MEDSampleDialog::Wave);
 			sample->update(*this);
 			return;
 		}

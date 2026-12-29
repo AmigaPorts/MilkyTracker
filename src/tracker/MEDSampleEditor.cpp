@@ -66,6 +66,7 @@ void MEDSampleEditor::refresh(ModuleEditor &doc,MEDSampleView &v,bool waveform)
 	v.mode=mode();
 	v.notice=v.mode==MEDRecorder::Idle ? notice : recorder.prompt();
 	v.length=n;
+	v.columns=columns;
 	v.offset=offset;
 	v.span=span;
 	v.start=v.end=0;
@@ -95,19 +96,20 @@ void MEDSampleEditor::refresh(ModuleEditor &doc,MEDSampleView &v,bool waveform)
 	v.clipboard=!e.clipBoardIsEmpty();
 	if (!waveform) return;
 	if (recorder.live()) {
-		std::copy_n(recorder.levels(),v.Width,v.y);
+		if (columns==v.Width) std::copy_n(recorder.levels(),v.Width,v.y);
+		else for (int i=0;i<columns;++i) v.y[i]=recorder.levels()[i*v.Width/columns];
 		return;
 	}
 	if (!n) return;
-	// floor(x * span / 640), without a multiply and divide for every
+	// floor(x * span / columns), without a multiply and divide for every
 	// column on 68k. The v4 trace has positive amplitudes below zero.
-	const int step=span/v.Width,rest=span%v.Width,shift=s->type&16 ? 10 : 2;
+	const int step=span/columns,rest=span%columns,shift=s->type&16 ? 10 : 2;
 	int index=offset,error=0;
-	for (int x=0;x<v.Width;++x) {
+	for (int x=0;x<columns;++x) {
 		v.y[x]=32+(s->getSampleValue(index)>>shift);
 		index+=step;
 		error+=rest;
-		if (error>=v.Width) { ++index; error-=v.Width; }
+		if (error>=columns) { ++index; error-=columns; }
 	}
 }
 
@@ -261,7 +263,7 @@ const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,
 	case PCMGraph: {
 		if (!stroke || stroke->active) break;
 		const auto &v=stroke->preview;
-		if (v.length!=length || v.span!=span || v.offset!=offset || v.freehand!=freehand ||
+		if (v.columns!=columns || v.length!=length || v.span!=span || v.offset!=offset || v.freehand!=freehand ||
 		    stroke->first<offset || stroke->last>=offset+span) break;
 		selectRange(e,stroke->first,stroke->last);
 		if (freehand) e.transformSelection([&](TXMSample &s,int start,int limit) {
@@ -287,12 +289,12 @@ const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,
 	case PCMZoomOut:
 		span=span>length/2 ? length : span*2;
 		offset=clamp(offset-span/4,0,length-span);
-		if (span>640) freehand=false;
+		if (span>columns) freehand=false;
 		break;
 	case PCMDots: dots=!dots; break;
 	case PCMFreehand:
 		freehand=!freehand;
-		if (freehand && span>640) span=640;
+		if (freehand && span>columns) span=columns;
 		break;
 	case PCMCopy: e.copy(); break;
 	case PCMToSynth:
@@ -386,8 +388,10 @@ const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,
 
 void MEDSampleToolEditor::update(TrackerUIUpdates &ui,const char *error)
 {
-	editor.refresh(doc,view,false);
+	stroke.active=false;
+	editor.refresh(doc,view,wave);
 	view.update(ui,true);
+	ui.select(PCMWavePage,wave);
 	if (error || view.notice) ui.setLabel(PCMStatus,error ? error : view.notice);
 }
 
@@ -452,6 +456,11 @@ void MEDSampleToolEditor::handle(TrackerUIUpdates &ui,Action key,Fields &fields)
 	// the new selection and parameters, not the last painted button state.
 	editor.refresh(doc,view,false);
 	if (const char *error=view.rangeError(key)) return update(ui,error);
-	const char *error=MEDSampleDialog::entry(key) ? nullptr : editor.command(doc,player,nullptr,key,0);
-	update(ui,error);
+	if (key==PCMWavePage) {
+		wave=!wave;
+		if (!wave && view.freehand) editor.command(doc,player,nullptr,PCMFreehand,0);
+	} else if (!MEDSampleDialog::entry(key)) {
+		return update(ui,editor.command(doc,player,nullptr,key,0,key==PCMGraph ? &stroke : nullptr));
+	}
+	update(ui);
 }

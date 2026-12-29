@@ -193,29 +193,59 @@ public:
 
 class StandardSampleTools final : private TrackerUIUpdates
 {
-	MEDSampleToolEditor model;
-	Object *controls[PCMFromLoop-PCMLength+1]={};
-	Object *status=nullptr,*resizeButton=nullptr;
+	Object *controls[PCMFromLoop-PCMGraph+1]={};
+	Object *status=nullptr,*resizeButton=nullptr,*waveButton=nullptr;
+	BitMap *bitmap=nullptr;
+	ULONG graphAction=0;
 	Object *&control(int id)
 	{
 		if (id==PCMStatus) return status;
 		if (id==PCMResize) return resizeButton;
-		return controls[id-PCMLength];
+		if (id==PCMWavePage) return waveButton;
+		return controls[id-PCMGraph];
 	}
 	void setLabel(int id,const char *label) override
 	{
 		const ULONG attr=id==PCMStatus ? MUIA_Text_Contents : MUIA_String_Contents;
 		SetAttrs(control(id),MUIA_NoNotify,TRUE,attr,(ULONG)label,TAG_DONE);
 	}
-	void select(int id,bool on) override { SetAttrs(control(id),MUIA_NoNotify,TRUE,MUIA_Selected,on,TAG_DONE); }
+	void select(int id,bool on) override
+	{
+		SetAttrs(control(id),MUIA_NoNotify,TRUE,MUIA_Selected,on,TAG_DONE);
+		if (id==PCMWavePage) {
+			if (value(pages,MUIA_Group_ActivePage)!=ULONG(on)) SetAttrs(pages,MUIA_Group_ActivePage,on,TAG_DONE);
+			else if (on) MUI_Redraw(graph,MADF_DRAWOBJECT);
+		}
+	}
 	void setEnabled(int id,bool on) override { SetAttrs(control(id),MUIA_Disabled,!on,TAG_DONE); }
 	void setValue(int,int,int) override {}
 public:
+	MEDSampleToolEditor model;
+	Object *graph=nullptr,*pages=nullptr;
+	~StandardSampleTools() { if (bitmap) { WaitBlit(); FreeBitMap(bitmap); } }
+	bool press(const IntuiMessage &event)
+	{
+		return model.showingWave() && NativeSampleGraph::press(graph,model.stroke,event,model.graph(),graphAction);
+	}
+	void motion(Object *dialog)
+	{
+		if (model.stroke.active)
+			NativeSampleGraph::motion(graph,model.stroke,(struct Window *)value(dialog,MUIA_Window_Window));
+	}
+	void paint(RastPort &rp,bool all)
+	{
+		NativeSampleGraph::paint(graph,bitmap,rp,model.graph(),model.stroke,all,0,1,3,2);
+	}
 	StandardSampleTools(ModuleEditor &doc,PlayerController &player):model(doc,player) {}
 	Object *gadget(const TrackerUI::Item &item,ULONG key)
 	{
 		using U=TrackerUI;
 		Object *obj;
+		if (item.kind==U::Waveform) {
+			graphAction=key;
+			return graph=control(item.id)=(Object *)NewObject(areaClass->mcc_Class,NULL,
+				MUIA_FixWidth,item.width,MUIA_FixHeight,item.height,MUIA_FillArea,FALSE,TAG_DONE);
+		}
 		if (item.kind==U::Label)
 			obj=MUI_NewObject(MUIC_Text,MUIA_Font,(ULONG)font,MUIA_Text_Contents,(ULONG)item.text,
 			                  MUIA_FixWidth,item.id==PCMStatus ? 268 : item.width,TAG_DONE);
@@ -235,6 +265,12 @@ public:
 	void update() { model.update(*this); }
 	void handle(Action key,Object *parent)
 	{
+		if (key==PCMWavePage && !bitmap) {
+			auto *screenMap=classicScreen->RastPort.BitMap;
+			bitmap=AllocBitMap(MEDSampleDialog::GraphWidth,MEDSampleView::Height,
+			                   GetBitMapAttr(screenMap,BMA_DEPTH),BMF_CLEAR,screenMap);
+			if (!bitmap) { setLabel(PCMStatus,"No memory for waveform"); return; }
+		}
 		MEDSampleToolEditor::Fields fields;
 		for (int i=PCMLength;i<=PCMPhase;++i) fields[i]=(const char *)value(control(i),MUIA_String_Contents);
 		model.handle(*this,key,fields);
@@ -914,7 +950,22 @@ public:
 			else if (section==TrackerSection::Volume) { MEDVolumeDialog::build(*this); volume->update(); }
 			else if (section==TrackerSection::MEDTranspose) { MEDTransposeDialog::build(*this); transpose->update(true); }
 			else if (section==TrackerSection::MEDEdit) { MEDEditDialog::build(*this); keyEditor->update(); }
-			else if (section==TrackerSection::MEDSample) { MEDSampleDialog::build(*this); sampleTools->update(); }
+			else if (section==TrackerSection::MEDSample) {
+				auto page=[&](MEDSampleDialog::Part part) {
+					rowCount=1;
+					MEDSampleDialog::build(*this,part);
+					panelRows[rowCount]={TAG_DONE,0};
+					return MUI_NewObjectA(MUIC_Group,panelRows);
+				};
+				auto *effects=page(MEDSampleDialog::Effects);
+				auto *wave=page(MEDSampleDialog::Wave);
+				sampleTools->pages=MUI_NewObject(MUIC_Group,MUIA_Group_PageMode,TRUE,
+					Child,(ULONG)effects,Child,(ULONG)wave,TAG_DONE);
+				rowCount=1;
+				MEDSampleDialog::build(*this,MEDSampleDialog::Common);
+				panelRows[rowCount++]={Child,(ULONG)sampleTools->pages};
+				sampleTools->update();
+			}
 			else if (section==TrackerSection::MEDFiles) { MEDFileDialog::build(*this); files->update(); }
 			else if (section==TrackerSection::MEDPlay) { MEDPlayDialog::build(*this); play->update(); }
 			else if (section==TrackerSection::MEDMisc) misc->build(*this);
@@ -974,10 +1025,10 @@ public:
 		SetAttrs(window,MUIA_Window_Sleep,TRUE,TAG_DONE);
 		SetAttrs(dialog,MUIA_Window_Open,TRUE,TAG_DONE);
 		if (!value(dialog,MUIA_Window_Open)) { close(); message("Could not open section."); return; }
-		if (libraryActive() || scoreActive() || transposeActive() || play) {
+		if (libraryActive() || scoreActive() || transposeActive() || play || sampleTools) {
 			if (libraryActive()) library.begin();
 			dialogKeys=keyboard;
-			dialogKeys.ehn_Events=play ? IDCMP_MOUSEBUTTONS : IDCMP_RAWKEY | (scoreActive() ? IDCMP_MOUSEBUTTONS : 0);
+			dialogKeys.ehn_Events=(play || sampleTools) ? IDCMP_MOUSEBUTTONS : IDCMP_RAWKEY | (scoreActive() ? IDCMP_MOUSEBUTTONS : 0);
 			DoMethod(dialog,MUIM_Window_AddEventHandler,&dialogKeys);
 		}
 		if (instrumentPage) instrumentPage->focus(*this,FocusInstrumentName);

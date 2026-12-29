@@ -1734,7 +1734,7 @@ void buildMEDSynthLayout(TrackerUI &ui)
 // SMPED. The v4 hunk 9+$134c records describe inclusive button interiors.
 // The bevel adds two columns and one row on each side. The numeric
 // Intuition gadgets start at +$147c. Keep the 64-line trace independent.
-void MEDSampleDialog::build(TrackerUI &ui)
+void MEDSampleDialog::build(TrackerUI &ui,Part part)
 {
 	using U=TrackerUI;
 	int x=8,y=30;
@@ -1750,46 +1750,68 @@ void MEDSampleDialog::build(TrackerUI &ui)
 		ui.create({U::Entry,a,x,y,w,15,"",0});
 		x+=w+3;
 	};
-	ui.create({U::Panel,None,8,17,292,12,"",0});
-	ui.create({U::Label,PCMStatus,8,17,292,12,"",0});
-	ui.endPanel();
-	row();
-	field(PCMLength,68,"Size",44);
-	key(PCMResize,74,"Resize");
-	key(PCMPlayRange,102,"Play range");
-	end();
-	row();
-	field(PCMStart,68,"Start",44);
-	field(PCMEnd,68,"End",32);
-	key(PCMRangeAll,74,"All");
-	end();
-	row();
-	key(PCMUndo,96,"Undo");
-	key(PCMRedo,96,"Redo");
-	key(PCMReverse,98,"Reverse");
-	end();
-	row();
-	key(PCMCut,42,"Cut");
-	key(PCMCopy,47,"Copy");
-	key(PCMPaste,57,"Paste");
-	key(PCMMix,42,"Mix");
-	key(PCMDiscard,100,"Clear clip");
-	end();
-	row();
-	key(PCMClear,55,"Clear");
-	key(PCMDelete,57,"Delete");
-	key(PCMLoopRange,88,"Set loop");
-	key(PCMFromLoop,89,"Get loop");
-	end();
-	row();
-	key(PCMLoop,53,"Loop");
-	key(PCMLoopStart,52,"Start");
-	key(PCMLoopEnd,41,"End");
-	key(PCMLoopDec,31,"<");
-	key(PCMLoopInc,31,">");
-	key(PCMPrevZero,39,"<0");
-	key(PCMNextZero,39,"0>");
-	end();
+	if (part==Common) {
+		ui.create({U::Panel,None,8,17,292,12,"",0});
+		ui.create({U::Label,PCMStatus,8,17,292,12,"",0});
+		ui.endPanel();
+		row();
+		field(PCMLength,68,"Size",44);
+		key(PCMResize,74,"Resize");
+		key(PCMPlayRange,50,"Play");
+		key(PCMWavePage,51,"Wave");
+		end();
+		row();
+		field(PCMStart,68,"Start",44);
+		field(PCMEnd,68,"End",32);
+		key(PCMRangeAll,74,"All");
+		end();
+		row();
+		key(PCMUndo,96,"Undo");
+		key(PCMRedo,96,"Redo");
+		key(PCMReverse,98,"Reverse");
+		end();
+		row();
+		key(PCMCut,42,"Cut");
+		key(PCMCopy,47,"Copy");
+		key(PCMPaste,57,"Paste");
+		key(PCMMix,42,"Mix");
+		key(PCMDiscard,100,"Clear clip");
+		end();
+		row();
+		key(PCMClear,55,"Clear");
+		key(PCMDelete,57,"Delete");
+		key(PCMLoopRange,88,"Set loop");
+		key(PCMFromLoop,89,"Get loop");
+		end();
+		row();
+		key(PCMLoop,53,"Loop");
+		key(PCMLoopStart,52,"Start");
+		key(PCMLoopEnd,41,"End");
+		key(PCMLoopDec,31,"<");
+		key(PCMLoopInc,31,">");
+		key(PCMPrevZero,39,"<0");
+		key(PCMNextZero,39,"0>");
+		end();
+		return;
+	}
+	// The two lower pages share the space below the loop controls.
+	y+=6*16;
+	if (part==Wave) {
+		ui.create({U::Panel,None,8,y,292,64,"",0});
+		ui.create({U::Waveform,PCMGraph,10,y,GraphWidth,64,"",0});
+		ui.endPanel();
+		y+=65;
+		row();
+		key(PCMPlayDisplay,45,"Hear");
+		key(PCMShowRange,48,"Range");
+		key(PCMShowAll,43,"Full");
+		key(PCMZoomIn,29,"+");
+		key(PCMZoomOut,29,"-");
+		key(PCMDots,45,"Dots");
+		key(PCMFreehand,47,"Draw");
+		end();
+		return;
+	}
 	row();
 	field(PCMPitch,36,"Pitch",44);
 	field(PCMDestination,36,"Dest",37);

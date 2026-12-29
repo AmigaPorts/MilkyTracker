@@ -39,46 +39,6 @@ class SamplePanel : private TrackerUIUpdates
 		default: return nullptr;
 		}
 	}
-	struct Plot {
-		RastPort *rp;
-		int left,right;
-		void range(int a,int b)
-		{
-			if (a<left) a=left;
-			if (b>right) b=right;
-			if (a>=b) return;
-			SetAPen(rp,pen(Shadow));
-			RectFill(rp,a,0,b-1,63);
-		}
-		void baseline()
-		{
-			SetAPen(rp,pen(Ink));
-			Move(rp,left,32);
-			Draw(rp,right-1,32);
-		}
-		void marker(int i)
-		{
-			if (i>=left && i<right) { Move(rp,i,0); Draw(rp,i,63); }
-		}
-		void signal(const unsigned char *points,bool dots)
-		{
-			SetAPen(rp,pen(White));
-			if (dots) {
-				for (int i=left;i<right;++i) WritePixel(rp,i,points[i]);
-			} else {
-				Move(rp,0,points[0]);
-				for (int i=1;i<640;++i) Draw(rp,i,points[i]);
-			}
-		}
-		void overview(int a,int b)
-		{
-			if (a<left) a=left;
-			if (b>=right) b=right-1;
-			if (b<a) return;
-			SetAPen(rp,pen(Ink));
-			RectFill(rp,a,59,b,62);
-		}
-	};
 public:
 	Object *graph;
 	MEDSampleStroke stroke;
@@ -107,31 +67,11 @@ public:
 	}
 	bool button(const IntuiMessage &event,const MEDSampleView &v)
 	{
-		const int x=event.MouseX-WORD(value(graph,MUIA_LeftEdge));
-		const int y=event.MouseY-WORD(value(graph,MUIA_TopEdge));
-		if (event.Code==SELECTDOWN && stroke.begin(v,x,y)) {
-			MUI_Redraw(graph,MADF_DRAWUPDATE);
-			return true;
-		}
-		if (event.Code==SELECTUP && stroke.finish(x,y)) {
-			DoMethod(application,MUIM_Application_ReturnID,PCMGraph);
-			return true;
-		}
-		return false;
+		return NativeSampleGraph::press(graph,stroke,event,v,PCMGraph);
 	}
-	// The native input loop already runs once per frame. Read motion only
-	// during a stroke so idle pages need no mouse-move notifications.
 	void motion()
 	{
-		if (!stroke.active) return;
-		auto *w=nativeWindow();
-		if (!w || !(w->Flags&WFLG_WINDOWACTIVE) || !ui.shows(SamplePage)) {
-			stroke.active=false;
-			return;
-		}
-		int x=w->MouseX-WORD(value(graph,MUIA_LeftEdge));
-		int y=w->MouseY-WORD(value(graph,MUIA_TopEdge));
-		if (stroke.move(x,y)) MUI_Redraw(graph,MADF_DRAWUPDATE);
+		if (stroke.active) NativeSampleGraph::motion(graph,stroke,ui.shows(SamplePage) ? nativeWindow() : nullptr);
 	}
 	Action handle(Action a)
 	{
@@ -163,17 +103,6 @@ public:
 	}
 	void paint(RastPort &screen,const MEDSampleView &v,bool all)
 	{
-		if (!patternBitmap) return;
-		RastPort rp;
-		InitRastPort(&rp);
-		rp.BitMap=patternBitmap;
-		SetAPen(&rp,pen(Paper));
-		const bool partial=!all && stroke.active && stroke.preview.freehand;
-		const int left=partial ? stroke.left : 0,right=partial ? stroke.right : 640;
-		RectFill(&rp,left,0,right-1,63);
-		Plot plot={&rp,left,right};
-		(stroke.active ? stroke.preview : v).plot(plot);
-		BltBitMapRastPort(patternBitmap,left,0,&screen,WORD(value(graph,MUIA_LeftEdge))+left,
-			WORD(value(graph,MUIA_TopEdge)),right-left,64,0xc0);
+		NativeSampleGraph::paint(graph,patternBitmap,screen,v,stroke,all,Paper,Ink,Shadow,White);
 	}
 } samplePanel;
