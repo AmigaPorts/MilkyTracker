@@ -319,8 +319,6 @@ class Session : private MEDPageState
 			view.live={};
 			view.live.waves[1].size=128;
 #endif
-			readColors(med.colors);
-			med.hasPalette=true;
 		}
 		editState.column=0;
 		editState.alpha=false;
@@ -684,6 +682,10 @@ class Session : private MEDPageState
 			openEdit(doc,prefs,editView());
 			return;
 		}
+		if (!isClassic() && action==MiscPage) {
+			openMisc(doc,prefs,options);
+			return;
+		}
 		if (!isClassic() && action==TransposePage) {
 			openTranspose(doc,prefs,*this);
 			return;
@@ -764,9 +766,7 @@ class Session : private MEDPageState
 			loadOrSave(action);
 			return;
 		case PaletteChanged:
-			readColors(doc.getModule()->header.med.colors);
-			doc.getModule()->header.med.hasPalette=true;
-			doc.setChanged();
+			storeColors(doc);
 			return;
 
 		case WorkbenchOpen: case WorkbenchClose: workbench(action==WorkbenchOpen); return;

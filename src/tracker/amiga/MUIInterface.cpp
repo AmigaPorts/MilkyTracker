@@ -484,6 +484,12 @@ void openEdit(ModuleEditor &module,Preferences &prefs,const EditView &view)
 	sections.open(TrackerSection::MEDEdit,module,prefs,nullptr);
 }
 bool editActive() { return sections.active() && sections.keyEditor!=nullptr; }
+void openMisc(ModuleEditor &module,Preferences &prefs,ClassicOptions &options)
+{
+	if (sections.active()) return;
+	sections.misc.reset(new StandardMisc(module,options));
+	sections.open(TrackerSection::MEDMisc,module,prefs,nullptr);
+}
 void refreshEdit(const EditView &view)
 {
 	sections.keyEditor->view=view;
@@ -1003,10 +1009,10 @@ void loadColors(const unsigned short *rgb)
 #endif
 }
 
-void readColors(unsigned short *rgb)
+void storeColors(ModuleEditor &module)
 {
 #ifdef MILKY_MUI_OCTAMED
-	if (classic) memcpy(rgb,ui.palette.colors,sizeof(ui.palette.colors));
+	if (classic) ui.palette.store(module);
 #endif
 }
 

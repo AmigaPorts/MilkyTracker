@@ -4,6 +4,7 @@
 #include "SIPButtons.h"
 #include "MEDPlayLayout.h"
 #include "MEDEditView.h"
+#include "MEDPalette.h"
 #include "MEDNavigation.h"
 #include "ControlIDs.h"
 #include "ClassicGrid.h"
@@ -272,7 +273,7 @@ struct DialogControls : TrackerUI {
 			right=item.x+item.width;
 		}
 		if (item.kind!=List && item.kind!=Button && item.kind!=Entry && item.kind!=Staff &&
-		    !(item.kind==Slider && item.id==SetPlayTranspose)) return;
+		    !(item.kind==Slider && (item.id==SetPlayTranspose || (item.id>=RedLevel && item.id<=BlueLevel)))) return;
 		// In the compact BLOCK dialog a field and its Set button share a command.
 		const int id=item.kind==Entry && blockEntries ? int(MEDBlockMenu::entryAction(item.id)) : item.id;
 		if (id<=None || id>=ActionCount) { valid=false; return; }
@@ -312,6 +313,55 @@ static bool checkMEDLibraryDialog()
 		for (int i=0;i<ActionCount;++i) if (classic.seen[i]!=standard.seen[i]) return false;
 	}
 	return true;
+}
+
+static bool checkMEDMiscDialog()
+{
+	using namespace TrackerActions;
+	DialogControls<MEDMiscDialog> layout;
+	MEDMiscDialog::build(layout);
+	if (!layout.valid || layout.rows!=MEDMiscDialog::RowCount) return false;
+	for (int i=RedLevel;i<=Color7;++i) if (!layout.seen[i]) return false;
+	struct Updates : TrackerUIUpdates {
+		int levels[3]={},swatches[8]={};
+		bool info=false,add=false,strip=false;
+		void setLabel(int,const char *) override {}
+		void select(int id,bool on) override {
+			if (id==FileInfo) info=on;
+			if (id==AddPaths) add=on;
+			if (id==RemovePaths) strip=on;
+		}
+		void setValue(int id,int n,int maximum) override {
+			if (maximum==15 && id>=RedLevel && id<=BlueLevel) levels[id-RedLevel]=n;
+		}
+		void setSwatch(int id,unsigned short rgb) override {
+			if (id>=Color0 && id<=Color7) swatches[id-Color0]=rgb;
+		}
+	} updates;
+	MEDMiscDialog page;
+	ClassicOptions options;
+	page.begin(MEDPalette::standardDefaults,false);
+	for (int i=0;i<8;++i) {
+		if (page.handle(Action(Color0+i),0,options) || page.attached) return false;
+		page.update(updates,options);
+		const int rgb=MEDPalette::standardDefaults[i];
+		if (updates.swatches[i]!=rgb || updates.levels[0]!=rgb>>8 ||
+		    updates.levels[1]!=((rgb>>4)&15) || updates.levels[2]!=(rgb&15)) return false;
+	}
+	for (auto key:{FileInfo,AddPaths,RemovePaths})
+		if (!layout.seen[key] || page.handle(key,0,options)) return false;
+	page.update(updates,options);
+	if (updates.info || !updates.add || !updates.strip || page.attached ||
+	    page.change(RedLevel,16) || page.change(GreenLevel,-1)) return false;
+	if (!page.change(ResetColors,0) || !page.attached || page.colors[7]!=0xfcc ||
+	    !page.change(UndoColors,0) || page.attached || page.colors[7]!=0xeee) return false;
+	page.begin(MEDPalette::defaults,true);
+	page.change(Color1,0);
+	page.change(RedLevel,11);
+	page.change(GreenLevel,3);
+	page.change(BlueLevel,0);
+	page.update(updates,options);
+	return updates.swatches[1]==0xb30 && page.change(UndoColors,0) && page.attached && page.colors[1]==0xccc;
 }
 
 static bool checkMEDEditDialog()
@@ -404,7 +454,7 @@ static bool checkMEDBlockMenu()
 	if (!classic.valid || !standard.valid || standard.rows!=MEDBlockMenu::RowCount ||
 	    !standard.seen[SetBlockRows] || !standard.seen[SetFactor] || !standard.seen[Mark16]) return false;
 	for (int i=0;i<ActionCount;++i) {
-		if ((classic.seen[i] || i==EditPage || i==FocusInstrumentName || i==RangePage || i==VolumePage || i==TransposePage)!=standard.seen[i]) return false;
+		if ((classic.seen[i] || i==EditPage || i==FocusInstrumentName || i==MiscPage || i==RangePage || i==VolumePage || i==TransposePage)!=standard.seen[i]) return false;
 		const bool accepted=!menu.choose(Action(i),"64","2");
 		if (accepted!=standard.seen[i]) return false;
 	}
@@ -590,6 +640,10 @@ int main()
 	}
 	if (!checkMEDRangeMenu()) {
 		std::fprintf(stderr,"Invalid RANGE controls, selection or echo values\n");
+		return 1;
+	}
+	if (!checkMEDMiscDialog()) {
+		std::fprintf(stderr,"Invalid MISC controls or palette state.\n");
 		return 1;
 	}
 	if (!checkMEDEditDialog()) {

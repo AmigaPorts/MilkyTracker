@@ -84,7 +84,7 @@ void MEDFileView::update(TrackerUIUpdates &ui) const
 void MEDMiscView::begin(const unsigned short *rgb,bool hasPalette)
 {
 	armed=None;
-	embedded=hasPalette;
+	embedded=attached=hasPalette;
 	if (rgb!=colors) std::memcpy(colors,rgb,sizeof(colors));
 	std::memcpy(original,colors,sizeof(original));
 }
@@ -97,10 +97,68 @@ bool MEDMiscView::change(Action action,int value)
 	}
 	if (action==UndoColors || action==ResetColors)
 		std::memcpy(colors,action==UndoColors ? original : MEDPalette::defaults,sizeof(colors));
-	else if (action>=RedLevel && action<=BlueLevel)
+	else if (action>=RedLevel && action<=BlueLevel && value>=0 && value<=15)
 		MEDPalette::setComponent(colors[selected],action-RedLevel,value);
 	else return false;
+	attached=action!=UndoColors || embedded;
 	return true;
+}
+
+// Standard layout counterpart of v4 MISC (11+$1994..1a84). Each visit
+// has one eight-pen snapshot. INFO controls the MED expansion on export.
+void MEDMiscDialog::build(TrackerUI &ui)
+{
+	using U=TrackerUI;
+	int y=19;
+	auto row=[&]() { ui.create({U::Panel,None,8,y,292,16,"",0}); };
+	auto end=[&]() { ui.endPanel(); y+=18; };
+	auto key=[&](int id,int x,int w,const char *label) { ui.create({U::Button,id,x,y,w,16,label,0}); };
+	row();
+	ui.create({U::Label,PaletteStatus,8,y,292,16,"",0});
+	end();
+	row();
+	for (int i=0;i<8;++i) key(Color0+i,8+36*i,35,"");
+	end();
+	static const char *const names[]={"Red","Green","Blue"};
+	static const U::Range level={0,15,0};
+	for (int i=0;i<3;++i) {
+		row();
+		ui.create({U::Label,None,8,y,47,16,names[i],0});
+		ui.create({U::Slider,RedLevel+i,56,y,224,16,names[i],0,&level});
+		ui.create({U::Label,Component0+i,287,y,13,16,"0",0});
+		end();
+	}
+	row();
+	key(ResetColors,8,145,"Reset colors");
+	key(UndoColors,154,146,"Undo colors");
+	end();
+	row();
+	key(FileInfo,8,80,"Info");
+	key(AddPaths,89,102,"Add paths");
+	key(RemovePaths,192,108,"Strip paths");
+	end();
+}
+
+void MEDMiscDialog::update(TrackerUIUpdates &ui,const ClassicOptions &options) const
+{
+	static const char *const roles[]={"Background","Text","Shadow","Face","Record","Accent","Highlight","Light"};
+	char status[40];
+	std::snprintf(status,sizeof(status),"%d %s #%03X  %s",selected,roles[selected],unsigned(colors[selected]),
+	              !options.includeInfo ? "Info off" : attached ? "Song" : "Theme");
+	ui.setLabel(PaletteStatus,status);
+	updateColors(ui);
+	ui.select(FileInfo,options.includeInfo);
+	ui.select(AddPaths,options.addPaths);
+	ui.select(RemovePaths,options.removePaths);
+}
+
+bool MEDMiscDialog::handle(Action action,int value,ClassicOptions &options)
+{
+	if (action==FileInfo || action==AddPaths || action==RemovePaths) {
+		options.toggle(action);
+		return false;
+	}
+	return change(action,value);
 }
 
 void MEDMiscView::updateColors(TrackerUIUpdates &ui) const
@@ -272,11 +330,12 @@ void MEDBlockMenu::build(TrackerUI &ui)
 	key(DeleteBlock,154,146,"Delete block");
 	end();
 	row();
-	key(EditPage,8,57,"Edit");
-	key(FocusInstrumentName,66,59,"Instr");
-	key(VolumePage,126,53,"Vol");
-	key(TransposePage,180,59,"Trans");
-	key(RangePage,240,60,"Range");
+	key(EditPage,8,47,"Edit");
+	key(FocusInstrumentName,56,50,"Instr");
+	key(MiscPage,107,46,"Misc");
+	key(VolumePage,154,42,"Vol");
+	key(TransposePage,197,50,"Trans");
+	key(RangePage,248,52,"Range");
 	end();
 }
 

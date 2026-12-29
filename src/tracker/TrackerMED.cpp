@@ -438,10 +438,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 		if (action==SaveClassicPrefs) preferences(true);
 		else if (action>=RedLevel && action<=Color7) {
 			if (!palette.change(action,value)) return true;
-			auto &med=paletteOwner->getModule()->header.med;
-			std::memcpy(med.colors,palette.colors,sizeof(palette.colors));
-			med.hasPalette=action!=UndoColors || palette.embedded;
-			paletteOwner->setChanged();
+			if (!palette.store(*paletteOwner)) return true;
 			tracker.updateSongPalette();
 			tracker.updateWindowTitle();
 			tracker.screen->paint();

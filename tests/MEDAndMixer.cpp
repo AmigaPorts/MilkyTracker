@@ -3778,9 +3778,11 @@ static void checkMEDShortcuts()
 	unsigned short pens[16];
 	const unsigned short palette[]={0x313,0xd36,0x514,0xda3,0xfb0,0x001,0x0ca,0xfbc};
 	MEDPalette::standardPens(pens,palette);
+	for (int i=0;i<8;++i) CHECK(pens[MEDPalette::standardPen(i)]==palette[i]);
 	CHECK(pens[0]==0xda3 && pens[1]==0x313 && pens[2]==0xd36 && pens[3]==0x514);
 	CHECK(pens[7]==0x313 && pens[15]==1);
 	MEDPalette::standardPens(pens,nullptr);
+	for (int i=0;i<8;++i) CHECK(pens[MEDPalette::standardPen(i)]==MEDPalette::standardDefaults[i]);
 	CHECK(pens[0]==0x99a && pens[7]==0 && pens[15]==0xadf);
 	CHECK(o.ptKeys && o.depthTwo && o.eightColumns && !o.removePaths && o.mouseCursor);
 	CHECK(edit.vertical==-1 && edit.map2 && prefs.step==0 && spacing==8 && effects[1]);

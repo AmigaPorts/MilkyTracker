@@ -695,7 +695,7 @@ static Action classicAction(Action action,Action fileAction=None)
 			if (editing && !classicEditing(focus))
 				SetAttrs(window,MUIA_Window_ActiveObject,MUIV_Window_ActiveObject_None,TAG_DONE);
 			if (old!=ui.active || ui.welcome) miscPanel.disarm();
-			if (ui.active==MiscPage && old!=MiscPage) ui.palette.begin(ui.palette.colors,true);
+			if (ui.active==MiscPage && old!=MiscPage) ui.palette.begin(ui.palette.colors,ui.palette.attached);
 			if (ui.active==FilePage) browser.begin(fileAction==None ? Open : fileAction);
 			if (ui.shows(SampleList) && oldBody!=SampleList) sampleList.begin();
 			SetAttrs(ui.pages,MUIA_Group_ActivePage,ui.pageIndex(),TAG_DONE);

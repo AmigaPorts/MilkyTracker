@@ -79,6 +79,15 @@ palette, only the disabled backgrounds of Workbench OPEN, CLOSE and DEP2
 differed on desktop PPUI. The native slider now clips its thumb to the
 gadget bounds so moving it leaves the swatch borders intact.
 
+Standard **Pattern → Misc** uses a [shared dialog](../src/tracker/MEDPageLayout.cpp)
+for the eight swatches, RGB sliders, Reset, Undo, Info and path switches.
+Classic MUI preserves the absence of a song palette when opening and saving.
+In FS-UAE, both MUI layouts and Linux PPUI at 320×240 and 640×480 saved
+identical MMD3 files for a two-colour edit and for Undo on an unthemed
+song. Standard MUI and PPUI also matched with Info disabled. A PPUI
+sample import and export check verified that stripping paths leaves
+the instrument name in memory intact.
+
 FILES now builds the upper panel from the same layout on PPUI and MUI.
 Across 11 states, the toolbar matched outside the filesystem path and
 the active field’s 8×8 cursor. PPUI saved and reopened MED, XM, TMM and

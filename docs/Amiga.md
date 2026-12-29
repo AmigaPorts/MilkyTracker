@@ -229,12 +229,29 @@ embedded colours temporarily overrides that theme in both layouts.
 Switching songs restores your colours. Config still edits your personal
 theme while a themed song is open.
 
-In MISC, the eight swatches show the nearest four-bit RGB values for the
-current theme until you edit a song colour. MISC edits stay with the
-document. RES selects the original OctaMED palette and UNDO also restores
-the link to your personal theme if the song had no palette on entry.
-Native MUI uses the song
-palette on private screens and requests available pens on Workbench.
+### Editing MED colours
+
+Open **MISC** in the OctaMED layout. In the standard layout choose
+**Pattern → Misc**, or **Song → Patn. → Misc** at 320×240. Click one
+of the eight swatches and use the red, green and blue sliders. Each
+component ranges from 0 to F. The standard dialog shows the selected
+colour's role and RGB value.
+
+The swatches initially show the song palette or the nearest four-bit
+RGB values for the current theme. Changes apply immediately to the
+document. **Reset colors** (RES) loads the original OctaMED palette.
+**Undo colors** (UNDO) restores all eight colours from when you opened
+the panel. If the song had no palette, Undo restores the link to your
+theme. Native MUI uses the song palette on private screens and requests
+available pens on Workbench.
+
+The standard dialog also offers three file options shared with classic
+FILES and MISC. **Info** starts enabled. Leave it on to save the palette,
+instrument names and other expansion data in MED files. Turning it off
+omits that information from exports. **Add paths** uses the loaded
+instrument or sample path as its name when it fits in 22 characters.
+**Strip paths** removes directories and drive prefixes from exported
+instrument names while keeping the names in the editor.
 
 ### Optional MUI interfaces
 

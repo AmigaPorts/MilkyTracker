@@ -24,6 +24,17 @@
 
 using namespace TrackerActions;
 
+bool MEDMiscView::store(ModuleEditor &doc) const
+{
+	auto &med=doc.getModule()->header.med;
+	if (med.hasPalette==attached && (!attached || !std::memcmp(med.colors,colors,sizeof(colors))))
+		return false;
+	med.hasPalette=attached;
+	if (attached) std::memcpy(med.colors,colors,sizeof(colors));
+	doc.setChanged();
+	return true;
+}
+
 MEDTransposeView MEDPageState::transposeView(const XModule &m,bool classic) const
 {
 	MEDTransposeView v={};

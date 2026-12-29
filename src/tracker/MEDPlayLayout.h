@@ -27,19 +27,29 @@ struct MEDFileView {
 
 // MISC snapshots the eight RGB4 words on entry, independently of
 // the display's available pens or the desktop's 24-bit user theme.
+class ModuleEditor;
+
 struct MEDMiscView {
 	unsigned short colors[8]={},original[8]={};
 	int selected=0;
-	bool embedded=false;
+	bool embedded=false,attached=false;
 	TrackerActions::Action armed=TrackerActions::None;
 
 	void begin(const unsigned short *rgb,bool hasPalette);
 	bool change(TrackerActions::Action action,int value);
+	bool store(ModuleEditor &doc) const;
 	void updateColors(TrackerUIUpdates &ui) const;
 	void updateChoices(TrackerUIUpdates &ui) const;
 	static void updateOptions(TrackerUIUpdates &ui,const TrackerActions::ClassicOptions &options,
 	                          const TrackerActions::ClassicOptions *old=nullptr);
 	const char *warning() const { return armed==TrackerActions::None ? "" : "Changes will be lost!"; }
+};
+
+struct MEDMiscDialog : MEDMiscView {
+	enum { Width=308, Height=176, RowCount=7, MaxItems=8 };
+	static void build(TrackerUI &ui);
+	void update(TrackerUIUpdates &ui,const TrackerActions::ClassicOptions &options) const;
+	bool handle(TrackerActions::Action action,int value,TrackerActions::ClassicOptions &options);
 };
 
 struct MEDRangeView {
@@ -84,7 +94,7 @@ struct MEDBlockMenu {
 	static bool opensDialog(Action key)
 	{
 		using namespace TrackerActions;
-		return key==EditPage || key==FocusInstrumentName || key==RangePage ||
+		return key==EditPage || key==FocusInstrumentName || key==MiscPage || key==RangePage ||
 		       key==VolumePage || key==TransposePage;
 	}
 	static int fieldDigits(int id) { return id==TrackerActions::BlockRowsValue ? 4 : id==TrackerActions::EchoDistance ? 3 : 2; }

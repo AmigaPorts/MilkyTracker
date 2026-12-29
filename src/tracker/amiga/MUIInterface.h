@@ -56,7 +56,7 @@ namespace MUIInterface
 	};
 
 	void loadColors(const unsigned short *rgb);
-	void readColors(unsigned short *rgb);
+	void storeColors(ModuleEditor &module);
 	void configure(bool standard, bool octamed, bool inWindow=false,bool medKeys=false);
 	bool initialMedKeys();
 	void setWindowed(bool inWindow);
@@ -105,6 +105,7 @@ namespace MUIInterface
 	const PatternEdit &patternEdit();
 	void openScore(ModuleEditor &module,Preferences &prefs,MEDPageState &state,bool entry);
 	void openEdit(ModuleEditor &module,Preferences &prefs,const EditView &view);
+	void openMisc(ModuleEditor &module,Preferences &prefs,ClassicOptions &options);
 	bool editActive();
 	void refreshEdit(const EditView &view);
 	void openTranspose(ModuleEditor &module,Preferences &prefs,MEDPageState &state);

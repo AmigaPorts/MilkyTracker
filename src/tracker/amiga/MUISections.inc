@@ -52,6 +52,85 @@ public:
 	}
 };
 
+class StandardMisc final : private TrackerUIUpdates
+{
+	ModuleEditor &doc;
+	ClassicOptions &options;
+	MEDMiscDialog view;
+	Object *swatches[8],*levels[3],*digits[3],*status,*info,*add,*strip;
+	char backgrounds[8][16];
+	const char *background(int i)
+	{
+		snprintf(backgrounds[i],sizeof(backgrounds[i]),"2:p%lu",pen(MEDPalette::standardPen(i)));
+		return backgrounds[i];
+	}
+	void setSwatch(int id,unsigned short) override
+	{
+		// Private screens keep the same pen indices. Public screens may
+		// allocate different pens as the document colours change.
+		const int i=id-Color0;
+		if (windowed) SetAttrs(swatches[i],MUIA_Background,(ULONG)background(i),TAG_DONE);
+	}
+	void select(int id,bool on) override
+	{
+		Object *obj=id==FileInfo ? info : id==AddPaths ? add : strip;
+		SetAttrs(obj,MUIA_NoNotify,TRUE,MUIA_Selected,on,TAG_DONE);
+	}
+	void setLabel(int id,const char *label) override
+	{
+		SetAttrs(id==PaletteStatus ? status : digits[id-Component0],MUIA_Text_Contents,(ULONG)label,TAG_DONE);
+	}
+	void setValue(int id,int level,int) override
+	{
+		SetAttrs(levels[id-RedLevel],MUIA_NoNotify,TRUE,MUIA_Numeric_Value,level,TAG_DONE);
+	}
+public:
+	StandardMisc(ModuleEditor &module,ClassicOptions &settings):doc(module),options(settings)
+	{
+		const auto &med=doc.getModule()->header.med;
+		view.begin(med.hasPalette ? med.colors : MEDPalette::standardDefaults,med.hasPalette);
+	}
+	Object *gadget(const TrackerUI::Item &item,ULONG key)
+	{
+		const int id=item.id;
+		Object *obj;
+		if (item.kind==TrackerUI::Label) {
+			if (id==PaletteStatus)
+				return status=MUI_NewObject(MUIC_Text,MUIA_Font,(ULONG)font,MUIA_FixWidth,224,TAG_DONE);
+			obj=MUI_NewObject(MUIC_Text,MUIA_Font,(ULONG)font,MUIA_Text_Contents,(ULONG)item.text,
+			                  MUIA_FixWidth,id==None ? 44 : 12,TAG_DONE);
+			if (id!=None) digits[id-Component0]=obj;
+			return obj;
+		}
+		if (item.kind==TrackerUI::Slider) {
+			obj=levels[id-RedLevel]=MUI_NewObject(MUIC_Slider,MUIA_Slider_Horiz,TRUE,MUIA_Font,(ULONG)font,
+				MUIA_Numeric_Min,item.range->min,MUIA_Numeric_Max,item.range->max,MUIA_Numeric_Format,(ULONG)" ",TAG_DONE);
+			if (obj) DoMethod(obj,MUIM_Notify,MUIA_Numeric_Value,MUIV_EveryTime,application,2,MUIM_Application_ReturnID,key);
+			return obj;
+		}
+		if (id>=Color0 && id<=Color7) {
+			const int i=id-Color0;
+			obj=swatches[i]=MUI_NewObject(MUIC_Rectangle,ButtonFrame,MUIA_FixHeight,14,
+				MUIA_InputMode,MUIV_InputMode_RelVerify,MUIA_CycleChain,TRUE,MUIA_ShowSelState,FALSE,
+				MUIA_Background,(ULONG)background(i),TAG_DONE);
+		} else {
+			obj=button(item.text);
+			if (id==FileInfo) info=obj;
+			if (id==AddPaths) add=obj;
+			if (id==RemovePaths) strip=obj;
+		}
+		if (obj) DoMethod(obj,MUIM_Notify,MUIA_Pressed,FALSE,application,2,MUIM_Application_ReturnID,key);
+		return obj;
+	}
+	void update() { view.update(*this,options); }
+	void handle(Action action)
+	{
+		const int level=action>=RedLevel && action<=BlueLevel ? value(levels[action-RedLevel],MUIA_Numeric_Value) : 0;
+		if (view.handle(action,level,options) && view.store(doc)) loadColors(view.attached ? view.colors : nullptr);
+		update();
+	}
+};
+
 class StandardEdit final : private TrackerUIUpdates
 {
 	enum { EditViewCount=16+(PickBuffer-EditOctave1+1)+4 };
@@ -221,7 +300,8 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 {
 	enum { Done=0x40000, Cancel, Synth, Load, Save, Routing, PanelKey=0x50000 };
 	static constexpr int maxRows=MEDScoreDialog::RowCount, maxItems=MEDScoreDialog::MaxItems;
-	static_assert(MEDEditDialog::RowCount<=maxRows && MEDEditDialog::MaxItems<=maxItems &&
+	static_assert(MEDMiscDialog::RowCount<=maxRows && MEDMiscDialog::MaxItems<=maxItems &&
+	              MEDEditDialog::RowCount<=maxRows && MEDEditDialog::MaxItems<=maxItems &&
 	              MEDTransposeDialog::RowCount<=maxRows && MEDTransposeDialog::MaxItems<=maxItems &&
 	              MEDVolumeDialog::RowCount<=maxRows && MEDVolumeDialog::MaxItems<=maxItems &&
 	              MEDLibraryDialog::RowCount<=maxRows && MEDLibraryDialog::MaxItems<=maxItems &&
@@ -239,6 +319,7 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 			return;
 		}
 		if (section==TrackerSection::Score) obj=score->gadget(item,PanelKey+item.id);
+		else if (section==TrackerSection::MEDMisc) obj=misc->gadget(item,PanelKey+item.id);
 		else if (section==TrackerSection::MEDEdit) obj=keyEditor->gadget(item,PanelKey+item.id);
 		else if (section==TrackerSection::MEDTranspose) obj=transpose->gadget(item,PanelKey+item.id);
 		else if (section==TrackerSection::Volume) obj=volume->gadget(item,PanelKey+item.id);
@@ -570,10 +651,11 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 	}
 public:
 	void closePanel() { DoMethod(application,MUIM_Application_ReturnID,Cancel); }
-	bool hasRows() const { return section==TrackerSection::Block || section==TrackerSection::MEDEdit || section==TrackerSection::MEDTranspose || section==TrackerSection::Volume || section==TrackerSection::Library || section==TrackerSection::Score; }
+	bool hasRows() const { return section==TrackerSection::Block || section==TrackerSection::MEDMisc || section==TrackerSection::MEDEdit || section==TrackerSection::MEDTranspose || section==TrackerSection::Volume || section==TrackerSection::Library || section==TrackerSection::Score; }
 	std::unique_ptr<StandardScore> score;
 	std::unique_ptr<StandardVolume> volume;
 	std::unique_ptr<StandardEdit> keyEditor;
+	std::unique_ptr<StandardMisc> misc;
 	std::unique_ptr<StandardTranspose> transpose;
 	bool transposeActive() const { return dialog && section==TrackerSection::MEDTranspose; }
 	bool scoreActive() const { return dialog && section==TrackerSection::Score; }
@@ -650,10 +732,11 @@ public:
 		case TrackerSection::Score:
 		case TrackerSection::Library:
 		case TrackerSection::MEDEdit:
+		case TrackerSection::MEDMisc:
 		case TrackerSection::MEDTranspose:
 		case TrackerSection::Volume:
 		case TrackerSection::Block:
-			title=section==TrackerSection::MEDEdit ? "Edit" :
+			title=section==TrackerSection::MEDMisc ? "Misc" : section==TrackerSection::MEDEdit ? "Edit" :
 			      section==TrackerSection::MEDTranspose ? "Transpose" : section==TrackerSection::Volume ? "Volume" :
 			      section==TrackerSection::Score ? "Score" : section==TrackerSection::Library ? "SLIST" :
 			      block.rangeMode ? "Range" : "Block";
@@ -664,6 +747,7 @@ public:
 			else if (section==TrackerSection::Volume) { MEDVolumeDialog::build(*this); volume->update(); }
 			else if (section==TrackerSection::MEDTranspose) { MEDTransposeDialog::build(*this); transpose->update(true); }
 			else if (section==TrackerSection::MEDEdit) { MEDEditDialog::build(*this); keyEditor->update(); }
+			else if (section==TrackerSection::MEDMisc) { MEDMiscDialog::build(*this); misc->update(); }
 			else block.build(*this);
 			panelRows[rowCount]={TAG_DONE,0};
 			body=MUI_NewObjectA(MUIC_Group,panelRows);
@@ -743,12 +827,18 @@ public:
 		score.reset();
 		volume.reset();
 		keyEditor.reset();
+		misc.reset();
 		if (transpose) { transpose->close(); transpose.reset(); }
 		SetAttrs(window,MUIA_Window_Sleep,FALSE,MUIA_Window_Activate,TRUE,TAG_DONE);
 		redraw=true;
 	}
 	Action handle(ULONG id)
 	{
+		if (section==TrackerSection::MEDMisc) {
+			if (id==Cancel) close();
+			else if (id>=PanelKey && id<PanelKey+ActionCount) misc->handle(Action(id-PanelKey));
+			return None;
+		}
 		if (section==TrackerSection::MEDEdit) {
 			if (id==Cancel) { close(); return None; }
 			if (id<PanelKey || id>=PanelKey+ActionCount) return None;

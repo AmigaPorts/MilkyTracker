@@ -2654,7 +2654,7 @@ bool Tracker::prepareLoading(FileTypes eType, const PPSystemString& fileName, bo
 bool Tracker::finishLoading()
 {
 	signalWaitState(false);
-	if (medLayout && medOptions.addPaths && loadingParameters.res && !loadingParameters.abortLoading &&
+	if (medOptions.addPaths && loadingParameters.res && !loadingParameters.abortLoading &&
 	    (loadingParameters.eType==FileTypes::FileTypeSongAllInstruments ||
 	     loadingParameters.eType==FileTypes::FileTypeSongAllSamples))
 	{
@@ -3175,7 +3175,7 @@ bool Tracker::writeFile(FileTypes eSaveType, const PPSystemString &file,
 		case FileTypes::FileTypeSongMED:
 			commitListBoxChanges();
 			res = moduleEditor->saveSong(file, ModuleEditor::ModSaveTypeMED,
-			                             !medLayout || medOptions.includeInfo,medLayout && medOptions.removePaths,scope);
+			                             medOptions.includeInfo,medOptions.removePaths,scope);
 			if (!res) loadingParameters.lastError = scope==MEDSaveScope::AllSongs ?
 				"Cannot save all. Try Current." : "MED export failed. Check the path, effects and instrument mappings.";
 			break;
@@ -3245,7 +3245,7 @@ bool Tracker::saveCurrentModuleAsSelectedType()
 	loadingParameters.lastError = "Error while saving.\nFile might be write protected.";
 
 	pp_int32 res = moduleEditor->saveSong(moduleEditor->getModuleFileNameFull(), moduleEditor->getSaveType(),
-	                                      !medLayout || medOptions.includeInfo,medLayout && medOptions.removePaths);
+	                                      medOptions.includeInfo,medOptions.removePaths);
 	signalWaitState(false);
 
 	if (!res)
