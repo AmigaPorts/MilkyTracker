@@ -34,6 +34,11 @@ struct MEDFileDialog : MEDFileView {
 	Action handle(Action key,TrackerActions::ClassicOptions &options);
 };
 
+struct MEDTableDialog {
+	enum { Width=308, Height=236, RowCount=12, MaxItems=8 };
+	static void build(TrackerUI &ui);
+};
+
 // Standard sample tools share the SMPED command IDs and inclusive range.
 struct MEDSampleDialog {
 	enum { Width=308, Height=238, RowCount=12, MaxItems=7, GraphWidth=288 };
@@ -138,7 +143,7 @@ struct MEDBlockMenu {
 	{
 		using namespace TrackerActions;
 		return key==FilePage || key==PlayPage || key==EditPage || key==FocusInstrumentName || key==MiscPage || key==RangePage ||
-		       key==VolumePage || key==TransposePage;
+		       key==VolumePage || key==TransposePage || key==LiveSynthPage;
 	}
 	static int fieldDigits(int id) { return id==TrackerActions::BlockRowsValue ? 4 : id==TrackerActions::EchoDistance ? 3 : 2; }
 	static int switchIndex(int id);

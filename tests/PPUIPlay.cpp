@@ -812,6 +812,37 @@ int main()
 	// then the two signal areas, table columns and bank controls.
 	commands.base=0x50000;
 	PPUIMEDSynth synth(&screen,&commands,commands.base,&grid,{theme,paper,ink,theme,ink});
+	{
+		// The standard keypad and classic keyboard feed the same table cursor.
+		SynthView state={};
+		state.tables[0]={4,1,{0x40,0x10,0x20,0xff}};
+		state.tables[1]={3,15,{0,4,0xff}};
+		state.selectField();
+		const char *notice=nullptr;
+		auto edit=[&](Action a) { return state.editTable(a,0,true,notice); };
+		CHECK(state.field==SynthHigh && state.shortcut(2,false,false)==None);
+		CHECK(!state.editTable(SynthInsert,0,false,notice) && notice);
+		CHECK(!edit(SynthSlower) && !edit(SynthWaveSpeed) && !edit(SynthFaster));
+		CHECK(!edit(SynthLeft) && state.field==SynthCommand && !state.column);
+		CHECK(!edit(SynthLeft) && state.field==SynthLow && state.column==1);
+		CHECK(!edit(SynthRight) && state.field==SynthCommand && !state.column);
+		CHECK(state.shortcut(0x21,true,true)==SynthOpcode+6);
+		CHECK(edit(state.shortcut(0x21,false,true)) && state.tables[0].bytes[0]==0xf0);
+		CHECK(state.row==1 && state.field==SynthHigh);
+		CHECK(!edit(Action(SynthDigit+8)) && state.field==SynthHigh);
+		CHECK(edit(Action(SynthDigit+7)) && state.field==SynthLow);
+		CHECK(edit(Action(SynthDigit+15)) && state.tables[0].bytes[1]==127 && state.row==2);
+		CHECK(!edit(SynthDown) && state.row==3 && state.field==SynthCommand);
+		CHECK(!edit(SynthNumeric) && notice && state.tables[0].bytes[3]==0xff);
+		CHECK(edit(state.shortcut(0x44,false,true)) && state.tables[0].bytes[4]==0xff);
+		CHECK(edit(state.shortcut(0x46,false,true)) && state.tables[0].length==4);
+		CHECK(!state.editTable(SynthColumn,6,true,notice) && state.column==1 && state.row==1);
+		CHECK(edit(SynthTransition) && state.tables[1].length==6 && state.tables[1].bytes[2]==2);
+		CHECK(!edit(SynthUp) && !edit(SynthUp) && state.row==5);
+		CHECK(state.shortcut(0x34,true,true)==SynthOpcode+5);
+		CHECK(state.shortcut(0x26,true,true)==SynthOpcode+10);
+		CHECK(state.shortcut(0x20,false,true)==SynthOpcode+12);
+	}
 	SynthView live={};
 	synth.update(live);
 	CHECK(synth.find(SynthEditor)->isVisible() && !synth.find(WaveNext)->isEnabled());

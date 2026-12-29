@@ -18,7 +18,6 @@ void LiveSynthController::readSynth(ModuleEditor &editor,SynthView &s,bool reset
 	auto *base=editor.getSampleEditor()->getSample();
 	auto *program=programFor(editor,base);
 	if (reset) {
-		firstNibble=true;
 		s.index=s.row=s.column=s.speedTable=0;
 		transformStart=0;
 		undoSide=anchor=-1;
@@ -30,6 +29,7 @@ void LiveSynthController::readSynth(ModuleEditor &editor,SynthView &s,bool reset
 		s.tables[0]=program->volume;
 		s.tables[1]=program->waveform;
 	} else s.tables[0]=s.tables[1]={};
+	if (reset) s.selectField();
 	s.waves[1]=editor.workWave.size ? editor.workWave : MEDWave{128,{}};
 	auto &w=s.waves[0];
 	w.size=0;
@@ -56,7 +56,6 @@ void LiveSynthController::refresh(ModuleEditor &editor,SynthView &s,bool edited)
 
 void LiveSynthController::apply(ModuleEditor &editor,SynthView &s,bool entry,Action a,int input)
 {
-	if (a<SynthDigit || a>SynthDigitLast) firstNibble=true;
 	int index=editor.getCurrentInstrumentIndex();
 	auto *base=editor.getSampleEditor()->getSample();
 	auto *program=programFor(editor,base);
@@ -65,46 +64,7 @@ void LiveSynthController::apply(ModuleEditor &editor,SynthView &s,bool entry,Act
 		waveCommand(editor,s,*base,a,input);
 		return;
 	}
-	switch (a) {
-	case SynthRow: s.row=std::max(0,std::min(127,s.row+input)); return;
-	case SynthColumn:
-		s.row=std::max(0,std::min(127,s.row+input%6-2));
-		s.column=input/6;
-		return;
-	case SynthUp: s.row=(s.row+127)%128; return;
-	case SynthDown: s.row=(s.row+1)%128; return;
-	case SynthLeft: case SynthRight: s.column=1-s.column; return;
-	case SynthVolSpeed: case SynthWaveSpeed: s.speedTable=a==SynthWaveSpeed; return;
-	default: break;
-	}
-	auto &t=s.tables[s.column];
-	MEDTableEditor edit(s.tables[0],s.tables[1],s.column);
-	if (a==SynthFaster || a==SynthSlower) {
-		auto &rate=s.tables[s.speedTable].speed;
-		if (a==SynthFaster ? rate>=15 : rate<=1) return;
-		rate+=a==SynthFaster?1:-1;
-	} else {
-		if (!entry) { message("Enable E to edit the synth tables."); return; }
-		if (a==SynthInsert) {
-			if (!edit.insert(s.row)) return;
-		} else if (a==SynthDelete) {
-			if (!edit.remove(s.row)) return;
-		} else if (a==SynthTransition) {
-			if (!s.column || !edit.transition(s.row)) return;
-		} else if (a>=SynthDigit && a<=SynthDigitLast) {
-			if (s.row>=t.length) {
-				std::memset(t.bytes+t.length,0,s.row+1-t.length);
-				t.length=s.row+1;
-			}
-			auto &b=t.bytes[s.row];
-			if (firstNibble) b=(b&15)|((a-SynthDigit)<<4);
-			else {
-				b=(b&240)|(a-SynthDigit);
-				s.row=(s.row+1)%128;
-			}
-			firstNibble=!firstNibble;
-		} else return;
-	}
+	if (!s.editTable(a,input,entry,notice)) return;
 	if (!editor.setMEDProgram(index,*base,s.tables[0],s.tables[1],program->hold,program->decay))
 		readSynth(editor,s,true);
 }
@@ -281,4 +241,21 @@ LiveSynthController::Result LiveSynthController::command(ModuleEditor &editor,Sy
 	notice=nullptr;
 	apply(editor,s,entry,a,input);
 	return {nullptr,notice};
+}
+
+void MEDTablePanel::handle(TrackerUIUpdates &ui,Action action)
+{
+	if (!view.count) return;
+	if (action==ToggleEntry) {
+		entry=!entry;
+		update(ui);
+		return;
+	}
+	int input=0;
+	if (action>=SynthCell && action<=SynthCellLast)
+		action=SynthView::cell(action-SynthCell,input);
+	if (action>=SynthDigit && action<=SynthDigitLast && view.field==SynthCommand)
+		action=Action(SynthOpcode+action-SynthDigit);
+	auto result=controller.command(doc,view,entry,action,input);
+	update(ui,result.notice);
 }

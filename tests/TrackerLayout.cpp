@@ -603,6 +603,12 @@ static bool checkMEDPlayDialog()
 static bool checkMEDBlockMenu()
 {
 	using namespace TrackerActions;
+	DialogControls<MEDTableDialog> tables;
+	MEDTableDialog::build(tables);
+	if (!tables.valid || tables.rows!=MEDTableDialog::RowCount || !tables.seen[ToggleEntry] ||
+	    !tables.seen[SynthTransition] || !tables.seen[SynthCommand]) return false;
+	for (int i=SynthCell;i<=SynthCellLast;++i) if (!tables.seen[i]) return false;
+	for (int i=SynthDigit;i<=SynthDigitLast;++i) if (!tables.seen[i]) return false;
 	DialogControls<MEDBlockMenu> classic,standard;
 	buildMEDPageLayout(classic,BlockPage);
 	standard.blockEntries=true;
@@ -611,7 +617,7 @@ static bool checkMEDBlockMenu()
 	if (!classic.valid || !standard.valid || standard.rows!=MEDBlockMenu::RowCount ||
 	    !standard.seen[SetBlockRows] || !standard.seen[SetFactor] || !standard.seen[Mark16]) return false;
 	for (int i=0;i<ActionCount;++i) {
-		if ((classic.seen[i] || i==FilePage || i==PlayPage || i==EditPage || i==FocusInstrumentName || i==MiscPage || i==RangePage || i==VolumePage || i==TransposePage)!=standard.seen[i]) return false;
+		if ((classic.seen[i] || i==FilePage || i==PlayPage || i==EditPage || i==FocusInstrumentName || i==MiscPage || i==RangePage || i==VolumePage || i==TransposePage || i==LiveSynthPage)!=standard.seen[i]) return false;
 		const bool accepted=!menu.choose(Action(i),"64","2");
 		if (accepted!=standard.seen[i]) return false;
 	}

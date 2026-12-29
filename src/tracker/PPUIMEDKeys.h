@@ -63,6 +63,12 @@ inline unsigned medTypingKey(unsigned key,unsigned scan)
 	return 0x7f;
 }
 
+inline unsigned medSynthKey(unsigned key,unsigned scan)
+{
+	const unsigned raw=medRawKey(key,scan);
+	return raw==0x7f ? medTypingKey(key,scan) : raw;
+}
+
 inline unsigned medQualifier(const PPEvent &event,unsigned mod,bool space=false)
 {
 	return (mod&KeyModifierSHIFT ? 1:0) | (mod&KeyModifierALT ? 16:0) |

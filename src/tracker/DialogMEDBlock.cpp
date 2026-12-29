@@ -4,6 +4,8 @@
 #include "MEDVolumeEditor.h"
 #include "MEDPlayCommands.h"
 #include "PPUIMEDSample.h"
+#include "PPUIMEDKeys.h"
+#include "MEDLiveSynth.h"
 #include "TrackerConfig.h"
 #include "MEDPlayLayout.h"
 #include "GlobalColorConfig.h"
@@ -39,6 +41,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	std::unique_ptr<MEDVolumeEditor> volume;
 	std::unique_ptr<MEDPlayEditor> play;
 	std::unique_ptr<MEDSampleToolEditor> sample;
+	std::unique_ptr<MEDTablePanel> tables;
 	int effectStart=0,waveStart=0;
 	struct Misc : MEDMiscDialog { PPColor swatches[8]; };
 	std::unique_ptr<Misc> misc;
@@ -91,7 +94,8 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	PPControl *find(int id) const { return getMessageBoxContainer()->getControlByID(MESSAGEBOX_CONTROL_USER1+id); }
 	void setLabel(int id,const char *label) override
 	{
-		if (sample && MEDSampleDialog::entry(id)) {
+		if (tables && id!=SynthTableStatus) setButtonText(id,label);
+		else if (sample && MEDSampleDialog::entry(id)) {
 			static_cast<PPListBox *>(find(id))->updateItem(0,label);
 		} else if (id==SetAnnotation) {
 			if (!first->isEditing()) first->updateItem(0,label);
@@ -241,7 +245,16 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	void choose(Action key)
 	{
 		if (tracker.moduleEditor!=&doc) return;
-		if (sample) {
+		if (tables) {
+			if (key==SynthEditor) {
+				show(false);
+				tracker.medAction(key);
+				return;
+			}
+			tables->handle(*this,key);
+			tracker.updateWindowTitle();
+			parentScreen->paintControl(getMessageBoxContainer());
+		} else if (sample) {
 			if (sample->changesAudio(key) || key==PCMMonitor || key==PCMRecord)
 				tracker.ensureSongStopped(true,false);
 			MEDSampleToolEditor::Fields fields;
@@ -368,7 +381,14 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 		if (event->getID()==eKeyDown || event->getID()==eKeyChar || event->getID()==eKeyUp) {
 			auto *field=getMessageBoxContainer()->getFocusedControl();
 			const int key=event->getID()==eKeyDown ? *static_cast<const pp_uint16 *>(event->getDataPtr()) : 0;
-			if (sample && sample->picking()) {
+			if (tables && key!=VK_ESCAPE) {
+				if (key && !(getKeyModifier()&~KeyModifierSHIFT)) {
+					const auto *keys=static_cast<const pp_uint16 *>(event->getDataPtr());
+					const int scan=event->getDataSize()>=2*sizeof(*keys) ? keys[1] : 0;
+					const auto action=tables->shortcut(medSynthKey(key,scan),getKeyModifier()&KeyModifierSHIFT);
+					if (action!=None) choose(action);
+				}
+			} else if (sample && sample->picking()) {
 				if (event->getID()==eKeyDown) {
 					const auto *keys=static_cast<const pp_uint16 *>(event->getDataPtr());
 					if (key==VK_ESCAPE) sample->pick(*this,CancelNotePick);
@@ -440,6 +460,13 @@ public:
 	BlockDialog(Tracker &t,Action page,bool entry):tracker(t),doc(*t.moduleEditor),
 		transpose(page==TransposePage),editing(page==EditPage),files(page==FilePage),entryOnClose(entry)
 	{
+		if (page==LiveSynthPage) {
+			tables.reset(new MEDTablePanel(doc));
+			initDialog(t.screen,nullptr,MESSAGEBOX_MEDBLOCK,"MED synth tables",MEDTableDialog::Width,MEDTableDialog::Height,19,"Close");
+			MEDTableDialog::build(*this);
+			tables->update(*this);
+			return;
+		}
 		if (page==SampleTools) {
 			sample.reset(new MEDSampleToolEditor(doc,*t.playerController,t.getPatternEditor()->getCurrentOctave()-1));
 			initDialog(t.screen,nullptr,MESSAGEBOX_MEDBLOCK,"Sample tools",MEDSampleDialog::Width,MEDSampleDialog::Height,19,"Close");

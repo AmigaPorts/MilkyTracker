@@ -418,10 +418,11 @@ void MEDBlockMenu::build(TrackerUI &ui)
 	key(DeleteBlock,154,146,"Delete block");
 	end();
 	row();
-	key(FilePage,8,72,"Files");
-	key(PlayPage,81,72,"Play");
-	key(FocusInstrumentName,154,72,"Instr");
-	key(EditPage,227,73,"Edit");
+	key(FilePage,8,58,"Files");
+	key(PlayPage,67,56,"Play");
+	key(FocusInstrumentName,124,58,"Instr");
+	key(LiveSynthPage,183,59,"Synth");
+	key(EditPage,243,57,"Edit");
 	end();
 	row();
 	key(MiscPage,8,72,"Misc");
@@ -1729,6 +1730,62 @@ void buildMEDSynthLayout(TrackerUI &ui)
 	key(WaveStartUp,"+",591,167,20);
 	key(WaveEndDown,"-",571,185,20);
 	key(WaveEndUp,"+",591,185,20);
+}
+
+// Six rows centred on the third address, as in hunk 30+$e82.
+// Use the spare column for navigation and the lower rows for entry.
+void MEDTableDialog::build(TrackerUI &ui)
+{
+	using U=TrackerUI;
+	int x=8,y=19;
+	auto row=[&]() { ui.create({U::Panel,None,8,y,292,14,"",0}); };
+	auto end=[&]() { ui.endPanel(); x=8; y+=15; };
+	auto item=[&](Action a,int w,const char *label) {
+		const auto kind=a==None || a==SynthTableStatus ? U::Label : U::Button;
+		ui.create({kind,a,x,y,w,14,label,0});
+		x+=w+2;
+	};
+	row();
+#ifdef SYNTH
+	item(SynthTableStatus,218,"");
+	item(SynthEditor,72,"Program");
+#else
+	item(SynthTableStatus,292,"");
+#endif
+	end();
+	const int widths[]={46,42,58,58};
+	const char *headers[]={"Dec","Hex","Volume","Wave"};
+	row();
+	for (int c=0;c<4;++c) item(None,widths[c],headers[c]);
+	item(ToggleEntry,80,"Edit");
+	end();
+	const Action actions[]={SynthUp,SynthDown,SynthInsert,SynthDelete,SynthTransition,SynthNumeric};
+	const char *names[]={"Up","Down","Insert","Delete","G.TRN","Zero"};
+	for (int i=0;i<6;++i) {
+		row();
+		for (int c=0;c<4;++c) item(Action(SynthCell+c*6+i),widths[c],"");
+		item(actions[i],80,names[i]);
+		end();
+	}
+	row();
+	item(None,48,"Speed");
+	item(SynthVolSpeed,76,"");
+	item(SynthWaveSpeed,76,"");
+	item(SynthSlower,42,"-");
+	item(SynthFaster,42,"+");
+	end();
+	row();
+	item(SynthLeft,40,"<");
+	item(SynthCommand,62,"Cmd");
+	item(SynthHigh,70,"High");
+	item(SynthLow,70,"Low");
+	item(SynthRight,40,">");
+	end();
+	for (int i=0;i<16;++i) {
+		if (!(i%8)) row();
+		item(Action(SynthDigit+i),34,"");
+		if (i%8==7) end();
+	}
 }
 
 // SMPED. The v4 hunk 9+$134c records describe inclusive button interiors.

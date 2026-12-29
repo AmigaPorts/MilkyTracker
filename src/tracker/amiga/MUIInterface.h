@@ -105,6 +105,7 @@ namespace MUIInterface
 	void openScore(ModuleEditor &module,Preferences &prefs,MEDPageState &state,bool entry);
 	void openEdit(ModuleEditor &module,Preferences &prefs,const EditView &view);
 	void openMisc(ModuleEditor &module,Preferences &prefs,ClassicOptions &options);
+	void openTables(ModuleEditor &module,Preferences &prefs);
 	void openSampleTools(ModuleEditor &module,Preferences &prefs,PlayerController &player);
 	bool sampleToolsChangeAudio(Action action);
 	void applySampleTools(Action action);

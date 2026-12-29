@@ -164,8 +164,8 @@ the editor discards the take and keeps the original sample.
 **SYNTH** replaces the pattern with the live MED waveform and command
 tables in both PPUI and native MUI. Select a synth instrument, choose
 a waveform on the left and use the right side as a work buffer. Enable
-**E**, select a VOL or WF table cell and type two hexadecimal digits.
-The arrows move between cells. Return inserts a step and Delete removes it.
+**E** to edit the [VOL and WF command tables](#med-command-tables).
+Return inserts a step and Delete removes it.
 **Shift+SYNTH** opens the combined MilkySynth and MED editor. For an
 instrument without a live program, the left panel offers that editor and
 the SYNTH and HYBRID conversion options. **====** returns to the grid.
@@ -1740,21 +1740,46 @@ In MUI, press Return after typing a wave number to refresh its parameters.
 A new MED program needs an existing sample. Choose its type and apply
 before editing its waves.
 
-In the classic MUI layout, click **SYNTH** to edit the live program in
+#### MED command tables
+
+In the standard PPUI and native MUI layouts, open **Pattern → Synth**.
+At 320×240 use **Song → Patn. → Synth**. With OctaMED shortcuts,
+Ctrl-F4 opens the same Pattern menu. Select a live MED instrument and
+turn on **Edit** in the dialog. This switch is independent of pattern
+recording. **Program** opens the combined editor in synth-enabled builds.
+
+In either classic layout, click **SYNTH** to edit the live program in
 place. For a sample instrument, the left pane offers the shared editor
 and the SYNTH and HYBRID conversion commands. Shift-click **SYNTH** to
 open the shared editor directly. Click **====** to return to the pattern.
 
 * The six-row table shows decimal and hexadecimal addresses, volume
   commands and waveform commands. Select a row by clicking its entry.
-  Use the arrow keys to change row or table. Enable **E** and enter two
-  hex digits per byte. Named commands such as JMP and WAI appear in place
-  of their byte values. Edits take effect immediately.
-* With **E** enabled, INS (Return) and DEL move bytes and adjust jump
-  targets. The table holds at most 128 bytes. DEL preserves the last
-  entry. G.TRN inserts intermediate waveform numbers between the current
+  Up and Down move between rows. Left and Right cycle through **Cmd**,
+  **High** and **Low** in VOL, then the same fields in WF. The standard
+  dialog also lets you click a field and use the keypad below it.
+* Enable **E** in the classic layout or **Edit** in the standard dialog.
+  In **Cmd**, press 0 to clear the byte for numeric entry. Enter 00–7F
+  as two hex digits. The second digit advances to the next row. A command
+  key writes the opcode and selects the high digit on the next row.
+  Edits take effect immediately.
+* INS (Return) and DEL move bytes and adjust jump targets. The table
+  holds at most 128 bytes. Insert before the protected final byte.
+  G.TRN inserts intermediate waveform numbers between the current
   entry and the preceding one when there is space. Select the VOL or WF
   speed field and use its arrows to adjust the initial rate from 1 to F.
+
+| Cmd keys | VOL | WF |
+|---|---|---|
+| S, W, D, U | SPD, WAI, CHD, CHU | SPD, WAI, CHD, CHU |
+| H, J, Shift-J | HLT, JMP, JWS | HLT, JMP, JVS |
+| E | EN1 | ARE |
+| Shift-E, Shift-S | EN2, EST | |
+| V, Shift-V, R | | VBD, VBS, RES |
+| Shift-W, A | | VWF, ARP |
+
+#### Waveforms
+
 * WF selects an existing wave by decimal number. The left pane edits its
   signed 8-bit samples. The right pane is a temporary work buffer. COPY
   transfers a wave in the indicated direction. Copying back and exchanging

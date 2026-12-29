@@ -86,6 +86,7 @@ namespace TrackerActions
 		LiveSynthPage, SynthRow, SynthColumn, SynthInsert, SynthDelete, SynthTransition,
 		SynthVolSpeed, SynthWaveSpeed, SynthFaster, SynthSlower, SynthUp, SynthDown,
 		SynthLeft, SynthRight, SynthDigit, SynthDigitLast=SynthDigit+15,
+		SynthCommand, SynthHigh, SynthLow, SynthNumeric, SynthOpcode, SynthOpcodeLast=SynthOpcode+15,
 		WaveIndex, WavePrev, WaveNext, WaveCopyRight, WaveCopyLeft, WaveExchange, WaveMix, WaveAdd,
 		WaveEditLeft, WaveEditRight, WaveUndo, WaveAll, WavePixel, WaveLine, WaveBlend,
 		WaveCut, WaveCopy, WavePaste, WaveClear, WaveDouble, WaveReverse, WaveRotateLeft, WaveRotateRight,
@@ -119,7 +120,7 @@ namespace TrackerActions
 		StatusPanel, PositionFrame, BlockFrame, InstrumentFrame, NameFrame, SongFrame,
 		OrderCountValue, BlockCountValue, InstrumentNameValue, SongNumberValue, ToolbarPanel, ChordPanel, MessageTools, MapTools,
 		BlockRowsValue, BlockFactorValue, ApplyBlockEdit, SetRangeOptions,
-		ScoreBack, ScoreForward, ScoreEdit, ScorePosition, ScoreStatus, PaletteStatus, SampleTools, PCMStatus, PCMResize, PCMWavePage, ActionCount
+		ScoreBack, ScoreForward, ScoreEdit, ScorePosition, ScoreStatus, PaletteStatus, SampleTools, PCMStatus, PCMResize, PCMWavePage, SynthTableStatus, ActionCount
 	};
 
 	// Standard pattern panel, including the small editor's Song page.

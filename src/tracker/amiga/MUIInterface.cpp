@@ -14,6 +14,7 @@
 #include "MEDInstrumentFields.h"
 #include "MEDVolumeEditor.h"
 #include "MEDSampleEditor.h"
+#include "MEDLiveSynth.h"
 #include "MEDPlayCommands.h"
 #include "MEDPageState.h"
 #include "MEDScoreEditor.h"
@@ -490,6 +491,12 @@ void openEdit(ModuleEditor &module,Preferences &prefs,const EditView &view)
 	sections.open(TrackerSection::MEDEdit,module,prefs,nullptr);
 }
 bool editActive() { return sections.active() && sections.keyEditor!=nullptr; }
+void openTables(ModuleEditor &module,Preferences &prefs)
+{
+	if (sections.active()) return;
+	sections.tables.reset(new StandardTables(module));
+	sections.open(TrackerSection::MEDTables,module,prefs,nullptr);
+}
 void openSampleTools(ModuleEditor &module,Preferences &prefs,PlayerController &player)
 {
 	if (sections.active()) return;
@@ -619,6 +626,13 @@ static bool handleKey(const IntuiMessage *event)
 {
 	static MEDKeys::PTKeyboard pt;
 	if (event && event->Class==IDCMP_RAWKEY) {
+		if (sections.tables && event->Code<128 && !(event->Qualifier & (8|48|192))) {
+			const Action edit=sections.tables->model.shortcut(event->Code,event->Qualifier&3);
+			if (edit!=None) {
+				DoMethod(application,MUIM_Application_ReturnID,MedCommand+edit);
+				return true;
+			}
+		}
 		const bool samplePick=sections.sampleTools && sections.sampleTools->model.picking();
 		if (samplePick || (sections.transposeActive() && sections.transpose->picking())) {
 			const int note=MEDKeys::noteOffset(event->Code);
@@ -659,18 +673,10 @@ static bool handleKey(const IntuiMessage *event)
 	    ui.shows(SamplePage) && !sections.active() && samplePanel.button(*event,activeView->pcm)) return true;
 #endif
 	if (!event || event->Class!=IDCMP_RAWKEY || !acceptsNotes()) return false;
-	if (activeView->medKeys && activeView->editing.alpha && !(event->Qualifier & (3|8|48|192))) {
-		const Action selection=MEDKeys::alphaKey(event->Code);
-		if (selection!=None) {
-			if (!(event->Qualifier&IEQUALIFIER_REPEAT))
-				DoMethod(application,MUIM_Application_ReturnID,MedCommand+selection);
-			return true;
-		}
-	}
 #ifdef MILKY_MUI_OCTAMED
 	if (classic && ui.shows(LiveSynthPage) && activeView->live.count &&
-	    event->Code<128 && !(event->Qualifier & (3|8|48|192))) {
-		Action edit=SynthView::shortcut(event->Code,MEDKeys::digit(event->Code),activeView->entry);
+	    event->Code<128 && !(event->Qualifier & (8|48|192))) {
+		Action edit=activeView->live.shortcut(event->Code,event->Qualifier&3,activeView->entry);
 		if (edit!=None) {
 			DoMethod(application,MUIM_Application_ReturnID,MedCommand+edit);
 			return true;
@@ -679,6 +685,14 @@ static bool handleKey(const IntuiMessage *event)
 	if (classic && ui.shows(SampleList) && activeView->medKeys && (event->Qualifier & 48) &&
 	    !(event->Qualifier & (3|8|192)) && sampleList.shortcut(event->Code)) return true;
 #endif
+	if (activeView->medKeys && activeView->editing.alpha && !(event->Qualifier & (3|8|48|192))) {
+		const Action selection=MEDKeys::alphaKey(event->Code);
+		if (selection!=None) {
+			if (!(event->Qualifier&IEQUALIFIER_REPEAT))
+				DoMethod(application,MUIM_Application_ReturnID,MedCommand+selection);
+			return true;
+		}
+	}
 	if (activeView->chord && activeView->entry && (event->Code&128)) {
 		int note=MEDKeys::noteOffset(event->Code&127);
 		if (note>=0) {

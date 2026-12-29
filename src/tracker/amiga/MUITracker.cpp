@@ -647,6 +647,10 @@ class Session : private MEDPageState
 			prefs.octave=selected-(!isClassic() && action>=EditOctave1 && action<=EditOctave8 ? 1 : 0);
 			return;
 		}
+		if (!isClassic() && action==LiveSynthPage) {
+			openTables(doc,prefs);
+			return;
+		}
 		if (!isClassic() && action==SampleTools) {
 			openSampleTools(doc,prefs,*player);
 			return;
@@ -673,7 +677,6 @@ class Session : private MEDPageState
 			return;
 		}
 		if (action==SynthApplied) liveSynth.leave();
-		else liveSynth.cancelDigit();
 		if (action>=StaffClick && action<=ScoreLast) { scoreCommand(action); return; }
 #endif
 		if (action>=ListAddName && action<=SavePathsSystem) { sampleListCommand(action); return; }

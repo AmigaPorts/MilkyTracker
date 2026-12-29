@@ -825,6 +825,15 @@ public:
 		    getKeyModifier()==KeyModifierCTRL && keys[0]>=VK_F1 && keys[0]<=VK_F10)
 			return tracker.medAction(MEDKeys::lookup(medRawKey(keys[0],0),8,true));
 		if (editing()) return false;
+		if (!release && !welcome && shows(LiveSynthPage) && synth && live.count && !tracker.forwardingMidi &&
+		    !(getKeyModifier()&~KeyModifierSHIFT)) {
+			auto a=live.shortcut(medSynthKey(keys[0],keys[1]),getKeyModifier()&KeyModifierSHIFT,
+			                     tracker.recorderLogic->getRecordMode());
+			if (a!=None) {
+				synthCommand(a);
+				return true;
+			}
+		}
 		if (advance.alpha && !release && !tracker.forwardingMidi && !getKeyModifier() &&
 		    tracker.editMode==EditModeOctaMED4 && !tracker.isActiveEditing()) {
 			const Action selection=medAlphaKey(keys[0],keys[1]);
@@ -867,26 +876,6 @@ public:
 			pcm.pickNote(note);
 			update(true);
 			return true;
-		}
-		if (shows(LiveSynthPage) && synth && live.count && !tracker.forwardingMidi && !getKeyModifier()) {
-			const int key=keys[0];
-			int raw=-1,digit=-1;
-			switch (key) {
-			case VK_UP: raw=0x4c; break;
-			case VK_DOWN: raw=0x4d; break;
-			case VK_LEFT: raw=0x4f; break;
-			case VK_RIGHT: raw=0x4e; break;
-			case VK_RETURN: raw=0x44; break;
-			case VK_DELETE: raw=0x46; break;
-			default:
-				if (key>='0' && key<='9') digit=key-'0';
-				if (key>='A' && key<='F') digit=10+key-'A';
-			}
-			auto a=SynthView::shortcut(raw,digit,tracker.recorderLogic->getRecordMode());
-			if (a!=None) {
-				synthCommand(a);
-				return true;
-			}
 		}
 		if (active!=TransposePage || !state.trans.picking) return false;
 		if (keys[0]==VK_ESCAPE) {

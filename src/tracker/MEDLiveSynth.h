@@ -12,16 +12,21 @@ struct TXMSample;
 struct SynthView {
 	MEDProgram::Table tables[2];
 	int row, column, speedTable, index, count, start, end;
+	TrackerActions::Action field;
 	MEDWave waves[2];
 	bool right, line, blend, hybrid;
 
 	void update(TrackerUIUpdates &ui) const;
+	void updateTables(TrackerUIUpdates &ui,bool compact) const;
+	void selectField();
+	// Returns true only when the program needs to be written back.
+	bool editTable(TrackerActions::Action action,int input,bool entry,const char *&notice);
 	static TrackerActions::Action cell(int position,int &input)
 	{
 		input=position<12 ? position%6-2 : position-12;
 		return position<12 ? TrackerActions::SynthRow : TrackerActions::SynthColumn;
 	}
-	static TrackerActions::Action shortcut(int code,int digit,bool entry);
+	TrackerActions::Action shortcut(int code,bool shift,bool entry) const;
 	static bool numeric(const char *text,int &input);
 	// Hunk 18+$e4a uses pairs of pixels for each of the 128 samples.
 	template<class Point>
@@ -50,7 +55,6 @@ class LiveSynthController
 	// wave belongs to the document and survives a change of editor.
 	MEDWave beforeWave={};
 	int transformStart=0, undoSide=-1, anchor=-1, instrument=-1;
-	bool firstNibble=true;
 	unsigned noiseSeed=1;
 
 	using Action=TrackerActions::Action;
@@ -59,8 +63,7 @@ class LiveSynthController
 	const MEDProgram *programFor(ModuleEditor &editor,TXMSample *base);
 	void readSynth(ModuleEditor &editor,SynthView &s,bool reset);
 public:
-	void cancelDigit() { firstNibble=true; }
-	void leave() { instrument=-1; cancelDigit(); }
+	void leave() { instrument=-1; }
 	struct Result { const char *question,*notice; };
 	Result command(ModuleEditor &editor,SynthView &s,bool entry,Action a,int input,bool approved=false);
 	void refresh(ModuleEditor &editor,SynthView &s,bool edited);
@@ -68,5 +71,19 @@ private:
 	void apply(ModuleEditor &editor,SynthView &s,bool entry,Action a,int input);
 	void bankCommand(ModuleEditor &editor,SynthView &s,TXMSample &base,Action a,int input);
 	void waveCommand(ModuleEditor &editor,SynthView &s,TXMSample &base,Action a,int input);
+};
+
+// The standard dialog edits the same live instrument as the classic page.
+// Its edit switch is local, independent of pattern recording.
+class MEDTablePanel {
+	ModuleEditor &doc;
+	LiveSynthController controller;
+	bool entry=false;
+public:
+	SynthView view={};
+	explicit MEDTablePanel(ModuleEditor &module):doc(module) { controller.refresh(doc,view,true); }
+	void update(TrackerUIUpdates &ui,const char *notice=nullptr) const;
+	void handle(TrackerUIUpdates &ui,TrackerActions::Action action);
+	TrackerActions::Action shortcut(int code,bool shift) const { return view.shortcut(code,shift,entry); }
 };
 #endif
