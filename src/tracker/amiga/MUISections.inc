@@ -207,7 +207,7 @@ class StandardSampleTools final : private TrackerUIUpdates
 	}
 	void setLabel(int id,const char *label) override
 	{
-		const ULONG attr=id==PCMStatus ? MUIA_Text_Contents : MUIA_String_Contents;
+		const ULONG attr=MEDSampleDialog::entry(id) ? MUIA_String_Contents : MUIA_Text_Contents;
 		SetAttrs(control(id),MUIA_NoNotify,TRUE,attr,(ULONG)label,TAG_DONE);
 	}
 	void select(int id,bool on) override
@@ -248,7 +248,12 @@ public:
 	{
 		NativeSampleGraph::paint(graph,bitmap,rp,model.graph(),model.stroke,all,0,1,3,2);
 	}
-	StandardSampleTools(ModuleEditor &doc,PlayerController &player):model(doc,player) {}
+	StandardSampleTools(ModuleEditor &doc,PlayerController &player,int octave):model(doc,player,octave) {}
+	void pick(Object *parent,Action key,int offset=0)
+	{
+		model.pick(*this,key,offset);
+		if (!model.picking()) SetAttrs(parent,MUIA_Window_DisableKeys,0,TAG_DONE);
+	}
 	Object *gadget(const TrackerUI::Item &item,ULONG key)
 	{
 		using U=TrackerUI;
@@ -285,13 +290,15 @@ public:
 		}
 		MEDSampleToolEditor::Fields fields;
 		for (int i=PCMLength;i<=PCMPhase;++i) fields[i]=(const char *)value(control(i),MUIA_String_Contents);
-		const bool wasLive=model.live();
+		const bool wasLive=model.live(),wasPicking=model.picking();
 		model.handle(*this,key,fields);
-		if (wasLive!=model.live()) {
-			if (model.live()) SetAttrs(parent,MUIA_Window_ActiveObject,MUIV_Window_ActiveObject_None,TAG_DONE);
-			SetAttrs(parent,MUIA_Window_DisableKeys,model.live() ? MUIKEYF_WINDOW_CLOSE : 0,TAG_DONE);
-			recorder.trap((struct Window *)value(parent,MUIA_Window_Window),model.live());
+		if (wasLive!=model.live() || wasPicking!=model.picking()) {
+			const bool capture=model.live() || model.picking();
+			if (capture) SetAttrs(parent,MUIA_Window_ActiveObject,MUIV_Window_ActiveObject_None,TAG_DONE);
+			SetAttrs(parent,MUIA_Window_DisableKeys,capture ? MUIKEYF_WINDOW_CLOSE : 0,TAG_DONE);
 		}
+		if (wasLive!=model.live())
+			recorder.trap((struct Window *)value(parent,MUIA_Window_Window),model.live());
 		char question[48];
 		if (model.resizeQuestion(question)) {
 			char title[]="Sample size",choices[]="_Retain|_Clear|Cancel";
@@ -1080,6 +1087,9 @@ public:
 		if (section==TrackerSection::MEDSample) {
 			if (id==Cancel) close();
 			else if (sampleTools->model.live()) return MEDSampleDialog::inputCommand(id) ? Action(id) : None;
+			else if (id>=NoteKey && id<NoteKey+24) sampleTools->pick(dialog,EnterNote,id-NoteKey);
+			else if (id==MedCommand+CancelNotePick || id==MedCommand+Octave12 || id==MedCommand+Octave23)
+				sampleTools->pick(dialog,Action(id-MedCommand));
 			else if (id>=PanelKey && id<PanelKey+ActionCount && MEDSampleDialog::includes(id-PanelKey))
 				return Action(id-PanelKey);
 			return None;

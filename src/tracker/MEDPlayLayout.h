@@ -52,7 +52,7 @@ struct MEDSampleDialog {
 	{
 		using namespace TrackerActions;
 		return entry(id) || id==PCMResize || id==PCMWavePage || id==PCMGraph ||
-		       (id>=PCMPlayDisplay && id<=PCMRecord) ||
+		       (id>=PCMPickPitch && id<=PCMRecord) ||
 #ifdef SYNTH
 		       id==PCMToSynth ||
 #endif

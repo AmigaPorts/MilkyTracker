@@ -493,7 +493,7 @@ bool editActive() { return sections.active() && sections.keyEditor!=nullptr; }
 void openSampleTools(ModuleEditor &module,Preferences &prefs,PlayerController &player)
 {
 	if (sections.active()) return;
-	sections.sampleTools.reset(new StandardSampleTools(module,player));
+	sections.sampleTools.reset(new StandardSampleTools(module,player,prefs.octave));
 	sections.open(TrackerSection::MEDSample,module,prefs,nullptr);
 }
 bool sampleToolsChangeAudio(Action action)
@@ -618,15 +618,22 @@ bool acceptsNotes()
 static bool handleKey(const IntuiMessage *event)
 {
 	static MEDKeys::PTKeyboard pt;
-	if ((sections.libraryActive() || sections.scoreActive() || sections.transposeActive()) &&
-	    event && event->Class==IDCMP_RAWKEY) {
-		if (sections.transposeActive() && sections.transpose->picking()) {
-			int note=MEDKeys::noteOffset(event->Code);
+	if (event && event->Class==IDCMP_RAWKEY) {
+		const bool samplePick=sections.sampleTools && sections.sampleTools->model.picking();
+		if (samplePick || (sections.transposeActive() && sections.transpose->picking())) {
+			const int note=MEDKeys::noteOffset(event->Code);
 			if (note>=0 || event->Code==0x45) {
 				DoMethod(application,MUIM_Application_ReturnID,note>=0 ? NoteKey+note : MedCommand+CancelNotePick);
 				return true;
 			}
+			if (samplePick && (event->Code==0x50 || event->Code==0x51)) {
+				DoMethod(application,MUIM_Application_ReturnID,MedCommand+(event->Code==0x50 ? Octave12 : Octave23));
+				return true;
+			}
 		}
+	}
+	if ((sections.libraryActive() || sections.scoreActive() || sections.transposeActive()) &&
+	    event && event->Class==IDCMP_RAWKEY) {
 		if (event->Code==0x45) {
 			sections.closePanel();
 			return true;

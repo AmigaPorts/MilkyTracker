@@ -60,7 +60,6 @@ void MEDSampleView::update(TrackerUIUpdates &ui,bool tools) const
 	field(PCMNoiseLevel,noiseLevel);
 	auto period=[&](Action entry,Action key,int value) {
 		field(entry,value);
-		if (tools) return;
 		char label[4]="---";
 		for (int note=13;note<=48;++note) {
 			if (PlayerSTD::getMEDPeriod(note+24,0)==value*4) {

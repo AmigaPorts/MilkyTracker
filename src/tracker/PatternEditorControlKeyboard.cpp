@@ -404,159 +404,169 @@ static pp_int32 asciiToHexExtended(pp_uint8 ascii)
 	return number;
 }
 
-pp_int32 PatternEditorControl::ScanCodeToNote(pp_int16 scanCode)
+// Offset from the lower keyboard row, independent of pattern octave
+// and note-off bindings. Also used by the sample period picker.
+pp_int32 PatternEditorControl::scanCodeToSemitone(pp_int16 scanCode)
 {
-	// The scan-code rows start one octave below, at and above the
-	// tracker's selected octave. Resolve them before applying any limits.
-	auto pitch=[&](pp_int32 semitones) -> pp_int32 {
-		if (inputNote) return inputNote;
-		if (navigation) return navigation->keyboardPitch(semitones);
-		return TONOTE(patternEditor->getCurrentOctave()-1,semitones);
-	};
 	switch (scanCode)
 	{
 		// 2,L: C#
 		case 0x03:
 		case 0x26:
-			return pitch(13);
+			return 13;
 
 		// 3,÷: D#
 		case 0x04:
 		case 0x27:
-			return pitch(15);
+			return 15;
 
 		// 5,': F#
 		case 0x06:
 		case 0x2B:
-			return pitch(18);
+			return 18;
 
 		// 6: G#
 		case 0x07:
-			return pitch(20);
+			return 20;
 
 		// 7: A#
 		case 0x08:
-			return pitch(22);
+			return 22;
 
 		// 9: C# + 1
 		case 0x0A:
-			return pitch(25);
+			return 25;
 
 		// 0: D# + 1
 		case 0x0B:
-			return pitch(27);
+			return 27;
 
 		// ¥: F# + 1
 		case 0x0D:
-			return pitch(30);
+			return 30;
 
 		// S: C# - 1
 		case 0x1F:
-			return pitch(1);
+			return 1;
 
 		// D: D# - 1
 		case 0x20:
-			return pitch(3);
+			return 3;
 
 		// G: F# - 1
 		case 0x22:
-			return pitch(6);
+			return 6;
 
 		// H: G# - 1
 		case 0x23:
-			return pitch(8);
+			return 8;
 
 		// J: A# - 1
 		case 0x24:
-			return pitch(10);
+			return 10;
 
 		// Q: C
 		case 0x10:
-			return pitch(12);
+			return 12;
 
 		// W: D
 		case 0x11:
-			return pitch(14);
+			return 14;
 
 		// E: E
 		case 0x12:
-			return pitch(16);
+			return 16;
 
 		// R: F
 		case 0x13:
-			return pitch(17);
+			return 17;
 
 		// T: G
 		case 0x14:
-			return pitch(19);
+			return 19;
 
 		// Z: A
 		case 0x15:
-			return pitch(21);
+			return 21;
 
 		// U: B
 		case 0x16:
-			return pitch(23);
+			return 23;
 
 		// Y: C - 1
 		case 0x2C:
-			return pitch(0);
+			return 0;
 
 		// X: D - 1
 		case 0x2D:
-			return pitch(2);
+			return 2;
 
 		// C: E - 1
 		case 0x2E:
-			return pitch(4);
+			return 4;
 
 		// R: F - 1
 		case 0x2F:
-			return pitch(5);
+			return 5;
 
 		// B: G - 1
 		case 0x30:
-			return pitch(7);
+			return 7;
 
 		// N: A - 1
 		case 0x31:
-			return pitch(9);
+			return 9;
 		// M: B - 1
 		case 0x32:
-			return pitch(11);
+			return 11;
 
 		// ,: C
 		case 0x33:
-			return pitch(12);
+			return 12;
 
 		// .: D
 		case 0x34:
-			return pitch(14);
+			return 14;
 
 		// -: E
 		case 0x35:
-			return pitch(16);
+			return 16;
 
 		// I
 		case 0x17:
-			return pitch(24);
+			return 24;
 
 		// O
 		case 0x18:
-			return pitch(26);
+			return 26;
 
 		// P
 		case 0x19:
-			return pitch(28);
+			return 28;
 
 		// ‹
 		case 0x1A:
-			return pitch(29);
+			return 29;
 
 		// +
 		case 0x1B:
-			return pitch(31);
+			return 31;
 
+		default:
+			return -1;
+	}
+}
+
+pp_int32 PatternEditorControl::ScanCodeToNote(pp_int16 scanCode)
+{
+	const pp_int32 semitones=scanCodeToSemitone(scanCode);
+	if (semitones>=0) {
+		if (inputNote) return inputNote;
+		if (navigation) return navigation->keyboardPitch(semitones);
+		return TONOTE(patternEditor->getCurrentOctave()-1,semitones);
+	}
+	switch (scanCode)
+	{
 		// ^: Key off
 		case SC_WTF:
 			if (editMode != EditModeMilkyTracker)

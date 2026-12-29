@@ -393,6 +393,25 @@ void MEDSampleToolEditor::update(TrackerUIUpdates &ui,const char *error)
 	view.update(ui,true);
 	ui.select(PCMWavePage,wave);
 	if (error || view.notice) ui.setLabel(PCMStatus,error ? error : view.notice);
+	else if (picking()) {
+		char status[36];
+		std::snprintf(status,sizeof(status),"%s %d-%d  F1/F2 oct  Esc cancel",
+		              view.picking==PCMPickPitch ? "Pitch" : "Dest",lowerOctave,lowerOctave+1);
+		ui.setLabel(PCMStatus,status);
+	}
+}
+
+// SMPED's 36 PAL periods cover two overlapping keyboard positions.
+// Changing them here leaves the pattern editor's octave untouched.
+void MEDSampleToolEditor::pick(TrackerUIUpdates &ui,Action key,int offset)
+{
+	if (!picking()) return;
+	if (key==CancelNotePick) editor.pickNote(0);
+	else if (key==Octave12 || key==Octave23) lowerOctave=key==Octave12 ? 1 : 2;
+	else if (key==EnterNote && offset>=0 && lowerOctave*12+offset<48)
+		editor.pickNote(lowerOctave*12+offset+1);
+	else return;
+	update(ui);
 }
 
 bool MEDSampleToolEditor::resizeQuestion(char (&question)[48]) const
@@ -426,6 +445,7 @@ void MEDSampleToolEditor::handle(TrackerUIUpdates &ui,Action key,Fields &fields)
 		return;
 	}
 	if (!MEDSampleDialog::includes(key) || editor.pendingLength()) return;
+	if (picking() && key!=PCMPickPitch && key!=PCMPickDestination) editor.pickNote(0);
 	if (key==PCMLength || key==PCMResize) {
 		int size;
 		if (!editor.number(fields[PCMLength],size)) return update(ui,"Enter a numeric size");

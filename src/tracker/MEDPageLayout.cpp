@@ -1821,8 +1821,10 @@ void MEDSampleDialog::build(TrackerUI &ui,Part part)
 	}
 	row();
 	field(PCMPitch,36,"Pitch",44);
+	key(PCMPickPitch,36,"---");
 	field(PCMDestination,36,"Dest",37);
-	key(PCMChangeRate,133,"Change rate");
+	key(PCMPickDestination,36,"---");
+	key(PCMChangeRate,59,"Rate");
 	end();
 	row();
 	key(PCMOctaveUp,62,"+ Oct");

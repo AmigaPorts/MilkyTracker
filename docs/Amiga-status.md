@@ -177,7 +177,11 @@ hunk 32 at 0x1416 and hunk 30 at 0x249c. A local QEMU comparison against
 the original 68k routine matched all 1,414,453 output bytes across 135
 conversions with zero padding. Tests also cover MilkyTracker’s 16-bit
 extension. PPUI and native MUI support period entry, note picking,
-both octave buttons and undo. On the 68040 guest, selecting C-1 as
+both octave buttons and undo in both layouts. All 36 periods from C-1 to
+B-3 matched v4 in the standard dialog on Linux PPUI at both sizes and
+native MUI at 320×240 in FS-UAE. Picking C-1 as Pitch and C-2 as Dest
+halved a 32-point sample. Undo restored the original length.
+On the 68040 guest, selecting C-1 as
 the destination from C-2 produced the same waveform and length as
 lowering by one octave.
 

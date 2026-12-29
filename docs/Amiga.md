@@ -774,8 +774,14 @@ directly. The dialog checks the values before editing audio.
   the effects turns off drawing.
 * **Play** auditions the selection at the current **Pitch** period.
   **Hear** auditions the visible part of the waveform.
-  **Change rate** converts the whole sample using **Dest** divided by
-  **Pitch**. Both periods accept 113–999.
+* **Pitch** and **Dest** accept periods from 113 to 999. To choose a
+  note, click the note button beside either number and press a tracker
+  piano key. **F1** selects octaves 1–2 and **F2** selects 2–3 while
+  picking. The pattern editor keeps its own octave. **Esc** cancels the
+  pick. A period between notes displays **---**.
+* **Rate** converts the whole sample using **Dest** divided by **Pitch**.
+  For example, picking C-1 for Pitch and C-2 for Dest halves the length.
+  **Undo** restores the original sample.
 * **Monitor** stops playback and shows the input on the waveform without
   sending it to the speakers. Either mouse button stops monitoring.
 * **Record** arms the input at the rate set by **Pitch**. First set

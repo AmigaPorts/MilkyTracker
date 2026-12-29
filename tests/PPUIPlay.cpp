@@ -872,7 +872,16 @@ int main()
 			void setLabel(int id,const char *) override {
 				if (id!=PCMStatus && !MEDSampleDialog::entry(id)) valid=false;
 			}
-			void select(int id,bool) override { if (!MEDSampleDialog::includes(id)) valid=false; }
+			char notes[2][4]={};
+			int picking=0;
+			void setButtonText(int id,const char *label) override {
+				if (id!=PCMPickPitch && id!=PCMPickDestination) valid=false;
+				else std::snprintf(notes[id-PCMPickPitch],4,"%s",label);
+			}
+			void select(int id,bool on) override {
+				if (!MEDSampleDialog::includes(id)) valid=false;
+				if (on && (id==PCMPickPitch || id==PCMPickDestination)) picking=id;
+			}
 			void setEnabled(int id,bool on) override { seen[id]=true; enabled[id]=on; }
 			void setValue(int,int,int) override {}
 		} ui;
@@ -885,6 +894,9 @@ int main()
 		for (int i=0;i<ActionCount;++i) CHECK(ui.seen[i]==MEDSampleDialog::includes(i));
 		CHECK(v.rangeError(PCMChangeRate) && v.rangeError(PCMEcho) && v.rangeError(PCMNoise));
 		v.destination=856;
+		v.picking=PCMPickDestination;
+		v.update(ui,true);
+		CHECK(ui.valid && ui.picking==PCMPickDestination && !strcmp(ui.notes[0],"C-2") && !strcmp(ui.notes[1],"C-1"));
 		v.end=20;
 		CHECK(!v.rangeError(PCMChangeRate) && v.rangeError(PCMEcho));
 		v.end=21;

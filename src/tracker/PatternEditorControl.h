@@ -318,6 +318,7 @@ public:
 		inputNote=note;
 		return previous;
 	}
+	static pp_int32 scanCodeToSemitone(pp_int16 scanCode);
 	pp_int32 ScanCodeToNote(pp_int16 keyCode);
 
 	void setCurrentInstrument(pp_int32 ins) { patternEditor->setCurrentInstrument(ins); }

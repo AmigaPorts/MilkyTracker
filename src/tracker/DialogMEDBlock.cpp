@@ -368,7 +368,16 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 		if (event->getID()==eKeyDown || event->getID()==eKeyChar || event->getID()==eKeyUp) {
 			auto *field=getMessageBoxContainer()->getFocusedControl();
 			const int key=event->getID()==eKeyDown ? *static_cast<const pp_uint16 *>(event->getDataPtr()) : 0;
-			if (transpose && tracker.medState().trans.picking) {
+			if (sample && sample->picking()) {
+				if (event->getID()==eKeyDown) {
+					const auto *keys=static_cast<const pp_uint16 *>(event->getDataPtr());
+					if (key==VK_ESCAPE) sample->pick(*this,CancelNotePick);
+					else if (key==VK_F1 || key==VK_F2) sample->pick(*this,key==VK_F1 ? Octave12 : Octave23);
+					else if (event->getDataSize()>=2*sizeof(*keys))
+						sample->pick(*this,EnterNote,PatternEditorControl::scanCodeToSemitone(keys[1]));
+					parentScreen->paintControl(getMessageBoxContainer());
+				}
+			} else if (transpose && tracker.medState().trans.picking) {
 				if (key==VK_ESCAPE) transform(CancelNotePick);
 				else if (event->getID()==eKeyDown) {
 					const auto *keys=static_cast<const pp_uint16 *>(event->getDataPtr());
@@ -432,7 +441,7 @@ public:
 		transpose(page==TransposePage),editing(page==EditPage),files(page==FilePage),entryOnClose(entry)
 	{
 		if (page==SampleTools) {
-			sample.reset(new MEDSampleToolEditor(doc,*t.playerController));
+			sample.reset(new MEDSampleToolEditor(doc,*t.playerController,t.getPatternEditor()->getCurrentOctave()-1));
 			initDialog(t.screen,nullptr,MESSAGEBOX_MEDBLOCK,"Sample tools",MEDSampleDialog::Width,MEDSampleDialog::Height,19,"Close");
 			auto &items=getMessageBoxContainer()->getControls();
 			MEDSampleDialog::build(*this,MEDSampleDialog::Common);

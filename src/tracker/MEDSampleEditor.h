@@ -158,6 +158,7 @@ class MEDSampleToolEditor {
 	MEDSampleEditor editor{true};
 	MEDSampleView view={};
 	bool wave=false;
+	int lowerOctave;
 	ModuleEditor &doc;
 	PlayerController &player;
 public:
@@ -172,7 +173,10 @@ public:
 		const char *text[TrackerActions::PCMPhase-TrackerActions::PCMLength+1]={};
 		const char *&operator[](int id) { return text[id-TrackerActions::PCMLength]; }
 	};
-	MEDSampleToolEditor(ModuleEditor &doc,PlayerController &player):doc(doc),player(player) {}
+	MEDSampleToolEditor(ModuleEditor &doc,PlayerController &player,int octave):
+		lowerOctave(octave<2 ? 1 : 2),doc(doc),player(player) {}
+	bool picking() const { return editor.pickingNote(); }
+	void pick(TrackerUIUpdates &ui,Action key,int offset=0);
 	void update(TrackerUIUpdates &ui,const char *error=nullptr);
 	void handle(TrackerUIUpdates &ui,Action key,Fields &fields);
 	bool resizeQuestion(char (&question)[48]) const;
