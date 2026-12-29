@@ -55,17 +55,10 @@ MEDVolumeView MEDPageState::volumeView(const TXMHeader &h,int firstVisible) cons
 	return v;
 }
 
-MEDRangeView MEDPageState::rangeView(PatternEditor &edit,int firstVisible,bool chordEnabled) const
+MEDRangeView MEDPageState::selectionView(PatternEditor &edit)
 {
 	auto &s=edit.getSelection();
 	MEDRangeView v={};
-	v.bank=firstVisible&~15;
-	for (int i=0;i<16;++i)
-		if (selectedTracks[v.bank+i]) v.selected|=1u<<i;
-	v.chord=chordEnabled;
-	v.reset=chordReset;
-	v.distance=echoDistance;
-	v.minimum=echoMinimum;
 	v.firstTrack=v.lastTrack=v.firstRow=v.lastRow=-1;
 	if (s.isValid()) {
 		v.firstTrack=std::min(s.start.channel,s.end.channel);
@@ -73,6 +66,19 @@ MEDRangeView MEDPageState::rangeView(PatternEditor &edit,int firstVisible,bool c
 		v.firstRow=std::min(s.start.row,s.end.row);
 		v.lastRow=std::max(s.start.row,s.end.row);
 	}
+	return v;
+}
+
+MEDRangeView MEDPageState::rangeView(PatternEditor &edit,int firstVisible,bool chordEnabled) const
+{
+	auto v=selectionView(edit);
+	v.bank=std::max(0,std::min(firstVisible,int(selectedTracks.size())-1))&~15;
+	for (int i=0;i<16;++i)
+		if (selectedTracks[v.bank+i]) v.selected|=1u<<i;
+	v.chord=chordEnabled;
+	v.reset=chordReset;
+	v.distance=echoDistance;
+	v.minimum=echoMinimum;
 	return v;
 }
 
@@ -807,21 +813,44 @@ struct Command
 };
 }
 
-MEDBlockMenu MEDPageState::blockMenu(ModuleEditor &doc) const
+MEDBlockMenu MEDPageState::blockMenu(ModuleEditor &doc,bool range,bool chordEnabled) const
 {
-	const auto *p=doc.getPatternEditor()->getPattern();
+	auto &edit=*doc.getPatternEditor();
+	const auto *p=edit.getPattern();
 	if (!p) return {};
-	return {doc.getCurrentPatternIndex(),p->rows,int(BlockEditor::trackCount(*p,doc.getNumChannels())),factor};
+	MEDBlockMenu menu(doc.getCurrentPatternIndex(),p->rows,BlockEditor::trackCount(*p,doc.getNumChannels()),factor);
+	menu.rangeMode=range;
+	if (range) menu.range=rangeView(edit,edit.getCursor().channel,chordEnabled);
+	return menu;
 }
 
 MEDPageState::Result MEDPageState::applyBlockMenu(ModuleEditor &doc,PlayerController &player,
-                                                  const MEDBlockMenu &menu,bool approved)
+                                                  const MEDBlockMenu &menu,bool approved,bool entry)
 {
 	const Action a=menu.action;
 	const auto *p=doc.getPatternEditor()->getPattern();
 	if (!p || menu.block!=doc.getCurrentPatternIndex() || menu.rows!=p->rows ||
 	    menu.tracks!=int(BlockEditor::trackCount(*p,doc.getNumChannels())))
 		return {nullptr,"The current block changed."};
+	if (menu.rangeMode) {
+		const auto &range=menu.range;
+		if (a>=RangeCut && a<=RangeEcho && player.isPlaying())
+			return {nullptr,"Stop playback before editing."};
+		if ((a==RangeEcho || (a>=RangeSlide1 && a<=RangeSlideVolume)) && !entry)
+			return {nullptr,"Enable editing first."};
+		if ((a==RangePaste || a==RangePasteSelected) && blockBuffer.empty())
+			return {nullptr,"The block buffer is empty."};
+		if ((a==RangeCopy || a==RangeCut || (a>=RangeClear && a<=RangeSpread4) || a==RangeEcho) &&
+		    !doc.getPatternEditor()->getSelection().isValid())
+			return {nullptr,"Select a track, block or rectangle."};
+		for (int i=0;i<16;++i) selectedTracks[range.bank+i]=(range.selected&(1u<<i))!=0;
+		echoDistance=range.distance;
+		echoMinimum=range.minimum;
+		chord=range.chord;
+		chordReset=range.reset;
+		if (a==SetRangeOptions) return {};
+		return execute(doc,player,a,0,entry);
+	}
 	if (a>=Width4 && a<=Width16 && 4*(1+a-Width4)>p->channum)
 		return {nullptr,"Block width exceeds available tracks."};
 	if (player.isPlaying() && !(a==CopyTrack || a==CopyBlock || a==FreeBuffer ||

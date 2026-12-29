@@ -629,7 +629,7 @@ static Action standardAction(ULONG id)
 		input=(x-GridLeft*cellWidth())/(GridStride*cellWidth());
 		if (input>=gridTracks()) return None;
 		input+=(y/8)*gridTracks();
-		return GridSelect;
+		return shiftClick ? SelectRange : GridSelect;
 	}
 	default: return None;
 	}
@@ -762,7 +762,7 @@ static void paintNormal(const View &v,bool all)
 			MUI_Redraw(normal.find(ScopeButton+c),all?MADF_DRAWOBJECT:MADF_DRAWUPDATE);
 	if (all || v.entry!=last.entry || v.firstTrack!=last.firstTrack || v.tracks!=last.tracks ||
 	    v.cursor!=last.cursor || v.row!=last.row || memcmp(v.highlighted,last.highlighted,sizeof(v.highlighted)) ||
-	    memcmp(v.lines,last.lines,sizeof(v.lines)))
+	    memcmp(v.selected,last.selected,sizeof(v.selected)) || memcmp(v.lines,last.lines,sizeof(v.lines)))
 		MUI_Redraw(normal.find(PATTERN_EDITOR),all?MADF_DRAWOBJECT:MADF_DRAWUPDATE);
 	last=v;
 }
@@ -806,7 +806,7 @@ static void paintPattern(RastPort &rp,const View &v,const View &last,bool all)
 			int y=base+r*8;
 			if (y+8<=0 || y>=bottom) continue;
 			bool selection=r==center && (v.cursor!=last.cursor || v.entry!=last.entry);
-			if (!rebuild && !selection && v.highlighted[r]==last.highlighted[r] &&
+			if (!rebuild && !selection && v.selected[r]==last.selected[r] && v.highlighted[r]==last.highlighted[r] &&
 			    !memcmp(v.lines[r],last.lines[r],80)) continue;
 			SetAPen(&rp,pen(r==center?1:2));
 			SetBPen(&rp,pen(r==center?2:1));
@@ -816,10 +816,13 @@ static void paintPattern(RastPort &rp,const View &v,const View &last,bool all)
 			if (v.highlighted[r]) SetDrMd(&rp,JAM2);
 			for (int c=0;c<gridTracks() && v.firstTrack+c<v.tracks;++c) {
 				int x=GridLeft+1+c*GridStride;
-				if (!rebuild && !selection &&
+				const bool selected=v.selected[r]&(1u<<c);
+				if (!rebuild && !selection && !((v.selected[r]^last.selected[r])&(1u<<c)) &&
 				    !memcmp(v.lines[r]+x,last.lines[r]+x,GridStride-1)) continue;
 				Move(&rp,left+x*cellWidth(),y+baseline);
+				if (selected) SetDrMd(&rp,JAM2|INVERSVID);
 				Text(&rp,v.lines[r]+x,GridStride-1);
+				if (selected) SetDrMd(&rp,JAM2);
 				if (r==center && v.cursor==v.firstTrack+c) {
 					SetBPen(&rp,pen(v.entry?5:6));
 					Move(&rp,left+x*cellWidth(),y+baseline);
@@ -861,7 +864,8 @@ static void paintPattern(RastPort &rp,const View &v,const View &last,bool all)
 	if (!rebuild && delta && delta>-gridRows() && delta<gridRows()) {
 		int from=std::max(delta,0),to=std::max(-delta,0);
 		int rows=gridRows()-from-to;
-		if (!memcmp(v.highlighted+to,last.highlighted+from,rows*sizeof(bool)) &&
+		if (!memcmp(v.selected+to,last.selected+from,rows) &&
+		    !memcmp(v.highlighted+to,last.highlighted+from,rows*sizeof(bool)) &&
 		    !memcmp(v.lines+to,last.lines+from,rows*sizeof(v.lines[0]))) {
 			ClipBlit(&rp,0,gridStart()+from*8,&rp,0,gridStart()+to*8,width,rows*8,0xc0);
 			if (delta>0) first=rows;
@@ -869,7 +873,7 @@ static void paintPattern(RastPort &rp,const View &v,const View &last,bool all)
 		}
 	}
 	for (int r=first;r<end;++r) {
-		if (!rebuild && v.highlighted[r]==last.highlighted[r] && !memcmp(v.lines[r],last.lines[r],80)) continue;
+		if (!rebuild && v.selected[r]==last.selected[r] && v.highlighted[r]==last.highlighted[r] && !memcmp(v.lines[r],last.lines[r],80)) continue;
 		Move(&rp,0,gridStart()+8*r+baseline);
 		if (v.highlighted[r]) {
 			// Invert just the number in the scrolling glyph plane. Keep
@@ -877,8 +881,19 @@ static void paintPattern(RastPort &rp,const View &v,const View &last,bool all)
 			SetDrMd(&rp,JAM2|INVERSVID);
 			Text(&rp,v.lines[r],GridLeft);
 			SetDrMd(&rp,JAM2);
-			Text(&rp,v.lines[r]+GridLeft,chars-GridLeft);
-		} else Text(&rp,v.lines[r],chars);
+		}
+		int start=v.highlighted[r]?GridLeft:0;
+		// Invert only selected glyph cells. Divider positions remain spaces
+		// in this plane so the fixed track borders show through.
+		for (int c=0;v.selected[r] && c<gridTracks();++c) if (v.selected[r]&(1u<<c)) {
+			const int x=GridLeft+1+c*GridStride;
+			Text(&rp,v.lines[r]+start,x-start);
+			SetDrMd(&rp,JAM2|INVERSVID);
+			Text(&rp,v.lines[r]+x,GridStride-1);
+			SetDrMd(&rp,JAM2);
+			start=x+GridStride-1;
+		}
+		if (start<chars) Text(&rp,v.lines[r]+start,chars-start);
 	}
 }
 }

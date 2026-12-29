@@ -540,8 +540,20 @@ clears notes and instrument numbers matching the left instrument and keeps
 the effects. Press Return in TEXT to set the song annotation (70 characters
 in this field). Enable INFO on FILES to include the annotation in a MED save.
 
-Ctrl-F10 opens RANGE. Shift-click a pattern cell to select a rectangle
-from the cursor, or select a whole track or block. CUT and COPY share the
+Ctrl-F10 opens **RANGE** in both layouts with OctaMED shortcuts.
+In the standard layout, you can also open **Pattern → Range** with
+any shortcut scheme. At 320×240, choose **Song → Patn. → Range**.
+Drag a selection in standard PPUI. In native MUI or the classic layout,
+Shift-click a cell to select a rectangle from the cursor. RANGE edits
+whole cells, including their effects. You can also select an entire
+track or block in the dialog.
+
+The standard dialog shows the selected rows and tracks. Its 16 switches
+cover the bank containing the cursor. Choose **Apply settings** to keep
+the switches, chord options and echo values, or run a command to apply
+them and close the dialog. **Close** discards pending settings.
+
+CUT and COPY share the
 BLOCK clipboard. PASTE starts at the cursor. PASTE SELECT distributes the
 copied columns over enabled tracks from the cursor to the end of the block.
 SET and CLR enable or disable all sixteen switches in the visible bank.
@@ -566,8 +578,9 @@ Enter notes with the computer keyboard or MIDI. No input map is required.
 Each note moves to the next track on the same row. The first release
 advances the row by the current spacing and returns to the starting
 track. Releasing the remaining notes leaves the cursor in place.
-In the OctaMED layout, RANGE selects the participating tracks independently
-of channel mutes. Turn **RST** off there to stay on the next track.
+RANGE selects the participating tracks independently of channel mutes.
+Turn **RST** off there to stay on the next track. In the standard layout
+the switch is called **Reset**.
 
 The sequence cursor can move one step past the last order. At this blank
 entry, + appends a zero and − removes the last order. Ctrl with numeric
@@ -662,8 +675,7 @@ and four or eight tracks according to the song's channel mode.
 Classic panel and sequence shortcuts above remain available. Ctrl-F7 opens
 VOL in the classic layout and sample controls in the standard layout.
 Ctrl-F8 opens MIDI sync and Ableton Link in either layout.
-Ctrl-F9 opens transpose. Ctrl-F10 opens RANGE in classic mode and
-advanced editing in the standard layout.
+Ctrl-F9 opens transpose. Ctrl-F10 opens RANGE in either layout.
 
 With the classic layout and OctaMED shortcuts, Left and Right step through
 the note, instrument, two command digits and two parameter digits. Alt-Left
@@ -1003,9 +1015,8 @@ column. Extra command pages and the volume column are left alone.
 With editing enabled and playback stopped, **Chord** (20) places successive
 notes on separate tracks of the same row. The first release of a note in
 that chord advances by the current spacing. Later releases only stop their
-own notes. In either OctaMED layout, **RST** on RANGE controls whether
-the cursor returns to the starting track. Both standard layouts return
-to the starting track.
+own notes. **Reset** on RANGE (**RST** in the classic layout) controls
+whether the cursor returns to the starting track.
 **Erase** (16) clears the note and instrument. **Hold** (17) clears the
 note and sets the selected instrument. Both keep volume and effects.
 

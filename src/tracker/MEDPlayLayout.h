@@ -42,11 +42,35 @@ struct MEDMiscView {
 	const char *warning() const { return armed==TrackerActions::None ? "" : "Changes will be lost!"; }
 };
 
-// Single-command version of BLOCK for the standard layout. The same
+struct MEDRangeView {
+	int bank,firstTrack,lastTrack,firstRow,lastRow;
+	unsigned selected;
+	bool chord,reset;
+	int distance,minimum;
+	unsigned visibleMask(int left,int columns,int row) const
+	{
+		if (firstTrack<0 || row<firstRow || row>lastRow || lastTrack<left || firstTrack>=left+columns) return 0;
+		const int start=firstTrack<left ? 0 : firstTrack-left;
+		if (start>=32) return 0;
+		const int end=lastTrack>=left+columns ? columns : lastTrack-left+1;
+		return end>=32 ? ~0u<<start : (1u<<end)-(1u<<start);
+	}
+	static int echoLimit(int id) { return id==TrackerActions::EchoDistance ? 999 : 64; }
+	static int echoValue(int id,int n)
+	{
+		return n<1 ? 1 : n>echoLimit(id) ? echoLimit(id) : n;
+	}
+	void update(TrackerUIUpdates &ui,const MEDRangeView *previous=nullptr) const;
+};
+
+// Single-command version of BLOCK and RANGE for the standard layout. The same
 // command IDs feed the classic page and the compact dialog.
 struct MEDBlockMenu {
 	using Action=TrackerActions::Action;
 	enum { Width=308, Height=204, RowCount=9, MaxItems=8 };
+	bool rangeMode=false;
+	MEDRangeView range={};
+	char summary[40]={},trackNumbers[16][4]={};
 	int block,rows,tracks,factor;
 	Action action;
 	int value;
@@ -57,8 +81,13 @@ struct MEDBlockMenu {
 		 rowText{},factorText{} {}
 	void build(TrackerUI &ui);
 	const char *choose(Action key,const char *lines,const char *scale);
+	static int fieldDigits(int id) { return id==TrackerActions::BlockRowsValue ? 4 : id==TrackerActions::EchoDistance ? 3 : 2; }
+	static int switchIndex(int id);
+	bool selected(int id) const;
+	static bool firstField(int id) { return id==TrackerActions::BlockRowsValue || id==TrackerActions::EchoDistance; }
 	static Action entryAction(int id)
 	{
+		if (id==TrackerActions::EchoDistance || id==TrackerActions::EchoMinimum) return TrackerActions::SetRangeOptions;
 		return id==TrackerActions::BlockRowsValue ? TrackerActions::SetBlockRows : TrackerActions::SetFactor;
 	}
 };
@@ -127,19 +156,6 @@ struct MEDVolumeView {
 	static int step(int id);
 	static int clamp(int n) { return n<1 ? 1 : n>64 ? 64 : n; }
 	void update(TrackerUIUpdates &ui,const MEDVolumeView *previous=nullptr) const;
-};
-
-struct MEDRangeView {
-	int bank,firstTrack,lastTrack,firstRow,lastRow;
-	unsigned selected;
-	bool chord,reset;
-	int distance,minimum;
-	static int echoLimit(int id) { return id==TrackerActions::EchoDistance ? 999 : 64; }
-	static int echoValue(int id,int n)
-	{
-		return n<1 ? 1 : n>echoLimit(id) ? echoLimit(id) : n;
-	}
-	void update(TrackerUIUpdates &ui,const MEDRangeView *previous=nullptr) const;
 };
 
 struct MEDPlayOptions {

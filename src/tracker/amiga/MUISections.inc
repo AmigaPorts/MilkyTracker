@@ -60,7 +60,7 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 	              MEDBlockMenu::RowCount<=maxRows && MEDBlockMenu::MaxItems<=maxItems,"Native row storage is too small");
 	TagItem panelRows[maxRows+2],panelItems[maxItems+3];
 	int rowCount,itemCount;
-	Object *lines,*scale;
+	Object *lines,*scale,*rangeSwitches[18];
 	void rowControl(const Item &item)
 	{
 		Object *obj;
@@ -79,9 +79,9 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 				if (item.id>=ForgetName && item.id<=ArmDelete) library.modes[item.id-ForgetName]=obj;
 			}
 		} else if (item.kind==Entry) {
-			const bool length=item.id==BlockRowsValue;
+			const bool length=MEDBlockMenu::firstField(item.id);
 			obj=MUI_NewObject(MUIC_String,StringFrame,MUIA_Font,(ULONG)font,
-				MUIA_String_MaxLen,length?5:3,MUIA_String_Accept,(ULONG)"0123456789",
+				MUIA_String_MaxLen,block.fieldDigits(item.id)+1,MUIA_String_Accept,(ULONG)"0123456789",
 				MUIA_String_Contents,(ULONG)item.text,MUIA_CycleChain,TRUE,TAG_DONE);
 			(length?lines:scale)=obj;
 			if (obj) DoMethod(obj,MUIM_Notify,MUIA_String_Acknowledge,MUIV_EveryTime,
@@ -90,6 +90,8 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 		else {
 			obj=action(item.text,PanelKey+item.id);
 			if (obj && (item.style&Selected)) SetAttrs(obj,MUIA_Selected,TRUE,TAG_DONE);
+			const int index=block.switchIndex(item.id);
+			if (index>=0) rangeSwitches[index]=obj;
 		}
 		panelItems[itemCount++]={Child,(ULONG)obj};
 	}
@@ -472,7 +474,8 @@ public:
 		case TrackerSection::Score:
 		case TrackerSection::Library:
 		case TrackerSection::Block:
-			title=section==TrackerSection::Score ? "Score" : section==TrackerSection::Library ? "SLIST" : "Block";
+			title=section==TrackerSection::Score ? "Score" : section==TrackerSection::Library ? "SLIST" :
+			      block.rangeMode ? "Range" : "Block";
 			rowCount=0;
 			panelRows[rowCount++]={MUIA_Group_Spacing,1};
 			if (section==TrackerSection::Library) MEDLibraryDialog::build(*this,true);
@@ -574,12 +577,20 @@ public:
 			const char *error=block.choose(Action(id-PanelKey),(const char *)value(lines,MUIA_String_Contents),
 			                               (const char *)value(scale,MUIA_String_Contents));
 			if (error) {
-				char title[]="Block",ok[]="_OK";
+				char title[]="Block / Range",ok[]="_OK";
 				MUI_RequestA(application,dialog,0,title,ok,(STRPTR)error,NULL);
 				return None;
 			}
+			if (block.action==None) {
+				for (int i=RangeTrack0;i<=ChordReset;++i) {
+					const int index=block.switchIndex(i);
+					if (index>=0 && rangeSwitches[index])
+						SetAttrs(rangeSwitches[index],MUIA_Selected,block.selected(i),TAG_DONE);
+				}
+				return None;
+			}
 			close();
-			return ApplyBlockEdit;
+			return block.action==RangePage ? RangePage : ApplyBlockEdit;
 		}
 		if (instrumentPage) {
 			if (id!=Done && id!=Cancel) return None;

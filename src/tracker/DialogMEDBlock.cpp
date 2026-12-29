@@ -3,6 +3,7 @@
 #include "MEDPageState.h"
 #include "MEDPlayLayout.h"
 #include "ModuleEditor.h"
+#include "RecorderLogic.h"
 #include "DialogBase.h"
 #include "MessageBoxContainer.h"
 #include "Screen.h"
@@ -23,6 +24,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	PPStaticText *status;
 	PPListBox *lines,*scale;
 	std::unique_ptr<PPDialogBase> confirmation;
+	std::unique_ptr<BlockDialog> rangeDialog;
 
 	void create(const Item &item) override
 	{
@@ -37,9 +39,9 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 			auto *field=new PPListBox(id,parentScreen,this,p,size,true,true,false);
 			field->showSelection(false);
 			field->setSingleButtonClickEdit(true);
-			field->setMaxEditSize(item.id==BlockRowsValue ? 4 : 2);
+			field->setMaxEditSize(menu.fieldDigits(item.id));
 			field->addItem(item.text);
-			(item.id==BlockRowsValue ? lines : scale)=field;
+			(menu.firstField(item.id) ? lines : scale)=field;
 			box->addControl(field);
 		} else if (item.kind==Button) {
 			auto *button=new PPButton(id,parentScreen,this,p,size);
@@ -53,7 +55,8 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	void apply(bool approved)
 	{
 		if (tracker.moduleEditor!=&doc) return;
-		auto reply=tracker.medState().applyBlockMenu(doc,*tracker.playerController,menu,approved);
+		auto reply=tracker.medState().applyBlockMenu(doc,*tracker.playerController,menu,approved,
+		                                             tracker.recorderLogic->getRecordMode());
 		if (reply.notice) {
 			if (approved) show();
 			status->setText(reply.notice);
@@ -66,6 +69,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 			confirmation->show();
 			return;
 		}
+		if (menu.rangeMode) tracker.setChordMode(menu.range.chord);
 		tracker.refreshMEDEdit(menu.action);
 		parentScreen->paint();
 	}
@@ -79,6 +83,15 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 		if (const char *error=menu.choose(key,lines->getItem(0),scale->getItem(0))) {
 			status->setText(error);
 			parentScreen->paintControl(getMessageBoxContainer());
+		} else if (menu.action==RangePage) {
+			show(false);
+			rangeDialog.reset(new BlockDialog(tracker,true));
+			rangeDialog->show();
+		} else if (menu.action==None) {
+			auto *box=getMessageBoxContainer();
+			for (int i=RangeTrack0;i<=ChordReset;++i) if (menu.switchIndex(i)>=0)
+				static_cast<PPButton *>(box->getControlByID(MESSAGEBOX_CONTROL_USER1+i))->setPressed(menu.selected(i));
+			parentScreen->paintControl(box);
 		} else apply(false);
 	}
 	pp_int32 handleEvent(PPObject *sender,PPEvent *event) override
@@ -109,9 +122,9 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 		return PPDialogBase::handleEvent(sender,event);
 	}
 public:
-	explicit BlockDialog(Tracker &t):tracker(t),doc(*t.moduleEditor),menu(t.medState().blockMenu(doc))
+	BlockDialog(Tracker &t,bool range):tracker(t),doc(*t.moduleEditor),menu(t.medState().blockMenu(doc,range,t.mapChord))
 	{
-		initDialog(t.screen,nullptr,MESSAGEBOX_MEDBLOCK,"Block",menu.Width,menu.Height,19,"Close");
+		initDialog(t.screen,nullptr,MESSAGEBOX_MEDBLOCK,range?"Range":"Block",menu.Width,menu.Height,19,"Close");
 		menu.build(*this);
 		auto *box=getMessageBoxContainer();
 		const auto origin=box->getLocation();
@@ -121,10 +134,10 @@ public:
 	}
 };
 
-void Tracker::openBlockMenu()
+void Tracker::openBlockMenu(bool range)
 {
 	if (screen->getModalControl()) return;
 	delete dialog;
-	dialog=new BlockDialog(*this);
+	dialog=new BlockDialog(*this,range);
 	dialog->show();
 }

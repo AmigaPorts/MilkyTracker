@@ -655,14 +655,15 @@ class Session : private MEDPageState
 			openScore(doc,prefs,*this,entry);
 			return;
 		}
-		if (!isClassic() && (action==BlockPage ||
+		if (!isClassic() && (action==BlockPage || action==RangePage ||
 		    (action==OpenSection && TrackerSection(inputValue())==TrackerSection::Block))) {
-			openBlockMenu(doc,prefs,blockMenu(doc));
+			openBlockMenu(doc,prefs,blockMenu(doc,action==RangePage,chord));
 			return;
 		}
 		if (action==ApplyBlockEdit) {
 			const auto &menu=blockSelection();
-			auto reply=applyBlockMenu(doc,*player,menu);
+			auto reply=applyBlockMenu(doc,*player,menu,false,entry);
+			if (menu.rangeMode && !reply.notice) chordEntry.cancel();
 			if (reply.question && confirm(reply.question)) reply=applyBlockMenu(doc,*player,menu,true);
 			if (reply.notice) message(reply.notice);
 			refreshLists(doc);
@@ -1157,7 +1158,7 @@ class Session : private MEDPageState
 		view.options=options;
 		view.medKeys=prefs.medKeys;
 		view.chord=chord;
-		if (classic) view.range=rangeView(edit,firstTrack,chord);
+		view.range=classic ? rangeView(edit,firstTrack,chord) : selectionView(edit);
 		view.instrumentEnabled=edit.isInstrumentEnabled();
 		view.repeat=editor->getRepeatPos();
 		view.octave=prefs.octave;
@@ -1238,6 +1239,8 @@ class Session : private MEDPageState
 		if (gridVisible) for (int i=0;i<visibleRows;++i) {
 			const int r=firstRow+i;
 			view.highlighted[i]=r>=0 && r<p.rows && m.highlighted(view.block,r);
+			if (!classic) view.selected[i]=view.range.firstTrack<0 ? 0 :
+				view.range.visibleMask(firstTrack,gridTracks(),r);
 		}
 		for (int i=retained;gridVisible && i<visibleRows;++i) {
 			int r=firstRow+i;

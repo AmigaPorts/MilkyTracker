@@ -132,6 +132,19 @@ void MEDMiscView::updateOptions(TrackerUIUpdates &ui,const ClassicOptions &v,con
 	option(DepthTwo,&ClassicOptions::depthTwo);
 }
 
+int MEDBlockMenu::switchIndex(int id)
+{
+	if (id>=RangeTrack0 && id<=RangeTrack15) return id-RangeTrack0;
+	return id==ChordMode ? 16 : id==ChordReset ? 17 : -1;
+}
+
+bool MEDBlockMenu::selected(int id) const
+{
+	if (id==ChordMode) return range.chord;
+	if (id==ChordReset) return range.reset;
+	return id>=RangeTrack0 && id<=RangeTrack15 && (range.selected&(1u<<(id-RangeTrack0)));
+}
+
 void MEDBlockMenu::build(TrackerUI &ui)
 {
 	using U=TrackerUI;
@@ -146,8 +159,64 @@ void MEDBlockMenu::build(TrackerUI &ui)
 	};
 	auto field=[&](Action a,int n,char (&text)[12]) {
 		std::snprintf(text,sizeof(text),"%d",n);
-		ui.create({U::Entry,a,56,y,44,15,text,0});
+		ui.create({U::Entry,a,a==EchoMinimum?145:56,y,44,15,text,0});
 	};
+	if (rangeMode) {
+		row();
+		if (range.firstTrack<0) std::snprintf(summary,sizeof(summary),"No range. Select track or block.");
+		else std::snprintf(summary,sizeof(summary),"Tracks %02X-%02X  Rows %03d-%03d",
+			range.firstTrack,range.lastTrack,range.firstRow,range.lastRow);
+		ui.create({U::Label,None,8,y,292,15,summary,0});
+		end();
+		for (int b=0;b<2;++b) {
+			row();
+			for (int i=0;i<8;++i) {
+				const int t=b*8+i;
+				const Action a=Action(RangeTrack0+t);
+				std::snprintf(trackNumbers[t],sizeof(trackNumbers[t]),"%X",range.bank+t);
+				key(a,8+36*i,35,trackNumbers[t],selected(a)?U::Selected:0);
+			}
+			end();
+		}
+		row();
+		key(RangeSet,8,72,"Set all");
+		key(RangeClearTracks,81,75,"Clr all");
+		key(ChordMode,157,72,"Chord",range.chord?U::Selected:0);
+		key(ChordReset,230,70,"Reset",range.reset?U::Selected:0);
+		end();
+		row();
+		key(RangeSelectTrack,8,96,"Sel. track");
+		key(RangeSelectBlock,105,96,"Sel. block");
+		key(RangeCancel,202,98,"Deselect");
+		end();
+		row();
+		key(RangeCut,8,50,"Cut");
+		key(RangeCopy,59,50,"Copy");
+		key(RangeClear,110,52,"Clear");
+		key(RangePaste,163,52,"Paste");
+		key(RangePasteSelected,216,84,"Paste sel");
+		end();
+		row();
+		label("Spread");
+		key(RangeSpread2,58,32,"2");
+		key(RangeSpread3,91,32,"3");
+		key(RangeSpread4,124,32,"4");
+		key(RangeSlide1,157,43,"Sld 1");
+		key(RangeSlide2,201,43,"Sld 2");
+		key(RangeSlideVolume,245,55,"Volume");
+		end();
+		row();
+		label("Dist");
+		field(EchoDistance,range.distance,rowText);
+		ui.create({U::Label,None,105,y,40,15,"Min",0});
+		field(EchoMinimum,range.minimum,factorText);
+		key(RangeEcho,190,110,"Note echo");
+		end();
+		row();
+		key(SetRangeOptions,8,292,"Apply settings");
+		end();
+		return;
+	}
 	for (int b=0;b<2;++b) {
 		row();
 		label(b ? "Block" : "Track");
@@ -198,8 +267,9 @@ void MEDBlockMenu::build(TrackerUI &ui)
 	key(InsertDefault,222,78,"Ins. DF");
 	end();
 	row();
-	key(RemoveLast,8,145,"Remove last");
-	key(DeleteBlock,154,146,"Delete block");
+	key(RemoveLast,8,108,"Remove last");
+	key(DeleteBlock,117,112,"Delete block");
+	key(RangePage,230,70,"Range");
 	end();
 }
 
@@ -207,6 +277,34 @@ const char *MEDBlockMenu::choose(Action key,const char *lines,const char *scale)
 {
 	action=None;
 	value=0;
+	if (rangeMode) {
+		// Track switches stay local until the user applies or runs a command.
+		if (key>=RangeTrack0 && key<=RangeTrack15) range.selected^=1u<<(key-RangeTrack0);
+		else if (key==RangeSet || key==RangeClearTracks) range.selected=key==RangeSet ? 0xffff : 0;
+		else if (key==ChordMode) range.chord=!range.chord;
+		else if (key==ChordReset) range.reset=!range.reset;
+		else {
+			if ((key<RangeSelectTrack || key>RangeEcho) && key!=SetRangeOptions)
+				return "Unknown range command.";
+			auto number=[](const char *s,int id) {
+				int n=0;
+				if (s) for (;*s;++s) {
+					if (*s<'0' || *s>'9') return 0;
+					n=10*n+(*s-'0');
+					if (n>MEDRangeView::echoLimit(id)) return 0;
+				}
+				return n;
+			};
+			const int distance=number(lines,EchoDistance),minimum=number(scale,EchoMinimum);
+			if (!distance) return "Echo distance must be 1 to 999.";
+			if (!minimum) return "Echo minimum must be 1 to 64.";
+			range.distance=distance;
+			range.minimum=minimum;
+			action=key;
+		}
+		return nullptr;
+	}
+	if (key==RangePage) { action=key; return nullptr; }
 	if (!((key>=CutTrack && key<=PasteBlock) || (key>=SwapTrack && key<=ClearMarks) ||
 	      (key>=AppendBlock && key<=JoinBlock) || (key>=Width4 && key<=Width16) ||
 	      key==Expand || key==Shrink)) return "Unknown block command.";

@@ -117,7 +117,7 @@ namespace TrackerActions
 		SynthCell, SynthCellLast=SynthCell+23,
 		StatusPanel, PositionFrame, BlockFrame, InstrumentFrame, NameFrame, SongFrame,
 		OrderCountValue, BlockCountValue, InstrumentNameValue, SongNumberValue, ToolbarPanel, ChordPanel, MessageTools, MapTools,
-		BlockRowsValue, BlockFactorValue, ApplyBlockEdit,
+		BlockRowsValue, BlockFactorValue, ApplyBlockEdit, SetRangeOptions,
 		ScoreBack, ScoreForward, ScoreEdit, ScorePosition, ScoreStatus, ActionCount
 	};
 

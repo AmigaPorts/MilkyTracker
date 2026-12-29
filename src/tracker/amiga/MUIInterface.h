@@ -47,6 +47,7 @@ namespace MUIInterface
 		InstrumentView details;
 		char title[24], rows[ClassicGrid::Rows][16][10];
 		bool highlighted[GridRows];
+		unsigned char selected[GridRows];
 		int factor;
 		ClassicMeters meters;
 		int firstTrack, tracks, row, levels[16], rowCount, instruments, cursor;

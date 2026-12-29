@@ -35,6 +35,7 @@ struct MEDPageState
 	SequenceResult sequenceCommand(ModuleEditor &doc,TrackerActions::Action action,int value,bool playing,bool classic=true);
 	MEDTrackMask selectedTracks;
 	MEDVolumeView volumeView(const TXMHeader &header,int firstVisible) const;
+	static MEDRangeView selectionView(PatternEditor &edit);
 	MEDRangeView rangeView(PatternEditor &edit,int firstVisible,bool chordEnabled) const;
 	// Hunk 6+$820 walks the selection up to the starting track. At
 	// +$59c only the first participating release completes this row.
@@ -68,8 +69,8 @@ struct MEDPageState
 	bool pickTransposeNote(int note);
 	MEDPageState() { selectedTracks.set(); }
 	struct Result { const char *question,*notice; };
-	MEDBlockMenu blockMenu(ModuleEditor &doc) const;
-	Result applyBlockMenu(ModuleEditor &doc,PlayerController &player,const MEDBlockMenu &menu,bool approved=false);
+	MEDBlockMenu blockMenu(ModuleEditor &doc,bool range=false,bool chordEnabled=false) const;
+	Result applyBlockMenu(ModuleEditor &doc,PlayerController &player,const MEDBlockMenu &menu,bool approved=false,bool entry=false);
 	Result printScore(ModuleEditor &doc,const std::string &name,bool approved=false) const;
 	static Result librarySave(ModuleEditor &doc,MEDPaths::Directory *dir,TrackerActions::Action action,bool approved);
 	static const char *libraryLoad(ModuleEditor &doc,TrackerActions::Action action,const char *name,

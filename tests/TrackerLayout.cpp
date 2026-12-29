@@ -322,7 +322,7 @@ static bool checkMEDBlockMenu()
 	if (!classic.valid || !standard.valid || standard.rows!=MEDBlockMenu::RowCount ||
 	    !standard.seen[SetBlockRows] || !standard.seen[SetFactor] || !standard.seen[Mark16]) return false;
 	for (int i=0;i<ActionCount;++i) {
-		if (classic.seen[i]!=standard.seen[i]) return false;
+		if ((classic.seen[i] || i==RangePage)!=standard.seen[i]) return false;
 		const bool accepted=!menu.choose(Action(i),"64","2");
 		if (accepted!=standard.seen[i]) return false;
 	}
@@ -333,6 +333,38 @@ static bool checkMEDBlockMenu()
 	       menu.choose(Shrink,"","3") && !menu.choose(Shrink,"","2") &&
 	       menu.choose(SetFactor,"","1") && !menu.choose(SetFactor,"","99") &&
 	       !menu.choose(CopyBlock,"","") && menu.action==CopyBlock;
+}
+
+static bool checkMEDRangeMenu()
+{
+	using namespace TrackerActions;
+	DialogControls<MEDBlockMenu> classic,standard;
+	buildMEDPageLayout(classic,RangePage);
+	MEDBlockMenu menu(0,64,32,2);
+	menu.rangeMode=true;
+	auto &v=menu.range;
+	v.bank=16;
+	v.firstRow=1; v.lastRow=10;
+	v.firstTrack=14; v.lastTrack=18;
+	v.minimum=1; v.distance=4;
+	menu.build(standard);
+	if (!standard.valid || standard.rows!=MEDBlockMenu::RowCount || !standard.seen[SetRangeOptions]) return false;
+	for (int i=RangeTrack0;i<=ChordReset;++i) {
+		// Classic CHRD and RST are in their own nested panel.
+		if (!standard.seen[i] || (i<ChordMode && !classic.seen[i])) return false;
+		if (i!=EchoDistance && i!=EchoMinimum && menu.choose(Action(i),"4","1")) return false;
+	}
+	if (v.visibleMask(16,7,10)!=7 || v.visibleMask(11,5,1)!=24 || v.visibleMask(14,7,0) ||
+	    v.visibleMask(19,5,3) || v.visibleMask(8,5,1) || v.visibleMask(15,5,11)) return false;
+	v.firstTrack=0; v.lastTrack=31;
+	if (v.visibleMask(0,32,1)!=0xffffffffu) return false;
+	return !menu.choose(RangeSet,"","") && menu.action==None && v.selected==0xffff &&
+	       !menu.choose(RangeTrack15,"","") && !menu.selected(RangeTrack15) && v.selected==0x7fff &&
+	       !menu.choose(RangeClearTracks,"","") && !v.selected &&
+	       menu.choose(RangeEcho,"0","1") && menu.choose(RangeEcho,"1000","1") &&
+	       menu.choose(RangeEcho,"2","-1") && menu.choose(RangeEcho,"1","65") &&
+	       !menu.choose(RangeEcho,"999","64") && menu.action==RangeEcho && v.distance==999 && v.minimum==64 &&
+	       !menu.choose(SetRangeOptions,"4","1") && menu.action==SetRangeOptions;
 }
 
 static bool checkMEDNavigation()
@@ -436,6 +468,10 @@ int main()
 	}
 	if (!checkMEDLibraryDialog()) {
 		std::fprintf(stderr,"SLIST layouts have different commands or invalid geometry\n");
+		return 1;
+	}
+	if (!checkMEDRangeMenu()) {
+		std::fprintf(stderr,"Invalid RANGE controls, selection or echo values\n");
 		return 1;
 	}
 	if (!checkMEDBlockMenu()) {
