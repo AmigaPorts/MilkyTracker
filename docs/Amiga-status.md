@@ -395,6 +395,12 @@ in FS-UAE saved byte-identical MMD3 files after editing a hybrid instrument.
 The test changed both tables and speeds, inserted a waveform transition,
 checked the protected final byte and preserved the PCM sample.
 
+The classic table cursor outlines one field at a time. The
+[PPUI test](../tests/PPUIPlay.cpp) checks the six 10×10 outlines against
+the coordinates from the original program. In native MUI, moving between
+all six positions on a four-plane screen changed only the outline pixels.
+The values underneath stayed visible.
+
 The [shared staff](../src/tracker/MEDStaff.h) now shows tied notes,
 rests and dotted durations. In 394 single-track comparisons, symbol
 values, pitch positions and tie endpoints matched the original 68k

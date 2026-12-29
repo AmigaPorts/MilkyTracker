@@ -811,7 +811,8 @@ int main()
 	// Page 13 replaces only the grid. Test the conversion actions first,
 	// then the two signal areas, table columns and bank controls.
 	commands.base=0x50000;
-	PPUIMEDSynth synth(&screen,&commands,commands.base,&grid,{theme,paper,ink,theme,ink});
+	const PPColor frameColor(255,17,101);
+	PPUIMEDSynth synth(&screen,&commands,commands.base,&grid,{theme,paper,ink,theme,frameColor});
 	{
 		// The standard keypad and classic keyboard feed the same table cursor.
 		SynthView state={};
@@ -853,14 +854,30 @@ int main()
 	live.count=3;
 	live.waves[0].size=live.waves[1].size=128;
 	live.end=127;
-	live.tables[0].speed=2;
-	live.tables[1].speed=5;
-	live.column=1;
-	synth.update(live);
-	screen.paint();
+	live.tables[0]={2,2,{0x2a,0xff}};
+	live.tables[1]={2,5,{0xf5,0xff}};
+	// Relocated v4 hunk 31 gives the six cursor origins. Check the
+	// entire band, including the pixels left behind when moving.
+	const int origins[]={449,457,465,486,494,502};
+	for (int i=0;i<6;++i) {
+		live.column=i/3;
+		live.field=Action(SynthCommand+i%3);
+		synth.update(live);
+		screen.paint();
+		for (int y=161;y<173;++y) for (int x=446;x<515;++x) {
+			int dx=x-origins[i];
+			bool edge=dx>=0 && dx<10 && y>=162 && y<=171 &&
+			          (dx==0 || dx==9 || y==162 || y==171);
+			CHECK((display.pixel(x,43+y)==frameColor)==edge);
+		}
+	}
 	CHECK(!synth.find(SynthEditor)->isVisible() && synth.find(WaveNext)->isEnabled());
 	CHECK(key(commands.base+WavePixel)->isPressed());
-	CHECK(key(commands.base+SynthCell+20)->isPressed());
+	for (int c=0;c<4;++c) {
+		const auto *cell=key(commands.base+SynthCell+2+6*c);
+		CHECK(cell->getFont()->getCharWidth()==8);
+		CHECK(!cell->isPressed());
+	}
 	CHECK(key(commands.base+SynthVolSpeed)->isPressed());
 	const struct { int x,y; Action action; } synthHits[]={
 		{14,79,WaveDraw},{627,142,WaveDrawRight},{273,80,WaveCopyLeft},{361,81,WaveCopyRight},

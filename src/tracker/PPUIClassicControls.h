@@ -368,7 +368,7 @@ public:
 	}
 };
 
-class Button final : public PPButton
+class Button : public PPButton
 {
 	unsigned style;
 	int symbol;

@@ -19,6 +19,22 @@ struct SynthView {
 	void update(TrackerUIUpdates &ui) const;
 	void updateTables(TrackerUIUpdates &ui,bool compact) const;
 	void selectField();
+
+	// V4 hunk 30+$14d0 and the six X positions in hunk 31. Split the
+	// 10x10 outline at row boundaries so a single gadget can repaint
+	// its own part without touching the neighbouring text objects.
+	template<class Line>
+	void cursor(int cell,Line line) const
+	{
+		if (!count || cell/6!=column+2 ||
+		    field<TrackerActions::SynthCommand || field>TrackerActions::SynthLow) return;
+		const int x=3+8*(field-TrackerActions::SynthCommand);
+		switch (cell%6) {
+		case 1: line(x,7,x+9,7); break;
+		case 2: line(x,0,x,7); line(x+9,0,x+9,7); break;
+		case 3: line(x,0,x+9,0); break;
+		}
+	}
 	// Returns true only when the program needs to be written back.
 	bool editTable(TrackerActions::Action action,int input,bool entry,const char *&notice);
 	static TrackerActions::Action cell(int position,int &input)

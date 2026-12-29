@@ -11,6 +11,17 @@ enum Relief { Flat, Raised, Recessed, RaisedNumber, InkFrame };
 static void drawClassicBorder(Object *obj)
 {
 	const ULONG relief=value(obj,MUIA_UserData);
+	if (relief>=SynthCell && relief<=SynthCellLast) {
+		if (!activeView) return;
+		activeView->live.cursor(relief-SynthCell,[&](int x,int y,int right,int bottom) {
+			RastPort rp=*_rp(obj);
+			SetDrMd(&rp,windowed ? JAM1 : COMPLEMENT);
+			if (windowed) SetAPen(&rp,pen(Red));
+			else SetWriteMask(&rp,twoPlanes ? 2 : 4);
+			RectFill(&rp,_left(obj)+x,_top(obj)+y,_left(obj)+right,_top(obj)+bottom);
+		});
+		return;
+	}
 	const bool inset=relief==Recessed;
 	const WORD r=WORD(value(obj,MUIA_Width))-1,b=WORD(value(obj,MUIA_Height))-1;
 	if (r<3 || b<2) return;

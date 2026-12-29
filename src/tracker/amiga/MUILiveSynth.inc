@@ -32,7 +32,8 @@ class LiveSynthPanel : private TrackerUIUpdates
 	}
 	ClassicSlot cell(int col,int row,int x,int width)
 	{
-		auto *obj=MUI_NewObject(MUIC_Text,NoFrame,InnerSpacing(0,0),MUIA_Font,(ULONG)font,
+		auto *obj=(Object *)NewObject(frameTextClass->mcc_Class,NULL,NoFrame,InnerSpacing(0,0),
+			MUIA_UserData,SynthCell+6*col+row,MUIA_Font,(ULONG)font,
 			MUIA_InputMode,MUIV_InputMode_RelVerify,MUIA_ShowSelState,FALSE,
 			MUIA_Text_SetMin,FALSE,MUIA_Text_SetVMax,FALSE,MUIA_Text_PreParse,(ULONG)"\33c",
 			MUIA_Background,row==2?MUII_SHINE:MUII_BACKGROUND,TAG_DONE);
@@ -63,7 +64,7 @@ class LiveSynthPanel : private TrackerUIUpdates
 	}
 	void select(int id,bool on) override
 	{
-		highlight(id>=SynthCell ? cells[(id-SynthCell)/6][(id-SynthCell)%6] : control(id),on);
+		highlight(control(id),on);
 	}
 	void setValue(int,int,int) override {}
 	Object *gadget(const TrackerUI::Item &r)
@@ -190,6 +191,9 @@ public:
 		const int page=!s.count ? 1 : s.waves[0].size ? 0 : s.hybrid && !s.index ? 2 : 3;
 		SetAttrs(left,MUIA_Group_ActivePage,page,TAG_DONE);
 		s.update(*this);
+		if (all || s.count!=old.live.count || s.field!=old.live.field || s.column!=old.live.column)
+			for (int c=0;c<2;++c) if (s.column==c || old.live.column==c)
+				for (int i=1;i<=3;++i) MUI_Redraw(cells[2+c][i],MADF_DRAWOBJECT);
 		for (int c=0;c<2;++c) {
 			if ((c || s.waves[0].size) && (v.ins!=old.ins || s.count!=old.live.count || s.right!=old.live.right ||
 			    s.start!=old.live.start || s.end!=old.live.end ||

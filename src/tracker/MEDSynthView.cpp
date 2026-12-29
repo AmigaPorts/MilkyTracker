@@ -173,9 +173,9 @@ void SynthView::updateTables(TrackerUIUpdates &ui,bool compact) const
 			if (valid && address<t.length) {
 				auto *name=MEDTableEditor::mnemonic(c,t.bytes[address]);
 				if (name) ui.setLabel(id,name);
-				else number(id,t.bytes[address],"%02X");
+				else number(id,t.bytes[address],compact ? "%02X" : " %02X");
 			} else ui.setLabel(id,"");
-			if (i==2) ui.select(id,count && c==column);
+			if (compact && i==2) ui.select(id,count && c==column);
 		}
 	}
 }

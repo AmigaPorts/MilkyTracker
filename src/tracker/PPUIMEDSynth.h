@@ -4,7 +4,7 @@
 #include "MEDLiveSynth.h"
 #include "MEDPlayLayout.h"
 #include "PPUIMEDBody.h"
-#include "Button.h"
+#include "PPUIClassicControls.h"
 #include "Font.h"
 #include "GraphicsAbstract.h"
 #include "ListBox.h"
@@ -15,6 +15,32 @@ class PPUIMEDSynth : public PPUIMEDBody
 public:
 	struct Palette { const PPColor &theme,&paper,&ink,&cursor,&signal; };
 private:
+	class TableCell final : public PPUIClassic::Button {
+		const SynthView &view;
+		const PPColor &cursorColor;
+		int cell;
+	public:
+		TableCell(int base,PPScreen *screen,EventListenerInterface *owner,const Item &item,
+		          const SynthView &view,const PPColor &cursorColor)
+			:PPUIClassic::Button(base+item.id,screen,owner,item),view(view),cursorColor(cursorColor),
+			 cell(item.id-TrackerActions::SynthCell)
+		{
+			// The address columns fit the exact glyph width with no padding.
+			setAutoSizeFont(false);
+			if (auto *font=PPFont::getFixedFace8x8("IDC-Topaz2.0")) setFont(font);
+		}
+		void paint(PPGraphicsAbstract *g) override
+		{
+			if (!isVisible()) return;
+			PPUIClassic::Button::paint(g);
+			view.cursor(cell,[&](int x,int y,int right,int bottom) {
+				g->setColor(cursorColor);
+				if (x==right) g->drawVLine(location.y+y,location.y+bottom+1,location.x+x);
+				else g->drawHLine(location.x+x,location.x+right+1,location.y+y);
+			});
+		}
+	};
+
 	class WaveView : public PPControl {
 		const SynthView &view;
 		int side;
@@ -90,8 +116,11 @@ public:
 		if (item.kind==List) {
 			for (int i=0;i<6;++i) {
 				const int id=item.id+i;
-				PPUIControlPanel::create({Button,id,moved.x+2,moved.y+1+8*i,moved.width-4,8,"",Flat|Compact});
-				live.push_back(find(id));
+				Item cell={Button,id,moved.x+2,moved.y+1+8*i,moved.width-4,8,"",Flat};
+				if (i==2) cell.style|=Selected;
+				auto *control=new TableCell(base,screen,owner,cell,view,palette.signal);
+				panel->addControl(control);
+				live.push_back(control);
 			}
 			return;
 		}
