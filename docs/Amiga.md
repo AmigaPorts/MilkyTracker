@@ -642,11 +642,21 @@ or `-octamed`. PPUI has a separate [edit mode](#octamed-controls-in-desktop-ppui
 In the desktop pattern editor, use **Ctrl** on Linux or **left Command**
 on macOS for the Amiga letter shortcuts below. With OctaMED shortcuts
 enabled, the letter shortcuts work in either layout. In the standard
-layout, Amiga-I opens a compact instrument editor. Use Tab to move
-between the name, loop start and loop length. Return applies the changes
-and Escape cancels them. Shift-Amiga-I clears the name immediately, so
-Escape only discards what you typed afterwards. Empty slots and pure
-synth instruments have only the name field. **Cut and copy take the entire track** from
+layout, Amiga-I opens the compact instrument editor. With any shortcut
+scheme choose **Pattern → Instr** or **Song → Patn. → Instr** at 320×240.
+Use Tab and Shift-Tab to move between fields. Return applies the changes.
+Shift-Amiga-I clears the name immediately, so cancelling only discards
+what you typed afterwards.
+
+Samples and MED hybrids have loop start and length fields. Pure MED
+synths skip these fields. Empty slots show only the name. Pitch uses
+MilkyTracker's range of −48 to 71 semitones, finetune accepts −8 to 7,
+and volume accepts 0 to 64. Hold and Decay accept 0 to 127 for instrument
+slots 1–63. If a custom volume envelope prevents the change, the dialog
+stays open and leaves the other fields unapplied. Editing the name alone
+preserves the full precision of the stored tuning and volume.
+
+**Cut and copy take the entire track** from
 row zero, even when the cursor is partway down the pattern. Add Shift
 for the whole block. The keyboard, PTKEY and BLOCK buttons share one
 clipboard across layout changes. You can copy during playback. Stop

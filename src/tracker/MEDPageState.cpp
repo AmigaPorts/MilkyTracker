@@ -509,8 +509,19 @@ MEDInstrumentFields::MEDInstrumentFields(MEDPageState &state,ModuleEditor &doc,P
 	if (key==ClearInstrumentName) clearName();
 	doc.getInstrumentName(instrument,name,ModuleEditor::MAX_INSTEXT);
 	view={instrument+1,name,MEDPageState::instrumentDetails(&doc)};
-	std::snprintf(start,sizeof(start),"%u",view.details.start);
-	std::snprintf(length,sizeof(length),"%u",view.details.repeat);
+	layout=view.fieldLayout();
+	auto set=[&](Action id,int value) {
+		auto &s=numbers[MEDInstrumentView::fieldIndex(id)-1];
+		std::snprintf(s,sizeof(s),"%d",value);
+	};
+	const auto &s=view.details;
+	set(LoopStart,s.start);
+	set(LoopLength,s.repeat);
+	set(SamplePitch,s.pitch);
+	set(SampleFine,s.fine);
+	set(SampleHold,s.hold);
+	set(SampleDecay,s.decay);
+	set(SampleLevel,s.level);
 }
 
 void MEDInstrumentFields::clearName()
@@ -521,23 +532,34 @@ void MEDInstrumentFields::clearName()
 
 const char *MEDInstrumentFields::initial(int id) const
 {
-	return id==InstrumentName ? name : id==LoopStart ? start : length;
+	return id==InstrumentName ? name : numbers[MEDInstrumentView::fieldIndex(id)-1];
 }
 
-const char *MEDInstrumentFields::apply(const char *newName,const char *newStart,const char *newLength)
+const char *MEDInstrumentFields::apply(const MEDInstrumentView::Fields &fields)
 {
 	if (doc.getCurrentInstrumentIndex()!=instrument || doc.getCurrentSampleIndex()!=sample)
 		return "Instrument or sample changed.";
-	if (view.hasLoopFields() && (!newStart || !newLength || std::strcmp(start,newStart) || std::strcmp(length,newLength))) {
-		const auto details=MEDPageState::instrumentDetails(&doc);
-		int offset,count;
-		if (const char *error=view.validateLoop(newStart,newLength,offset,count)) return error;
-		if (details.length!=view.details.length || details.kind!=view.details.kind)
-			return "Sample changed.";
-		state.execute(doc,player,LoopStart,offset,false);
-		state.execute(doc,player,LoopLength,count,false);
+	InstrumentView next;
+	if (const char *error=view.validate(fields,next)) return error;
+	const auto current=MEDPageState::instrumentDetails(&doc);
+	if (current.length!=next.length || current.kind!=next.kind) return "Sample changed.";
+	const auto &old=view.details;
+	// A custom envelope can reject a gate edit. Commit the pair in one
+	// operation before changing anything else in the instrument.
+	if (next.hold!=old.hold || next.decay!=old.decay) {
+		const MEDHoldDecay gate={mp_ubyte(next.hold),mp_ubyte(next.decay)};
+		if (!doc.setMEDHoldDecay(instrument,*doc.getSampleEditor()->getSample(),gate))
+			return "Hold and decay need a MED-compatible envelope.";
 	}
-	state.execute(doc,player,InstrumentName,0,false,newName);
+	if (next.start!=old.start || next.repeat!=old.repeat) {
+		state.execute(doc,player,LoopStart,next.start,false);
+		state.execute(doc,player,LoopLength,next.repeat,false);
+	}
+	// The displayed finetune is coarser than XM's stored value.
+	if (next.pitch!=old.pitch) state.execute(doc,player,SamplePitch,next.pitch,false);
+	if (next.fine!=old.fine) state.execute(doc,player,SampleFine,next.fine,false);
+	if (next.level!=old.level) state.execute(doc,player,SampleLevel,next.level,false);
+	state.execute(doc,player,InstrumentName,0,false,fields[InstrumentName]);
 	return nullptr;
 }
 

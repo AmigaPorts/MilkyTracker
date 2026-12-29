@@ -17,14 +17,14 @@ class Tracker::InstrumentDialog final : public PPDialogBase, private TrackerUI, 
 {
 	Tracker &tracker;
 	MEDInstrumentFields form;
-	PPListBox *inputs[3]={};
+	PPListBox *inputs[MEDInstrumentView::FieldCount]={};
 	PPStaticText *status;
 	void create(const Item &item) override
 	{
 		auto *box=getMessageBoxContainer();
 		const int x=box->getLocation().x+item.x,y=box->getLocation().y+item.y;
 		box->addControl(new PPStaticText(0,parentScreen,this,PPPoint(x,y+3),item.text,true));
-		const int index=item.id-InstrumentName;
+		const int index=MEDInstrumentView::fieldIndex(item.id);
 		auto *field=new PPListBox(MESSAGEBOX_LISTBOX_USER1+index,parentScreen,this,
 		                          PPPoint(x+98,y),PPSize(item.width-98,item.height),true,true,false);
 		field->showSelection(false);
@@ -36,16 +36,19 @@ class Tracker::InstrumentDialog final : public PPDialogBase, private TrackerUI, 
 	void endPanel() override {}
 	void focusEntry(int id) override
 	{
-		auto *field=inputs[id-InstrumentName];
+		auto *field=inputs[MEDInstrumentView::fieldIndex(id)];
 		getMessageBoxContainer()->setFocus(field);
 		field->placeCursorAtStart();
 		parentScreen->paintControl(field);
 	}
 	void accept()
 	{
-		const char *values[3]={"","",""};
-		for (int i=0;i<3 && inputs[i];++i) values[i]=inputs[i]->getItem(0);
-		if (const char *error=form.apply(values[0],values[1],values[2])) {
+		MEDInstrumentView::Fields values;
+		for (int i=0;i<form.count();++i) {
+			const int id=form.id(i);
+			values[id]=inputs[MEDInstrumentView::fieldIndex(id)]->getItem(0);
+		}
+		if (const char *error=form.apply(values)) {
 			status->setText(error);
 			parentScreen->paintControl(getMessageBoxContainer());
 			return;
@@ -60,10 +63,10 @@ class Tracker::InstrumentDialog final : public PPDialogBase, private TrackerUI, 
 		if (key==VK_RETURN) { accept(); return; }
 		auto *focused=getMessageBoxContainer()->getFocusedControl();
 		if (key==VK_TAB) {
-			const int count=inputs[1] ? 3 : 1;
+			const int count=form.count();
 			const int step=getKeyModifier()&KeyModifierSHIFT ? count-1 : 1;
-			for (int i=0;i<count;++i) if (inputs[i]==focused) {
-				focusEntry(InstrumentName+(i+step)%count);
+			for (int i=0;i<count;++i) if (inputs[MEDInstrumentView::fieldIndex(form.id(i))]==focused) {
+				focusEntry(form.id((i+step)%count));
 				break;
 			}
 			return;
@@ -100,10 +103,10 @@ public:
 	InstrumentDialog(Tracker &t,Action key)
 		:tracker(t),form(t.medState(),*t.moduleEditor,*t.playerController,key)
 	{
-		initDialog(t.screen,nullptr,MESSAGEBOX_MEDINSTRUMENT,"Instrument",302,102,18,"Apply","Cancel");
+		initDialog(t.screen,nullptr,MESSAGEBOX_MEDINSTRUMENT,"Instrument",302,form.height(),18,"Apply","Cancel");
 		form.build(*this);
 		auto *box=getMessageBoxContainer();
-		status=new PPStaticText(0,parentScreen,this,PPPoint(box->getLocation().x+8,box->getLocation().y+69),"",true);
+		status=new PPStaticText(0,parentScreen,this,PPPoint(box->getLocation().x+8,box->getLocation().y+form.height()-33),"",true);
 		status->setFont(PPFont::getFont(PPFont::FONT_TINY));
 		box->addControl(status);
 	}
@@ -118,11 +121,17 @@ public:
 	}
 };
 
-void Tracker::openInstrumentFields(Action key)
+PPDialogBase *Tracker::createInstrumentFields(Action key)
 {
 	const int index=moduleEditor->getCurrentInstrumentIndex();
-	if (screen->getModalControl() || index<0 || index>=moduleEditor->getNumInstruments()) return;
+	if (index<0 || index>=moduleEditor->getNumInstruments()) return nullptr;
+	return new InstrumentDialog(*this,key);
+}
+
+void Tracker::openInstrumentFields(Action key)
+{
+	if (screen->getModalControl()) return;
 	delete dialog;
-	dialog=new InstrumentDialog(*this,key);
-	dialog->show();
+	dialog=createInstrumentFields(key);
+	if (dialog) dialog->show();
 }

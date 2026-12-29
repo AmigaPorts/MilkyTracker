@@ -175,6 +175,15 @@ native MUI on an emulated 68040 passed the Fairlight rename and focus
 checks, including standard MUI at 320×240 and 640×480. The PPUI test
 also verified that renaming preserves the sample bytes and loop points.
 
+**Pattern → Instr** opens the same dialog with any shortcut scheme.
+Both backends share field order, validation and the commands that change
+pitch, finetune, Hold, Decay and volume. The loop fields appear for samples
+and hybrids. Native MUI at 320×240 in FS-UAE and Linux PPUI at 320×240
+and 640×480 saved byte-identical MMD3 files for both the eight-field
+sample dialog and the six-field synth dialog. PPUI also passed a hybrid
+save and reload check. A separate sample test confirmed that a custom
+volume envelope survives a rejected Hold or Decay edit.
+
 **Keyboard and BLOCK clipboard** share one buffer across PPUI layouts.
 Linux PPUI and native MUI in 68040 FS-UAE both passed keyboard-to-button
 and button-to-keyboard transfers, whole-block cut and paste, and filter

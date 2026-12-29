@@ -31,7 +31,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	PPStaticText *status=nullptr;
 	PPListBox *first=nullptr,*second=nullptr;
 	std::unique_ptr<PPDialogBase> confirmation;
-	std::unique_ptr<BlockDialog> child;
+	std::unique_ptr<PPDialogBase> child;
 	std::unique_ptr<MEDVolumeEditor> volume;
 	bool transpose,editing;
 	bool entryOnClose=false;
@@ -191,9 +191,12 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 		} else if (const char *error=menu.choose(key,first->getItem(0),second->getItem(0))) {
 			status->setText(error);
 			parentScreen->paintControl(getMessageBoxContainer());
-		} else if (menu.action==EditPage || menu.action==RangePage || menu.action==VolumePage || menu.action==TransposePage) {
+		} else if (MEDBlockMenu::opensDialog(menu.action)) {
+			if (menu.action==FocusInstrumentName) {
+				child.reset(tracker.createInstrumentFields(menu.action));
+				if (!child) return;
+			} else child.reset(new BlockDialog(tracker,menu.action,entryOnClose));
 			show(false);
-			child.reset(new BlockDialog(tracker,menu.action,entryOnClose));
 			child->show();
 		} else if (menu.action==None) {
 			auto *box=getMessageBoxContainer();

@@ -81,6 +81,12 @@ struct MEDBlockMenu {
 		 rowText{},factorText{} {}
 	void build(TrackerUI &ui);
 	const char *choose(Action key,const char *lines,const char *scale);
+	static bool opensDialog(Action key)
+	{
+		using namespace TrackerActions;
+		return key==EditPage || key==FocusInstrumentName || key==RangePage ||
+		       key==VolumePage || key==TransposePage;
+	}
 	static int fieldDigits(int id) { return id==TrackerActions::BlockRowsValue ? 4 : id==TrackerActions::EchoDistance ? 3 : 2; }
 	static int switchIndex(int id);
 	bool selected(int id) const;
@@ -93,13 +99,30 @@ struct MEDBlockMenu {
 };
 
 struct MEDInstrumentView {
-	enum { NameLength=22, NumericLength=10 };
+	enum { NameLength=22, NumericLength=10, FieldCount=8 };
+	// The seven original string IDs are consecutive. Level is a slider
+	// on the classic page and a decimal field in the standard dialog.
+	static int fieldIndex(int id) { return id==TrackerActions::SampleLevel ? FieldCount-1 : id-TrackerActions::InstrumentName; }
+	struct Fields {
+		const char *text[FieldCount]={};
+		const char *&operator[](int id) { return text[fieldIndex(id)]; }
+		const char *operator[](int id) const { return text[fieldIndex(id)]; }
+	};
 	int number;
 	const char *name;
 	TrackerActions::InstrumentView details;
 	void update(TrackerUIUpdates &ui,const MEDInstrumentView *old=nullptr) const;
 	bool hasLoopFields() const { return details.length && details.kind!=TrackerActions::InstrumentView::Synth; }
-	void buildFields(TrackerUI &ui) const;
+	bool hasGateFields() const { return details.length && number>=1 && number<=63; }
+	struct FieldLayout {
+		struct Row { int id; const char *label; };
+		Row rows[FieldCount];
+		int count=0;
+		void build(TrackerUI &ui) const;
+		int height() const { return 51+17*count; }
+	};
+	FieldLayout fieldLayout() const;
+	const char *validate(const Fields &fields,TrackerActions::InstrumentView &result) const;
 	bool focusField(TrackerUIEntries &ui,TrackerActions::Action key) const;
 	const char *validateLoop(const char *newStart,const char *newLength,int &offset,int &count) const;
 	static bool repeats(int action);

@@ -272,10 +272,11 @@ void MEDBlockMenu::build(TrackerUI &ui)
 	key(DeleteBlock,154,146,"Delete block");
 	end();
 	row();
-	key(EditPage,8,72,"Edit");
-	key(VolumePage,81,72,"Vol");
-	key(TransposePage,154,72,"Trans");
-	key(RangePage,227,73,"Range");
+	key(EditPage,8,57,"Edit");
+	key(FocusInstrumentName,66,59,"Instr");
+	key(VolumePage,126,53,"Vol");
+	key(TransposePage,180,59,"Trans");
+	key(RangePage,240,60,"Range");
 	end();
 }
 
@@ -310,7 +311,7 @@ const char *MEDBlockMenu::choose(Action key,const char *lines,const char *scale)
 		}
 		return nullptr;
 	}
-	if (key==EditPage || key==RangePage || key==VolumePage || key==TransposePage) { action=key; return nullptr; }
+	if (opensDialog(key)) { action=key; return nullptr; }
 	if (!((key>=CutTrack && key<=PasteBlock) || (key>=SwapTrack && key<=ClearMarks) ||
 	      (key>=AppendBlock && key<=JoinBlock) || (key>=Width4 && key<=Width16) ||
 	      key==Expand || key==Shrink)) return "Unknown block command.";
@@ -331,12 +332,30 @@ const char *MEDBlockMenu::choose(Action key,const char *lines,const char *scale)
 	return nullptr;
 }
 
-void MEDInstrumentView::buildFields(TrackerUI &ui) const
+MEDInstrumentView::FieldLayout MEDInstrumentView::fieldLayout() const
 {
-	ui.create({TrackerUI::Entry,InstrumentName,8,19,286,13,"Name",0});
-	if (!hasLoopFields()) return;
-	ui.create({TrackerUI::Entry,LoopStart,8,36,286,13,"Loop start",0});
-	ui.create({TrackerUI::Entry,LoopLength,8,53,286,13,"Loop length",0});
+	FieldLayout layout={};
+	auto field=[&](Action id,const char *label) { layout.rows[layout.count++]={id,label}; };
+	field(InstrumentName,"Name");
+	if (!details.length) return layout;
+	if (hasLoopFields()) {
+		field(LoopStart,"Loop start");
+		field(LoopLength,"Loop length");
+	}
+	field(SamplePitch,"Pitch");
+	field(SampleFine,"Finetune");
+	if (hasGateFields()) {
+		field(SampleHold,"Hold");
+		field(SampleDecay,"Decay");
+	}
+	field(SampleLevel,"Volume");
+	return layout;
+}
+
+void MEDInstrumentView::FieldLayout::build(TrackerUI &ui) const
+{
+	for (int i=0;i<count;++i)
+		ui.create({TrackerUI::Entry,rows[i].id,8,19+17*i,286,13,rows[i].label,0});
 }
 
 bool MEDInstrumentView::focusField(TrackerUIEntries &ui,Action key) const
@@ -347,22 +366,57 @@ bool MEDInstrumentView::focusField(TrackerUIEntries &ui,Action key) const
 	return true;
 }
 
+static bool instrumentNumber(const char *text,int &value,bool allowNegative=false)
+{
+	if (!text) return false;
+	const bool negative=allowNegative && *text=='-';
+	if (negative) ++text;
+	if (!*text) return false;
+	int n=0;
+	for (;*text;++text) {
+		if (*text<'0' || *text>'9' || n>(INT_MAX-(*text-'0'))/10) return false;
+		n=n*10+(*text-'0');
+	}
+	value=negative ? -n : n;
+	return true;
+}
+
 const char *MEDInstrumentView::validateLoop(const char *newStart,const char *newLength,int &offset,int &count) const
 {
 	const unsigned sampleLength=details.length;
-	auto parse=[](const char *text) {
-		if (!text || !*text) return -1;
-		int n=0;
-		for (;*text;++text) {
-			if (*text<'0' || *text>'9' || n>(INT_MAX-(*text-'0'))/10) return -1;
-			n=n*10+(*text-'0');
-		}
-		return n;
+	if (!instrumentNumber(newStart,offset) || unsigned(offset)>=sampleLength)
+		return "Loop start must be inside the sample.";
+	if (!instrumentNumber(newLength,count) || unsigned(count)>sampleLength-offset)
+		return "Loop must fit inside the sample.";
+	return nullptr;
+}
+
+const char *MEDInstrumentView::validate(const Fields &fields,InstrumentView &result) const
+{
+	result=details;
+	if (!details.length) return nullptr;
+	if (hasLoopFields()) {
+		int offset,count;
+		if (const char *error=validateLoop(fields[LoopStart],fields[LoopLength],offset,count)) return error;
+		result.start=offset;
+		result.repeat=count;
+	}
+	// Imported instruments can have wider ranges than the editor. Keep
+	// those values when the user changes an unrelated field.
+	auto read=[&](Action id,int lo,int hi,int &value) {
+		int n;
+		if (!instrumentNumber(fields[id],n,lo<0)) return false;
+		if (n!=value && (n<lo || n>hi)) return false;
+		value=n;
+		return true;
 	};
-	offset=parse(newStart);
-	count=parse(newLength);
-	if (offset<0 || unsigned(offset)>=sampleLength) return "Loop start must be inside the sample.";
-	if (count<0 || unsigned(count)>sampleLength-offset) return "Loop must fit inside the sample.";
+	if (!read(SamplePitch,-48,71,result.pitch)) return "Pitch must be -48 to 71.";
+	if (!read(SampleFine,-8,7,result.fine)) return "Finetune must be -8 to 7.";
+	if (hasGateFields()) {
+		if (!read(SampleHold,0,127,result.hold)) return "Hold must be 0 to 127.";
+		if (!read(SampleDecay,0,127,result.decay)) return "Decay must be 0 to 127.";
+	}
+	if (!read(SampleLevel,0,64,result.level)) return "Volume must be 0 to 64.";
 	return nullptr;
 }
 

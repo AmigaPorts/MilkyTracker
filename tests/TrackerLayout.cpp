@@ -404,7 +404,7 @@ static bool checkMEDBlockMenu()
 	if (!classic.valid || !standard.valid || standard.rows!=MEDBlockMenu::RowCount ||
 	    !standard.seen[SetBlockRows] || !standard.seen[SetFactor] || !standard.seen[Mark16]) return false;
 	for (int i=0;i<ActionCount;++i) {
-		if ((classic.seen[i] || i==EditPage || i==RangePage || i==VolumePage || i==TransposePage)!=standard.seen[i]) return false;
+		if ((classic.seen[i] || i==EditPage || i==FocusInstrumentName || i==RangePage || i==VolumePage || i==TransposePage)!=standard.seen[i]) return false;
 		const bool accepted=!menu.choose(Action(i),"64","2");
 		if (accepted!=standard.seen[i]) return false;
 	}
@@ -461,11 +461,42 @@ static bool checkMEDNavigation()
 		view.details.kind=kind;
 		view.details.length=128;
 		LayoutRecorder layout;
-		view.buildFields(layout);
+		view.fieldLayout().build(layout);
 		const bool loops=kind!=InstrumentView::Synth;
 		if (!layout.valid || !layout.find(InstrumentName,TrackerUI::Entry) ||
+		    view.fieldLayout().count!=(loops ? 8 : 6) ||
 		    bool(layout.find(LoopStart,TrackerUI::Entry))!=loops ||
 		    bool(layout.find(LoopLength,TrackerUI::Entry))!=loops) return false;
+		for (int id:{SamplePitch,SampleFine,SampleHold,SampleDecay,SampleLevel})
+			if (!layout.find(id,TrackerUI::Entry)) return false;
+		MEDInstrumentView::Fields values;
+		if (loops) {
+			values[LoopStart]="32";
+			values[LoopLength]="96";
+		}
+		values[SamplePitch]="-48";
+		values[SampleFine]="-8";
+		values[SampleHold]="127";
+		values[SampleDecay]="0";
+		values[SampleLevel]="64";
+		InstrumentView result;
+		if (view.validate(values,result) || result.pitch!=-48 || result.fine!=-8 ||
+		    result.hold!=127 || result.decay || result.level!=64 ||
+		    result.start!=(loops?32u:0u) || result.repeat!=(loops?96u:0u)) return false;
+		auto rejected=[&](Action id,const char *invalid) {
+			auto bad=values;
+			bad[id]=invalid;
+			return view.validate(bad,result)!=nullptr;
+		};
+		if (!rejected(SamplePitch,"72") || !rejected(SamplePitch,"-49") ||
+		    !rejected(SamplePitch,"-") || !rejected(SampleFine,"--1") ||
+		    !rejected(SampleFine,"8") || !rejected(SampleFine,"-9") ||
+		    !rejected(SampleHold,"128") || !rejected(SampleDecay,"-1") ||
+		    !rejected(SampleLevel,"65") || !rejected(SampleLevel,"3x") ||
+		    !rejected(SampleLevel,"9999999999")) return false;
+		view.details.pitch=80;
+		values[SamplePitch]="80";
+		if (view.validate(values,result) || result.pitch!=80) return false;
 		if (!view.focusField(entries,FocusInstrumentName) || entries.focused!=InstrumentName ||
 		    view.focusField(entries,FocusLoopStart)!=loops ||
 		    entries.focused!=(loops ? LoopStart : InstrumentName)) return false;
@@ -475,8 +506,13 @@ static bool checkMEDNavigation()
 		    !view.validateLoop("128","0",offset,count) || !view.validateLoop("","1",offset,count) ||
 		    !view.validateLoop("0","-1",offset,count) || !view.validateLoop("0","9999999999",offset,count))
 			return false;
+		view.number=64;
+		LayoutRecorder extended;
+		view.fieldLayout().build(extended);
+		if (extended.find(SampleHold,TrackerUI::Entry) || extended.find(SampleDecay,TrackerUI::Entry) ||
+		    !extended.find(SampleLevel,TrackerUI::Entry)) return false;
 		view.details.length=0;
-		if (view.hasLoopFields()) return false;
+		if (view.hasLoopFields() || view.fieldLayout().count!=1) return false;
 	}
 	const Action bodies[]={PatternPage,NotationPage,SampleList,LiveSynthPage,SamplePage};
 	for (int top=PlayPage;top<=RangePage;++top) {

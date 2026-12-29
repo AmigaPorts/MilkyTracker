@@ -305,6 +305,7 @@ private:
 	void openBlockMenu(TrackerActions::Action page=TrackerActions::BlockPage);
 	void refreshMEDEdit(TrackerActions::Action action);
 	class InstrumentDialog;
+	PPDialogBase *createInstrumentFields(TrackerActions::Action key);
 	void openInstrumentFields(TrackerActions::Action key);
 #ifdef SYNTH
 	void configureSynthBrowser(class DialogInstrumentSynth &editor);

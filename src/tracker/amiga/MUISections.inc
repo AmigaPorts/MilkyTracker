@@ -289,11 +289,11 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 		}
 		return 1;
 	}
-	TagItem entries[4];
+	TagItem entries[MEDInstrumentView::FieldCount+1];
 	int entryCount=0;
 	void focusEntry(int id) override
 	{
-		auto *field=fields[id-InstrumentName];
+		auto *field=fields[MEDInstrumentView::fieldIndex(id)];
 		SetAttrs(dialog,MUIA_Window_ActiveObject,(ULONG)field,TAG_DONE);
 		SetAttrs(field,MUIA_String_BufferPos,0,TAG_DONE);
 	}
@@ -312,12 +312,13 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 		if (hasRows()) { rowControl(item); return; }
 		if (item.kind==Entry) {
 			const bool numeric=item.id!=InstrumentName;
+			const bool signedValue=item.id==SamplePitch || item.id==SampleFine;
 			auto *field=MUI_NewObject(MUIC_String,StringFrame,MUIA_String_EditHook,(ULONG)&entryHook,
 				MUIA_String_MaxLen,numeric ? MEDInstrumentView::NumericLength+1 : MEDInstrumentView::NameLength+1,
-				numeric ? MUIA_String_Accept : TAG_IGNORE,(ULONG)"0123456789",
+				numeric ? MUIA_String_Accept : TAG_IGNORE,(ULONG)(signedValue ? "-0123456789" : "0123456789"),
 				MUIA_String_Contents,(ULONG)instrumentPage->initial(item.id),
 				MUIA_Font,(ULONG)font,MUIA_CycleChain,TRUE,TAG_DONE);
-			fields[item.id-InstrumentName]=field;
+			fields[MEDInstrumentView::fieldIndex(item.id)]=field;
 			if (field) DoMethod(field,MUIM_Notify,MUIA_String_Acknowledge,MUIV_EveryTime,
 			                    application,2,MUIM_Application_ReturnID,Done);
 			entries[entryCount++]={Child,(ULONG)MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
@@ -801,14 +802,17 @@ public:
 				return None;
 			}
 			close();
-			return block.action==EditPage || block.action==RangePage || block.action==VolumePage || block.action==TransposePage ? block.action : ApplyBlockEdit;
+			return MEDBlockMenu::opensDialog(block.action) ? block.action : ApplyBlockEdit;
 		}
 		if (instrumentPage) {
 			if (id!=Done && id!=Cancel) return None;
 			if (id==Done) {
-				const char *text[3]={"","",""};
-				for (int i=0;i<entryCount;++i) text[i]=(const char *)value(fields[i],MUIA_String_Contents);
-				if (const char *error=instrumentPage->apply(text[0],text[1],text[2])) {
+				MEDInstrumentView::Fields text;
+				for (int i=0;i<entryCount;++i) {
+					const int key=instrumentPage->id(i);
+					text[key]=(const char *)value(fields[MEDInstrumentView::fieldIndex(key)],MUIA_String_Contents);
+				}
+				if (const char *error=instrumentPage->apply(text)) {
 					MUI_RequestA(application,dialog,0,(STRPTR)"Instrument",(STRPTR)"_OK",(STRPTR)error,NULL);
 					return None;
 				}
