@@ -42,27 +42,25 @@ void Zapper::zapAll()
 	if(!tracker.checkForChanges())
 		return;
 #endif
-	tracker.signalWaitState(true);
-	tracker.playerController->resetPlayTimeCounter();
-	tracker.moduleEditor->createEmptySong(true,
-										  true,
-										  tracker.playerController->getPlayMode() == PlayerController::PlayMode_FastTracker2 ? 8 : 4);
-	tracker.moduleEditor->getModuleServices()->resetEstimatedSongLength();
-	tracker.moduleEditor->reloadCurrentPattern();
-	tracker.sectionHDRecorder->adjustOrders();
-	// stop song with resetting main volume
-	tracker.ensureSongStopped(true, false);
-	tracker.updateSongInfo(false);
-	tracker.signalWaitState(false);
+	clearSong(true);
 }
 
 void Zapper::zapSong()
 {
+	clearSong(false);
+}
+
+void Zapper::clearSong(bool clearInstruments)
+{
 	tracker.signalWaitState(true);
 	tracker.playerController->resetPlayTimeCounter();
-	tracker.moduleEditor->createEmptySong(true,
-								  false,
-								  tracker.playerController->getPlayMode() == PlayerController::PlayMode_FastTracker2 ? 8 : 4);
+	const bool med = tracker.medLayout;
+	const bool xm = tracker.playerController->getPlayMode() == PlayerController::PlayMode_FastTracker2;
+	tracker.moduleEditor->createEmptySong(true, clearInstruments, !med && xm ? 8 : 4,
+	                                      med ? ModuleEditor::ModSaveTypeMED : ModuleEditor::ModSaveTypeXM);
+	tracker.resetMEDDocument();
+	tracker.resetSongSelection();
+	tracker.getPatternEditor()->resetCursor();
 	tracker.moduleEditor->getModuleServices()->resetEstimatedSongLength();
 	tracker.moduleEditor->reloadCurrentPattern();
 	tracker.sectionHDRecorder->adjustOrders();

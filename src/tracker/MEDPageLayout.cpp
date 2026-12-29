@@ -138,9 +138,16 @@ void MEDMiscDialog::build(TrackerUI &ui)
 	key(RemovePaths,192,108,"Strip paths");
 	end();
 	row();
-	key(PTKeys,8,90,"PTKEY");
-	key(NoteB,99,80,"H>B");
-	key(SaveClassicPrefs,180,120,"Save prefs");
+	key(PTKeys,8,62,"PTKEY");
+	key(NoteB,71,46,"H>B");
+	key(Optimize,118,81,"Optimize");
+	key(SaveClassicPrefs,200,100,"Save prefs");
+	end();
+	row();
+	key(ArmAll,8,82,"Clear all");
+	key(ArmSong,91,82,"Song only");
+	key(ArmQuit,174,49,"Quit");
+	key(ConfirmMisc,224,76,"Confirm");
 	end();
 }
 
@@ -150,7 +157,12 @@ void MEDMiscDialog::update(TrackerUIUpdates &ui,const ClassicOptions &options) c
 	char status[40];
 	std::snprintf(status,sizeof(status),"%d %s #%03X  %s",selected,roles[selected],unsigned(colors[selected]),
 	              !options.includeInfo ? "Info off" : attached ? "Song" : "Theme");
-	ui.setLabel(PaletteStatus,status);
+	const char *prompt=armed==ArmAll ? "Clear song and instruments?" :
+	                   armed==ArmSong ? "Clear song, keep sounds?" :
+	                   armed==ArmQuit ? "Quit MilkyTracker?" : status;
+	ui.setLabel(PaletteStatus,prompt);
+	updateChoices(ui);
+	ui.setEnabled(ConfirmMisc,armed!=None);
 	updateColors(ui);
 	ui.select(FileInfo,options.includeInfo);
 	ui.select(AddPaths,options.addPaths);
@@ -159,9 +171,13 @@ void MEDMiscDialog::update(TrackerUIUpdates &ui,const ClassicOptions &options) c
 	ui.select(NoteB,options.noteB);
 }
 
-bool MEDMiscDialog::handle(Action action,int value,ClassicOptions &options)
+Action MEDMiscDialog::handle(Action action,int value,ClassicOptions &options)
 {
-	return !options.toggle(action) && change(action,value);
+	// Hunk 16+$2742..2844. Only Confirm may return a destructive command.
+	if (action>=ArmAll && action<=ConfirmMisc) return miscCommand(armed,action);
+	if (action==SaveClassicPrefs || action==Optimize) return action;
+	if (options.toggle(action)) return None;
+	return change(action,value) ? PaletteChanged : None;
 }
 
 void MEDMiscView::updateColors(TrackerUIUpdates &ui) const

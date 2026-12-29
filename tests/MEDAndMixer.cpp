@@ -2550,6 +2550,17 @@ void testMEDChordEntry()
 	CHECK(page.finishChordTrack(chord,60,0,2)==-1);
 	chord.cancel();
 	CHECK(!MEDMappedCell::holdChord(pattern,0,1,4,chord.heldTracks()));
+
+	// Clearing a song starts at track zero with every track eligible again.
+	page.firstTrack=16;
+	page.volumeTrack=17;
+	page.estimate=45;
+	page.afterLast=true;
+	page.trans.picking=1;
+	page.resetDocumentState();
+	CHECK(page.selectedTracks.all() && page.firstTrack==0 && page.volumeTrack==0);
+	CHECK(page.estimate==-1 && !page.afterLast && !page.trans.picking);
+	CHECK(!page.chordReset && page.nextChordTrack(chord,60,0,4)==1);
 }
 
 void testMEDInputMap()

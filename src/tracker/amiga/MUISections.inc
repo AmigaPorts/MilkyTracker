@@ -58,6 +58,7 @@ class StandardMisc final : private TrackerUIUpdates
 	ClassicOptions &options;
 	MEDMiscDialog view;
 	Object *swatches[8],*levels[3],*digits[3],*status,*info,*switches[PTKeys-AddPaths+1];
+	Object *choices[ConfirmMisc-ArmAll+1];
 	char backgrounds[8][16];
 	const char *background(int i)
 	{
@@ -73,8 +74,12 @@ class StandardMisc final : private TrackerUIUpdates
 	}
 	void select(int id,bool on) override
 	{
-		Object *obj=id==FileInfo ? info : switches[id-AddPaths];
+		Object *obj=id==FileInfo ? info : id>=ArmAll && id<=ArmQuit ? choices[id-ArmAll] : switches[id-AddPaths];
 		SetAttrs(obj,MUIA_NoNotify,TRUE,MUIA_Selected,on,TAG_DONE);
+	}
+	void setEnabled(int id,bool on) override
+	{
+		if (id==ConfirmMisc) SetAttrs(choices[id-ArmAll],MUIA_Disabled,!on,TAG_DONE);
 	}
 	void setLabel(int id,const char *label) override
 	{
@@ -117,16 +122,21 @@ public:
 			obj=button(item.text);
 			if (id==FileInfo) info=obj;
 			if (id>=AddPaths && id<=PTKeys) switches[id-AddPaths]=obj;
+			if (id>=ArmAll && id<=ConfirmMisc) choices[id-ArmAll]=obj;
 		}
 		if (obj) DoMethod(obj,MUIM_Notify,MUIA_Pressed,FALSE,application,2,MUIM_Application_ReturnID,key);
 		return obj;
 	}
 	void update() { view.update(*this,options); }
-	void handle(Action action)
+	Action handle(Action action)
 	{
 		const int level=action>=RedLevel && action<=BlueLevel ? value(levels[action-RedLevel],MUIA_Numeric_Value) : 0;
-		if (view.handle(action,level,options) && view.store(doc)) loadColors(view.attached ? view.colors : nullptr);
+		const auto command=view.handle(action,level,options);
+		if (command==PaletteChanged) {
+			if (view.store(doc)) loadColors(view.attached ? view.colors : nullptr);
+		} else if (command!=None) return command;
 		update();
+		return None;
 	}
 };
 
@@ -835,8 +845,11 @@ public:
 	{
 		if (section==TrackerSection::MEDMisc) {
 			if (id==Cancel) close();
-			else if (id==PanelKey+SaveClassicPrefs) { close(); return SaveClassicPrefs; }
-			else if (id>=PanelKey && id<PanelKey+ActionCount) misc->handle(Action(id-PanelKey));
+			else if (id>=PanelKey && id<PanelKey+ActionCount) {
+				const auto command=misc->handle(Action(id-PanelKey));
+				if (command!=None) close();
+				return command;
+			}
 			return None;
 		}
 		if (section==TrackerSection::MEDEdit) {

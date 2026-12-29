@@ -1026,6 +1026,19 @@ void Tracker::doFollowSong()
 	}
 }
 
+void Tracker::resetSongSelection()
+{
+	listBoxOrderList->setSelectedIndex(0);
+	moduleEditor->setCurrentOrderIndex(0);
+	moduleEditor->setCurrentPatternIndex(moduleEditor->getOrderPosition(0));
+
+	listBoxInstruments->setSelectedIndex(0);
+	moduleEditor->setCurrentInstrumentIndex(0);
+	listBoxSamples->setSelectedIndex(0);
+	moduleEditor->setCurrentSampleIndex(0);
+	getPatternEditorControl()->setCurrentInstrument(1);
+}
+
 void Tracker::updateAfterLoad(bool loadResult, bool wasPlaying, bool wasPlayingPattern)
 {
 	ASSERT(settingsDatabase->restore("AUTOESTPLAYTIME"));
@@ -1035,22 +1048,11 @@ void Tracker::updateAfterLoad(bool loadResult, bool wasPlaying, bool wasPlayingP
 	else
 		moduleEditor->getModuleServices()->resetEstimatedSongLength();
 	
-	// special updates
-	listBoxOrderList->setSelectedIndex(0);
-	moduleEditor->setCurrentOrderIndex(0);
-	
-	moduleEditor->setCurrentPatternIndex(moduleEditor->getOrderPosition(0));
-	
-	listBoxInstruments->setSelectedIndex(0);
-	moduleEditor->setCurrentInstrumentIndex(0);
-	listBoxSamples->setSelectedIndex(0);
-	moduleEditor->setCurrentSampleIndex(0);
-	
+	resetSongSelection();
 	updateSongInfo(false);
 	
 	playerController->resetMainVolume();
 	getPatternEditorControl()->setChannel(0,0);
-	getPatternEditorControl()->setCurrentInstrument(1);
 	
 	if (wasPlaying)
 	{

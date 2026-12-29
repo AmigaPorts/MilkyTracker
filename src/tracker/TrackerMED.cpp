@@ -448,15 +448,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 			tracker.screen->paint();
 		} else if (action>=ArmAll && action<=ConfirmMisc) {
 			const auto command=miscCommand(palette.armed,action);
-			if (command==Quit) tracker.handleQuit();
-			if (command==ClearAllConfirmed || command==ClearSequence) {
-				tracker.ensureSongStopped(true,false);
-				Zapper zap(tracker);
-				if (command==ClearAllConfirmed) zap.zapAll();
-				else zap.zapSong();
-				beginPalette();
-				tracker.screen->paint();
-			}
+			if (command!=None) tracker.medAction(command);
 		} else return false;
 		return true;
 	}
@@ -711,11 +703,6 @@ public:
 			lower=PatternPage;
 			open(PlayPage);
 		}
-		state.afterLast=false;
-		tracker.mapEntry.cancel();
-		state.selectedTracks.set();
-		state.volumeTrack=0;
-		state.trans={};
 		meterOwner=nullptr;
 		synthOwner=nullptr;
 		pcm.reset();
@@ -1335,7 +1322,8 @@ Action Tracker::medPad(unsigned raw) const
 void Tracker::resetMEDDocument()
 {
 	standardKeys.alpha=false;
-	if (medCommands) medCommands->scoreOwner=nullptr;
+	mapEntry.cancel();
+	if (medCommands) medCommands->resetDocumentState();
 	if (medPanel) medPanel->resetDocument();
 }
 bool Tracker::editingMEDField() const { return medPanel && medPanel->editing(); }
@@ -1630,6 +1618,16 @@ bool Tracker::medAction(Action action,int value)
 	case Advanced:
 		eventKeyDownBinding_InvokeSectionAdvancedEdit(); break;
 	case Transpose: eventKeyDownBinding_InvokeSectionTranspose(); break;
+	case SaveClassicPrefs: editorPreferences(true,standardKeys); break;
+	case Quit: handleQuit(); break;
+	case ClearAllConfirmed: case ClearSequence: {
+		ensureSongStopped(true,false);
+		Zapper zap(*this);
+		if (action==ClearAllConfirmed) zap.zapAll();
+		else zap.zapSong();
+		screen->paint();
+		break;
+	}
 	case Optimize: eventKeyDownBinding_InvokeSectionOptimize(); break;
 	case About:
 		if (medPanel && medLayout) medPanel->open(About);

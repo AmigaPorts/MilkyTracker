@@ -95,6 +95,13 @@ test in FS-UAE saved the settings, relaunched without the MEDKEYS argument
 and verified track movement and H note spelling. Classic grid options
 such as MOUSE2 and NO16 still belong to the OctaMED layout.
 
+The shared standard Misc dialog also opens Optimize and uses the OctaMED
+confirmation rules for Clear all, Song only and Quit. With a synthetic
+MED, Song only produced byte-identical MMD3 files in both layouts on PPUI
+and native MUI. Clear all produced matching exports for each layout.
+Classic PPUI now starts a four-track MED and resets the instrument selection
+even when the previous XM had an instrument above slot 63 selected.
+
 FILES now builds the upper panel from the same layout on PPUI and MUI.
 Across 11 states, the toolbar matched outside the filesystem path and
 the active field’s 8×8 cursor. PPUI saved and reopened MED, XM, TMM and

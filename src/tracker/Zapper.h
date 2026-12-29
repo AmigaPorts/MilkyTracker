@@ -35,6 +35,7 @@ class Zapper
 {
 private:
 	class Tracker& tracker;
+	void clearSong(bool clearInstruments);
 
 public:
 	Zapper(Tracker& tracker) :

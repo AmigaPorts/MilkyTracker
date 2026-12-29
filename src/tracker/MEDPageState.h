@@ -73,6 +73,17 @@ struct MEDPageState
 	MEDTransposeView transposeView(const XModule &module,bool classic=true) const;
 	bool pickTransposeNote(int note);
 	MEDPageState() { selectedTracks.set(); }
+	// A new document must not inherit the previous song's range or cursor
+	// state. Keep session data such as the clipboard and programmed keys.
+	void resetDocumentState()
+	{
+		scoreOwner=nullptr;
+		afterLast=false;
+		firstTrack=volumeTrack=0;
+		estimate=-1;
+		trans={};
+		selectedTracks.set();
+	}
 	struct Result { const char *question,*notice; };
 	MEDBlockMenu blockMenu(ModuleEditor &doc,bool range=false,bool chordEnabled=false) const;
 	Result applyBlockMenu(ModuleEditor &doc,PlayerController &player,const MEDBlockMenu &menu,bool approved=false,bool entry=false);

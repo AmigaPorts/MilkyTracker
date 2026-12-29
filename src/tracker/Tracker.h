@@ -275,6 +275,7 @@ private:
 	void updateSampleEditor(bool repaint = true, bool force = false);
 	void updateSampleEditorAndInstrumentSection(bool repaint = true);
 
+	void resetSongSelection();
 	void updateAfterLoad(bool loadResult, bool wasPlaying, bool wasPlayingPattern);
 	void updateAfterTabSwitch();
 

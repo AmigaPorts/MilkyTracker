@@ -308,7 +308,7 @@ class Session : private MEDPageState
 		player->resetMainVolume();
 		for (int i=0;i<TrackerConfig::numPlayerChannels;++i) player->muteChannel(i,false);
 		editor->attachPlayerCriticalSection(player->getCriticalSection());
-		scoreOwner=nullptr;
+		resetDocumentState();
 		auto &med=editor->getModule()->header.med;
 		loadColors(med.hasPalette ? med.colors : NULL);
 		if (isClassic()) {
@@ -325,15 +325,11 @@ class Session : private MEDPageState
 		}
 		editState.column=0;
 		editState.alpha=false;
-		afterLast=entry=false;
+		entry=false;
 		recording=None;
-		firstTrack=volumeTrack=0;
-		trans={};
-		selectedTracks.set();
 		chordEntry.cancel();
 		preview.channel=-1;
 		elapsed=0;
-		estimate=-1;
 		wasPlaying=false;
 		refreshLists(*editor);
 	}

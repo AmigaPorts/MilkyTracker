@@ -179,13 +179,14 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	{
 		if (tracker.moduleEditor!=&doc) return;
 		if (misc) {
-			if (key==SaveClassicPrefs) {
+			const int level=key>=RedLevel && key<=BlueLevel ? static_cast<PPSlider *>(find(key))->getCurrentValue() : 0;
+			const auto command=misc->handle(key,level,tracker.medOptions);
+			if (command!=None && command!=PaletteChanged) {
 				show(false);
-				tracker.editorPreferences(true,tracker.standardKeys);
+				tracker.medAction(command);
 				return;
 			}
-			const int level=key>=RedLevel && key<=BlueLevel ? static_cast<PPSlider *>(find(key))->getCurrentValue() : 0;
-			const bool changed=misc->handle(key,level,tracker.medOptions) && misc->store(doc);
+			const bool changed=command==PaletteChanged && misc->store(doc);
 			misc->update(*this,tracker.medOptions);
 			if (key==NoteB) {
 				tracker.getPatternEditorControl()->setNoteB(tracker.medOptions.noteB);

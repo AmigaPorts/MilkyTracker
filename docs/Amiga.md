@@ -267,6 +267,14 @@ Native MUI uses `ENVARC:milkytracker-standard.prefs` for standard mode.
 The **Info** export switch lasts for the session. Save the MED file with
 Info enabled to keep the song's colours.
 
+**Optimize** opens the tracker's optimization tools. For **Clear all**,
+**Song only** or **Quit**, select one action and press **Confirm**.
+Selecting it again or closing Misc cancels the choice. **Song only**
+clears the order list and patterns while keeping the instruments, samples
+and song settings. **Clear all** starts a blank XM in the standard layout
+or a four-track MED in the OctaMED layout. Both clear operations stop
+playback and return to the first instrument and row.
+
 ### Optional MUI interfaces
 
 Each Amiga display backend has two independent build options,

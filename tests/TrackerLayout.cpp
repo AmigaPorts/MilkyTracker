@@ -325,6 +325,8 @@ static bool checkMEDMiscDialog()
 	struct Updates : TrackerUIUpdates {
 		int levels[3]={},swatches[8]={};
 		bool info=false,add=false,strip=false,pt=false,noteB=true;
+		bool confirm=true,choices[3]={};
+		void setEnabled(int id,bool on) override { if (id==ConfirmMisc) confirm=on; }
 		void setLabel(int,const char *) override {}
 		void select(int id,bool on) override {
 			if (id==FileInfo) info=on;
@@ -332,6 +334,7 @@ static bool checkMEDMiscDialog()
 			if (id==RemovePaths) strip=on;
 			if (id==PTKeys) pt=on;
 			if (id==NoteB) noteB=on;
+			if (id>=ArmAll && id<=ArmQuit) choices[id-ArmAll]=on;
 		}
 		void setValue(int id,int n,int maximum) override {
 			if (maximum==15 && id>=RedLevel && id<=BlueLevel) levels[id-RedLevel]=n;
@@ -344,20 +347,39 @@ static bool checkMEDMiscDialog()
 	ClassicOptions options;
 	page.begin(MEDPalette::standardDefaults,false);
 	for (int i=0;i<8;++i) {
-		if (page.handle(Action(Color0+i),0,options) || page.attached) return false;
+		if (page.handle(Action(Color0+i),0,options)!=None || page.attached) return false;
 		page.update(updates,options);
 		const int rgb=MEDPalette::standardDefaults[i];
 		if (updates.swatches[i]!=rgb || updates.levels[0]!=rgb>>8 ||
 		    updates.levels[1]!=((rgb>>4)&15) || updates.levels[2]!=(rgb&15)) return false;
 	}
-	if (!layout.seen[SaveClassicPrefs]) return false;
+	for (auto key:{SaveClassicPrefs,Optimize})
+		if (!layout.seen[key] || page.handle(key,0,options)!=key) return false;
+	if (updates.confirm || !layout.seen[ConfirmMisc] || page.handle(ConfirmMisc,0,options)!=None) return false;
+	for (auto key:{ArmAll,ArmSong,ArmQuit}) {
+		if (!layout.seen[key] || page.handle(key,0,options)!=None) return false;
+		page.update(updates,options);
+		if (!updates.confirm || !updates.choices[key-ArmAll]) return false;
+		if (page.handle(key,0,options)!=None || page.handle(ConfirmMisc,0,options)!=None) return false;
+		if (page.handle(key==ArmQuit ? ArmSong : ArmQuit,0,options)!=None ||
+		    page.handle(key,0,options)!=None) return false;
+		page.update(updates,options);
+		for (int i=0;i<3;++i) if (updates.choices[i]!=(i==key-ArmAll)) return false;
+		const auto command=key==ArmAll ? ClearAllConfirmed : key==ArmSong ? ClearSequence : Quit;
+		if (page.handle(ConfirmMisc,0,options)!=command || page.handle(ConfirmMisc,0,options)!=None) return false;
+		page.update(updates,options);
+		if (updates.confirm || page.attached) return false;
+	}
+	page.handle(ArmAll,0,options);
+	page.begin(MEDPalette::standardDefaults,false);
+	if (page.handle(ConfirmMisc,0,options)!=None) return false;
 	for (auto key:{FileInfo,AddPaths,RemovePaths,PTKeys,NoteB})
-		if (!layout.seen[key] || page.handle(key,0,options)) return false;
+		if (!layout.seen[key] || page.handle(key,0,options)!=None) return false;
 	page.update(updates,options);
 	if (!updates.pt || updates.noteB || updates.info || !updates.add || !updates.strip || page.attached ||
 	    page.change(RedLevel,16) || page.change(GreenLevel,-1)) return false;
-	if (!page.change(ResetColors,0) || !page.attached || page.colors[7]!=0xfcc ||
-	    !page.change(UndoColors,0) || page.attached || page.colors[7]!=0xeee) return false;
+	if (page.handle(ResetColors,0,options)!=PaletteChanged || !page.attached || page.colors[7]!=0xfcc ||
+	    page.handle(UndoColors,0,options)!=PaletteChanged || page.attached || page.colors[7]!=0xeee) return false;
 	page.begin(MEDPalette::defaults,true);
 	page.change(Color1,0);
 	page.change(RedLevel,11);

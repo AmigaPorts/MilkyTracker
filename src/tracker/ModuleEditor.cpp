@@ -717,40 +717,25 @@ bool ModuleEditor::allocatePattern(TXMPattern* pattern)
 	return true;
 }
 
-void ModuleEditor::createEmptySong(bool clearPatterns/* = true*/, bool clearInstruments/* = true*/, mp_sint32 numChannels/* = 8*/)
+void ModuleEditor::createEmptySong(bool clearPatterns, bool clearInstruments, mp_sint32 numChannels,
+                                  ModSaveTypes format)
 {
-	if (module)
+	if (!module) return;
+	enterCriticalSection();
+
+	setCurrentOrderIndex(0);
+	setCurrentPatternIndex(0);
+	if (clearPatterns && clearInstruments)
+		createNewSong(numChannels, format);
+	else
 	{
-		enterCriticalSection();
-
-		setCurrentOrderIndex(0);
-		setCurrentPatternIndex(0);
-
 		module->createEmptySong(clearPatterns, clearInstruments, numChannels);
-
-		if (clearPatterns && clearInstruments)
-		{
-			medCollection.clear();
-			changed = false;
-
-			eSaveType = ModSaveTypeXM;
-
-			moduleFileName = TrackerConfig::untitledSong;
-
-			// no extension
-			adjustExtension(false);
-		}
-		else
-		{
-			changed = true;
-		}
-
+		changed = true;
 		if (clearInstruments) buildInstrumentTable();
-
 		lastRequestedPatternIndex = 0;
-
-		leaveCriticalSection();
 	}
+
+	leaveCriticalSection();
 }
 
 bool ModuleEditor::createNewSong(mp_uword numChannels, ModSaveTypes format)

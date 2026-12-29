@@ -273,7 +273,8 @@ public:
 	TEnvelope* getEnvelope(mp_sint32 insIndex, mp_sint32 smpIndex, mp_sint32 type);
 
 	bool createNewSong(mp_uword numChannels = 8, ModSaveTypes format = ModSaveTypeXM);
-	void createEmptySong(bool clearPatterns = true, bool clearInstruments = true, mp_sint32 numChannels = 8);
+	void createEmptySong(bool clearPatterns = true, bool clearInstruments = true, mp_sint32 numChannels = 8,
+	                     ModSaveTypes format = ModSaveTypeXM);
 	bool isEmpty() const;
 
 	// A nonnegative index imports one song from a linked MED collection.
