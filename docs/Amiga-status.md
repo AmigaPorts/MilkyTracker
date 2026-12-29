@@ -342,6 +342,17 @@ Both Linux PPUI sizes and 320×240 MUI in FS-UAE saved the same 16 track
 levels and master level in MMD1. The checks included an unused track
 and numeric entry outside the 1–64 range.
 
+Ctrl-F9 with OctaMED shortcuts opens **TRANS** in both layouts.
+In standard mode **Pattern → Trans** opens the same [dialog layout](../src/tracker/MEDPageLayout.cpp)
+in PPUI and native MUI. It uses the classic [edit commands](../src/tracker/MEDPageState.cpp)
+for pitch changes, note and instrument replacement, scope, playback transpose
+and song text. Instrument steppers let you choose both numbers without
+leaving the dialog. The regular Transpose tool remains available.
+Linux PPUI at 320×240 and 640×480 and native MUI at 320×240 in FS-UAE
+saved byte-identical MMD3 files after a block edit and again after a
+whole-song edit. The test covered note and instrument replacement, pitch
+shift, playback transpose, annotation and cancelling a confirmation.
+
 **The shared interface is incomplete.** Many dialogs still construct PPUI
 controls directly. Some tools are available only in the classic layout.
 Adding a full GadTools backend would still require moving those controls
@@ -354,7 +365,7 @@ and actions behind the shared interface.
 | Classic MUI | 640×256 layout, MilkyTracker title and version, low-colour in-app welcome page, native controls, in-app FILES browser and saved MED palettes | Typography, remaining control details and complete parity across screens |
 | Classic transport and display | PLAY and transport highlights, order controls, BPM/SPD sliders, channel mutes, track borders, activity bars and waveforms | The vertical meters approximate the original copper gradient using eight dithered pens |
 | Classic PPUI | Nine shared top panels, [staff notation](../src/tracker/MEDStaff.h), [SLIST](../src/tracker/MEDLibrary.h), in-app file browsing, shared PPUI theme and MED palettes, programmable keys, [live SYNTH](../src/tracker/MEDLiveSynth.cpp), [classic grid](../src/tracker/ClassicGrid.h), NO16, MOUSE2, E1–E3, PTKEY, SAVE PREFS and the in-app welcome page | Exact desktop spacing and native-only Workbench and depth controls. PPUI retains its tabs and volume-digit navigation |
-| Classic editing | INSTR, BLOCK, EDIT, MISC, VOL, TRANS, RANGE, SLIST, SYNTH, SMPED, staff entry, printable scores and text listings. Standard layouts also have BLOCK, RANGE, VOL, SLIST and the score editor | Direct graphical printing to printer.device is missing |
+| Classic editing | INSTR, BLOCK, EDIT, MISC, VOL, TRANS, RANGE, SLIST, SYNTH, SMPED, staff entry, printable scores and text listings. Standard layouts also have BLOCK, RANGE, VOL, TRANS, SLIST and the score editor | Direct graphical printing to printer.device is missing |
 | Keyboard | Optional [MEDKEYS](Amiga.md#optional-octamed-shortcuts) in both MUI layouts, plus programmable input maps | PPUI offers OctaMED v4 in Config → Misc. → Edit mode. Full shortcut coverage remains open |
 
 Custom drawing remains for the pattern, scopes, meters, notation and waveform

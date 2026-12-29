@@ -528,7 +528,11 @@ levels even when INFO is off. Classic MMD0 and MMD1 songs retain all 16
 levels, including unused tracks. SoundStudio saves one per song track.
 For the volume of a single sample use INSTR instead.
 
-Ctrl-F9 opens TRANS. PLAY TRANSPOSE changes playback by up to one octave
+With OctaMED shortcuts, Ctrl-F9 opens **TRANS** in either layout. In the
+standard layout choose **Pattern → Trans** or, at 320×240, **Song → Patn. → Trans**.
+The regular MilkyTracker Transpose tool remains on its original button.
+
+PLAY TRANSPOSE changes playback by up to one octave
 either way. Drag the slider, click its rail for one semitone or hold an
 arrow to repeat. The signed value leaves pattern cells intact. MED saves it,
 XM applies it to sample tuning and MOD applies it to pattern pitches.
@@ -539,8 +543,14 @@ rows of this pattern. RANGE uses the selected rectangle. CURR limits pitch
 edits to notes with the current instrument number.
 
 Click a NOTE box and play a note on the keyboard to set it. Click the
-same box again to cancel. With OctaMED shortcuts, Escape still toggles
-note entry and leaves the box armed. To fill an
+same box again to cancel. In the classic layout with OctaMED shortcuts,
+Escape toggles note entry and leaves the box armed. In the standard dialog
+Escape cancels the pick, then closes the dialog on a second press.
+Use the **From** and **To** steppers to set instrument numbers while the
+dialog is open. Click a number to copy the currently selected instrument.
+**Replace ID**, **Swap ID** and **Delete notes** use these numbers.
+
+In the classic layout, to fill an
 INSTR box, select an instrument and click the box. The single arrow replaces
 the left value with the right one. The double arrow exchanges them. DEL
 clears notes and instrument numbers matching the left instrument and keeps
@@ -688,7 +698,7 @@ Use the **Track** or **Master** row to change the level by 1 or 10,
 or type a value from 1 to 64 and press Return. Changes take effect
 during playback. Close the dialog when finished.
 Ctrl-F8 opens MIDI sync and Ableton Link in either layout.
-Ctrl-F9 opens transpose. Ctrl-F10 opens RANGE in either layout.
+Ctrl-F9 opens TRANS and Ctrl-F10 opens RANGE in either layout.
 
 With the classic layout and OctaMED shortcuts, Left and Right step through
 the note, instrument, two command digits and two parameter digits. Alt-Left

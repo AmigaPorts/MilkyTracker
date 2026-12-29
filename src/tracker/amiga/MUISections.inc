@@ -104,11 +104,75 @@ public:
 	}
 };
 
+class StandardTranspose final : private TrackerUIUpdates
+{
+	MEDPageState &state;
+	ModuleEditor &doc;
+	MEDTransposeView previous={};
+	Action released=None;
+	Object *commands[CancelNotePick-AffectSong+1]={};
+	Object *amount=nullptr;
+	Object *&control(int id) { return id==TransposeValue ? amount : commands[id-AffectSong]; }
+	void setLabel(int id,const char *label) override
+	{
+		SetAttrs(control(id),MUIA_NoNotify,TRUE,id==SetAnnotation ? MUIA_String_Contents : MUIA_Text_Contents,
+		         (ULONG)label,TAG_DONE);
+	}
+	void select(int id,bool on) override { SetAttrs(control(id),MUIA_NoNotify,TRUE,MUIA_Selected,on,TAG_DONE); }
+	void setValue(int id,int level,int) override
+	{
+		SetAttrs(control(id),MUIA_NoNotify,TRUE,MUIA_Numeric_Value,level,TAG_DONE);
+	}
+public:
+	StandardTranspose(MEDPageState &s,ModuleEditor &d):state(s),doc(d) {}
+	Object *gadget(const TrackerUI::Item &item,ULONG key)
+	{
+		using U=TrackerUI;
+		Object *obj;
+		ULONG attr=MUIA_Pressed;
+		if (item.kind==U::Label)
+			obj=MUI_NewObject(MUIC_Text,MUIA_Font,(ULONG)font,MUIA_Text_Contents,(ULONG)item.text,TAG_DONE);
+		else if (item.kind==U::Entry) {
+			obj=MUI_NewObject(MUIC_String,StringFrame,MUIA_Font,(ULONG)font,
+				MUIA_String_MaxLen,MEDTransposeView::AnnotationLength+1,MUIA_CycleChain,TRUE,TAG_DONE);
+			attr=MUIA_String_Acknowledge;
+		} else if (item.kind==U::Slider) {
+			obj=MUI_NewObject(MUIC_Slider,MUIA_Slider_Horiz,TRUE,MUIA_Font,(ULONG)font,
+				MUIA_Numeric_Min,item.range->min,MUIA_Numeric_Max,item.range->max,MUIA_Numeric_Format,(ULONG)" ",TAG_DONE);
+			attr=MUIA_Numeric_Value;
+		} else {
+			obj=button(item.text);
+			if (item.id==PlayTransposeDown || item.id==PlayTransposeUp) attr=MUIA_Timer;
+		}
+		if (item.id!=None) control(item.id)=obj;
+		if (obj && item.kind!=U::Label)
+			DoMethod(obj,MUIM_Notify,attr,attr==MUIA_Pressed ? FALSE : MUIV_EveryTime,
+			         application,2,MUIM_Application_ReturnID,key);
+		return obj;
+	}
+	void update(bool initial=false)
+	{
+		const auto view=state.transposeView(*doc.getModule(),false);
+		view.update(*this,initial ? nullptr : &previous,released);
+		released=None;
+		previous=view;
+	}
+	bool picking() const { return state.trans.picking!=0; }
+	void close() { state.trans.picking=0; }
+	const char *annotation() { return (const char *)value(control(SetAnnotation),MUIA_String_Contents); }
+	void prepare(Action action)
+	{
+		released=action;
+		if (action==SetPlayTranspose) input=(LONG)value(control(action),MUIA_Numeric_Value);
+	}
+};
+
 class NativeSections : private TrackerUI, private TrackerUIEntries
 {
 	enum { Done=0x40000, Cancel, Synth, Load, Save, Routing, PanelKey=0x50000 };
 	static constexpr int maxRows=MEDScoreDialog::RowCount, maxItems=MEDScoreDialog::MaxItems;
-	static_assert(MEDVolumeDialog::RowCount<=maxRows && MEDVolumeDialog::MaxItems<=maxItems &&
+	static_assert(MEDTransposeDialog::RowCount<=maxRows && MEDTransposeDialog::MaxItems<=maxItems &&
+	              MEDVolumeDialog::RowCount<=maxRows && MEDVolumeDialog::MaxItems<=maxItems &&
 	              MEDLibraryDialog::RowCount<=maxRows && MEDLibraryDialog::MaxItems<=maxItems &&
 	              MEDBlockMenu::RowCount<=maxRows && MEDBlockMenu::MaxItems<=maxItems,"Native row storage is too small");
 	TagItem panelRows[maxRows+2],panelItems[maxItems+3];
@@ -124,6 +188,7 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 			return;
 		}
 		if (section==TrackerSection::Score) obj=score->gadget(item,PanelKey+item.id);
+		else if (section==TrackerSection::MEDTranspose) obj=transpose->gadget(item,PanelKey+item.id);
 		else if (section==TrackerSection::Volume) obj=volume->gadget(item,PanelKey+item.id);
 		else if (section==TrackerSection::Library) {
 			if (item.kind==List) obj=library.listView(item,PanelKey+item.id);
@@ -452,9 +517,11 @@ class NativeSections : private TrackerUI, private TrackerUIEntries
 	}
 public:
 	void closePanel() { DoMethod(application,MUIM_Application_ReturnID,Cancel); }
-	bool hasRows() const { return section==TrackerSection::Block || section==TrackerSection::Volume || section==TrackerSection::Library || section==TrackerSection::Score; }
+	bool hasRows() const { return section==TrackerSection::Block || section==TrackerSection::MEDTranspose || section==TrackerSection::Volume || section==TrackerSection::Library || section==TrackerSection::Score; }
 	std::unique_ptr<StandardScore> score;
 	std::unique_ptr<StandardVolume> volume;
+	std::unique_ptr<StandardTranspose> transpose;
+	bool transposeActive() const { return dialog && section==TrackerSection::MEDTranspose; }
 	bool scoreActive() const { return dialog && section==TrackerSection::Score; }
 	StandardLibrary library;
 	bool libraryActive() const { return dialog && section==TrackerSection::Library; }
@@ -528,9 +595,10 @@ public:
 			break;
 		case TrackerSection::Score:
 		case TrackerSection::Library:
+		case TrackerSection::MEDTranspose:
 		case TrackerSection::Volume:
 		case TrackerSection::Block:
-			title=section==TrackerSection::Volume ? "Volume" :
+			title=section==TrackerSection::MEDTranspose ? "Transpose" : section==TrackerSection::Volume ? "Volume" :
 			      section==TrackerSection::Score ? "Score" : section==TrackerSection::Library ? "SLIST" :
 			      block.rangeMode ? "Range" : "Block";
 			rowCount=0;
@@ -538,6 +606,7 @@ public:
 			if (section==TrackerSection::Library) MEDLibraryDialog::build(*this,true);
 			else if (section==TrackerSection::Score) { MEDScoreDialog::build(*this,smallLayout); score->update(); }
 			else if (section==TrackerSection::Volume) { MEDVolumeDialog::build(*this); volume->update(); }
+			else if (section==TrackerSection::MEDTranspose) { MEDTransposeDialog::build(*this); transpose->update(true); }
 			else block.build(*this);
 			panelRows[rowCount]={TAG_DONE,0};
 			body=MUI_NewObjectA(MUIC_Group,panelRows);
@@ -590,10 +659,11 @@ public:
 		DoMethod(application,OM_ADDMEMBER,(ULONG)dialog);
 		DoMethod(dialog,MUIM_Notify,MUIA_Window_CloseRequest,TRUE,application,2,MUIM_Application_ReturnID,Cancel);
 		if (section==TrackerSection::Help) fillManual();
+		if (transposeActive()) SetAttrs(dialog,MUIA_Window_DisableKeys,MUIKEYF_WINDOW_CLOSE,TAG_DONE);
 		SetAttrs(window,MUIA_Window_Sleep,TRUE,TAG_DONE);
 		SetAttrs(dialog,MUIA_Window_Open,TRUE,TAG_DONE);
 		if (!value(dialog,MUIA_Window_Open)) { close(); message("Could not open section."); return; }
-		if (libraryActive() || scoreActive()) {
+		if (libraryActive() || scoreActive() || transposeActive()) {
 			if (libraryActive()) library.begin();
 			dialogKeys=keyboard;
 			dialogKeys.ehn_Events=IDCMP_RAWKEY | (scoreActive() ? IDCMP_MOUSEBUTTONS : 0);
@@ -615,11 +685,24 @@ public:
 		instrumentPage.reset();
 		score.reset();
 		volume.reset();
+		if (transpose) { transpose->close(); transpose.reset(); }
 		SetAttrs(window,MUIA_Window_Sleep,FALSE,MUIA_Window_Activate,TRUE,TAG_DONE);
 		redraw=true;
 	}
 	Action handle(ULONG id)
 	{
+		if (transposeActive()) {
+			if (id==Cancel) { close(); return None; }
+			if (id==MedCommand+CancelNotePick) return CancelNotePick;
+			if (id>=NoteKey && id<NoteKey+24 && transpose->picking()) {
+				input=id-NoteKey;
+				return EnterNote;
+			}
+			if (id<PanelKey+AffectSong || id>PanelKey+CancelNotePick) return None;
+			const auto action=Action(id-PanelKey);
+			transpose->prepare(action);
+			return action;
+		}
 		if (scoreActive()) {
 			if (id==Cancel || (id==Done && score->handle(None))) { close(); return None; }
 			if (id>=PanelKey && id<PanelKey+ActionCount) score->handle(Action(id-PanelKey));
@@ -654,7 +737,7 @@ public:
 				return None;
 			}
 			close();
-			return block.action==RangePage || block.action==VolumePage ? block.action : ApplyBlockEdit;
+			return block.action==RangePage || block.action==VolumePage || block.action==TransposePage ? block.action : ApplyBlockEdit;
 		}
 		if (instrumentPage) {
 			if (id!=Done && id!=Cancel) return None;

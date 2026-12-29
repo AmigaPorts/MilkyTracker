@@ -267,10 +267,11 @@ void MEDBlockMenu::build(TrackerUI &ui)
 	key(InsertDefault,222,78,"Ins. DF");
 	end();
 	row();
-	key(RemoveLast,8,96,"Remove last");
-	key(DeleteBlock,105,104,"Delete block");
-	key(RangePage,210,50,"Range");
-	key(VolumePage,261,39,"Vol");
+	key(RemoveLast,8,76,"Del.last");
+	key(DeleteBlock,85,76,"Del.blk");
+	key(RangePage,162,50,"Range");
+	key(VolumePage,213,35,"Vol");
+	key(TransposePage,249,51,"Trans");
 	end();
 }
 
@@ -305,7 +306,7 @@ const char *MEDBlockMenu::choose(Action key,const char *lines,const char *scale)
 		}
 		return nullptr;
 	}
-	if (key==RangePage || key==VolumePage) { action=key; return nullptr; }
+	if (key==RangePage || key==VolumePage || key==TransposePage) { action=key; return nullptr; }
 	if (!((key>=CutTrack && key<=PasteBlock) || (key>=SwapTrack && key<=ClearMarks) ||
 	      (key>=AppendBlock && key<=JoinBlock) || (key>=Width4 && key<=Width16) ||
 	      key==Expand || key==Shrink)) return "Unknown block command.";
@@ -411,14 +412,89 @@ void MEDInstrumentView::update(TrackerUIUpdates &ui,const MEDInstrumentView *old
 	}
 }
 
-void MEDTransposeView::update(TrackerUIUpdates &ui,const MEDTransposeView *old) const
+bool MEDTransposeDialog::editsPattern(Action action)
+{
+	return (action>=TransposeUp && action<=DeleteInstrumentNotes) ||
+	       action==ReplaceInstrument || action==SwapInstruments || action==ReplaceNote || action==SwapNotes;
+}
+
+void MEDTransposeDialog::build(TrackerUI &ui)
+{
+	using U=TrackerUI;
+	int y=19;
+	auto row=[&]() { ui.create({U::Panel,None,8,y,292,15,"",0}); };
+	auto end=[&]() { ui.endPanel(); y+=17; };
+	auto label=[&](const char *name,int w) { ui.create({U::Label,None,8,y,w,15,name,0}); };
+	auto key=[&](Action a,int x,int w,const char *name) {
+		ui.create({U::Button,a,x,y,w,15,name,0});
+	};
+	row();
+	key(AffectSong,8,49,"Song");
+	key(AffectBlock,58,51,"Block");
+	key(AffectTrack,110,51,"Track");
+	key(AffectTracks,162,80,"Sel.trks");
+	key(AffectRange,243,57,"Range");
+	end();
+	row();
+	label("Instrument",90);
+	key(AffectAll,98,91,"All");
+	key(AffectCurrent,190,110,"Current");
+	end();
+	row();
+	label("Shift",50);
+	key(TransposeDown,58,50,"-1");
+	key(TransposeUp,109,50,"+1");
+	key(OctaveDown,160,69,"-Oct");
+	key(OctaveUp,230,70,"+Oct");
+	end();
+	row();
+	label("Note",50);
+	key(SourceNote,58,44,"---");
+	key(ReplaceNote,103,84,"Replace");
+	key(SwapNotes,188,67,"Swap");
+	key(TargetNote,256,44,"---");
+	end();
+	row();
+	label("From",40);
+	key(PrevSourceInstrument,48,25,"-");
+	key(SourceInstrument,74,45,"000");
+	key(NextSourceInstrument,120,25,"+");
+	ui.create({U::Label,None,168,y,32,15,"To",0});
+	key(PrevTargetInstrument,200,25,"-");
+	key(TargetInstrument,226,45,"000");
+	key(NextTargetInstrument,272,28,"+");
+	end();
+	row();
+	key(ReplaceInstrument,8,100,"Replace ID");
+	key(SwapInstruments,109,76,"Swap ID");
+	key(DeleteInstrumentNotes,186,114,"Delete notes");
+	end();
+	row();
+	label("Playback",72);
+	key(PlayTransposeDown,80,24,"-");
+	static const U::Range shift={-MEDTransposeView::MaxShift,MEDTransposeView::MaxShift,0};
+	ui.create({U::Slider,SetPlayTranspose,105,y,135,15,"Semitones",0,&shift});
+	key(PlayTransposeUp,241,24,"+");
+	ui.create({U::Label,TransposeValue,268,y,32,15," 00",0});
+	end();
+	row();
+	label("Text",40);
+	ui.create({U::Entry,SetAnnotation,48,y,252,15,"",0});
+	end();
+	row();
+	label("Pick a note, then play a key.",292);
+	end();
+}
+
+void MEDTransposeView::update(TrackerUIUpdates &ui,const MEDTransposeView *old,Action released) const
 {
 	char text[16];
-	if (!old || scope!=old->scope)
+	// A momentary button releases even when it represents the current choice.
+	if (!old || scope!=old->scope || released==AffectSong+scope)
 		for (int i=0;i<5;++i) ui.select(AffectSong+i,scope==i);
 	for (int i=0;i<2;++i) {
 		const int id=i ? TargetNote : SourceNote;
-		if (!old || current!=old->current) ui.select(AffectAll+i,current==i);
+		if (!old || current!=old->current || released==AffectAll+current) ui.select(AffectAll+i,current==i);
 		if (!old || picking!=old->picking) ui.select(id,picking==i+1);
 		if (!old || std::strcmp(notes[i],old->notes[i])) ui.setButtonText(id,notes[i]);
 		if (!old || instrument[i]!=old->instrument[i]) {
@@ -432,7 +508,7 @@ void MEDTransposeView::update(TrackerUIUpdates &ui,const MEDTransposeView *old) 
 		ui.setLabel(TransposeValue,text);
 		ui.setValue(SetPlayTranspose,amount,MaxShift);
 	}
-	if (!old || std::strcmp(annotation,old->annotation)) ui.setLabel(SetAnnotation,annotation);
+	if (!old || released==SetAnnotation || std::strcmp(annotation,old->annotation)) ui.setLabel(SetAnnotation,annotation);
 }
 
 // v4 hunk 28+$21a. Only the eight arrow commands repeat.

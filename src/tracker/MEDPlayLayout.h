@@ -144,7 +144,14 @@ struct MEDTransposeView : TrackerActions::TransposeView {
 	enum { AnnotationLength=70, MaxShift=12 };
 	int amount;
 	char notes[2][4],annotation[AnnotationLength+1];
-	void update(TrackerUIUpdates &ui,const MEDTransposeView *previous=nullptr) const;
+	void update(TrackerUIUpdates &ui,const MEDTransposeView *previous=nullptr,
+	            TrackerActions::Action released=TrackerActions::None) const;
+};
+
+struct MEDTransposeDialog {
+	enum { Width=308, Height=204, RowCount=9, MaxItems=8 };
+	static void build(TrackerUI &ui);
+	static bool editsPattern(TrackerActions::Action action);
 };
 
 struct MEDVolumeView {

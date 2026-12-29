@@ -496,9 +496,19 @@ int main()
 			trans.update(page);
 			CHECK(key(commands.base+AffectTracks)->isPressed() && key(commands.base+AffectCurrent)->isPressed());
 			CHECK(key(commands.base+TargetNote)->isPressed() && !key(commands.base+SourceNote)->isPressed());
+			for (auto selected:{AffectTracks,AffectCurrent}) {
+				key(commands.base+selected)->setPressed(false);
+				trans.update(page,&trans,selected);
+				CHECK(key(commands.base+selected)->isPressed());
+			}
 			CHECK(!std::strcmp(key(commands.base+SourceNote)->getText(),"c-1"));
 			CHECK(!std::strcmp(key(commands.base+TargetInstrument)->getText(),"12"));
 			auto *field=static_cast<PPListBox *>(page.find(SetAnnotation));
+			CHECK(!std::strcmp(field->getItem(0),"demo"));
+			field->updateItem(0,"pending");
+			trans.update(page,&trans,PlayTransposeUp);
+			CHECK(!std::strcmp(field->getItem(0),"pending"));
+			trans.update(page,&trans,SetAnnotation);
 			CHECK(!std::strcmp(field->getItem(0),"demo"));
 			auto *slider=static_cast<PPSlider *>(page.find(SetPlayTranspose));
 			for (int step=-12;step<=12;++step) {

@@ -66,7 +66,7 @@ struct MEDPageState
 	static void auditionRow(ModuleEditor &doc,PlayerController &player,int tracks,const bool *muted);
 	static void cell(char *out,const mp_ubyte *slot,unsigned effects,bool classic,bool med,bool decimal);
 	TrackerActions::TransposeView trans={};
-	MEDTransposeView transposeView(const XModule &module) const;
+	MEDTransposeView transposeView(const XModule &module,bool classic=true) const;
 	bool pickTransposeNote(int note);
 	MEDPageState() { selectedTracks.set(); }
 	struct Result { const char *question,*notice; };

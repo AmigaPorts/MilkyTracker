@@ -269,7 +269,8 @@ struct DialogControls : TrackerUI {
 			    item.x+item.width>width || item.y+item.height>bottom) valid=false;
 			right=item.x+item.width;
 		}
-		if (item.kind!=List && item.kind!=Button && item.kind!=Entry && item.kind!=Staff) return;
+		if (item.kind!=List && item.kind!=Button && item.kind!=Entry && item.kind!=Staff &&
+		    !(item.kind==Slider && item.id==SetPlayTranspose)) return;
 		// In the compact BLOCK dialog a field and its Set button share a command.
 		const int id=item.kind==Entry && blockEntries ? int(MEDBlockMenu::entryAction(item.id)) : item.id;
 		if (id<=None || id>=ActionCount) { valid=false; return; }
@@ -311,6 +312,20 @@ static bool checkMEDLibraryDialog()
 	return true;
 }
 
+static bool checkMEDTransposeDialog()
+{
+	using namespace TrackerActions;
+	DialogControls<MEDTransposeDialog> classic,standard;
+	buildMEDPageLayout(classic,TransposePage);
+	MEDTransposeDialog::build(standard);
+	if (!classic.valid || !standard.valid || standard.rows!=MEDTransposeDialog::RowCount) return false;
+	for (int i=0;i<ActionCount;++i) {
+		const bool step=i>=PrevSourceInstrument && i<=NextTargetInstrument;
+		if (standard.seen[i]!=(classic.seen[i] || step)) return false;
+	}
+	return standard.seen[SetPlayTranspose] && standard.seen[SetAnnotation];
+}
+
 static bool checkMEDVolumeDialog()
 {
 	using namespace TrackerActions;
@@ -337,7 +352,7 @@ static bool checkMEDBlockMenu()
 	if (!classic.valid || !standard.valid || standard.rows!=MEDBlockMenu::RowCount ||
 	    !standard.seen[SetBlockRows] || !standard.seen[SetFactor] || !standard.seen[Mark16]) return false;
 	for (int i=0;i<ActionCount;++i) {
-		if ((classic.seen[i] || i==RangePage || i==VolumePage)!=standard.seen[i]) return false;
+		if ((classic.seen[i] || i==RangePage || i==VolumePage || i==TransposePage)!=standard.seen[i]) return false;
 		const bool accepted=!menu.choose(Action(i),"64","2");
 		if (accepted!=standard.seen[i]) return false;
 	}
@@ -487,6 +502,10 @@ int main()
 	}
 	if (!checkMEDRangeMenu()) {
 		std::fprintf(stderr,"Invalid RANGE controls, selection or echo values\n");
+		return 1;
+	}
+	if (!checkMEDTransposeDialog()) {
+		std::fprintf(stderr,"Invalid MED transpose dialog\n");
 		return 1;
 	}
 	if (!checkMEDVolumeDialog()) {

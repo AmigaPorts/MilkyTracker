@@ -23,7 +23,7 @@
 
 using namespace TrackerActions;
 
-MEDTransposeView MEDPageState::transposeView(const XModule &m) const
+MEDTransposeView MEDPageState::transposeView(const XModule &m,bool classic) const
 {
 	MEDTransposeView v={};
 	static_cast<TransposeView &>(v)=trans;
@@ -31,7 +31,7 @@ MEDTransposeView MEDPageState::transposeView(const XModule &m) const
 	std::snprintf(v.annotation,sizeof(v.annotation),"%.*s",int(MEDTransposeView::AnnotationLength),m.message?m.message:"");
 	for (int i=0;i<2;++i) {
 		int n=trans.note[i];
-		if (n>24 && (m.header.flags&XModule::MODULE_MEDTIMING)) n-=24;
+		if (classic && n>24 && (m.header.flags&XModule::MODULE_MEDTIMING)) n-=24;
 		if (n) PatternTools::getNoteName(v.notes[i],n);
 		else std::strcpy(v.notes[i],"---");
 	}
@@ -757,6 +757,14 @@ struct Command
 		if (action==SourceNote || action==TargetNote) {
 			int index=action==SourceNote ? 1 : 2;
 			state.trans.picking=state.trans.picking==index ? 0 : index;
+			return;
+		}
+		// In the modal standard editor the main instrument list is unavailable.
+		if (action>=PrevSourceInstrument && action<=NextTargetInstrument) {
+			int &id=state.trans.instrument[action>=PrevTargetInstrument];
+			const int step=action==PrevSourceInstrument || action==PrevTargetInstrument ? -1 : 1;
+			const int count=doc.getNumInstruments();
+			if (count) id=std::max(1,std::min(count,(id?id:current)+step));
 			return;
 		}
 		if (action==SourceInstrument || action==TargetInstrument) {

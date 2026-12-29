@@ -655,6 +655,10 @@ class Session : private MEDPageState
 			openScore(doc,prefs,*this,entry);
 			return;
 		}
+		if (!isClassic() && action==TransposePage) {
+			openTranspose(doc,prefs,*this);
+			return;
+		}
 		if (!isClassic() && action==VolumePage) {
 			openVolume(doc,prefs,*this,*player);
 			return;
@@ -1346,8 +1350,7 @@ public:
 			if (action==Quit && !editor->hasChanged()) break;
 			// ASL, disk I/O, confirmations and the length estimator can block
 			// this thread. Stop both clocks before leaving the audio loop.
-			const bool transform=(action>=TransposeUp && action<=DeleteInstrumentNotes) ||
-				action==ReplaceInstrument || action==SwapInstruments || action==ReplaceNote || action==SwapNotes;
+			const bool transform=MEDTransposeDialog::editsPattern(action);
 			bool bankEdit=action>=WaveLength && action<=WaveReset;
 #ifdef MILKY_MUI_OCTAMED
 			bankEdit|=pcm.changesAudio(action);

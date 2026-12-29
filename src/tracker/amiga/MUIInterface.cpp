@@ -13,6 +13,7 @@
 #include "ModuleEditor.h"
 #include "MEDInstrumentFields.h"
 #include "MEDVolumeEditor.h"
+#include "MEDPageState.h"
 #include "MEDScoreEditor.h"
 #include "MEDSongList.h"
 #include "SampleEditor.h"
@@ -459,7 +460,7 @@ int gridRows() { return GridRows; }
 #endif
 
 #include "MUISections.inc"
-static Object *requestWindow() { return (sections.libraryActive() || sections.scoreActive()) ? sections.nativeWindow() : window; }
+static Object *requestWindow() { return (sections.libraryActive() || sections.scoreActive() || sections.transposeActive()) ? sections.nativeWindow() : window; }
 static NativeLibrary &activeLibrary()
 {
 #ifdef MILKY_MUI_OCTAMED
@@ -474,6 +475,12 @@ void openScore(ModuleEditor &module,Preferences &prefs,MEDPageState &state,bool 
 	if (sections.active()) return;
 	sections.score.reset(new StandardScore(state,module,entry));
 	sections.open(TrackerSection::Score,module,prefs,nullptr);
+}
+void openTranspose(ModuleEditor &module,Preferences &prefs,MEDPageState &state)
+{
+	if (sections.active()) return;
+	sections.transpose.reset(new StandardTranspose(state,module));
+	sections.open(TrackerSection::MEDTranspose,module,prefs,nullptr);
 }
 void openVolume(ModuleEditor &module,Preferences &prefs,MEDPageState &state,PlayerController &player)
 {
@@ -528,6 +535,7 @@ const char *instrumentName()
 
 const char *annotationText()
 {
+	if (sections.transposeActive()) return sections.transpose->annotation();
 #ifdef MILKY_MUI_OCTAMED
 	if (classic) return transposePanel.annotation();
 #endif
@@ -559,7 +567,15 @@ bool acceptsNotes()
 static bool handleKey(const IntuiMessage *event)
 {
 	static MEDKeys::PTKeyboard pt;
-	if ((sections.libraryActive() || sections.scoreActive()) && event && event->Class==IDCMP_RAWKEY) {
+	if ((sections.libraryActive() || sections.scoreActive() || sections.transposeActive()) &&
+	    event && event->Class==IDCMP_RAWKEY) {
+		if (sections.transposeActive() && sections.transpose->picking()) {
+			int note=MEDKeys::noteOffset(event->Code);
+			if (note>=0 || event->Code==0x45) {
+				DoMethod(application,MUIM_Application_ReturnID,note>=0 ? NoteKey+note : MedCommand+CancelNotePick);
+				return true;
+			}
+		}
 		if (event->Code==0x45) {
 			sections.closePanel();
 			return true;
@@ -842,6 +858,8 @@ bool showPeaks()
 
 bool needsUpdate(unsigned now,bool playing,bool edited)
 {
+	// Modal sections own the active window while the main editor sleeps.
+	if (edited && sections.transposeActive()) sections.transpose->update();
 	struct Window *w=nativeWindow();
 	if (!w || !(w->Flags&WFLG_WINDOWACTIVE)) { redraw=true; return false; }
 	// Draw the last frame on stop even if it falls inside the throttle

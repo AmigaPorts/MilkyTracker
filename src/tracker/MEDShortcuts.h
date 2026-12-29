@@ -189,7 +189,7 @@ inline Action lookup(unsigned code,unsigned qualifier,bool classic)
 			static const Action panels[]={FilePage,PlayPage,InstrumentPage,BlockPage,EditPage,MiscPage,
 				VolumePage,MidiSettings,TransposePage,RangePage};
 			static const Action standard[]={Open,None,Instruments,BlockPage,None,Settings,
-				VolumePage,MidiSettings,Transpose,RangePage};
+				VolumePage,MidiSettings,TransposePage,RangePage};
 			return (classic?panels:standard)[code-0x50];
 		}
 	}

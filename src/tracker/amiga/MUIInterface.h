@@ -107,6 +107,7 @@ namespace MUIInterface
 	};
 	const PatternEdit &patternEdit();
 	void openScore(ModuleEditor &module,Preferences &prefs,MEDPageState &state,bool entry);
+	void openTranspose(ModuleEditor &module,Preferences &prefs,MEDPageState &state);
 	void openVolume(ModuleEditor &module,Preferences &prefs,MEDPageState &state,PlayerController &player);
 	void openBlockMenu(ModuleEditor &module,Preferences &prefs,const MEDBlockMenu &menu);
 	const MEDBlockMenu &blockSelection();

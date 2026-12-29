@@ -5,6 +5,10 @@
 #include "MEDPlayLayout.h"
 #include "ModuleEditor.h"
 #include "RecorderLogic.h"
+#include "PlayerLogic.h"
+#include "PlayerController.h"
+#include "PatternEditorControl.h"
+#include "Slider.h"
 #include "DialogBase.h"
 #include "MessageBoxContainer.h"
 #include "Screen.h"
@@ -28,6 +32,9 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	std::unique_ptr<PPDialogBase> confirmation;
 	std::unique_ptr<BlockDialog> child;
 	std::unique_ptr<MEDVolumeEditor> volume;
+	bool transpose;
+	MEDTransposeView previous={};
+	Action pending=None;
 
 	void create(const Item &item) override
 	{
@@ -42,11 +49,19 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 			auto *field=new PPListBox(id,parentScreen,this,p,size,true,true,false);
 			field->showSelection(false);
 			field->setSingleButtonClickEdit(true);
-			field->setMaxEditSize(volume ? 2 : menu.fieldDigits(item.id));
+			field->setMaxEditSize(transpose ? MEDTransposeView::AnnotationLength : volume ? 2 : menu.fieldDigits(item.id));
 			field->addItem(item.text);
 			if (!first) first=field;
 			else second=field;
 			box->addControl(field);
+		} else if (item.kind==Slider) {
+			auto *slider=new PPSlider(id,parentScreen,this,PPPoint(p.x,p.y+(item.height-SLIDERBUTTONHEIGHT)/2),item.width,true);
+			const auto &range=*item.range;
+			slider->setMinValue(range.min);
+			slider->setMaxValue(range.max);
+			slider->setBarSize(65536/(range.max-range.min+1));
+			slider->setCurrentValue(range.initial);
+			box->addControl(slider);
 		} else if (item.kind==Button) {
 			auto *button=new PPButton(id,parentScreen,this,p,size);
 			button->setText(item.text);
@@ -56,17 +71,66 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	}
 	void endPanel() override {}
 	PPControl *find(int id) const { return getMessageBoxContainer()->getControlByID(MESSAGEBOX_CONTROL_USER1+id); }
-	void setLabel(int id,const char *label) override { static_cast<PPStaticText *>(find(id))->setText(label); }
+	void setLabel(int id,const char *label) override
+	{
+		if (id==SetAnnotation) {
+			if (!first->isEditing()) first->updateItem(0,label);
+		} else static_cast<PPStaticText *>(find(id))->setText(label);
+	}
 	void setButtonText(int id,const char *label) override { static_cast<PPButton *>(find(id))->setText(label); }
 	void select(int id,bool on) override { static_cast<PPButton *>(find(id))->setPressed(on); }
 	void setEnabled(int id,bool on) override { find(id)->enable(on); }
 	void setValue(int id,int level,int) override
 	{
+		if (id==SetPlayTranspose) {
+			static_cast<PPSlider *>(find(id))->setCurrentValue(level);
+			return;
+		}
 		char text[12];
 		std::snprintf(text,sizeof(text),"%d",level);
 		static_cast<PPListBox *>(find(id))->updateItem(0,text);
 	}
 
+	void updateTranspose(bool initial=false,Action released=None)
+	{
+		const auto view=tracker.medState().transposeView(*doc.getModule(),false);
+		view.update(*this,initial ? nullptr : &previous,released);
+		previous=view;
+		if (!initial) parentScreen->paintControl(getMessageBoxContainer());
+	}
+	void transform(Action action,bool approved=false)
+	{
+		if (tracker.moduleEditor!=&doc || (pending!=None && !approved)) return;
+		const bool edit=MEDTransposeDialog::editsPattern(action);
+		if (edit && tracker.playerController->isPlaying()) tracker.playerLogic->stopSong();
+		const int value=action==SetPlayTranspose ? static_cast<PPSlider *>(find(action))->getCurrentValue() : 0;
+		const char *text=action==SetAnnotation ? static_cast<const char *>(first->getItem(0)) : nullptr;
+		auto reply=tracker.medState().execute(doc,*tracker.playerController,action,value,false,text,approved);
+		if (reply.question) {
+			pending=action;
+			show(false);
+			confirmation.reset(new PPDialogBase(parentScreen,this,PP_DEFAULT_ID,reply.question,MessageBox_OKCANCEL));
+			confirmation->show();
+			return;
+		}
+		status->setText(reply.notice ? reply.notice : "");
+		if (edit && !reply.notice) {
+			tracker.refreshMEDEdit(action);
+			parentScreen->paint();
+		} else tracker.updateWindowTitle();
+		updateTranspose(false,action);
+	}
+	pp_int32 resumeTranspose(bool approved)
+	{
+		confirmation->show(false);
+		show();
+		if (approved) transform(pending,true);
+		else updateTranspose(true);
+		pending=None;
+		parentScreen->paintControl(getMessageBoxContainer());
+		return 1;
+	}
+	pp_int32 ActionCancel(PPObject *) override { return transpose ? resumeTranspose(false) : 0; }
 	void apply(bool approved)
 	{
 		if (tracker.moduleEditor!=&doc) return;
@@ -90,13 +154,15 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	}
 	pp_int32 ActionOkay(PPObject *) override
 	{
+		if (transpose) return resumeTranspose(true);
 		apply(true);
 		return 0;
 	}
 	void choose(Action key)
 	{
 		if (tracker.moduleEditor!=&doc) return;
-		if (volume) {
+		if (transpose) transform(key);
+		else if (volume) {
 			const char *text=nullptr;
 			if (key==SetTrackVolume || key==SetMasterVolume)
 				text=static_cast<PPListBox *>(find(key))->getItem(0);
@@ -106,7 +172,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 		} else if (const char *error=menu.choose(key,first->getItem(0),second->getItem(0))) {
 			status->setText(error);
 			parentScreen->paintControl(getMessageBoxContainer());
-		} else if (menu.action==RangePage || menu.action==VolumePage) {
+		} else if (menu.action==RangePage || menu.action==VolumePage || menu.action==TransposePage) {
 			show(false);
 			child.reset(new BlockDialog(tracker,menu.action));
 			child->show();
@@ -119,25 +185,33 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	}
 	pp_int32 handleEvent(PPObject *sender,PPEvent *event) override
 	{
-		if (event->getID()==eCommand || (volume && (event->getID()==eValueChanged || event->getID()==eCommandRepeat))) {
+		if (event->getID()==eCommand || ((volume || transpose) && (event->getID()==eValueChanged || event->getID()==eCommandRepeat))) {
 			const int id=static_cast<PPControl *>(sender)->getID();
 			if (id>=MESSAGEBOX_CONTROL_USER1 && id<MESSAGEBOX_CONTROL_USER1+ActionCount) {
 				const auto action=Action(id-MESSAGEBOX_CONTROL_USER1);
-				if (event->getID()!=eCommandRepeat || MEDVolumeView::arrow(action)>=0) choose(action);
+				if (event->getID()!=eCommandRepeat || MEDVolumeView::arrow(action)>=0 ||
+				    action==PlayTransposeDown || action==PlayTransposeUp) choose(action);
 				return 0;
 			}
 		}
 		if (event->getID()==eKeyDown || event->getID()==eKeyChar || event->getID()==eKeyUp) {
 			auto *field=getMessageBoxContainer()->getFocusedControl();
 			const int key=event->getID()==eKeyDown ? *static_cast<const pp_uint16 *>(event->getDataPtr()) : 0;
-			if (key==VK_ESCAPE) show(false);
+			if (transpose && tracker.medState().trans.picking) {
+				if (key==VK_ESCAPE) transform(CancelNotePick);
+				else if (event->getID()==eKeyDown) {
+					const auto *keys=static_cast<const pp_uint16 *>(event->getDataPtr());
+					if (tracker.medState().pickTransposeNote(tracker.getPatternEditorControl()->ScanCodeToNote(keys[1])))
+						updateTranspose();
+				}
+			} else if (key==VK_ESCAPE) show(false);
 			else if (key==VK_TAB) {
-				auto *next=field==first ? second : first;
+				auto *next=field==first && second ? second : first;
 				getMessageBoxContainer()->setFocus(next);
 				next->placeCursorAtStart();
 				parentScreen->paintControl(next);
-			} else if (field==first || field==second) {
-				if (!volume && key==VK_RETURN) choose(MEDBlockMenu::entryAction(field->getID()-MESSAGEBOX_CONTROL_USER1));
+			} else if (field && (field==first || field==second)) {
+				if (!volume && !transpose && key==VK_RETURN) choose(MEDBlockMenu::entryAction(field->getID()-MESSAGEBOX_CONTROL_USER1));
 				else field->dispatchEvent(event);
 			}
 			event->cancel();
@@ -146,7 +220,12 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 		return PPDialogBase::handleEvent(sender,event);
 	}
 public:
-	BlockDialog(Tracker &t,Action page):tracker(t),doc(*t.moduleEditor)
+	void show(bool on=true) override
+	{
+		if (!on && transpose && pending==None) tracker.medState().trans.picking=0;
+		PPDialogBase::show(on);
+	}
+	BlockDialog(Tracker &t,Action page):tracker(t),doc(*t.moduleEditor),transpose(page==TransposePage)
 	{
 		if (page==VolumePage) {
 			volume.reset(new MEDVolumeEditor(t.medState(),doc,*t.playerController));
@@ -155,9 +234,15 @@ public:
 			volume->update(*this);
 			return;
 		}
-		menu=t.medState().blockMenu(doc,page==RangePage,t.mapChord);
-		initDialog(t.screen,nullptr,MESSAGEBOX_MEDBLOCK,menu.rangeMode?"Range":"Block",menu.Width,menu.Height,19,"Close");
-		menu.build(*this);
+		if (transpose) {
+			initDialog(t.screen,nullptr,MESSAGEBOX_MEDBLOCK,"Transpose",MEDTransposeDialog::Width,MEDTransposeDialog::Height,19,"Close");
+			MEDTransposeDialog::build(*this);
+			updateTranspose(true);
+		} else {
+			menu=t.medState().blockMenu(doc,page==RangePage,t.mapChord);
+			initDialog(t.screen,nullptr,MESSAGEBOX_MEDBLOCK,menu.rangeMode?"Range":"Block",menu.Width,menu.Height,19,"Close");
+			menu.build(*this);
+		}
 		auto *box=getMessageBoxContainer();
 		const auto origin=box->getLocation();
 		status=new PPStaticText(0,parentScreen,this,PPPoint(origin.x+8,origin.y+174),"",true);

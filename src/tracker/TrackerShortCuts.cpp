@@ -978,9 +978,8 @@ bool Tracker::processMessageBoxShortcuts(PPEvent* event)
 			return true;
 	}
 
-	// iterate over controls in dialog and see whether we can find
-	// yes/no/cancel buttons
-	// if that's the case we simulate mouse button press
+	// A confirmation can reopen its parent dialog synchronously. Consume
+	// the shortcut so Escape or Return cannot act on the new dialog too.
 	if (event->getID() == eKeyDown)
 	{
 		pp_uint16 keyCode = *((pp_uint16*)event->getDataPtr());
@@ -993,6 +992,7 @@ bool Tracker::processMessageBoxShortcuts(PPEvent* event)
 				case PP_MESSAGEBOX_BUTTON_YES:
 					if (keyCode == VK_RETURN)
 					{
+						event->cancel();
 						simulateMouseClickEvent(ctrl);
 						return true;
 					}
@@ -1002,6 +1002,7 @@ bool Tracker::processMessageBoxShortcuts(PPEvent* event)
 				case PP_MESSAGEBOX_BUTTON_NO:
 					if (keyCode == VK_ESCAPE)
 					{
+						event->cancel();
 						simulateMouseClickEvent(ctrl);
 						return true;
 					}
