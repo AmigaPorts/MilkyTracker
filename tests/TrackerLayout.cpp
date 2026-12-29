@@ -533,7 +533,22 @@ static bool checkMEDFileDialog()
 			}
 		}
 	}
-	return files.handle(MessageEditor,options)==MessageEditor;
+	return files.handle(MessageEditor,options)==MessageEditor && layout.seen[SampleTools] &&
+	       files.handle(SampleTools,options)==SampleTools;
+}
+
+static bool checkMEDSampleDialog()
+{
+	using namespace TrackerActions;
+	DialogControls<MEDSampleDialog> layout;
+	MEDSampleDialog::build(layout);
+	if (!layout.valid || layout.rows!=MEDSampleDialog::RowCount) return false;
+	for (int i=0;i<ActionCount;++i)
+		if (layout.seen[i]!=MEDSampleDialog::includes(i)) return false;
+	for (auto key:{PCMStart,PCMEnd,PCMRangeAll,PCMPlayRange,PCMUndo,PCMRedo,PCMFilter,PCMVolume,PCMNoise,
+	               PCMChangeRate,PCMOctaveUp,PCMOctaveDown,PCMLoop,PCMLoopRange,PCMFromLoop})
+		if (!layout.seen[key]) return false;
+	return true;
 }
 
 static bool checkMEDPlayDialog()
@@ -794,6 +809,10 @@ int main()
 	}
 	if (!checkMEDFileDialog()) {
 		std::fprintf(stderr,"Invalid standard FILES controls\n");
+		return 1;
+	}
+	if (!checkMEDSampleDialog()) {
+		std::fprintf(stderr,"Invalid standard sample tools\n");
 		return 1;
 	}
 	if (!checkMEDPlayDialog()) {

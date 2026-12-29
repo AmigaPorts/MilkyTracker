@@ -33,7 +33,8 @@ struct MEDSampleView {
 		if (span==Width) return pos-offset;
 		return int((static_cast<long long>(pos-offset)*Width+span-1)/span);
 	}
-	void update(TrackerUIUpdates &ui) const;
+	const char *rangeError(TrackerActions::Action action) const;
+	void update(TrackerUIUpdates &ui,bool tools=false) const;
 	template<class Paint> void plot(Paint &p) const
 	{
 		if (mode>=MEDRecorder::Monitor) { p.signal(y,true); return; }
@@ -137,10 +138,29 @@ public:
 	Action poll(unsigned now) { return recorder.poll(now); }
 	bool pickingNote() const { return picking!=0; }
 	void pickNote(int note);
-	bool changesAudio(Action a) const;
+	static bool editsSample(Action a);
+	bool changesAudio(Action a) const { return (a==TrackerActions::PCMGraph && freehand) || editsSample(a); }
 	static bool number(const char *text,int &value);
-	void refresh(ModuleEditor &doc,MEDSampleView &v);
-	const char *command(ModuleEditor &doc,PlayerController &player,MEDWave &work,Action a,int value,
+	void refresh(ModuleEditor &doc,MEDSampleView &v,bool waveform=true);
+	const char *command(ModuleEditor &doc,PlayerController &player,MEDWave *work,Action a,int value,
 	                    const MEDSampleStroke *stroke=nullptr);
+};
+
+// All numeric fields are read together. A click on a command can arrive
+// without a Return key in the last edited string gadget.
+class MEDSampleToolEditor {
+	using Action=TrackerActions::Action;
+	MEDSampleEditor editor;
+	MEDSampleView view={};
+	ModuleEditor &doc;
+	PlayerController &player;
+public:
+	struct Fields {
+		const char *text[TrackerActions::PCMPhase-TrackerActions::PCMStart+1]={};
+		const char *&operator[](int id) { return text[id-TrackerActions::PCMStart]; }
+	};
+	MEDSampleToolEditor(ModuleEditor &doc,PlayerController &player):doc(doc),player(player) {}
+	void update(TrackerUIUpdates &ui,const char *error=nullptr);
+	void handle(TrackerUIUpdates &ui,Action key,Fields &fields);
 };
 #endif

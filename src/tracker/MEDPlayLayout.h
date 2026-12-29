@@ -34,6 +34,27 @@ struct MEDFileDialog : MEDFileView {
 	Action handle(Action key,TrackerActions::ClassicOptions &options);
 };
 
+// Standard sample tools share the SMPED command IDs and inclusive range.
+struct MEDSampleDialog {
+	enum { Width=308, Height=238, RowCount=11, MaxItems=7 };
+	static void build(TrackerUI &ui);
+	static bool entry(int id) { return id>=TrackerActions::PCMStart && id<=TrackerActions::PCMPhase; }
+	static int digits(int id)
+	{
+		using namespace TrackerActions;
+		if (id==PCMStart || id==PCMEnd) return 7;
+		if (id==PCMDelay) return 5;
+		if (id==PCMPitch || id==PCMDestination || id==PCMEchoCount || id==PCMDecay) return 3;
+		return 4;
+	}
+	static bool includes(int id)
+	{
+		using namespace TrackerActions;
+		return entry(id) || id==PCMPlayRange || id==PCMRangeAll || id==PCMUndo || id==PCMRedo ||
+		       id==PCMDiscard || (id>=PCMChangeRate && id<=PCMFromLoop);
+	}
+};
+
 // MISC snapshots the eight RGB4 words on entry, independently of
 // the display's available pens or the desktop's 24-bit user theme.
 class ModuleEditor;

@@ -119,7 +119,7 @@ namespace TrackerActions
 		StatusPanel, PositionFrame, BlockFrame, InstrumentFrame, NameFrame, SongFrame,
 		OrderCountValue, BlockCountValue, InstrumentNameValue, SongNumberValue, ToolbarPanel, ChordPanel, MessageTools, MapTools,
 		BlockRowsValue, BlockFactorValue, ApplyBlockEdit, SetRangeOptions,
-		ScoreBack, ScoreForward, ScoreEdit, ScorePosition, ScoreStatus, PaletteStatus, ActionCount
+		ScoreBack, ScoreForward, ScoreEdit, ScorePosition, ScoreStatus, PaletteStatus, SampleTools, ActionCount
 	};
 
 	// Standard pattern panel, including the small editor's Song page.

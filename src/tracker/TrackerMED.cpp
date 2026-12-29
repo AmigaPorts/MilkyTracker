@@ -756,7 +756,7 @@ public:
 	{
 		if (pcm.changesAudio(a) || a==PCMMonitor || a==PCMRecord)
 			tracker.ensureSongStopped(true,false);
-		if (const char *error=pcm.command(*tracker.moduleEditor,*tracker.playerController,live.waves[1],a,input,
+		if (const char *error=pcm.command(*tracker.moduleEditor,*tracker.playerController,&live.waves[1],a,input,
 		                                  a==PCMGraph ? &samples->stroke : nullptr))
 			tracker.showMessageBox(MESSAGEBOX_UNIVERSAL,error,Tracker::MessageBox_OK);
 		update(true);

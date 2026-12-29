@@ -745,6 +745,28 @@ the current instrument. Choose WAV or IFF before **Save sample**. The two
 format choices are independent and last until you quit. **Message** opens
 the MIDI message editor in builds with synth support.
 
+Choose **Pattern → Files → SMPED** to process the selected sample in
+the standard layout. At 320×240 use **Song → Patn. → Files → SMPED**.
+The dialog uses the same range and effect commands as the OctaMED sample
+page. **Start** and **End** count from zero and include both endpoints.
+For example, Start 4 and End 19 select 16 samples. **All** selects the
+whole sample. Press Return to apply numeric fields or click a command
+directly. The dialog checks the values before editing audio.
+
+* **Play range** auditions the selection at the current **Pitch** period.
+  **Change rate** converts the whole sample using **Dest** divided by
+  **Pitch**. Both periods accept 113–999.
+* **Set loop** uses the selection. **Get loop** restores the loop as a
+  selection. Pick **Start** or **End** beside **Loop**, then move that
+  point by two samples with **<** or **>**, or find a zero crossing with
+  **<0** or **0>**.
+* **Apply gain** uses the two percentages for a fade or a constant gain.
+  **Filt** and **Boost** use depth and phase. **Echo** uses delay in
+  samples, **Dec** for the gain decrement and **N** for the repeat count.
+
+Use the OctaMED sample page for the waveform, freehand editing, capture,
+buffer sizing and copying a range into the synth work wave.
+
 The standard layout opens the usual file picker for each operation. The
 OctaMED layout keeps the browser on the FILES page. Ctrl-O and the regular
 Save buttons keep their existing behaviour.

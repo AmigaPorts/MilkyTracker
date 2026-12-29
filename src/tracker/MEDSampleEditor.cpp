@@ -1,5 +1,6 @@
 #include "MEDSampleEditor.h"
 #include "MEDSampleTools.h"
+#include "MEDPlayLayout.h"
 #include "ModuleEditor.h"
 #include "SampleEditor.h"
 #include "PlayerController.h"
@@ -45,7 +46,7 @@ void selectRange(SampleEditor &editor,int first,int last)
 }
 }
 
-void MEDSampleEditor::refresh(ModuleEditor &doc,MEDSampleView &v)
+void MEDSampleEditor::refresh(ModuleEditor &doc,MEDSampleView &v,bool waveform)
 {
 	auto &e=*doc.getSampleEditor();
 	auto *s=e.getSample();
@@ -91,6 +92,7 @@ void MEDSampleEditor::refresh(ModuleEditor &doc,MEDSampleView &v)
 	v.undo=!v.synth && e.canUndo();
 	v.redo=!v.synth && e.canRedo();
 	v.clipboard=!e.clipBoardIsEmpty();
+	if (!waveform) return;
 	if (recorder.live()) {
 		std::copy_n(recorder.levels(),v.Width,v.y);
 		return;
@@ -129,14 +131,14 @@ void MEDSampleEditor::pickNote(int note)
 	picking=0;
 }
 
-bool MEDSampleEditor::changesAudio(Action a) const
+bool MEDSampleEditor::editsSample(Action a)
 {
-	return (a==PCMGraph && freehand) || a==PCMUndo || a==PCMRedo ||
+	return a==PCMUndo || a==PCMRedo ||
 	       a==PCMLength || a==PCMBlank || a==PCMRetain || a==PCMFinish ||
 	       (a>=PCMChangeRate && a<=PCMLoopRange && a!=PCMCopy && a!=PCMLoopStart && a!=PCMLoopEnd);
 }
 
-const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,MEDWave &work,Action a,int value,
+const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,MEDWave *work,Action a,int value,
                                      const MEDSampleStroke *stroke)
 {
 	auto &e=*doc.getSampleEditor();
@@ -301,7 +303,8 @@ const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,
 		break;
 	case PCMCopy: e.copy(); break;
 	case PCMToSynth:
-		MEDSampleTools::toSynth(*base,first,last+1,work);
+		if (!work) return "Open the synth editor first.";
+		MEDSampleTools::toSynth(*base,first,last+1,*work);
 		notice="Copied to synth editor.";
 		break;
 	case PCMCut: case PCMDelete: case PCMPaste:
@@ -386,4 +389,56 @@ const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,
 	default: break;
 	}
 	return nullptr;
+}
+
+void MEDSampleToolEditor::update(TrackerUIUpdates &ui,const char *error)
+{
+	editor.refresh(doc,view,false);
+	view.update(ui,true);
+	if (error) ui.setLabel(PCMLength,error);
+}
+
+void MEDSampleToolEditor::handle(TrackerUIUpdates &ui,Action key,Fields &fields)
+{
+	if (!MEDSampleDialog::includes(key)) return;
+	if (view.length) {
+		// Validate the full set before changing the inclusive range or audio.
+		const int previous[]={view.start,view.end,view.gain,view.gainEnd,view.delay,view.decay,
+		                      view.echoCount,view.pitch,view.destination,view.noiseLevel,view.depth,view.phase};
+		static_assert(sizeof(previous)/sizeof(*previous)==PCMPhase-PCMStart+1,"Missing SMPED field");
+		int values[PCMPhase-PCMStart+1];
+		for (int id=PCMStart;id<=PCMPhase;++id) {
+			int &n=values[id-PCMStart];
+			if (!editor.number(fields[id],n)) return update(ui,"Enter a numeric value");
+			switch (id) {
+			case PCMStart: case PCMEnd:
+				if (n>=view.length) return update(ui,"Range outside sample");
+				break;
+			case PCMPitch: case PCMDestination:
+				if (n<113 || n>999) return update(ui,"Period must be 113..999");
+				break;
+			case PCMGain: case PCMGainEnd:
+				if (n<1 || n>1000) return update(ui,"Gain must be 1..1000");
+				break;
+			case PCMDecay:
+				if (n>256) return update(ui,"Decay must be 0..256");
+				break;
+			case PCMNoiseLevel: break;
+			default:
+				if (!n) return update(ui,"Value must be positive");
+			}
+		}
+		if (values[PCMEnd-PCMStart]<values[0] && !MEDSampleDialog::entry(key))
+			return update(ui,"End must follow start");
+		for (int id=PCMStart;id<=PCMPhase;++id) {
+			const int n=values[id-PCMStart];
+			if (n!=previous[id-PCMStart]) editor.command(doc,player,nullptr,Action(id),n);
+		}
+	}
+	// A string may still have focus when the user clicks an effect. Test
+	// the new selection and parameters, not the last painted button state.
+	editor.refresh(doc,view,false);
+	if (const char *error=view.rangeError(key)) return update(ui,error);
+	const char *error=MEDSampleDialog::entry(key) ? nullptr : editor.command(doc,player,nullptr,key,0);
+	update(ui,error);
 }

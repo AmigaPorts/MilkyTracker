@@ -13,6 +13,7 @@
 #include "ModuleEditor.h"
 #include "MEDInstrumentFields.h"
 #include "MEDVolumeEditor.h"
+#include "MEDSampleEditor.h"
 #include "MEDPlayCommands.h"
 #include "MEDPageState.h"
 #include "MEDScoreEditor.h"
@@ -488,6 +489,16 @@ void openEdit(ModuleEditor &module,Preferences &prefs,const EditView &view)
 	sections.open(TrackerSection::MEDEdit,module,prefs,nullptr);
 }
 bool editActive() { return sections.active() && sections.keyEditor!=nullptr; }
+void openSampleTools(ModuleEditor &module,Preferences &prefs,PlayerController &player)
+{
+	if (sections.active()) return;
+	sections.sampleTools.reset(new StandardSampleTools(module,player));
+	sections.open(TrackerSection::MEDSample,module,prefs,nullptr);
+}
+void applySampleTools(Action action)
+{
+	if (sections.sampleTools) sections.sampleTools->handle(action);
+}
 void openFiles(ModuleEditor &module,Preferences &prefs,MEDFileDialog &files,ClassicOptions &options)
 {
 	if (sections.active()) return;

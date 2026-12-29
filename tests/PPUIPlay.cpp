@@ -824,6 +824,43 @@ int main()
 	wave.phase=1;
 	wave.noiseLevel=20;
 	wave.loopEnd=640;
+	{
+		// Native string gadgets and PPUI fields can submit a new range with
+		// the command. Do not disable the button based on stale fields.
+		struct SampleControls : TrackerUIUpdates {
+			bool enabled[ActionCount]={},seen[ActionCount]={},valid=true;
+			void setLabel(int id,const char *) override {
+				if (id!=PCMLength && !MEDSampleDialog::entry(id)) valid=false;
+			}
+			void select(int id,bool) override { if (!MEDSampleDialog::includes(id)) valid=false; }
+			void setEnabled(int id,bool on) override { seen[id]=true; enabled[id]=on; }
+			void setValue(int,int,int) override {}
+		} ui;
+		MEDSampleView v=wave;
+		v.end=0;
+		v.destination=v.pitch;
+		v.delay=20;
+		v.update(ui,true);
+		CHECK(ui.valid && ui.enabled[PCMChangeRate] && ui.enabled[PCMEcho]);
+		for (int i=0;i<ActionCount;++i) CHECK(ui.seen[i]==MEDSampleDialog::includes(i));
+		CHECK(v.rangeError(PCMChangeRate) && v.rangeError(PCMEcho) && v.rangeError(PCMNoise));
+		v.destination=856;
+		v.end=20;
+		CHECK(!v.rangeError(PCMChangeRate) && v.rangeError(PCMEcho));
+		v.end=21;
+		CHECK(!v.rangeError(PCMEcho) && !v.rangeError(PCMNoise));
+		v.phase=11;
+		CHECK(v.rangeError(PCMFilter) && v.rangeError(PCMBoost));
+		v.end=22;
+		CHECK(!v.rangeError(PCMFilter) && !v.rangeError(PCMBoost));
+		v.end=637;
+		CHECK(!v.rangeError(PCMDelete));
+		v.end=638;
+		CHECK(v.rangeError(PCMDelete) && v.rangeError(PCMCut));
+		v.length=0;
+		v.update(ui,true);
+		CHECK(!ui.enabled[PCMChangeRate] && !ui.enabled[PCMEcho] && !ui.enabled[PCMVolume]);
+	}
 	samples.update(wave);
 	CHECK(!strcmp(key(commands.base+PCMPickPitch)->getText(),"c-2"));
 	CHECK(!strcmp(key(commands.base+PCMPickDestination)->getText(),"c-1"));

@@ -3,6 +3,7 @@
 #include "MEDPageState.h"
 #include "MEDVolumeEditor.h"
 #include "MEDPlayCommands.h"
+#include "MEDSampleEditor.h"
 #include "MEDPlayLayout.h"
 #include "GlobalColorConfig.h"
 #include "ModuleEditor.h"
@@ -36,6 +37,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	std::unique_ptr<PPDialogBase> child;
 	std::unique_ptr<MEDVolumeEditor> volume;
 	std::unique_ptr<MEDPlayEditor> play;
+	std::unique_ptr<MEDSampleToolEditor> sample;
 	struct Misc : MEDMiscDialog { PPColor swatches[8]; };
 	std::unique_ptr<Misc> misc;
 	bool transpose,editing,files;
@@ -56,7 +58,9 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 			auto *field=new PPListBox(id,parentScreen,this,p,size,true,true,false);
 			field->showSelection(false);
 			field->setSingleButtonClickEdit(true);
-			field->setMaxEditSize(transpose ? MEDTransposeView::AnnotationLength : (volume || editing) ? 2 : menu.fieldDigits(item.id));
+			field->setMaxEditSize(sample ? MEDSampleDialog::digits(item.id) :
+			                      transpose ? MEDTransposeView::AnnotationLength :
+			                      (volume || editing) ? 2 : menu.fieldDigits(item.id));
 			field->addItem(item.text);
 			if (!first) first=field;
 			else second=field;
@@ -80,7 +84,9 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	PPControl *find(int id) const { return getMessageBoxContainer()->getControlByID(MESSAGEBOX_CONTROL_USER1+id); }
 	void setLabel(int id,const char *label) override
 	{
-		if (id==SetAnnotation) {
+		if (sample && MEDSampleDialog::entry(id)) {
+			static_cast<PPListBox *>(find(id))->updateItem(0,label);
+		} else if (id==SetAnnotation) {
 			if (!first->isEditing()) first->updateItem(0,label);
 		} else static_cast<PPStaticText *>(find(id))->setText(label);
 	}
@@ -189,8 +195,21 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	void choose(Action key)
 	{
 		if (tracker.moduleEditor!=&doc) return;
-		if (files) {
+		if (sample) {
+			if (MEDSampleEditor::editsSample(key)) tracker.ensureSongStopped(true,false);
+			MEDSampleToolEditor::Fields fields;
+			for (int i=PCMStart;i<=PCMPhase;++i) fields[i]=static_cast<PPListBox *>(find(i))->getItem(0);
+			sample->handle(*this,key,fields);
+			tracker.updateWindowTitle();
+			parentScreen->paintControl(getMessageBoxContainer());
+		} else if (files) {
 			const auto command=tracker.standardFiles.handle(key,tracker.medOptions);
+			if (command==SampleTools) {
+				child.reset(new BlockDialog(tracker,command,entryOnClose));
+				show(false);
+				child->show();
+				return;
+			}
 			if (command!=None) {
 				show(false);
 				if (command==AcceptFile) tracker.runMEDFileDialog();
@@ -292,9 +311,38 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 			} else if (key==VK_ESCAPE) show(false);
 			else if (key==VK_TAB && first) {
 				auto *next=field==first && second ? second : first;
+				if (sample) {
+					// Follow creation order, like MUI's cycle chain. Command
+					// numbers group related effects rather than screen rows.
+					auto &items=getMessageBoxContainer()->getControls();
+					const int count=items.size(),step=getKeyModifier()&KeyModifierSHIFT ? -1 : 1;
+					int i=0;
+					while (i<count && items.get(i)!=field) ++i;
+					if (i==count) i=step<0 ? 0 : count-1;
+					for (int n=0;n<count;++n) {
+						i=(i+step+count)%count;
+						auto *item=items.get(i);
+						if (!MEDSampleDialog::entry(item->getID()-MESSAGEBOX_CONTROL_USER1) || !item->isEnabled()) continue;
+						next=static_cast<PPListBox *>(item);
+						break;
+					}
+					if (!next->isEnabled()) { event->cancel(); return 0; }
+				}
 				getMessageBoxContainer()->setFocus(next);
 				next->placeCursorAtStart();
 				parentScreen->paintControl(next);
+			} else if (sample && field && MEDSampleDialog::entry(field->getID()-MESSAGEBOX_CONTROL_USER1)) {
+				auto *box=static_cast<PPListBox *>(field);
+				if (key==VK_HOME || key==VK_END) {
+					if (key==VK_HOME) box->placeCursorAtStart();
+					else box->placeCursorAtEnd();
+					parentScreen->paintControl(box);
+				} else if (event->getID()==eKeyChar && event->getDataSize()) {
+					const int ch=event->getDataSize()==1 ? *static_cast<const pp_uint8 *>(event->getDataPtr())
+					                                    : *static_cast<const pp_uint16 *>(event->getDataPtr());
+					if (ch>='0' && ch<='9') box->dispatchEvent(event);
+				} else box->dispatchEvent(event);
+				if (key==VK_RETURN) choose(Action(field->getID()-MESSAGEBOX_CONTROL_USER1));
 			} else if (field && (field==first || field==second)) {
 				if (!volume && !transpose && !editing && key==VK_RETURN) choose(MEDBlockMenu::entryAction(field->getID()-MESSAGEBOX_CONTROL_USER1));
 				else field->dispatchEvent(event);
@@ -315,6 +363,13 @@ public:
 	BlockDialog(Tracker &t,Action page,bool entry):tracker(t),doc(*t.moduleEditor),
 		transpose(page==TransposePage),editing(page==EditPage),files(page==FilePage),entryOnClose(entry)
 	{
+		if (page==SampleTools) {
+			sample.reset(new MEDSampleToolEditor(doc,*t.playerController));
+			initDialog(t.screen,nullptr,MESSAGEBOX_MEDBLOCK,"Sample tools",MEDSampleDialog::Width,MEDSampleDialog::Height,19,"Close");
+			MEDSampleDialog::build(*this);
+			sample->update(*this);
+			return;
+		}
 		if (files) {
 			initDialog(t.screen,nullptr,MESSAGEBOX_MEDBLOCK,"Files",MEDFileDialog::Width,MEDFileDialog::Height,19,"Close");
 			MEDFileDialog::build(*this);

@@ -114,7 +114,10 @@ void MEDFileDialog::build(TrackerUI &ui)
 	key(SampleWAV,8,72,"WAV");
 	key(SampleIFF,81,72,"IFF");
 #ifdef SYNTH
-	key(MessageEditor,154,146,"Message");
+	key(MessageEditor,154,72,"Message");
+	key(SampleTools,227,73,"SMPED");
+#else
+	key(SampleTools,154,146,"SMPED");
 #endif
 	end();
 }
@@ -127,7 +130,7 @@ void MEDFileDialog::refresh(TrackerUIUpdates &ui,const ClassicOptions &options) 
 
 Action MEDFileDialog::handle(Action key,ClassicOptions &options)
 {
-	if (key==MessageEditor) return key;
+	if (key==MessageEditor || key==SampleTools) return key;
 	if (key==FileInfo) options.toggle(key);
 	else if (choose(key) && operation(key)) return AcceptFile;
 	return None;
@@ -1731,6 +1734,88 @@ void buildMEDSynthLayout(TrackerUI &ui)
 // SMPED. The v4 hunk 9+$134c records describe inclusive button interiors.
 // The bevel adds two columns and one row on each side. The numeric
 // Intuition gadgets start at +$147c. Keep the 64-line trace independent.
+void MEDSampleDialog::build(TrackerUI &ui)
+{
+	using U=TrackerUI;
+	int x=8,y=19;
+	auto row=[&]() { ui.create({U::Panel,None,8,y,292,15,"",0}); };
+	auto end=[&]() { ui.endPanel(); y+=17; x=8; };
+	auto key=[&](Action a,int w,const char *label) {
+		ui.create({U::Button,a,x,y,w,15,label,0});
+		x+=w+1;
+	};
+	auto field=[&](Action a,int w,const char *label,int caption) {
+		ui.create({U::Label,None,x,y,caption,15,label,0});
+		x+=caption;
+		ui.create({U::Entry,a,x,y,w,15,"",0});
+		x+=w+3;
+	};
+	row();
+	ui.create({U::Label,PCMLength,x,y,292,15,"",0});
+	end();
+	row();
+	field(PCMStart,68,"Start",44);
+	field(PCMEnd,68,"End",32);
+	key(PCMRangeAll,74,"All");
+	end();
+	row();
+	key(PCMPlayRange,107,"Play range");
+	key(PCMUndo,61,"Undo");
+	key(PCMRedo,61,"Redo");
+	key(PCMReverse,60,"Reverse");
+	end();
+	row();
+	key(PCMCut,42,"Cut");
+	key(PCMCopy,47,"Copy");
+	key(PCMPaste,57,"Paste");
+	key(PCMMix,42,"Mix");
+	key(PCMDiscard,100,"Clear clip");
+	end();
+	row();
+	key(PCMClear,55,"Clear");
+	key(PCMDelete,57,"Delete");
+	key(PCMLoopRange,88,"Set loop");
+	key(PCMFromLoop,89,"Get loop");
+	end();
+	row();
+	key(PCMLoop,53,"Loop");
+	key(PCMLoopStart,52,"Start");
+	key(PCMLoopEnd,41,"End");
+	key(PCMLoopDec,31,"<");
+	key(PCMLoopInc,31,">");
+	key(PCMPrevZero,39,"<0");
+	key(PCMNextZero,39,"0>");
+	end();
+	row();
+	field(PCMPitch,36,"Pitch",44);
+	field(PCMDestination,36,"Dest",37);
+	key(PCMChangeRate,133,"Change rate");
+	end();
+	row();
+	key(PCMOctaveUp,62,"+ Oct");
+	key(PCMOctaveDown,62,"- Oct");
+	field(PCMNoiseLevel,44,"Level",46);
+	key(PCMNoise,73,"Noise");
+	end();
+	row();
+	field(PCMGain,45,"Gain %",54);
+	field(PCMGainEnd,45,"to",24);
+	key(PCMVolume,118,"Apply gain");
+	end();
+	row();
+	field(PCMDepth,44,"Depth",46);
+	field(PCMPhase,44,"Phase",46);
+	key(PCMFilter,52,"Filt");
+	key(PCMBoost,53,"Boost");
+	end();
+	row();
+	field(PCMDelay,51,"Delay",45);
+	field(PCMDecay,36,"Dec",30);
+	field(PCMEchoCount,36,"N",16);
+	key(PCMEcho,69,"Echo");
+	end();
+}
+
 void buildMEDSampleLayout(TrackerUI &ui)
 {
 	using U=TrackerUI;

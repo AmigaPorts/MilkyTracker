@@ -3,6 +3,7 @@
 #include "MUIInterface.h"
 #include "MEDShortcuts.h"
 #include "MEDPlayCommands.h"
+#include "MEDSampleEditor.h"
 #include "MEDPageState.h"
 #include "ClassicPreferences.h"
 #include "NoteEvents.h"
@@ -647,9 +648,17 @@ class Session : private MEDPageState
 			prefs.octave=selected-(!isClassic() && action>=EditOctave1 && action<=EditOctave8 ? 1 : 0);
 			return;
 		}
+		if (!isClassic() && action==SampleTools) {
+			openSampleTools(doc,prefs,*player);
+			return;
+		}
+		if (!isClassic() && MEDSampleDialog::includes(action)) {
+			applySampleTools(action);
+			return;
+		}
 #ifdef MILKY_MUI_OCTAMED
 		if (action>=PCMGraph && action<=PCMInputError) {
-			if (const char *error=pcm.command(doc,*player,view.live.waves[1],action,inputValue(),
+			if (const char *error=pcm.command(doc,*player,&view.live.waves[1],action,inputValue(),
 			                                  action==PCMGraph ? &sampleStroke() : nullptr)) message(error);
 			return;
 		}
@@ -1378,9 +1387,9 @@ public:
 			// ASL, disk I/O, confirmations and the length estimator can block
 			// this thread. Stop both clocks before leaving the audio loop.
 			const bool transform=MEDTransposeDialog::editsPattern(action);
-			bool bankEdit=action>=WaveLength && action<=WaveReset;
+			bool bankEdit=(action>=WaveLength && action<=WaveReset) || MEDSampleEditor::editsSample(action);
 #ifdef MILKY_MUI_OCTAMED
-			bankEdit|=pcm.changesAudio(action);
+			bankEdit|=action==PCMGraph && pcm.changesAudio(action);
 #endif
 			const Action blockAction=action==ApplyBlockEdit ? blockSelection().action : action;
 			const bool blocking=bankEdit || transform || (action>=ListAddDir && action<=SavePathsSystem) || (action==SetAnnotation && editor->getModule()->message &&
