@@ -63,10 +63,9 @@ struct ClassicGrid {
 	Action click(int x,int y,int visible,bool extend,bool mouseCursor,int &input) const {
 		input=hit(x,y,visible);
 		if (input<0) return None;
-		if (extend) return SelectRange;
-		if (mouseCursor) return GridSelect;
-		input%=columns;
-		return MuteVisible;
+		const auto action=TrackerActions::patternClick(extend,mouseCursor);
+		if (action==MuteVisible) input%=columns;
+		return action;
 	}
 	int bank(int channel) const { return channel & ~(columns-1); }
 	int left(int channel) const { return origin+channel*stride; }

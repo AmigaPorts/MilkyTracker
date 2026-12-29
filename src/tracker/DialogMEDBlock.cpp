@@ -188,8 +188,8 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 			}
 			const bool changed=command==PaletteChanged && misc->store(doc);
 			misc->update(*this,tracker.medOptions);
-			if (key==NoteB) {
-				tracker.getPatternEditorControl()->setNoteB(tracker.medOptions.noteB);
+			if (key==NoteB || key==MouseCursor || key==EightColumns) {
+				tracker.getPatternEditorControl()->setGridOptions(tracker.medOptions);
 				parentScreen->paint();
 			} else if (changed) {
 				tracker.updateSongPalette();

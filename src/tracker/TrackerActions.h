@@ -127,6 +127,12 @@ namespace TrackerActions
 	Action playButtonAction(int control,bool shift);
 	Action typingAction(int control,bool med,bool shift,bool caps,int octave,int &input);
 
+	// Hunk 16+$270. A range keeps both coordinates even in click-to-mute mode.
+	inline Action patternClick(bool extend,bool mouseCursor)
+	{
+		return extend ? SelectRange : mouseCursor ? GridSelect : MuteVisible;
+	}
+
 	struct ClassicOptions {
 		bool includeInfo=true,addPaths=false,removePaths=false,noteB=true,ptKeys=false;
 		bool eightColumns=false,mouseCursor=true,depthTwo=false;

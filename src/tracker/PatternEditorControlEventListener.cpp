@@ -38,6 +38,7 @@
 #include "ContextMenu.h"
 #include "Undo.h"
 #include "ControlIDs.h"
+#include "TrackerActions.h"
 
 #define SCROLLBARWIDTH  SCROLLBUTTONSIZE
 
@@ -49,6 +50,12 @@ pp_int32 PatternEditorControl::dispatchEvent(PPEvent* event)
 	if (eventListener == NULL)
 		return -1;
 
+	// A mute or a click in the unused margin consumes the entire gesture.
+	if (event->getID()==eLMouseDown) consumedGridClick=false;
+	if (consumedGridClick) {
+		if (event->getID()==eLMouseDrag || event->getID()==eLMouseRepeat) return 0;
+		if (event->getID()==eLMouseUp) { consumedGridClick=false; return 0; }
+	}
 	if (presentation) {
 		switch (event->getID()) {
 		case eLMouseDown: {
@@ -170,7 +177,7 @@ pp_int32 PatternEditorControl::dispatchEvent(PPEvent* event)
 				cp.x-=location.x + SCROLLBARWIDTH + getRowCountWidth() + 4;
 				cp.y-=location.y + SCROLLBARWIDTH + font->getCharHeight() + 4;
 				
-				if (cp.x < 0)
+				if (cp.x < 0 || (limitColumns && cp.x>=visibleWidth))
 					break;
 
 				// right click on channel number
@@ -311,6 +318,10 @@ pp_int32 PatternEditorControl::dispatchEvent(PPEvent* event)
 					break;
 				}
 
+				if (limitColumns && cp.x>=visibleWidth) {
+					consumedGridClick=true;
+					return 0;
+				}
 				pp_int32 i;
 				if ((i = pointInChannelHeading(cp)) != -1)
 				{
@@ -373,6 +384,26 @@ unmuteAll:
 				pp_int32 visibleRows = (visibleHeight) / font->getCharHeight();
 				pp_int32 visibleChannels = (visibleWidth) / slotSize;
 				
+				if (!mouseCursor) {
+					consumedGridClick=true;
+					const int channel=startPos+newStartPos;
+					if (channel<0 || channel>=patternEditor->getNumChannels() || p->y<firstRowY()) return 0;
+					const auto action=TrackerActions::patternClick(getKeyModifier()&KeyModifierSHIFT,mouseCursor);
+					if (action==TrackerActions::MuteVisible) {
+						menuInvokeChannel=channel;
+						executeMenuCommand(MenuCommandIDMuteChannel);
+						menuInvokeChannel=-1;
+					} else {
+						const int row=startIndex+(p->y-firstRowY())/font->getCharHeight();
+						if (row<0 || row>=patternEditor->getNumRows()) return 0;
+						patternEditor->setSelectionStart(patternEditor->getCursor());
+						patternEditor->getSelection().start.inner=0;
+						patternEditor->getSelection().end={channel,row,7};
+					}
+					parentScreen->paintControl(this);
+					return 0;
+				}
+
 				// backup selection, so that it may be restored when context menu is activated by long-press
 				patternEditor->getSelection().backup();
 				
@@ -678,7 +709,9 @@ markOrMoveSelection:
 			cp2.x-=location.x;
 			cp2.y-=location.y;
 
-			if (cp2.x > size.width - SCROLLBARWIDTH /*- (slotSize>>1)*/)
+			const bool pastLimit=limitColumns && cp.x>=visibleWidth;
+			if (pastLimit) cp.x=visibleWidth-1;
+			if (cp2.x > size.width - SCROLLBARWIDTH || pastLimit)
 			{
 				if (startPos + (visibleWidth / slotSize) < patternEditor->getNumChannels())
 					startPos++;
@@ -1093,12 +1126,7 @@ pp_int32 PatternEditorControl::handleEvent(PPObject* sender, PPEvent* event)
 		if (startPos)
 			startPos--;
 
-		pp_int32 visibleItems = (visibleWidth) / slotSize;
-
-		float v = (float)(patternEditor->getNumChannels() - visibleItems);
-
-		hTopScrollbar->setBarPosition((pp_int32)(startPos*(65536.0f/v)));
-		hBottomScrollbar->setBarPosition((pp_int32)(startPos*(65536.0f/v)));
+		adjustHorizontalScrollBarPositions(startPos);
 	}
 	// Horizontal scrollbar, scroll down (=right)
 	else if ((sender == reinterpret_cast<PPObject*>(hBottomScrollbar) ||
@@ -1110,13 +1138,7 @@ pp_int32 PatternEditorControl::handleEvent(PPObject* sender, PPEvent* event)
 		if (startPos + visibleItems < (signed)patternEditor->getNumChannels())
 			startPos++;
 
-		float v = (float)(patternEditor->getNumChannels() - visibleItems);
-
-		if (v < 0.0f)
-			v = 0.0f;
-
-		hTopScrollbar->setBarPosition((pp_int32)(startPos*(65536.0f/v)));
-		hBottomScrollbar->setBarPosition((pp_int32)(startPos*(65536.0f/v)));
+		adjustHorizontalScrollBarPositions(startPos);
 	}
 	// Horizontal scrollbar, position changed
 	else if ((sender == reinterpret_cast<PPObject*>(hBottomScrollbar) ||

@@ -56,8 +56,8 @@ class StandardMisc final : private TrackerUIUpdates
 {
 	ModuleEditor &doc;
 	ClassicOptions &options;
-	MEDMiscDialog view;
-	Object *swatches[8],*levels[3],*digits[3],*status,*info,*switches[PTKeys-AddPaths+1];
+	MEDMiscDialog view{MEDMiscDialog::NativeScreen};
+	Object *swatches[8],*levels[3],*digits[3],*status,*info,*switches[DepthTwo-AddPaths+1];
 	Object *choices[ConfirmMisc-ArmAll+1];
 	char backgrounds[8][16];
 	const char *background(int i)
@@ -121,12 +121,13 @@ public:
 		} else {
 			obj=button(item.text);
 			if (id==FileInfo) info=obj;
-			if (id>=AddPaths && id<=PTKeys) switches[id-AddPaths]=obj;
+			if (id>=AddPaths && id<=DepthTwo) switches[id-AddPaths]=obj;
 			if (id>=ArmAll && id<=ConfirmMisc) choices[id-ArmAll]=obj;
 		}
 		if (obj) DoMethod(obj,MUIM_Notify,MUIA_Pressed,FALSE,application,2,MUIM_Application_ReturnID,key);
 		return obj;
 	}
+	void build(TrackerUI &ui) { view.build(ui); update(); }
 	void update() { view.update(*this,options); }
 	Action handle(Action action)
 	{
@@ -756,7 +757,7 @@ public:
 			else if (section==TrackerSection::Volume) { MEDVolumeDialog::build(*this); volume->update(); }
 			else if (section==TrackerSection::MEDTranspose) { MEDTransposeDialog::build(*this); transpose->update(true); }
 			else if (section==TrackerSection::MEDEdit) { MEDEditDialog::build(*this); keyEditor->update(); }
-			else if (section==TrackerSection::MEDMisc) { MEDMiscDialog::build(*this); misc->update(); }
+			else if (section==TrackerSection::MEDMisc) misc->build(*this);
 			else block.build(*this);
 			panelRows[rowCount]={TAG_DONE,0};
 			body=MUI_NewObjectA(MUIC_Group,panelRows);

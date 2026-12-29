@@ -92,8 +92,16 @@ the instrument name in memory intact.
 and native MUI. PPUI tests at both sizes covered Tab, Shift-Tab, track
 copy and paste, and Space with all three shortcut modes. A 320×240 MUI
 test in FS-UAE saved the settings, relaunched without the MEDKEYS argument
-and verified track movement and H note spelling. Classic grid options
-such as MOUSE2 and NO16 still belong to the OctaMED layout.
+and verified track movement and H note spelling.
+
+Standard **Misc** now shares the MOUSE2 cursor and mute choice. PPUI
+checks at both sizes covered saved preferences, Shift-click selection
+and scrolling through 16 tracks with the NO16 display limit. Standard
+MUI already fits five or seven tracks. In FS-UAE both resolutions opened
+on a two-plane private screen after saving DEP2. Muting and unmuting
+through the grid restored the scope and its frame pixel for pixel.
+WB Open and WB Close use the native Workbench commands. Tests left
+the desktop running.
 
 The shared standard Misc dialog also opens Optimize and uses the OctaMED
 confirmation rules for Clear all, Song only and Quit. With a synthetic

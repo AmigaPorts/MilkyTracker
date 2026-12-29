@@ -202,7 +202,10 @@ static void mapColors(UWORD *palette,int count)
 		if (twoPlanes) {
 			// Reserve the desktop contrast pairs and fold the signal pens
 			// onto them. The full eight MED colours stay in the document.
-			static const UBYTE reduced[]={0,1,2,3,2,0,1,1,2,2,3,3,3,1,1,1};
+			static const UBYTE classicPens[]={0,1,2,3,2,0,1,1,2,2,3,3,3,1,1,1};
+			// Standard pens 0..3 are face, background, text and shadow.
+			static const UBYTE standardPens[]={0,1,2,3,2,3,0,1,0,2,2,3,1,1,1,2};
+			const UBYTE *reduced=classic ? classicPens : standardPens;
 			LoadRGB4(&classicScreen->ViewPort,palette,4);
 			for (int i=0;i<16;++i) palettePens[i]=reduced[i];
 			return;
@@ -696,7 +699,7 @@ static bool handleKey(const IntuiMessage *event)
 
 bool openInterface(bool welcome,bool classicLayout,bool depthTwo,const bool *effects)
 {
-	twoPlanes=classic && !windowed && depthTwo;
+	twoPlanes=!windowed && depthTwo;
 	areaClass=createAreaClass(MUIC_Rectangle);
 	if (!areaClass) return false;
 	bool ok=false;

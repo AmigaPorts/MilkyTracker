@@ -490,7 +490,7 @@ static bool openStandard(bool classicLayout)
 	font=OpenFont(&attr);
 	if (!font) return false;
 	prepareTiny();
-	static UWORD pens[]={1,0,1,2,3,4,1,0,2,1,2,1,(UWORD)~0};
+	UWORD pens[]={1,0,1,2,3,UWORD(twoPlanes?2:4),1,0,2,1,2,1,(UWORD)~0};
 	UWORD palette[16];
 	MEDPalette::standardPens(palette,NULL);
 	if (!editorScreen(pens,palette,smallLayout?240:480)) return false;
@@ -628,9 +628,11 @@ static Action standardAction(ULONG id)
 		if (x<GridLeft*cellWidth() || y<0 || y>=gridRows()*8) return None;
 		input=(x-GridLeft*cellWidth())/(GridStride*cellWidth());
 		if (input>=gridTracks()) return None;
+		const auto action=patternClick(shiftClick,!activeView || activeView->options.mouseCursor);
+		if (action==MuteVisible) return action;
 		selectedColumn=MEDStandardFields::at((x-trackEdge(input))/cellWidth()-1);
 		input+=(y/8)*gridTracks();
-		return shiftClick ? SelectRange : GridSelect;
+		return action;
 	}
 	default: return None;
 	}
@@ -672,12 +674,16 @@ static void paintSignal(RastPort &rp,Object *object,const View &v,int c,bool all
 		SetAPen(&rp,pen(v.muted[c]?5:4));
 		char label[12];
 		snprintf(label,sizeof(label),"%02d%s%s",v.firstTrack+c+1,v.armed[c]?"R":"",v.muted[c]?" MUTE":"");
-		Move(&rp,left+2,top+font->tf_Baseline+1);
+		// Reserve room for the longest label (e.g. "02R MUTE") so
+		// toggling mute never writes through the adjoining scope frame.
+		TextFont *face=right-left+1<8*font->tf_XSize+2 ? &tiny : font;
+		SetFont(&rp,face);
+		Move(&rp,left+2,top+face->tf_Baseline+1);
 		Text(&rp,label,strlen(label));
 	}
 	if (!visible) return;
 	// Pens 7 and 15 differ in one bit. Only redraw that bitplane for the trace.
-	if (!windowed) SetWriteMask(&rp,8);
+	if (!windowed && !twoPlanes) SetWriteMask(&rp,8);
 	SetAPen(&rp,pen(7));
 	RectFill(&rp,left,top+10,right-5,bottom);
 	SetAPen(&rp,pen(15));
@@ -693,7 +699,7 @@ static void paintSignal(RastPort &rp,Object *object,const View &v,int c,bool all
 		Move(&rp,points[0],points[1]);
 		PolyDraw(&rp,47,points+2);
 	}
-	if (!windowed) SetWriteMask(&rp,0xff);
+	if (!windowed && !twoPlanes) SetWriteMask(&rp,0xff);
 	int level=std::min(512,v.levels[c]);
 	int y=bottom-level*(bottom-top)/512;
 	SetAPen(&rp,pen(7));
@@ -788,9 +794,9 @@ static void paintPattern(RastPort &rp,const View &v,const View &last,bool all)
 	const bool rebuild=all || v.tracks!=last.tracks || v.firstTrack!=last.firstTrack;
 	const int center=gridRows()/2;
 	const int middle=gridStart()+center*8;
-	// The desktop owns its bitplanes. Render through the clipped window
-	// RastPort using allocated pens and coordinates relative to the Area.
-	if (windowed) {
+	// Workbench owns its planes and DEP2 has no separate glyph plane.
+	// Use the clipped window RastPort for both.
+	if (windowed || twoPlanes) {
 		// Leave the first character cell of each track untouched on
 		// updates. Its divider is static even on a two-plane Workbench.
 		if (rebuild) {

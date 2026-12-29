@@ -21,6 +21,7 @@
  */
 
 #include "PatternEditorControl.h"
+#include "TrackerActions.h"
 #include "GraphicsAbstract.h"
 #include "Tools.h"
 #include "Screen.h"
@@ -70,7 +71,8 @@ PatternEditorControl::PatternEditorControl(pp_int32 id, PPScreen* parentScreen, 
 	menuPosX(0),
 	menuPosY(0),
 	menuInvokeChannel(-1), lastMenuInvokeChannel(-1),
-	editMenuControl(NULL),
+	editMenuControl(NULL), moduleMenuControl(NULL), patternMenuControl(NULL), keyboardMenuControl(NULL),
+	helpMenuControl(NULL), channelMenuControl(NULL), editMenuPasteControl(NULL),
 	eventKeyDownBindings(NULL),
 	scanCodeBindings(NULL),
 	eventKeyDownBindingsMilkyTracker(NULL), scanCodeBindingsMilkyTracker(NULL), eventKeyDownBindingsFastTracker(NULL), scanCodeBindingsFastTracker(NULL),
@@ -218,6 +220,7 @@ PatternEditorControl::~PatternEditorControl()
 	delete keyboardMenuControl;
 	delete patternMenuControl;
 	delete editMenuPasteControl;
+	delete helpMenuControl;
 	
 	delete eventKeyDownBindingsMilkyTracker;
 	delete scanCodeBindingsMilkyTracker;
@@ -242,11 +245,39 @@ void PatternEditorControl::setFont(PPFont* font)
 	assureCursorVisible();
 }
 
+void PatternEditorControl::setGridOptions(const TrackerActions::ClassicOptions &options)
+{
+	noteB=options.noteB;
+	mouseCursor=options.mouseCursor;
+	const bool limit=!presentation && options.eightColumns;
+	if (limitColumns==limit) return;
+	limitColumns=limit;
+	adjustExtents();
+	if (!pattern) return;
+	const int last=patternEditor->getNumChannels()-visibleWidth/slotSize;
+	if (startPos>last) startPos=last>0 ? last : 0;
+	adjustScrollBarSizes();
+	assureCursorVisible(false,true);
+}
+
+pp_int32 PatternEditorControl::firstRowY() const
+{
+	// Both the channel header and the status strip reserve a padded line.
+	return location.y+SCROLLBARWIDTH+2*(font->getCharHeight()+4);
+}
+
+// NO16 constrains only the viewport. Keep every channel reachable by scrolling.
+pp_int32 PatternEditorControl::gridWidth() const
+{
+	const pp_int32 available=size.width-(getRowCountWidth()+4)-SCROLLBARWIDTH*2;
+	return limitColumns && available>8*slotSize ? 8*slotSize : available;
+}
+
 void PatternEditorControl::setSize(const PPSize& size)
 {
 	PPControl::setSize(size);
 	
-	visibleWidth = size.width - (getRowCountWidth() + 4) - SCROLLBARWIDTH*2;	
+	visibleWidth = gridWidth();
 	visibleHeight = size.height - (font->getCharHeight() + 4) - SCROLLBARWIDTH*2;
 
 	delete vLeftScrollbar;
@@ -267,7 +298,7 @@ void PatternEditorControl::setLocation(const PPPoint& location)
 {
 	PPControl::setLocation(location);
 
-	visibleWidth = size.width - (getRowCountWidth() + 4) - SCROLLBARWIDTH*2;	
+	visibleWidth = gridWidth();
 	visibleHeight = size.height - (font->getCharHeight() + 4) - SCROLLBARWIDTH*2;
 
 	delete vLeftScrollbar;
@@ -335,6 +366,10 @@ void PatternEditorControl::paint(PPGraphicsAbstract* g)
 
 	// ;----------------- make layout extents
 	adjustExtents();
+	if (limitColumns)
+		g->setRect(location.x+SCROLLBARWIDTH,location.y+SCROLLBARWIDTH,
+		           location.x+SCROLLBARWIDTH+getRowCountWidth()+4+visibleWidth,
+		           location.y+size.height-SCROLLBARWIDTH);
 
 	char name[32];
 
@@ -409,6 +444,7 @@ void PatternEditorControl::paint(PPGraphicsAbstract* g)
 	PPColor textColor = PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText);
 
 	pp_int32 numVisibleChannels = patternEditor->getNumChannels();
+	if (limitColumns && numVisibleChannels>startPos+8) numVisibleChannels=startPos+8;
 
 	for (pp_int32 i2 = startIndex;; i2++)
 	{
@@ -416,7 +452,7 @@ void PatternEditorControl::paint(PPGraphicsAbstract* g)
 
 		pp_int32 px = location.x + SCROLLBARWIDTH;
 
-		pp_int32 py = location.y + (i-startIndex) * font->getCharHeight() + SCROLLBARWIDTH + (font->getCharHeight() + 4);
+		pp_int32 py = firstRowY() + (i-startIndex) * font->getCharHeight();
 
 		// rows are already in invisible area => abort
 		if (py >= location.y + size.height)
@@ -503,8 +539,6 @@ void PatternEditorControl::paint(PPGraphicsAbstract* g)
 				drawStatus( statusLine, opColor, g, cursor, font, -(font->getCharWidth()*2) +  px - 2  );
 			}
 		}
-
-		py += font->getCharHeight() + 4;
 
 		if (properties.prospective && properties.scrollMode == ScrollModeStayInCenter && currentOrderlistIndex != -1)
 		{
@@ -1020,7 +1054,7 @@ void PatternEditorControl::setNumVisibleChannels(pp_int32 channels)
 	validate();	
 }
 
-pp_int32 PatternEditorControl::getRowCountWidth()
+pp_int32 PatternEditorControl::getRowCountWidth() const
 {
 	if (pattern == NULL)
 		return 0;
@@ -1043,10 +1077,10 @@ pp_int32 PatternEditorControl::getRowCountWidth()
 
 void PatternEditorControl::adjustExtents()
 {
-	visibleWidth = size.width - (getRowCountWidth() + 4) - SCROLLBARWIDTH*2;	
 	visibleHeight = size.height - (font->getCharHeight() + 4) - SCROLLBARWIDTH*3;
 	
 	slotSize = 10*font->getCharWidth() + 3*1 + 4 + 3*properties.spacing;
+	visibleWidth = gridWidth();
 
 	cursorPositions[0] = 0;	
 	cursorPositions[1] = 3 * font->getCharWidth() + 1 + properties.spacing;
@@ -1090,10 +1124,10 @@ void PatternEditorControl::adjustHorizontalScrollBarPositions(mp_sint32 startPos
 {
 	pp_int32 visibleItems = (visibleWidth) / slotSize;
 
-	float v = (float)(patternEditor->getNumChannels() - visibleItems);
-
-	hTopScrollbar->setBarPosition((pp_int32)(startPos*(65536.0f/v)));
-	hBottomScrollbar->setBarPosition((pp_int32)(startPos*(65536.0f/v)));
+	const pp_int32 range=patternEditor->getNumChannels()-visibleItems;
+	const pp_int32 position=range>0 ? pp_int32(startPos*(65536.0f/range)) : 0;
+	hTopScrollbar->setBarPosition(position);
+	hBottomScrollbar->setBarPosition(position);
 }
 
 void PatternEditorControl::adjustScrollBarSizes()

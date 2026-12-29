@@ -106,7 +106,7 @@ bool MEDMiscView::change(Action action,int value)
 
 // Standard layout counterpart of v4 MISC (11+$1994..1a84). Each visit
 // has one eight-pen snapshot. INFO controls the MED expansion on export.
-void MEDMiscDialog::build(TrackerUI &ui)
+void MEDMiscDialog::build(TrackerUI &ui) const
 {
 	using U=TrackerUI;
 	int y=19;
@@ -144,6 +144,15 @@ void MEDMiscDialog::build(TrackerUI &ui)
 	key(SaveClassicPrefs,200,100,"Save prefs");
 	end();
 	row();
+	key(MouseCursor,8,72,"MOUSE2");
+	// Standard MUI already fits fewer than eight tracks in either resolution.
+	if (target==NativeScreen) {
+		key(DepthTwo,81,53,"DEP2");
+		key(WorkbenchOpen,135,80,"WB Open");
+		key(WorkbenchClose,216,84,"WB Close");
+	} else key(EightColumns,81,219,"NO16 (max 8 tracks)");
+	end();
+	row();
 	key(ArmAll,8,82,"Clear all");
 	key(ArmSong,91,82,"Song only");
 	key(ArmQuit,174,49,"Quit");
@@ -169,6 +178,9 @@ void MEDMiscDialog::update(TrackerUIUpdates &ui,const ClassicOptions &options) c
 	ui.select(RemovePaths,options.removePaths);
 	ui.select(PTKeys,options.ptKeys);
 	ui.select(NoteB,options.noteB);
+	ui.select(MouseCursor,options.mouseCursor);
+	if (target==NativeScreen) ui.select(DepthTwo,options.depthTwo);
+	else ui.select(EightColumns,options.eightColumns);
 }
 
 Action MEDMiscDialog::handle(Action action,int value,ClassicOptions &options)
@@ -176,6 +188,8 @@ Action MEDMiscDialog::handle(Action action,int value,ClassicOptions &options)
 	// Hunk 16+$2742..2844. Only Confirm may return a destructive command.
 	if (action>=ArmAll && action<=ConfirmMisc) return miscCommand(armed,action);
 	if (action==SaveClassicPrefs || action==Optimize) return action;
+	if (action==WorkbenchOpen || action==WorkbenchClose) return target==NativeScreen ? action : None;
+	if (action==(target==NativeScreen ? EightColumns : DepthTwo)) return None;
 	if (options.toggle(action)) return None;
 	return change(action,value) ? PaletteChanged : None;
 }

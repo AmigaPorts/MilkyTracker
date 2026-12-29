@@ -38,6 +38,7 @@
 #include "TrackerConfig.h"
 
 // Forwards ------------------------------------------------------
+namespace TrackerActions { struct ClassicOptions; }
 class PPScrollbar;
 class PPFont;
 class PPContextMenu;
@@ -90,13 +91,16 @@ public:
 	};
 	void setPresentation(Presentation *view) { presentation=view; }
 	void setNavigation(Navigation *policy) { navigation=policy; }
-	void setNoteB(bool useB) { noteB=useB; }
+	void setGridOptions(const TrackerActions::ClassicOptions &options);
 
 private:
 	Navigation *navigation=nullptr;
 	pp_int32 inputNote=0;
 	Presentation *presentation=nullptr;
-	bool noteB=true;
+	bool noteB=true,mouseCursor=true,limitColumns=false;
+	bool consumedGridClick=false;
+	pp_int32 gridWidth() const;
+	pp_int32 firstRowY() const;
 	struct SongPos
 	{
 		pp_int32 orderListIndex, row;
@@ -413,7 +417,7 @@ private:
 	PPString status;
 
 private:
-	pp_int32 getRowCountWidth();
+	pp_int32 getRowCountWidth() const;
 
 	void adjustExtents();
 

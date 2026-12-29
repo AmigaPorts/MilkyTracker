@@ -187,7 +187,7 @@ void Tracker::editorPreferences(bool save,MEDKeySettings &keys,bool *effects)
 		const auto &encoded=item->getStringValue();
 		if (encoded.length()!=8+2*sizeof(data) || !PPTools::decodeByteArray(data,sizeof(data),encoded) ||
 		    !MEDPreferences::decode(data[0],data+1,medOptions,keys,mapSpacing,effects,layout)) return;
-		grid->setNoteB(medOptions.noteB);
+		grid->setGridOptions(medOptions);
 		if (!medLayout && (keys.useEditAdvance || keys.audition)) enableEditNavigation(keys.useEditAdvance);
 		return;
 	}
@@ -1041,7 +1041,7 @@ public:
 		}
 		tracker.getPatternEditorControl()->setNavigation(on ? static_cast<PatternEditorControl::Navigation *>(this) : tracker.editNavigation);
 		tracker.getPatternEditorControl()->setPresentation(on ? this : nullptr);
-		tracker.getPatternEditorControl()->setNoteB(tracker.medOptions.noteB);
+		tracker.getPatternEditorControl()->setGridOptions(tracker.medOptions);
 		showBody(on);
 		root->show(on);
 		if (on) update(true);
@@ -1284,7 +1284,7 @@ public:
 			tracker.medOptions.toggle(action);
 			if (action==NoteB) {
 				auto *grid=tracker.getPatternEditorControl();
-				grid->setNoteB(tracker.medOptions.noteB);
+				grid->setGridOptions(tracker.medOptions);
 				if (grid->isVisible()) tracker.screen->paintControl(grid);
 			}
 			update(true);

@@ -319,12 +319,21 @@ static bool checkMEDMiscDialog()
 {
 	using namespace TrackerActions;
 	DialogControls<MEDMiscDialog> layout;
-	MEDMiscDialog::build(layout);
-	if (!layout.valid || layout.rows!=MEDMiscDialog::RowCount) return false;
+	MEDMiscDialog page,native(MEDMiscDialog::NativeScreen);
+	DialogControls<MEDMiscDialog> mui;
+	page.build(layout);
+	native.build(mui);
+	if (!layout.valid || layout.rows!=MEDMiscDialog::RowCount ||
+	    !mui.valid || mui.rows!=MEDMiscDialog::RowCount) return false;
+	if (!layout.seen[MouseCursor] || !mui.seen[MouseCursor] ||
+	    !layout.seen[EightColumns] || mui.seen[EightColumns]) return false;
+	for (auto key:{WorkbenchClose,WorkbenchOpen,DepthTwo})
+		if (layout.seen[key] || !mui.seen[key]) return false;
 	for (int i=RedLevel;i<=Color7;++i) if (!layout.seen[i]) return false;
 	struct Updates : TrackerUIUpdates {
 		int levels[3]={},swatches[8]={};
 		bool info=false,add=false,strip=false,pt=false,noteB=true;
+		bool mouse=false,eight=false,depth=false;
 		bool confirm=true,choices[3]={};
 		void setEnabled(int id,bool on) override { if (id==ConfirmMisc) confirm=on; }
 		void setLabel(int,const char *) override {}
@@ -334,6 +343,9 @@ static bool checkMEDMiscDialog()
 			if (id==RemovePaths) strip=on;
 			if (id==PTKeys) pt=on;
 			if (id==NoteB) noteB=on;
+			if (id==MouseCursor) mouse=on;
+			if (id==EightColumns) eight=on;
+			if (id==DepthTwo) depth=on;
 			if (id>=ArmAll && id<=ArmQuit) choices[id-ArmAll]=on;
 		}
 		void setValue(int id,int n,int maximum) override {
@@ -343,8 +355,26 @@ static bool checkMEDMiscDialog()
 			if (id>=Color0 && id<=Color7) swatches[id-Color0]=rgb;
 		}
 	} updates;
-	MEDMiscDialog page;
 	ClassicOptions options;
+	native.begin(MEDPalette::standardDefaults,false);
+	native.update(updates,options);
+	if (!updates.mouse || updates.depth || updates.eight) return false;
+	for (auto key:{WorkbenchClose,WorkbenchOpen})
+		if (page.handle(key,0,options)!=None || native.handle(key,0,options)!=key) return false;
+	page.handle(DepthTwo,0,options);
+	native.handle(EightColumns,0,options);
+	if (options.depthTwo || options.eightColumns) return false;
+	if (patternClick(false,options.mouseCursor)!=GridSelect || patternClick(true,options.mouseCursor)!=SelectRange) return false;
+	native.handle(DepthTwo,0,options);
+	native.handle(MouseCursor,0,options);
+	native.update(updates,options);
+	if (updates.mouse || !updates.depth || updates.eight ||
+	    patternClick(false,options.mouseCursor)!=MuteVisible || patternClick(true,options.mouseCursor)!=SelectRange) return false;
+	page.handle(MouseCursor,0,options);
+	page.handle(EightColumns,0,options);
+	updates.depth=false;
+	page.update(updates,options);
+	if (!updates.mouse || !updates.eight || updates.depth) return false;
 	page.begin(MEDPalette::standardDefaults,false);
 	for (int i=0;i<8;++i) {
 		if (page.handle(Action(Color0+i),0,options)!=None || page.attached) return false;

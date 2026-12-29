@@ -46,10 +46,14 @@ struct MEDMiscView {
 };
 
 struct MEDMiscDialog : MEDMiscView {
-	enum { Width=308, Height=212, RowCount=9, MaxItems=8 };
-	static void build(TrackerUI &ui);
+	enum { Width=308, Height=230, RowCount=10, MaxItems=8 };
+	enum Target { ScrollableGrid, NativeScreen };
+	explicit MEDMiscDialog(Target target=ScrollableGrid) : target(target) {}
+	void build(TrackerUI &ui) const;
 	void update(TrackerUIUpdates &ui,const TrackerActions::ClassicOptions &options) const;
 	TrackerActions::Action handle(TrackerActions::Action action,int value,TrackerActions::ClassicOptions &options);
+private:
+	Target target;
 };
 
 struct MEDRangeView {

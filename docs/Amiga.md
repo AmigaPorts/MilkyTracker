@@ -260,8 +260,19 @@ In **Pattern → Misc** (or **Song → Patn. → Misc** at 320×240),
 shortcut mode. **H>B** displays B in the pattern grid. Turn it off to
 display H for the same pitch.
 
+**MOUSE2** starts enabled and keeps the editor's usual mouse behaviour.
+Turn it off to mute or unmute a track by clicking its pattern cells.
+Shift-click still selects a range. On PPUI, **NO16** limits the grid to
+eight visible tracks. Scroll horizontally to reach the rest. All tracks
+keep playing. The standard MUI grid already shows at most seven tracks.
+
+On native MUI, **DEP2** selects a four-colour private screen after you
+save preferences and restart in fullscreen. The MED file keeps its full
+palette. **WB Open** opens Workbench. **WB Close** asks for confirmation
+before trying to close it. Both commands require a private screen.
+
 **Save prefs** closes the dialog and saves the keyboard, note spelling,
-path switches, spacing and EDIT settings. The standard and OctaMED layouts
+grid and screen options, path switches, spacing and EDIT settings. The standard and OctaMED layouts
 keep separate editor preferences. PPUI stores them in the tracker config.
 Native MUI uses `ENVARC:milkytracker-standard.prefs` for standard mode.
 The **Info** export switch lasts for the session. Save the MED file with
