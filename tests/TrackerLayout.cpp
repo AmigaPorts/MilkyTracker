@@ -604,11 +604,24 @@ static bool checkMEDBlockMenu()
 {
 	using namespace TrackerActions;
 	DialogControls<MEDTableDialog> tables;
-	MEDTableDialog::build(tables);
+	MEDTableDialog::build(tables,MEDTableDialog::Common);
+	MEDTableDialog::build(tables,MEDTableDialog::Tables);
 	if (!tables.valid || tables.rows!=MEDTableDialog::RowCount || !tables.seen[ToggleEntry] ||
 	    !tables.seen[SynthTransition] || !tables.seen[SynthCommand]) return false;
 	for (int i=SynthCell;i<=SynthCellLast;++i) if (!tables.seen[i]) return false;
 	for (int i=SynthDigit;i<=SynthDigitLast;++i) if (!tables.seen[i]) return false;
+	if (!MEDTableDialog::changesBank(WaveLength) || !MEDTableDialog::changesBank(SynthSetLength) ||
+	    !MEDTableDialog::changesBank(WaveAppend) || !MEDTableDialog::changesBank(WaveReset) ||
+	    MEDTableDialog::changesBank(WaveNext) || MEDTableDialog::changesBank(WaveDraw)) return false;
+	DialogControls<MEDTableDialog> wave,bank;
+	MEDTableDialog::build(wave,MEDTableDialog::Common);
+	MEDTableDialog::build(wave,MEDTableDialog::Wave);
+	MEDTableDialog::build(bank,MEDTableDialog::Common);
+	MEDTableDialog::build(bank,MEDTableDialog::Bank);
+	if (!wave.valid || !bank.valid || !wave.seen[SynthWaveGraph] || !wave.seen[SynthBankPage] ||
+	    !bank.seen[SynthWavePage] || !tables.seen[SynthWavePage]) return false;
+	for (int i=WaveIndex;i<=WaveReset;++i)
+		if (!wave.seen[i] && !bank.seen[i]) return false;
 	DialogControls<MEDBlockMenu> classic,standard;
 	buildMEDPageLayout(classic,BlockPage);
 	standard.blockEntries=true;

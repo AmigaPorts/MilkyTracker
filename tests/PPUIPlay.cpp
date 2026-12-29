@@ -897,6 +897,31 @@ int main()
 	synth.show(&grid,false);
 	CHECK(!synth.find(WaveDraw)->isVisible());
 
+	// The compact editor shows the selected 128-point wave in one area.
+	// Verify both halves of a point and both amplitude extremes.
+	{
+		live.waves[0].points[0]=127;
+		live.waves[1].points[127]=-128;
+		PPUIMEDSynth::WaveView graph(commands.base+SynthWaveGraph,&screen,&commands,PPPoint(32,50),
+		                             live,-1,{theme,paper,ink,theme,frameColor});
+		for (int side=0;side<2;++side) {
+			live.right=side!=0;
+			graph.paint(display.open());
+			display.close();
+			for (int x=0;x<2;++x) {
+				CHECK((display.pixel(32+x,50)==frameColor)==!side);
+				CHECK((display.pixel(286+x,113)==frameColor)==bool(side));
+			}
+		}
+		CHECK(!SynthView::waveLength(1) && SynthView::waveLength(2)==2);
+		CHECK(SynthView::waveLength(77)==76 && SynthView::waveLength(129)==128);
+		CHECK(!SynthView::waveLength(130));
+		CHECK(SynthView::wavePoint(0,0)==0 && SynthView::wavePoint(1,0)==0);
+		CHECK(SynthView::wavePoint(255,63)==(127+(63<<8)));
+		CHECK(SynthView::wavePoint(256,63)<0 && SynthView::wavePoint(0,64)<0);
+		CHECK(SynthView::wavePoint(-1,0)<0 && SynthView::wavePoint(1,-1)<0);
+	}
+
 	commands.base=0x70000;
 	PPUIMEDSample samples(&screen,&commands,commands.base,&grid,{theme,paper,ink,theme,ink});
 	screen.paint();

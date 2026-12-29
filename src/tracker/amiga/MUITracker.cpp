@@ -647,6 +647,10 @@ class Session : private MEDPageState
 			prefs.octave=selected-(!isClassic() && action>=EditOctave1 && action<=EditOctave8 ? 1 : 0);
 			return;
 		}
+		if (!isClassic() && MEDTableDialog::changesBank(action)) {
+			applyWaveBank(action);
+			return;
+		}
 		if (!isClassic() && action==LiveSynthPage) {
 			openTables(doc,prefs);
 			return;
@@ -1389,7 +1393,7 @@ public:
 			// ASL, disk I/O, confirmations and the length estimator can block
 			// this thread. Stop both clocks before leaving the audio loop.
 			const bool transform=MEDTransposeDialog::editsPattern(action);
-			bool bankEdit=(action>=WaveLength && action<=WaveReset) || MEDSampleEditor::editsSample(action);
+			bool bankEdit=MEDTableDialog::changesBank(action) || MEDSampleEditor::editsSample(action);
 			if (action==PCMGraph) bankEdit=sampleToolsChangeAudio(action);
 #ifdef MILKY_MUI_OCTAMED
 			bankEdit|=action==PCMGraph && pcm.changesAudio(action);

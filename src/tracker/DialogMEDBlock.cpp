@@ -4,6 +4,7 @@
 #include "MEDVolumeEditor.h"
 #include "MEDPlayCommands.h"
 #include "PPUIMEDSample.h"
+#include "PPUIMEDSynth.h"
 #include "PPUIMEDKeys.h"
 #include "MEDLiveSynth.h"
 #include "TrackerConfig.h"
@@ -16,6 +17,7 @@
 #include "PatternEditorControl.h"
 #include "Slider.h"
 #include "DialogBase.h"
+#include <cstring>
 #include "MessageBoxContainer.h"
 #include "Screen.h"
 #include "Button.h"
@@ -42,7 +44,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	std::unique_ptr<MEDPlayEditor> play;
 	std::unique_ptr<MEDSampleToolEditor> sample;
 	std::unique_ptr<MEDTablePanel> tables;
-	int effectStart=0,waveStart=0;
+	int effectStart=0,waveStart=0,bankStart=0;
 	struct Misc : MEDMiscDialog { PPColor swatches[8]; };
 	std::unique_ptr<Misc> misc;
 	bool transpose,editing,files;
@@ -57,7 +59,12 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 		const PPPoint p(origin.x+item.x,origin.y+item.y);
 		const PPSize size(item.width,item.height);
 		const int id=MESSAGEBOX_CONTROL_USER1+item.id;
-		if (item.kind==Waveform) {
+		if (item.kind==Waveform && tables) {
+			box->addControl(new PPUIMEDSynth::WaveView(id,parentScreen,this,p,tables->view,-1,
+				{TrackerConfig::colorThemeMain,TrackerConfig::colorPatternEditorBackground,
+				 TrackerConfig::colorPatternEditorNote,TrackerConfig::colorPatternEditorCursorLine,
+				 TrackerConfig::colorSampleEditorWaveform}));
+		} else if (item.kind==Waveform) {
 			box->addControl(new PPUIMEDSample::Graph(id,parentScreen,this,p,sample->graph(),
 				{TrackerConfig::colorThemeMain,TrackerConfig::colorPatternEditorBackground,
 				 TrackerConfig::colorPatternEditorNote,TrackerConfig::colorPatternEditorCursorLine,
@@ -68,7 +75,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 			auto *field=new PPListBox(id,parentScreen,this,p,size,true,true,false);
 			field->showSelection(false);
 			field->setSingleButtonClickEdit(true);
-			field->setMaxEditSize(sample ? MEDSampleDialog::digits(item.id) :
+			field->setMaxEditSize(tables ? 4 : sample ? MEDSampleDialog::digits(item.id) :
 			                      transpose ? MEDTransposeView::AnnotationLength :
 			                      (volume || editing) ? 2 : menu.fieldDigits(item.id));
 			field->addItem(item.text);
@@ -94,8 +101,9 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	PPControl *find(int id) const { return getMessageBoxContainer()->getControlByID(MESSAGEBOX_CONTROL_USER1+id); }
 	void setLabel(int id,const char *label) override
 	{
-		if (tables && id!=SynthTableStatus) setButtonText(id,label);
-		else if (sample && MEDSampleDialog::entry(id)) {
+		if (tables && (id==SynthVolSpeed || id==SynthWaveSpeed || (id>=SynthCell && id<=SynthCellLast)))
+			setButtonText(id,label);
+		else if ((tables && MEDTableDialog::entry(id)) || (sample && MEDSampleDialog::entry(id))) {
 			static_cast<PPListBox *>(find(id))->updateItem(0,label);
 		} else if (id==SetAnnotation) {
 			if (!first->isEditing()) first->updateItem(0,label);
@@ -118,6 +126,14 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	}
 	void setValue(int id,int level,int maximum) override
 	{
+		if (id==SynthWavePage) {
+			auto &items=getMessageBoxContainer()->getControls();
+			for (int i=effectStart;i<items.size();++i) {
+				const int page=i<waveStart ? MEDTablePanel::Tables : i<bankStart ? MEDTablePanel::Wave : MEDTablePanel::Bank;
+				items.get(i)->show(page==level);
+			}
+			return;
+		}
 		if (id==SetBPM || id==SetTicks) {
 			auto *slider=static_cast<PPSlider *>(find(id));
 			if (slider->getMaxValue()!=maximum) {
@@ -202,8 +218,22 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 		}
 		return 1;
 	}
+	pp_int32 resumeWaveReset(bool approved)
+	{
+		confirmation->show(false);
+		if (tracker.moduleEditor==&doc) {
+			if (approved) {
+				tracker.ensureSongStopped(true,false);
+				tables->handle(*this,WaveReset,nullptr,true);
+				tracker.updateWindowTitle();
+			}
+			show();
+		}
+		return 1;
+	}
 	pp_int32 ActionCancel(PPObject *) override
 	{
+		if (tables) return resumeWaveReset(false);
 		if (sample) return resumeResize(MEDRecorder::Escape);
 		return transpose ? resumeTranspose(false) : 0;
 	}
@@ -231,6 +261,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	}
 	pp_int32 ActionOkay(PPObject *) override
 	{
+		if (tables) return resumeWaveReset(true);
 		if (sample) return resumeResize(MEDRecorder::Retain);
 		if (transpose) return resumeTranspose(true);
 		apply(true);
@@ -251,7 +282,15 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 				tracker.medAction(key);
 				return;
 			}
-			tables->handle(*this,key);
+			if (MEDTableDialog::changesBank(key) && key!=WaveReset) tracker.ensureSongStopped(true,false);
+			const auto id=MEDTableDialog::field(key);
+			const char *text=id==None ? nullptr : static_cast<const char *>(static_cast<PPListBox *>(find(id))->getItem(0));
+			if (const char *question=tables->handle(*this,key,text)) {
+				show(false);
+				confirmation.reset(new PPDialogBase(parentScreen,this,PP_DEFAULT_ID,question,MessageBox_OKCANCEL));
+				confirmation->show();
+				return;
+			}
 			tracker.updateWindowTitle();
 			parentScreen->paintControl(getMessageBoxContainer());
 		} else if (sample) {
@@ -373,6 +412,17 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 			const int id=static_cast<PPControl *>(sender)->getID();
 			if (id>=MESSAGEBOX_CONTROL_USER1 && id<MESSAGEBOX_CONTROL_USER1+ActionCount) {
 				const auto action=Action(id-MESSAGEBOX_CONTROL_USER1);
+				if (tables && action==SynthWaveGraph) {
+					int point;
+					if (event->getDataSize()!=sizeof(point)) return 0;
+					std::memcpy(&point,event->getDataPtr(),sizeof(point));
+					if (tracker.moduleEditor==&doc && tables->drawPoint(*this,point)) {
+						parentScreen->paintControl(find(SynthWaveGraph));
+						parentScreen->paintControl(find(WaveUndo));
+						tracker.updateWindowTitle();
+					}
+					return 0;
+				}
 				if (event->getID()!=eCommandRepeat || MEDPlayDialog::arrow(action) || MEDVolumeView::arrow(action)>=0 ||
 				    action==PlayTransposeDown || action==PlayTransposeUp) choose(action);
 				return 0;
@@ -381,7 +431,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 		if (event->getID()==eKeyDown || event->getID()==eKeyChar || event->getID()==eKeyUp) {
 			auto *field=getMessageBoxContainer()->getFocusedControl();
 			const int key=event->getID()==eKeyDown ? *static_cast<const pp_uint16 *>(event->getDataPtr()) : 0;
-			if (tables && key!=VK_ESCAPE) {
+			if (tables && tables->page!=MEDTablePanel::Bank && key!=VK_ESCAPE) {
 				if (key && !(getKeyModifier()&~KeyModifierSHIFT)) {
 					const auto *keys=static_cast<const pp_uint16 *>(event->getDataPtr());
 					const int scan=event->getDataSize()>=2*sizeof(*keys) ? keys[1] : 0;
@@ -407,7 +457,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 			} else if (key==VK_ESCAPE) show(false);
 			else if (key==VK_TAB && first) {
 				auto *next=field==first && second ? second : first;
-				if (sample) {
+				if (sample || tables) {
 					// Follow creation order, like MUI's cycle chain. Command
 					// numbers group related effects rather than screen rows.
 					auto &items=getMessageBoxContainer()->getControls();
@@ -418,7 +468,9 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 					for (int n=0;n<count;++n) {
 						i=(i+step+count)%count;
 						auto *item=items.get(i);
-						if (!MEDSampleDialog::entry(item->getID()-MESSAGEBOX_CONTROL_USER1) || !item->isEnabled() || !item->isVisible()) continue;
+						const int id=item->getID()-MESSAGEBOX_CONTROL_USER1;
+						if (!(sample ? MEDSampleDialog::entry(id) : MEDTableDialog::entry(id)) ||
+						    !item->isEnabled() || !item->isVisible()) continue;
 						next=static_cast<PPListBox *>(item);
 						break;
 					}
@@ -427,7 +479,8 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 				getMessageBoxContainer()->setFocus(next);
 				next->placeCursorAtStart();
 				parentScreen->paintControl(next);
-			} else if (sample && field && MEDSampleDialog::entry(field->getID()-MESSAGEBOX_CONTROL_USER1)) {
+			} else if (field && ((sample && MEDSampleDialog::entry(field->getID()-MESSAGEBOX_CONTROL_USER1)) ||
+			                     (tables && MEDTableDialog::entry(field->getID()-MESSAGEBOX_CONTROL_USER1)))) {
 				auto *box=static_cast<PPListBox *>(field);
 				if (key==VK_HOME || key==VK_END) {
 					if (key==VK_HOME) box->placeCursorAtStart();
@@ -436,7 +489,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 				} else if (event->getID()==eKeyChar && event->getDataSize()) {
 					const int ch=event->getDataSize()==1 ? *static_cast<const pp_uint8 *>(event->getDataPtr())
 					                                    : *static_cast<const pp_uint16 *>(event->getDataPtr());
-					if (ch>='0' && ch<='9') box->dispatchEvent(event);
+					if ((ch>='0' && ch<='9') || (tables && ch=='-')) box->dispatchEvent(event);
 				} else box->dispatchEvent(event);
 				if (key==VK_RETURN) choose(Action(field->getID()-MESSAGEBOX_CONTROL_USER1));
 			} else if (field && (field==first || field==second)) {
@@ -463,7 +516,14 @@ public:
 		if (page==LiveSynthPage) {
 			tables.reset(new MEDTablePanel(doc));
 			initDialog(t.screen,nullptr,MESSAGEBOX_MEDBLOCK,"MED synth tables",MEDTableDialog::Width,MEDTableDialog::Height,19,"Close");
-			MEDTableDialog::build(*this);
+			auto &items=getMessageBoxContainer()->getControls();
+			MEDTableDialog::build(*this,MEDTableDialog::Common);
+			effectStart=items.size();
+			MEDTableDialog::build(*this,MEDTableDialog::Tables);
+			waveStart=items.size();
+			MEDTableDialog::build(*this,MEDTableDialog::Wave);
+			bankStart=items.size();
+			MEDTableDialog::build(*this,MEDTableDialog::Bank);
 			tables->update(*this);
 			return;
 		}

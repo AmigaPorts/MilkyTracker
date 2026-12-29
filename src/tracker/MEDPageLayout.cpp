@@ -1734,25 +1734,98 @@ void buildMEDSynthLayout(TrackerUI &ui)
 
 // Six rows centred on the third address, as in hunk 30+$e82.
 // Use the spare column for navigation and the lower rows for entry.
-void MEDTableDialog::build(TrackerUI &ui)
+void MEDTableDialog::build(TrackerUI &ui,Part part)
 {
 	using U=TrackerUI;
 	int x=8,y=19;
 	auto row=[&]() { ui.create({U::Panel,None,8,y,292,14,"",0}); };
 	auto end=[&]() { ui.endPanel(); x=8; y+=15; };
 	auto item=[&](Action a,int w,const char *label) {
-		const auto kind=a==None || a==SynthTableStatus ? U::Label : U::Button;
+		const auto kind=a==None || a==SynthTableStatus || a==SynthBankInfo ||
+		                a==SynthWaveNumber || a==WaveStart || a==WaveEnd ? U::Label : U::Button;
 		ui.create({kind,a,x,y,w,14,label,0});
 		x+=w+2;
 	};
-	row();
+	if (part==Common) {
+		row();
 #ifdef SYNTH
-	item(SynthTableStatus,218,"");
-	item(SynthEditor,72,"Program");
+		item(SynthTableStatus,158,"");
+		item(SynthWavePage,58,"Wave");
+		item(SynthEditor,72,"Program");
 #else
-	item(SynthTableStatus,292,"");
+		item(SynthTableStatus,232,"");
+		item(SynthWavePage,58,"Wave");
 #endif
-	end();
+		end();
+		return;
+	}
+	y+=15;
+	if (part==Wave) {
+		row();
+		item(WavePrev,24,"<"); item(SynthWaveNumber,72,""); item(WaveNext,24,">");
+		item(WaveEditLeft,54,"Live"); item(WaveEditRight,54,"Work"); item(SynthBankPage,54,"Bank");
+		end();
+		ui.create({U::Panel,None,8,y,292,64,"",0});
+		ui.create({U::Waveform,SynthWaveGraph,26,y,256,64,"",0});
+		ui.endPanel();
+		y+=66;
+		row();
+		item(WaveStartDown,24,"-"); item(WaveStart,68,""); item(WaveStartUp,24,"+");
+		item(WaveEndDown,24,"-"); item(WaveEnd,68,""); item(WaveEndUp,24,"+");
+		item(WaveAll,48,"All");
+		end();
+		row();
+		item(WavePixel,46,"Pixel"); item(WaveLine,42,"Line"); item(WaveBlend,46,"Blend");
+		item(WaveUndo,44,"Undo"); item(WaveFirst,34,"|<"); item(WaveMiddle,34,"Mid"); item(WaveLast,34,">|");
+		end();
+		row();
+		item(WaveCopyRight,88,"Live>Work"); item(WaveCopyLeft,88,"Work>Live");
+		item(WaveExchange,40,"Swap"); item(WaveMix,34,"Mix"); item(WaveAdd,34,"Add");
+		end();
+		row();
+		item(WaveCut,32,"Cut"); item(WaveCopy,40,"Copy"); item(WavePaste,46,"Paste");
+		item(WaveClear,46,"Clear"); item(WaveDouble,32,"Dbl"); item(WaveReverse,32,"Rev");
+		item(WaveRotateLeft,25,"<<"); item(WaveRotateRight,25,">>");
+		end();
+		row();
+		item(WaveSine,36,"Sin"); item(WaveDown,46,"Ramp-"); item(WaveTriangle,36,"Tri");
+		item(WaveUp,46,"Ramp+"); item(WaveSquare,36,"Sqr"); item(WaveNoise,46,"Noise"); item(WaveZero,34,"Zero");
+		end();
+		return;
+	}
+	if (part==Bank) {
+		row();
+		item(SynthBankInfo,292,"");
+		end();
+		auto fieldRow=[&](Action id,Action apply,const char *label,const char *initial) {
+			row();
+			item(None,154,label);
+			ui.create({U::Entry,id,x,y,64,14,initial,0});
+			x+=66;
+			item(apply,70,"Set");
+			end();
+		};
+		fieldRow(WaveIndex,SynthSelectWave,"Wave number","0");
+		fieldRow(WaveLength,SynthSetLength,"Length in bytes","0");
+		row();
+		item(WaveShorter,145,"Shorten by 2"); item(WaveLonger,145,"Extend by 2");
+		end();
+		row();
+		item(WaveInsert,145,"Insert here"); item(WaveAppend,145,"Append");
+		end();
+		row();
+		item(WaveDelete,145,"Delete here"); item(WaveDropLast,145,"Delete last");
+		end();
+		row();
+		item(WaveMark,145,"Mark start"); item(WaveTransform,145,"Transform");
+		end();
+		fieldRow(WaveVolume,SynthSetVolume,"Range volume %","100");
+		fieldRow(WaveStretch,SynthSetStretch,"Stretch by","0");
+		row();
+		item(WaveReset,292,"Reset waves and tables...");
+		end();
+		return;
+	}
 	const int widths[]={46,42,58,58};
 	const char *headers[]={"Dec","Hex","Volume","Wave"};
 	row();

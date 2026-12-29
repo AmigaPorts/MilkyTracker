@@ -602,6 +602,8 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 	void synthCommand(Action a,int input=0,bool approved=false)
 	{
 		auto &doc=*tracker.moduleEditor;
+		if (MEDTableDialog::changesBank(a) && (a!=WaveReset || approved))
+			tracker.ensureSongStopped(true,false);
 		auto result=liveSynth.command(doc,live,tracker.recorderLogic->getRecordMode(),a,input,approved);
 		if (result.question || result.notice) {
 			if (tracker.screen->getModalControl()) return;

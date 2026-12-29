@@ -1780,6 +1780,27 @@ open the shared editor directly. Click **====** to return to the pattern.
 
 #### Waveforms
 
+In standard PPUI and native MUI, open **Pattern → Synth → Wave**.
+At 320×240, start with **Song → Patn.** instead of **Pattern**.
+**Live** edits the selected instrument wave. **Work** edits the temporary
+buffer shared with SMPED in the current song tab. The graph shows one
+side at a time, with two pixels per sample. **Tables** returns to the
+command editor.
+
+Use **Bank** to select a wave by number, change its length or insert,
+append and delete waves. Enter a number and press Return or **Set**.
+For a hybrid instrument with only a PCM sample, choose **Append** to
+create a live wave, then **Wave** to draw it. Use **Live>Work** to take
+a copy and **Work>Live** to write it back. The two waves must have the
+same length to copy back or swap.
+
+To interpolate waves, use **Mark start**, select a wave at least two
+positions away and press **Transform**. The volume and stretch fields
+apply to the side and range selected on the Wave page. **Reset waves
+and tables** asks for confirmation and is disabled for hybrids.
+
+In the classic layout the same commands surround two side-by-side panes.
+
 * WF selects an existing wave by decimal number. The left pane edits its
   signed 8-bit samples. The right pane is a temporary work buffer. COPY
   transfers a wave in the indicated direction. Copying back and exchanging

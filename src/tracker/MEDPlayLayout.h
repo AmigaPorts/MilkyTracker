@@ -36,7 +36,30 @@ struct MEDFileDialog : MEDFileView {
 
 struct MEDTableDialog {
 	enum { Width=308, Height=236, RowCount=12, MaxItems=8 };
-	static void build(TrackerUI &ui);
+	enum Part { Common, Tables, Wave, Bank };
+	static void build(TrackerUI &ui,Part part);
+	static bool entry(int id)
+	{
+		using namespace TrackerActions;
+		return id==WaveIndex || id==WaveLength || id==WaveStretch || id==WaveVolume;
+	}
+	// These commands can replace buffers borrowed by the mixer and DMA.
+	static bool changesBank(TrackerActions::Action action)
+	{
+		using namespace TrackerActions;
+		return (action>=WaveLength && action<=WaveReset) || action==SynthSetLength;
+	}
+	static TrackerActions::Action field(int id)
+	{
+		using namespace TrackerActions;
+		switch (id) {
+		case SynthSelectWave: return WaveIndex;
+		case SynthSetLength: return WaveLength;
+		case SynthSetStretch: return WaveStretch;
+		case SynthSetVolume: return WaveVolume;
+		default: return entry(id) ? TrackerActions::Action(id) : None;
+		}
+	}
 };
 
 // Standard sample tools share the SMPED command IDs and inclusive range.

@@ -41,20 +41,21 @@ private:
 		}
 	};
 
+public:
 	class WaveView : public PPControl {
 		const SynthView &view;
-		int side;
+		int fixedSide;
 		Palette colors;
 	public:
 		WaveView(int id,PPScreen *screen,EventListenerInterface *owner,PPPoint pos,const SynthView &s,int side,Palette p)
-			:PPControl(id,screen,owner,pos,PPSize(256,64)),view(s),side(side),colors(p) {}
+			:PPControl(id,screen,owner,pos,PPSize(256,64)),view(s),fixedSide(side),colors(p) {}
 		pp_int32 dispatchEvent(PPEvent *event) override
 		{
 			if (event->getID()!=eLMouseDown && event->getID()!=eLMouseDrag) return 0;
 			const auto &p=*static_cast<const PPPoint *>(event->getDataPtr());
 			int x=p.x-location.x,y=p.y-location.y;
-			if (x<0 || x>=256 || y<0 || y>=64) return 0;
-			int point=x/2+(y<<8);
+			int point=SynthView::wavePoint(x,y);
+			if (point<0) return 0;
 			PPEvent click(eCommand,&point,sizeof(point));
 			return eventListener->handleEvent(this,&click);
 		}
@@ -65,6 +66,7 @@ private:
 			g->setRect(x,y,x+256,y+64);
 			g->setColor(colors.paper);
 			g->fill();
+			const int side=fixedSide<0 ? int(view.right) : fixedSide;
 			const MEDWave &w=view.waves[side];
 			g->setColor(colors.ink);
 			if (!side && !w.size) {
@@ -89,6 +91,7 @@ private:
 		}
 	};
 
+private:
 	Palette palette;
 	SynthView view={};
 	PPControl *empty;

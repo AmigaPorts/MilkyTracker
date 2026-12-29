@@ -1,4 +1,5 @@
 #include "MEDLiveSynth.h"
+#include "MEDPlayLayout.h"
 #include "MEDWaveBank.h"
 #include "ModuleEditor.h"
 #include "SampleEditor.h"
@@ -93,7 +94,7 @@ void LiveSynthController::bankCommand(ModuleEditor &editor,SynthView &s,TXMSampl
 		op=Op::Erase;
 		break;
 	case WaveLength: case WaveShorter: case WaveLonger:
-		arg=a==WaveLength ? input&~1 : len+(a==WaveShorter ? -2 : 2);
+		arg=a==WaveLength ? SynthView::waveLength(input) : len+(a==WaveShorter ? -2 : 2);
 		if (!len || arg<2 || arg>128 || arg==len) return;
 		op=Op::Resize;
 		break;
@@ -243,19 +244,43 @@ LiveSynthController::Result LiveSynthController::command(ModuleEditor &editor,Sy
 	return {nullptr,notice};
 }
 
-void MEDTablePanel::handle(TrackerUIUpdates &ui,Action action)
+bool MEDTablePanel::drawPoint(TrackerUIUpdates &ui,int point)
 {
-	if (!view.count) return;
-	if (action==ToggleEntry) {
-		entry=!entry;
+	if (page!=Wave || point<0 || (point>>8)>=64 ||
+	    (point&255)>=view.waves[view.right].size) return false;
+	const bool undo=controller.canUndo();
+	controller.command(doc,view,entry,view.right ? WaveDrawRight : WaveDraw,point);
+	if (!undo && controller.canUndo()) ui.setEnabled(WaveUndo,true);
+	return true;
+}
+
+const char *MEDTablePanel::handle(TrackerUIUpdates &ui,Action action,const char *text,bool approved)
+{
+	if (!view.count) return nullptr;
+	if (action==SynthWavePage || action==SynthBankPage || action==ToggleEntry) {
+		if (action==ToggleEntry) entry=!entry;
+		else if (action==SynthBankPage) page=Bank;
+		else page=page==Wave ? Tables : Wave;
 		update(ui);
-		return;
+		return nullptr;
 	}
 	int input=0;
+	const Action field=MEDTableDialog::field(action);
+	if (field!=None) {
+		action=field;
+		const char *error=nullptr;
+		if (!SynthView::numeric(text,input)) error="Enter a number";
+		else if (field==WaveIndex && (input<0 || input>=view.count)) error="No such wave";
+		else if (field==WaveLength && !SynthView::waveLength(input)) error="Length 2-128";
+		else if (field==WaveStretch && (view.start+input<0 || view.start+input>=view.waves[view.right].size))
+			error="Outside wave";
+		if (error) { update(ui,error); return nullptr; }
+	}
 	if (action>=SynthCell && action<=SynthCellLast)
 		action=SynthView::cell(action-SynthCell,input);
 	if (action>=SynthDigit && action<=SynthDigitLast && view.field==SynthCommand)
 		action=Action(SynthOpcode+action-SynthDigit);
-	auto result=controller.command(doc,view,entry,action,input);
-	update(ui,result.notice);
+	auto result=controller.command(doc,view,entry,action,input,approved);
+	if (!result.question) update(ui,result.notice);
+	return result.question;
 }

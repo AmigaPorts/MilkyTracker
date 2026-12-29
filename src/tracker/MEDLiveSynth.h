@@ -44,6 +44,16 @@ struct SynthView {
 	}
 	TrackerActions::Action shortcut(int code,bool shift,bool entry) const;
 	static bool numeric(const char *text,int &input);
+	// Hunk 30+$5d0 converts bytes to words before +$1fd4 accepts 1..64.
+	static int waveLength(int bytes)
+	{
+		const int words=bytes/2;
+		return words>=1 && words<=64 ? 2*words : 0;
+	}
+	static int wavePoint(int x,int y)
+	{
+		return x>=0 && x<256 && y>=0 && y<64 ? x/2+(y<<8) : -1;
+	}
 	// Hunk 18+$e4a uses pairs of pixels for each of the 128 samples.
 	template<class Point>
 	static void grid(int side,Point point)
@@ -80,6 +90,8 @@ class LiveSynthController
 	void readSynth(ModuleEditor &editor,SynthView &s,bool reset);
 public:
 	void leave() { instrument=-1; }
+	bool canUndo() const { return undoSide>=0; }
+	int markedWave() const { return transformStart; }
 	struct Result { const char *question,*notice; };
 	Result command(ModuleEditor &editor,SynthView &s,bool entry,Action a,int input,bool approved=false);
 	void refresh(ModuleEditor &editor,SynthView &s,bool edited);
@@ -95,11 +107,19 @@ class MEDTablePanel {
 	ModuleEditor &doc;
 	LiveSynthController controller;
 	bool entry=false;
+	void updateWave(TrackerUIUpdates &ui,const char *notice) const;
 public:
+	enum Page { Tables, Wave, Bank };
+	Page page=Tables;
 	SynthView view={};
 	explicit MEDTablePanel(ModuleEditor &module):doc(module) { controller.refresh(doc,view,true); }
 	void update(TrackerUIUpdates &ui,const char *notice=nullptr) const;
-	void handle(TrackerUIUpdates &ui,TrackerActions::Action action);
-	TrackerActions::Action shortcut(int code,bool shift) const { return view.shortcut(code,shift,entry); }
+	bool drawPoint(TrackerUIUpdates &ui,int point);
+	const char *handle(TrackerUIUpdates &ui,TrackerActions::Action action,
+	                   const char *text=nullptr,bool approved=false);
+	TrackerActions::Action shortcut(int code,bool shift) const
+	{
+		return page==Tables ? view.shortcut(code,shift,entry) : TrackerActions::None;
+	}
 };
 #endif

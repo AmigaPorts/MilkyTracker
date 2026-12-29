@@ -458,6 +458,7 @@ static void transportHelp(Object *obj,Action action)
 #include "MUILibrary.inc"
 #include "MUIScore.inc"
 #include "MUISampleGraph.inc"
+#include "MUISynthGraph.inc"
 #ifdef MILKY_MUI_OCTAMED
 #include "MUIClassic.inc"
 #endif
@@ -468,7 +469,7 @@ int gridRows() { return GridRows; }
 #endif
 
 #include "MUISections.inc"
-static Object *requestWindow() { return (sections.libraryActive() || sections.scoreActive() || sections.transposeActive()) ? sections.nativeWindow() : window; }
+static Object *requestWindow() { return (sections.tables || sections.libraryActive() || sections.scoreActive() || sections.transposeActive()) ? sections.nativeWindow() : window; }
 static NativeLibrary &activeLibrary()
 {
 #ifdef MILKY_MUI_OCTAMED
@@ -496,6 +497,10 @@ void openTables(ModuleEditor &module,Preferences &prefs)
 	if (sections.active()) return;
 	sections.tables.reset(new StandardTables(module));
 	sections.open(TrackerSection::MEDTables,module,prefs,nullptr);
+}
+void applyWaveBank(Action action)
+{
+	if (sections.tables) sections.tables->handle(action,sections.nativeWindow());
 }
 void openSampleTools(ModuleEditor &module,Preferences &prefs,PlayerController &player)
 {
@@ -657,6 +662,8 @@ static bool handleKey(const IntuiMessage *event)
 	}
 	if (event && sections.sampleTools && sections.sampleTools->model.live())
 		return NativeRecorder::input(event,sections.sampleTools->model.graph().mode);
+	if (event && event->Class==IDCMP_MOUSEBUTTONS && sections.tables && sections.tables->press(*event))
+		return true;
 	if (event && event->Class==IDCMP_MOUSEBUTTONS && sections.sampleTools && sections.sampleTools->press(*event))
 		return true;
 	if (event && event->Class==IDCMP_MOUSEBUTTONS && event->Code==SELECTDOWN) {
@@ -816,6 +823,7 @@ Action poll()
 	if (sections.active()) {
 		sections.focusInstrumentField();
 		sections.updateMidi();
+		if (!id && sections.tables) sections.tables->motion(sections.nativeWindow());
 		if (!id && sections.sampleTools) return sections.sampleTools->poll(sections.nativeWindow());
 	}
 #ifdef MILKY_MUI_OCTAMED
@@ -951,6 +959,7 @@ static void renderArea(Object *obj,const View &v,bool all)
 	struct RastPort rp=*_rp(obj);
 	SetFont(&rp,font);
 	SetDrMd(&rp,JAM2);
+	if (sections.tables && obj==sections.tables->graph) { sections.tables->paint(rp); return; }
 	if (sections.sampleTools && obj==sections.sampleTools->graph) { sections.sampleTools->paint(rp,all); return; }
 	if (sections.scoreActive() && obj==sections.score->staff()) { sections.score->draw(rp); return; }
 #ifdef MILKY_MUI_OCTAMED

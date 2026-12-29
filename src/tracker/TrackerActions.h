@@ -120,7 +120,9 @@ namespace TrackerActions
 		StatusPanel, PositionFrame, BlockFrame, InstrumentFrame, NameFrame, SongFrame,
 		OrderCountValue, BlockCountValue, InstrumentNameValue, SongNumberValue, ToolbarPanel, ChordPanel, MessageTools, MapTools,
 		BlockRowsValue, BlockFactorValue, ApplyBlockEdit, SetRangeOptions,
-		ScoreBack, ScoreForward, ScoreEdit, ScorePosition, ScoreStatus, PaletteStatus, SampleTools, PCMStatus, PCMResize, PCMWavePage, SynthTableStatus, ActionCount
+		ScoreBack, ScoreForward, ScoreEdit, ScorePosition, ScoreStatus, PaletteStatus, SampleTools, PCMStatus, PCMResize, PCMWavePage, SynthTableStatus,
+		SynthWavePage, SynthBankPage, SynthWaveNumber, SynthWaveGraph, SynthBankInfo,
+		SynthSelectWave, SynthSetLength, SynthSetStretch, SynthSetVolume, ActionCount
 	};
 
 	// Standard pattern panel, including the small editor's Song page.

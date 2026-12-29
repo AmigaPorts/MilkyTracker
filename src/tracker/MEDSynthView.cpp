@@ -182,6 +182,10 @@ void SynthView::updateTables(TrackerUIUpdates &ui,bool compact) const
 
 void MEDTablePanel::update(TrackerUIUpdates &ui,const char *notice) const
 {
+	ui.setEnabled(SynthWavePage,view.count!=0);
+	ui.setButtonText(SynthWavePage,page==Wave ? "Tables" : "Wave");
+	if (page!=Tables) { updateWave(ui,notice); return; }
+	ui.setValue(SynthWavePage,page,Bank);
 	view.updateTables(ui,true);
 	const auto &t=view.tables[view.column];
 	const bool writable=view.count && view.row+1<t.length;
@@ -196,9 +200,9 @@ void MEDTablePanel::update(TrackerUIUpdates &ui,const char *notice) const
 	}
 	else if (!notice) {
 		const char *name=view.column ? "WF" : "VOL";
-		if (view.row>=t.length) std::snprintf(status,sizeof(status),"%s  %03d  Outside table",name,view.row);
-		else std::snprintf(status,sizeof(status),"%s  %03d  $%02X  %s",name,view.row,t.bytes[view.row],
-		                   writable ? (entry ? "Editing" : "Read only") : "Last row");
+		if (view.row>=t.length) std::snprintf(status,sizeof(status),"%s %03d Outside",name,view.row);
+		else std::snprintf(status,sizeof(status),"%s %03d $%02X %s",name,view.row,t.bytes[view.row],
+		                   writable ? (entry ? "Edit" : "Read") : "Last");
 	}
 	ui.setLabel(SynthTableStatus,notice ? notice : status);
 	ui.select(ToggleEntry,entry);
@@ -216,4 +220,63 @@ void MEDTablePanel::update(TrackerUIUpdates &ui,const char *notice) const
 		const bool valid=command ? label && i!=15 : t.bytes[view.row]<128 && (view.field!=SynthHigh || i<8);
 		ui.setEnabled(SynthDigit+i,entry && writable && valid);
 	}
+}
+
+void MEDTablePanel::updateWave(TrackerUIUpdates &ui,const char *notice) const
+{
+	const int length=view.waves[0].size,work=view.waves[1].size;
+	const int current=view.right ? work : length;
+	const bool pcm=view.hybrid && !view.index;
+	char text[40];
+	std::snprintf(text,sizeof(text),"%s %d bytes",view.right ? "Work" : "Live",current);
+	ui.setLabel(SynthTableStatus,notice ? notice : text);
+	auto number=[&](Action id,const char *format,int value) {
+		std::snprintf(text,sizeof(text),format,value);
+		ui.setLabel(id,text);
+	};
+	if (page==Bank) {
+		const int mark=controller.markedWave();
+		std::snprintf(text,sizeof(text),"Wave %02d/%02d  %s  Mark %02d",view.index,view.count-1,
+		              pcm ? "PCM" : "Synth",mark);
+		ui.setLabel(SynthBankInfo,text);
+		number(WaveIndex,"%d",view.index);
+		number(WaveLength,"%d",length);
+		ui.setEnabled(WaveLength,length!=0);
+		ui.setEnabled(SynthSetLength,length!=0);
+		ui.setEnabled(WaveShorter,length>2);
+		ui.setEnabled(WaveLonger,length && length<128);
+		ui.setEnabled(WaveInsert,length && view.count<64);
+		ui.setEnabled(WaveAppend,(length || pcm) && view.count<64);
+		ui.setEnabled(WaveDelete,!pcm && view.count>1);
+		ui.setEnabled(WaveDropLast,view.count>1);
+		ui.setEnabled(WaveReset,!view.hybrid);
+		ui.setEnabled(WaveMark,length!=0);
+		ui.setEnabled(WaveTransform,length && mark<view.count && (mark || !view.hybrid) &&
+		              std::abs(mark-view.index)>=2);
+	} else {
+		std::snprintf(text,sizeof(text),pcm ? "PCM 00" : "WF %02d/%02d",view.index,view.count-1);
+		ui.setLabel(SynthWaveNumber,text);
+		number(WaveStart,"From %03d",view.start);
+		number(WaveEnd,"To %03d",view.end);
+		ui.setEnabled(WavePrev,view.index>0);
+		ui.setEnabled(WaveNext,view.index+1<view.count);
+		ui.setEnabled(WaveEditLeft,length!=0);
+		ui.select(WaveEditLeft,!view.right);
+		ui.select(WaveEditRight,view.right);
+		ui.select(WavePixel,!view.line);
+		ui.select(WaveLine,view.line);
+		ui.select(WaveBlend,view.blend);
+		ui.setEnabled(WaveUndo,controller.canUndo());
+		ui.setEnabled(WaveStartDown,view.start>0);
+		ui.setEnabled(WaveStartUp,view.start<view.end);
+		ui.setEnabled(WaveEndDown,view.end>view.start);
+		ui.setEnabled(WaveEndUp,view.end+1<current);
+		ui.setEnabled(WaveCopyRight,length!=0);
+		ui.setEnabled(WaveCopyLeft,length && length==work);
+		ui.setEnabled(WaveExchange,length && length==work);
+		ui.setEnabled(WaveMix,length!=0);
+		ui.setEnabled(WaveAdd,length!=0);
+		for (int i=WaveCut;i<=WavePaste;++i) ui.setEnabled(i,!view.right);
+	}
+	ui.setValue(SynthWavePage,page,Bank);
 }

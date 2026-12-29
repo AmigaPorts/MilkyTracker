@@ -173,8 +173,8 @@ public:
 			auto *obj=graph[a==WaveDrawRight];
 			int x=w->MouseX-WORD(value(obj,MUIA_LeftEdge));
 			int y=w->MouseY-WORD(value(obj,MUIA_TopEdge));
-			if (x<0 || x>=256 || y<0 || y>=64) return None;
-			input=(x/2)+(y<<8);
+			input=SynthView::wavePoint(x,y);
+			if (input<0) return None;
 		}
 		return a;
 	}
@@ -203,45 +203,10 @@ public:
 	}
 	void paint(RastPort &screen,const SynthView &s,int side)
 	{
-		auto *obj=graph[side];
-		const int x=WORD(value(obj,MUIA_LeftEdge)),y=WORD(value(obj,MUIA_TopEdge));
-		if (!patternBitmap) return;
-		RastPort rp;
-		InitRastPort(&rp);
-		rp.BitMap=patternBitmap;
-		// The pattern and synth pages are mutually exclusive. Share their
-		// chip-memory mask and composite each signal off screen before one blit.
+		// The pattern and synth pages are mutually exclusive.
 		static_assert(ClassicTrace::Bytes*ClassicMeters::Channels>=64*32,"wave mask");
-		if (!traceMasks) return;
-		WaitBlit();
-		UBYTE *mask=traceMasks;
-		memset(mask,0,64*32);
-		auto point=[&](int i,int j) { mask[32*j+i/4]|=0xc0>>((i&3)*2); };
-		SynthView::grid(side,point);
-		SetAPen(&rp,pen(Ink));
-		SetBPen(&rp,pen(Paper));
-		SetDrMd(&rp,JAM2);
-		BltTemplate(mask,0,32,&rp,0,0,256,64);
-		auto &w=s.waves[side];
-		if ((s.count || side) && w.size) {
-			// Hunk 18+$e8e XORs the third plane at y=110-(v>>2).
-			// Workbench shares its pens so use its contrasting pair.
-			WaitBlit();
-			memset(mask,0,64*32);
-			for (int i=0;i<w.size;++i) point(i,31-(w.points[i]>>2));
-			SetDrMd(&rp,COMPLEMENT);
-			SetWriteMask(&rp,windowed ? pen(Paper)^pen(Ink) : twoPlanes ? 2 : 4);
-			BltTemplate(mask,0,32,&rp,0,0,256,64);
-			if (w.size<128) {
-				SetWriteMask(&rp,windowed ? pen(Paper)^pen(Shadow) : 1);
-				Move(&rp,2*w.size,0);
-				Draw(&rp,2*w.size,63);
-			}
-			if (s.count && side==int(s.right) && (s.start || s.end<w.size-1)) {
-				SetWriteMask(&rp,pen(Paper)^pen(White));
-				RectFill(&rp,2*s.start,0,2*s.end+1,63);
-			}
-		}
-		BltBitMapRastPort(patternBitmap,0,0,&screen,x,y,256,64,0xc0);
+		NativeSynthGraph::paint(graph[side],screen,patternBitmap,traceMasks,s,side,Paper,Ink,White,
+		                        windowed ? pen(Paper)^pen(Ink) : twoPlanes ? 2 : 4,
+		                        windowed ? pen(Paper)^pen(Shadow) : 1);
 	}
 } livePanel;

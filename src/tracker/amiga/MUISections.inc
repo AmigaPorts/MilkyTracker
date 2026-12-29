@@ -194,7 +194,18 @@ public:
 class StandardTables final : private TrackerUIUpdates
 {
 	struct Binding { int id; Object *object; };
-	Binding bindings[MEDTableDialog::RowCount*MEDTableDialog::MaxItems];
+	Binding bindings[MEDTableDialog::RowCount*MEDTableDialog::MaxItems*2];
+	BitMap *bitmap=nullptr;
+	PLANEPTR mask=nullptr;
+	bool drawing=false;
+	int point=-1;
+	ULONG graphAction=0;
+	int position(int x,int y) const
+	{
+		x-=WORD(value(graph,MUIA_LeftEdge));
+		y-=WORD(value(graph,MUIA_TopEdge));
+		return SynthView::wavePoint(x,y);
+	}
 	int count=0;
 	Object *control(int id) const
 	{
@@ -203,19 +214,76 @@ class StandardTables final : private TrackerUIUpdates
 	}
 	void setLabel(int id,const char *label) override
 	{
-		SetAttrs(control(id),MUIA_Text_Contents,(ULONG)label,TAG_DONE);
+		SetAttrs(control(id),MUIA_NoNotify,TRUE,MEDTableDialog::entry(id) ?
+		         MUIA_String_Contents : MUIA_Text_Contents,(ULONG)label,TAG_DONE);
 	}
 	void select(int id,bool on) override
 	{
 		SetAttrs(control(id),MUIA_NoNotify,TRUE,MUIA_Selected,on,TAG_DONE);
 	}
 	void setEnabled(int id,bool on) override { SetAttrs(control(id),MUIA_Disabled,!on,TAG_DONE); }
-	void setValue(int,int,int) override {}
+	void setValue(int id,int page,int) override
+	{
+		if (id!=SynthWavePage) return;
+		if (value(pages,MUIA_Group_ActivePage)!=ULONG(page))
+			SetAttrs(pages,MUIA_Group_ActivePage,page,TAG_DONE);
+		else if (page==MEDTablePanel::Wave) MUI_Redraw(graph,MADF_DRAWOBJECT);
+	}
 public:
 	MEDTablePanel model;
+	Object *pages=nullptr,*graph=nullptr;
+	~StandardTables()
+	{
+		if (bitmap || mask) WaitBlit();
+		if (bitmap) FreeBitMap(bitmap);
+		if (mask) FreeRaster(mask,256,64);
+	}
+	void paint(RastPort &rp)
+	{
+		NativeSynthGraph::paint(graph,rp,bitmap,mask,model.view,model.view.right,1,3,0,
+		                        pen(1)^pen(2),pen(1)^pen(3));
+	}
+	bool press(const IntuiMessage &event)
+	{
+		if (model.page!=MEDTablePanel::Wave) return false;
+		if (event.Code==SELECTUP) { drawing=false; return false; }
+		if (event.Code!=SELECTDOWN) return false;
+		point=position(event.MouseX,event.MouseY);
+		if (point<0) return false;
+		drawing=true;
+		DoMethod(application,MUIM_Application_ReturnID,graphAction);
+		return true;
+	}
+	void motion(Object *dialog)
+	{
+		if (!drawing) return;
+		auto *w=(struct Window *)value(dialog,MUIA_Window_Window);
+		if (!w || !(w->Flags&WFLG_WINDOWACTIVE) || model.page!=MEDTablePanel::Wave) {
+			drawing=false;
+			return;
+		}
+		const int next=position(w->MouseX,w->MouseY);
+		if (next<0 || next==point) return;
+		point=next;
+		if (model.drawPoint(*this,point)) MUI_Redraw(graph,MADF_DRAWOBJECT);
+	}
 	explicit StandardTables(ModuleEditor &doc):model(doc) {}
 	Object *gadget(const TrackerUI::Item &item,ULONG key)
 	{
+		if (item.kind==TrackerUI::Waveform) {
+			graphAction=key;
+			return graph=(Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_FixWidth,item.width,
+			                                 MUIA_FixHeight,item.height,MUIA_FillArea,FALSE,TAG_DONE);
+		}
+		if (item.kind==TrackerUI::Entry) {
+			const bool sign=item.id==WaveStretch || item.id==WaveVolume;
+			auto *obj=MUI_NewObject(MUIC_String,StringFrame,MUIA_Font,(ULONG)font,MUIA_FixWidth,item.width,
+				MUIA_String_MaxLen,5,MUIA_String_Contents,(ULONG)item.text,
+				MUIA_String_Accept,(ULONG)(sign ? "-0123456789" : "0123456789"),MUIA_CycleChain,TRUE,TAG_DONE);
+			bindings[count++]={item.id,obj};
+			if (obj) DoMethod(obj,MUIM_Notify,MUIA_String_Acknowledge,MUIV_EveryTime,application,2,MUIM_Application_ReturnID,key);
+			return obj;
+		}
 		const bool button=item.kind==TrackerUI::Button;
 		Object *obj=MUI_NewObject(MUIC_Text,MUIA_Font,(ULONG)font,MUIA_Text_Contents,(ULONG)item.text,
 			MUIA_Text_PreParse,(ULONG)"\033c",MUIA_Text_SetMin,FALSE,MUIA_FixWidth,item.width,
@@ -227,7 +295,25 @@ public:
 		return obj;
 	}
 	void update() { model.update(*this); }
-	void handle(Action a) { model.handle(*this,a); }
+	void handle(Action a,Object *dialog)
+	{
+		if (a==SynthWavePage && model.page!=MEDTablePanel::Wave) {
+			auto *screenMap=classicScreen->RastPort.BitMap;
+			if (!bitmap) bitmap=AllocBitMap(256,64,GetBitMapAttr(screenMap,BMA_DEPTH),BMF_CLEAR,screenMap);
+			if (!mask) mask=AllocRaster(256,64);
+			if (!bitmap || !mask) { setLabel(SynthTableStatus,"No wave memory"); return; }
+		}
+		if (a==SynthWaveGraph) {
+			if (model.drawPoint(*this,point)) MUI_Redraw(graph,MADF_DRAWOBJECT);
+			return;
+		}
+		const Action field=MEDTableDialog::field(a);
+		if (field!=None || a==SynthWavePage)
+			SetAttrs(dialog,MUIA_Window_ActiveObject,MUIV_Window_ActiveObject_None,TAG_DONE);
+		const char *text=field==None ? nullptr : (const char *)value(control(field),MUIA_String_Contents);
+		if (const char *question=model.handle(*this,a,text))
+			if (confirm(question)) model.handle(*this,a,text,true);
+	}
 };
 
 class StandardSampleTools final : private TrackerUIUpdates
@@ -1018,7 +1104,23 @@ public:
 			else if (section==TrackerSection::Volume) { MEDVolumeDialog::build(*this); volume->update(); }
 			else if (section==TrackerSection::MEDTranspose) { MEDTransposeDialog::build(*this); transpose->update(true); }
 			else if (section==TrackerSection::MEDEdit) { MEDEditDialog::build(*this); keyEditor->update(); }
-			else if (section==TrackerSection::MEDTables) { MEDTableDialog::build(*this); tables->update(); }
+			else if (section==TrackerSection::MEDTables) {
+				auto page=[&](MEDTableDialog::Part part) {
+					rowCount=1;
+					MEDTableDialog::build(*this,part);
+					panelRows[rowCount]={TAG_DONE,0};
+					return MUI_NewObjectA(MUIC_Group,panelRows);
+				};
+				auto *commands=page(MEDTableDialog::Tables);
+				auto *wave=page(MEDTableDialog::Wave);
+				auto *bank=page(MEDTableDialog::Bank);
+				tables->pages=MUI_NewObject(MUIC_Group,MUIA_Group_PageMode,TRUE,
+					Child,(ULONG)commands,Child,(ULONG)wave,Child,(ULONG)bank,TAG_DONE);
+				rowCount=1;
+				MEDTableDialog::build(*this,MEDTableDialog::Common);
+				panelRows[rowCount++]={Child,(ULONG)tables->pages};
+				tables->update();
+			}
 			else if (section==TrackerSection::MEDSample) {
 				auto page=[&](MEDSampleDialog::Part part) {
 					rowCount=1;
@@ -1098,7 +1200,7 @@ public:
 			if (libraryActive()) library.begin();
 			dialogKeys=keyboard;
 			dialogKeys.ehn_Events=play ? IDCMP_MOUSEBUTTONS :
-				IDCMP_RAWKEY | ((scoreActive() || sampleTools) ? IDCMP_MOUSEBUTTONS : 0);
+				IDCMP_RAWKEY | ((scoreActive() || sampleTools || tables) ? IDCMP_MOUSEBUTTONS : 0);
 			DoMethod(dialog,MUIM_Window_AddEventHandler,&dialogKeys);
 		}
 		if (instrumentPage) instrumentPage->focus(*this,FocusInstrumentName);
@@ -1132,9 +1234,13 @@ public:
 		if (section==TrackerSection::MEDTables) {
 			if (id==Cancel) close();
 			else if (id==PanelKey+SynthEditor) { close(); return SynthEditor; }
-			else if (id>=PanelKey && id<PanelKey+ActionCount) tables->handle(Action(id-PanelKey));
+			else if (id>=PanelKey && id<PanelKey+ActionCount) {
+				const Action a=Action(id-PanelKey);
+				if (MEDTableDialog::changesBank(a)) return a;
+				tables->handle(a,dialog);
+			}
 			else if (id>=MedCommand+SynthRow && id<=MedCommand+SynthOpcodeLast)
-				tables->handle(Action(id-MedCommand));
+				tables->handle(Action(id-MedCommand),dialog);
 			return None;
 		}
 		if (section==TrackerSection::MEDSample) {
