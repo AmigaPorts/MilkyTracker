@@ -126,7 +126,6 @@ class Tracker::StandardEditNavigation final : public PatternEditorControl::Navig
 {
 	Tracker &tracker;
 public:
-	bool advance=false;
 	explicit StandardEditNavigation(Tracker &owner):tracker(owner) {}
 	void setKeyboardOctave(pp_int32 octave) override { tracker.getPatternEditor()->setCurrentOctave(octave); }
 	pp_int32 keyboardPitch(pp_int32 semitones) const override
@@ -141,7 +140,7 @@ public:
 	}
 	bool afterEntry() override
 	{
-		if (!advance) return false;
+		if (!tracker.standardKeys.useEditAdvance) return false;
 		auto &edit=*tracker.getPatternEditor();
 		auto &pos=edit.getCursor();
 		auto *grid=tracker.getPatternEditorControl();
@@ -154,7 +153,7 @@ public:
 void Tracker::enableEditNavigation(bool advance)
 {
 	if (!editNavigation) editNavigation=new StandardEditNavigation(*this);
-	editNavigation->advance|=advance;
+	standardKeys.useEditAdvance|=advance;
 	getPatternEditorControl()->setNavigation(editNavigation);
 }
 
@@ -172,6 +171,33 @@ MEDEditView Tracker::standardEditView()
 	e.readTracks(muteChannels,edit.getCursor().channel,h.channum);
 	medState().describeProgram(e,h.flags&XModule::MODULE_MEDTIMING,h.med.decimalVolume);
 	return e;
+}
+
+void Tracker::editorPreferences(bool save,MEDKeySettings &keys,bool *effects)
+{
+	const auto layout=medLayout ? MEDPreferences::Layout::Classic : MEDPreferences::Layout::Standard;
+	const char *key=medLayout ? "MEDPANEL1" : "MEDSTANDARD1";
+	unsigned char data[1+MEDPreferences::EditorSize];
+	bool unused[4]={};
+	if (!effects) effects=unused;
+	auto *grid=getPatternEditorControl();
+	if (!save) {
+		auto *item=settingsDatabase->restore(key);
+		if (!item) return;
+		const auto &encoded=item->getStringValue();
+		if (encoded.length()!=8+2*sizeof(data) || !PPTools::decodeByteArray(data,sizeof(data),encoded) ||
+		    !MEDPreferences::decode(data[0],data+1,medOptions,keys,mapSpacing,effects,layout)) return;
+		grid->setNoteB(medOptions.noteB);
+		if (!medLayout && (keys.useEditAdvance || keys.audition)) enableEditNavigation(keys.useEditAdvance);
+		return;
+	}
+	int step=grid->getRowInsertAdd();
+	int spacing=step>=1 && step<=16 ? step : mapSpacing;
+	MEDPreferences::encode(data[0],data+1,medOptions,keys,spacing,effects,layout);
+	settingsDatabase->store(key,PPTools::encodeByteArray(data,sizeof(data)));
+	settingsDatabase->store("ROWINSERTADD",step);
+	if (!settingsDatabase->save(System::getConfigFileName()))
+		showMessageBox(MESSAGEBOX_UNIVERSAL,"Could not save settings",Tracker::MessageBox_OK);
 }
 
 class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, private DialogResponder, private PatternEditorControl::Navigation, private PatternEditorControl::Presentation
@@ -208,7 +234,6 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 	ModuleEditor *synthOwner=nullptr;
 	bool refreshSynth=false;
 	MEDPageState &state;
-	PPUIProTrackerKeys pt;
 	ClassicMeters meters;
 	unsigned lastDecay=0,lastPaint=0;
 	bool metersChanged=false,moving=false;
@@ -411,31 +436,10 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 		if (!med.hasPalette) GlobalColorConfig::getInstance()->getMEDColors(palette.colors);
 		palette.begin(med.hasPalette ? med.colors : palette.colors,med.hasPalette);
 	}
-	void preferences(bool save)
-	{
-		auto &db=*tracker.settingsDatabase;
-		const char *key="MEDPANEL1";
-		unsigned char data[1+MEDPreferences::EditorSize];
-		if (!save) {
-			auto *item=db.restore(key);
-			if (!item) return;
-			const auto &encoded=item->getStringValue();
-			if (encoded.length()==8+2*sizeof(data) && PPTools::decodeByteArray(data,sizeof(data),encoded))
-				MEDPreferences::decode(data[0],data+1,tracker.medOptions,advance,tracker.mapSpacing,options.effects);
-			return;
-		}
-		int step=tracker.getPatternEditorControl()->getRowInsertAdd();
-		int spacing=step>=1 && step<=16 ? step : tracker.mapSpacing;
-		MEDPreferences::encode(data[0],data+1,tracker.medOptions,advance,spacing,options.effects);
-		db.store(key,PPTools::encodeByteArray(data,sizeof(data)));
-		db.store("ROWINSERTADD",step);
-		if (!db.save(System::getConfigFileName()))
-			tracker.showMessageBox(MESSAGEBOX_UNIVERSAL,"Could not save settings",Tracker::MessageBox_OK);
-	}
 	bool misc(Action action,int value)
 	{
 		if (paletteOwner!=tracker.moduleEditor) beginPalette();
-		if (action==SaveClassicPrefs) preferences(true);
+		if (action==SaveClassicPrefs) tracker.editorPreferences(true,advance,options.effects);
 		else if (action>=RedLevel && action<=Color7) {
 			if (!palette.change(action,value)) return true;
 			if (!palette.store(*paletteOwner)) return true;
@@ -801,7 +805,7 @@ public:
 			!tracker.forwardingMidi && !welcome && shows(PatternPage) && !state.trans.picking &&
 			!editing() && !tracker.isActiveEditing();
 		if (classicKeys && event->getID()==eKeyChar) return true;
-		if (event->getID()==eLMouseDown) { pt.reset(); return false; }
+		if (event->getID()==eLMouseDown) return false;
 		bool release=event->getID()==eKeyUp;
 		if (!root->isVisible() || (!release && event->getID()!=eKeyDown) || event->getDataSize()<4) return false;
 		const auto *keys=static_cast<const pp_uint16 *>(event->getDataPtr());
@@ -823,7 +827,7 @@ public:
 		if (tracker.medOptions.ptKeys && !tracker.forwardingMidi && !tracker.isActiveEditing() &&
 		    shows(PatternPage)) {
 			Action action=None;
-			if (pt.handle(keys[0],keys[1],getKeyModifier(),release,tracker.playerController->isPlaying(),action)) {
+			if (tracker.ptKeys.handle(keys[0],keys[1],getKeyModifier(),release,tracker.playerController->isPlaying(),action)) {
 				if (action==None) return true;
 				if (MEDPageState::handles(action)) run(action,0);
 				else {
@@ -1024,7 +1028,7 @@ public:
 	}
 	explicit MEDPanel(Tracker &t):tracker(t),ui(t.screen,this,base,&TrackerConfig::colorThemeMain),state(t.medState()),browser(t.screen,this)
 	{
-		preferences(false);
+		tracker.editorPreferences(false,advance,options.effects);
 		buildMEDEditorLayout(ui,t.screen->getWidth(),MILKYTRACKER_VERSION_STRING);
 		root=t.screen->getControlByID(base+EditorPanel);
 #ifndef SYNTH
@@ -1045,13 +1049,12 @@ public:
 			meterOwner=nullptr;
 			palette.armed=None;
 			advance.alpha=false;
-			pt.reset();
 			state.afterLast=false;
 			if (tracker.moduleEditor) syncGridWidth(tracker.moduleEditor->getNumChannels());
 		}
 		tracker.getPatternEditorControl()->setNavigation(on ? static_cast<PatternEditorControl::Navigation *>(this) : tracker.editNavigation);
 		tracker.getPatternEditorControl()->setPresentation(on ? this : nullptr);
-		tracker.getPatternEditorControl()->setNoteB(!on || tracker.medOptions.noteB);
+		tracker.getPatternEditorControl()->setNoteB(tracker.medOptions.noteB);
 		showBody(on);
 		root->show(on);
 		if (on) update(true);
@@ -1370,6 +1373,7 @@ MEDPageState &Tracker::medState()
 void Tracker::showMEDPanel(bool show)
 {
 	if (!show) mapEntry.cancel();
+	ptKeys.reset();
 	if (show && !medPanel) medPanel=new MEDPanel(*this);
 	if (medPanel) medPanel->show(show);
 }

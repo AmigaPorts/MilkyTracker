@@ -654,7 +654,7 @@ static bool handleKey(const IntuiMessage *event)
 		}
 	}
 	Action action=None;
-	if (classic && activeView->options.ptKeys)
+	if (activeView->options.ptKeys)
 		action=pt.lookup(event->Code,event->Qualifier,activeView->playing);
 	else pt.reset();
 	const bool ptAction=action!=None;
@@ -803,7 +803,7 @@ Action poll()
 		const bool shortcut=id>=MedCommand && id<NoteKey;
 		const Action key=id>=NoteKey ? EnterNote : Action(id-(shortcut?MedCommand:KeyCommand));
 		if (key==Quit) return Quit;
-		if (!shortcut && key==ToggleEntry && classic && activeView && activeView->options.ptKeys) return None;
+		if (!shortcut && key==ToggleEntry && activeView && activeView->options.ptKeys) return None;
 		if (med && !shortcut && (key==ToggleEntry || key==EraseNote ||
 		    (key>=CursorUp && key<=CursorRight))) return None;
 		if (key==EnterNote) {
@@ -941,7 +941,7 @@ void draw(const View &view)
 		// independently of the raw-key handler and would also move focus.
 		ULONG disabled=medKeys ? MUIKEYF_WINDOW_CLOSE : 0;
 		if (medKeys) disabled|=MUIKEYF_GADGET_NEXT;
-		if (classic && ptKeys) disabled|=MUIKEYF_GADGET_NEXT|MUIKEYF_GADGET_PREV;
+		if (ptKeys) disabled|=MUIKEYF_GADGET_NEXT|MUIKEYF_GADGET_PREV;
 		SetAttrs(window,MUIA_Window_DisableKeys,disabled,TAG_DONE);
 	}
 	activeView=&view;

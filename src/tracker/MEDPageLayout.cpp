@@ -137,6 +137,11 @@ void MEDMiscDialog::build(TrackerUI &ui)
 	key(AddPaths,89,102,"Add paths");
 	key(RemovePaths,192,108,"Strip paths");
 	end();
+	row();
+	key(PTKeys,8,90,"PTKEY");
+	key(NoteB,99,80,"H>B");
+	key(SaveClassicPrefs,180,120,"Save prefs");
+	end();
 }
 
 void MEDMiscDialog::update(TrackerUIUpdates &ui,const ClassicOptions &options) const
@@ -150,15 +155,13 @@ void MEDMiscDialog::update(TrackerUIUpdates &ui,const ClassicOptions &options) c
 	ui.select(FileInfo,options.includeInfo);
 	ui.select(AddPaths,options.addPaths);
 	ui.select(RemovePaths,options.removePaths);
+	ui.select(PTKeys,options.ptKeys);
+	ui.select(NoteB,options.noteB);
 }
 
 bool MEDMiscDialog::handle(Action action,int value,ClassicOptions &options)
 {
-	if (action==FileInfo || action==AddPaths || action==RemovePaths) {
-		options.toggle(action);
-		return false;
-	}
-	return change(action,value);
+	return !options.toggle(action) && change(action,value);
 }
 
 void MEDMiscView::updateColors(TrackerUIUpdates &ui) const

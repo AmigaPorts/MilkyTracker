@@ -239,7 +239,10 @@ class Session : private MEDPageState
 	unsigned start=0, elapsed=0;
 	unsigned lastPeak=0;
 	EditView editState={};
-	bool useEditAdvance=false;
+	MEDPreferences::Layout editorLayout() const
+	{
+		return isClassic() ? MEDPreferences::Layout::Classic : MEDPreferences::Layout::Standard;
+	}
 	int editBank() const
 	{
 		return (isClassic() ? firstTrack : editor->getPatternEditor()->getCursor().channel)&~15;
@@ -539,7 +542,7 @@ class Session : private MEDPageState
 		auto &edit=*editor->getPatternEditor();
 		auto &pos=edit.getCursor();
 		const auto &e=editState;
-		if (!isClassic() && !useEditAdvance) { moveRow(edit,prefs.step); return; }
+		if (!isClassic() && !editState.useEditAdvance) { moveRow(edit,prefs.step); return; }
 		if (view.tracks<1) return;
 		const int fields=isClassic() ? MEDFields(editor->getNumInstruments()).count : MEDStandardFields::Count;
 		e.step(pos,editState.column,fields,view.tracks,edit.getNumRows(),prefs.step,prefs.wrap);
@@ -554,7 +557,7 @@ class Session : private MEDPageState
 		const int track=pos.channel, row=pos.row;
 		auto &p=*edit.getPattern();
 		if (e.toggle(action)) {
-			if (action!=AuditionRow) useEditAdvance=true;
+			if (action!=AuditionRow) editState.useEditAdvance=true;
 			return;
 		}
 		switch (action) {
@@ -568,7 +571,7 @@ class Session : private MEDPageState
 		case SpaceDelete: e.spaceDelete=!e.spaceDelete; return;
 		case SetSpacing:
 			if (inputValue()>=1 && inputValue()<=16) {
-				useEditAdvance=true;
+				editState.useEditAdvance=true;
 				savedStep=inputValue();
 				if (prefs.step) prefs.step=savedStep;
 			}
@@ -716,7 +719,7 @@ class Session : private MEDPageState
 			}
 			return;
 		}
-		if (handles(action,isClassic(),prefs.medKeys)) {
+		if (handles(action,isClassic(),prefs.medKeys || options.ptKeys)) {
 			const char *text=action==SetAnnotation ? annotationText() :
 				action==InstrumentName ? instrumentName() : nullptr;
 			auto reply=execute(doc,*player,action,inputValue(),entry,text);
@@ -772,8 +775,8 @@ class Session : private MEDPageState
 		case WorkbenchOpen: case WorkbenchClose: workbench(action==WorkbenchOpen); return;
 		case SaveClassicPrefs:
 			readEffects(effects);
-			if (!ClassicPreferences::save(options,prefs,editState,savedStep,effects))
-				message("Could not save classic preferences to ENVARC:.");
+			if (!ClassicPreferences::save(options,prefs,editState,savedStep,effects,editorLayout()))
+				message("Could not save editor preferences to ENVARC:.");
 			return;
 		case ClearSequence:
 			edit.reset();
@@ -829,7 +832,7 @@ class Session : private MEDPageState
 			if (inputValue()>=0 && inputValue()<int(doc.getNumChannels())) firstTrack=inputValue();
 			return;
 		case AutoSpace:
-			if (editActive()) useEditAdvance=true;
+			if (editActive()) editState.useEditAdvance=true;
 			if (prefs.step) { savedStep=prefs.step; prefs.step=0; }
 			else prefs.step=savedStep;
 			return;
@@ -1132,7 +1135,7 @@ class Session : private MEDPageState
 		const bool gridVisible=true;
 #endif
 		const bool reuse=gridVisible && formattedRows==visibleRows && !edited && playing && view.playing && advance>=0 && advance<visibleRows &&
-			view.block==editor->getCurrentPatternIndex() && view.firstTrack==firstTrack &&
+			view.options.noteB==options.noteB && view.block==editor->getCurrentPatternIndex() && view.firstTrack==firstTrack &&
 			view.tracks==tracks && view.rowCount==edit.getNumRows();
 		const int retained=reuse ? visibleRows-advance : 0;
 		if (retained && advance) {
@@ -1279,7 +1282,7 @@ class Session : private MEDPageState
 				const mp_ubyte *slot=p.patternData+(r*p.channum+firstTrack+c)*(2+p.effnum*2);
 				char buf[10];
 				cell(buf,slot,p.effnum,classic,classic && (m.header.flags&XModule::MODULE_MEDTIMING),view.decimal);
-				if (classic && !options.noteB && buf[0]=='B') buf[0]='H';
+				if (!options.noteB && buf[0]=='B') buf[0]='H';
 				if (classic) memcpy(view.rows[i][c],buf,10);
 				else memcpy(line+GridLeft+1+c*GridStride,buf,10);
 			}
@@ -1295,7 +1298,7 @@ public:
 		editState.vertical=1;
 		editState.map2=!isClassic();
 		if (initialMedKeys() || isClassic()) prefs.octave=1;
-		if (isClassic()) ClassicPreferences::load(options,prefs,editState,savedStep,effects);
+		ClassicPreferences::load(options,prefs,editState,savedStep,effects,editorLayout());
 		if (initialMedKeys()) prefs.medKeys=true;
 		bool classicLayout=false;
 #if defined(MILKY_MUI_STANDARD) || defined(MILKY_CAMD)

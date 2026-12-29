@@ -3771,6 +3771,21 @@ static void checkMEDShortcuts()
 	edit.alpha=true;
 	CHECK(ClassicPreferences::decode(data,o,prefs,edit,spacing,effects) && !edit.alpha);
 	CHECK(prefs.playback==4);
+	// Standard prefs must never load the classic record or vice versa.
+	const auto layout=MEDPreferences::Layout::Standard;
+	CHECK(!ClassicPreferences::decode(data,o,prefs,edit,spacing,effects,layout));
+	unsigned char standard[ClassicPreferences::Size];
+	for (bool custom:{true,false}) {
+		auto opts=o;
+		opts.noteB=false;
+		edit.useEditAdvance=custom;
+		ClassicPreferences::encode(standard,opts,prefs,edit,spacing,effects,layout);
+		CHECK(!ClassicPreferences::decode(standard,opts,prefs,edit,spacing,effects));
+		opts=ClassicOptions();
+		edit.useEditAdvance=!custom;
+		CHECK(ClassicPreferences::decode(standard,opts,prefs,edit,spacing,effects,layout));
+		CHECK(edit.useEditAdvance==custom && !opts.noteB && opts.ptKeys && edit.vertical==-1);
+	}
 	const unsigned char savedFlags=data[5];
 	data[5]=5<<3;
 	CHECK(!ClassicPreferences::decode(data,o,prefs,edit,spacing,effects) && prefs.playback==4);

@@ -57,7 +57,7 @@ class StandardMisc final : private TrackerUIUpdates
 	ModuleEditor &doc;
 	ClassicOptions &options;
 	MEDMiscDialog view;
-	Object *swatches[8],*levels[3],*digits[3],*status,*info,*add,*strip;
+	Object *swatches[8],*levels[3],*digits[3],*status,*info,*switches[PTKeys-AddPaths+1];
 	char backgrounds[8][16];
 	const char *background(int i)
 	{
@@ -73,7 +73,7 @@ class StandardMisc final : private TrackerUIUpdates
 	}
 	void select(int id,bool on) override
 	{
-		Object *obj=id==FileInfo ? info : id==AddPaths ? add : strip;
+		Object *obj=id==FileInfo ? info : switches[id-AddPaths];
 		SetAttrs(obj,MUIA_NoNotify,TRUE,MUIA_Selected,on,TAG_DONE);
 	}
 	void setLabel(int id,const char *label) override
@@ -116,8 +116,7 @@ public:
 		} else {
 			obj=button(item.text);
 			if (id==FileInfo) info=obj;
-			if (id==AddPaths) add=obj;
-			if (id==RemovePaths) strip=obj;
+			if (id>=AddPaths && id<=PTKeys) switches[id-AddPaths]=obj;
 		}
 		if (obj) DoMethod(obj,MUIM_Notify,MUIA_Pressed,FALSE,application,2,MUIM_Application_ReturnID,key);
 		return obj;
@@ -836,6 +835,7 @@ public:
 	{
 		if (section==TrackerSection::MEDMisc) {
 			if (id==Cancel) close();
+			else if (id==PanelKey+SaveClassicPrefs) { close(); return SaveClassicPrefs; }
 			else if (id>=PanelKey && id<PanelKey+ActionCount) misc->handle(Action(id-PanelKey));
 			return None;
 		}

@@ -246,6 +246,7 @@ void Tracker::startUp(bool forceNoSplash,bool skipSplashWindow)
 
 	// apply ALL settings, not just the different ones
 	applySettings(settingsDatabase, NULL, true, false);
+	editorPreferences(false,standardKeys);
 	if (!smallLayout) showMainMenu(true,true);
 
 	// Application of settings could have changed palette, update it

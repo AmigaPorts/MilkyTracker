@@ -403,8 +403,13 @@ void Tracker::showMainMenu(bool show, bool showInstrumentSelector)
 	{
 		const bool wasMED=medLayout;
 		medLayout = screen->getWidth() >= 640 && settingsDatabase->restore("MEDLAYOUT")->getIntValue();
-		if (wasMED!=medLayout)
+		if (wasMED!=medLayout) {
+			// Each layout has its own saved keyboard and grid preferences.
+			// INFO is a session export choice. Keep it when changing layout.
+			otherLayoutOptions.includeInfo=medOptions.includeInfo;
+			std::swap(medOptions,otherLayoutOptions);
 			layoutScopes(!medLayout && (settingsDatabase->restore("SCOPES")->getIntValue() & 1));
+		}
 		showMEDPanel(show && medLayout);
 		showSongSettings(show && !medLayout);
 		showMainOptions(show && !medLayout);
@@ -539,6 +544,7 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 {
 	char buffer[100];
 
+	if (event->getID()==eLMouseDown || event->getID()==eRMouseDown) ptKeys.reset();
 	if (event->getID() == eFileDragDropped)
 	{
 		if (screen->getModalControl())

@@ -216,6 +216,16 @@ void Tracker::processShortcuts(PPEvent* event)
 		if (forwardingMidi) event->cancel();
 		return;
 	}
+	if (!medLayout && physical && medOptions.ptKeys && !screen->getModalControl() &&
+	    getPatternEditorControl()->isVisible() && !isActiveEditing() && !sectionDiskMenu->fileBrowserHasFocus()) {
+		TrackerActions::Action action=TrackerActions::None;
+		const auto key=*static_cast<const pp_uint16 *>(event->getDataPtr());
+		if (ptKeys.handle(key,scan,getKeyModifier(),event->getID()==eKeyUp,playerController->isPlaying(),action)) {
+			if (action!=TrackerActions::None) medAction(action);
+			event->cancel();
+			return;
+		}
+	}
 	if (!screen->getModalControl() && handleMEDPanelInput(event)) {
 		event->cancel();
 		return;

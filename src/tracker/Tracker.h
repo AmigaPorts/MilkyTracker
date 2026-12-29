@@ -30,6 +30,7 @@
 #include "MEDPlayLayout.h"
 #include "MEDEditView.h"
 #include "MEDChordEntry.h"
+#include "PPUIMEDKeys.h"
 #include "FileTypes.h"
 #include "XModule.h"
 #include "ASCIISTEP16.h"
@@ -322,7 +323,9 @@ private:
 	bool handleMEDPanelInput(PPEvent *event);
 	TrackerActions::Action medPad(unsigned raw) const;
 	bool medLayout = false;
-	TrackerActions::ClassicOptions medOptions;
+	TrackerActions::ClassicOptions medOptions,otherLayoutOptions;
+	PPUIProTrackerKeys ptKeys;
+	void editorPreferences(bool save,TrackerActions::MEDKeySettings &keys,bool *effects=nullptr);
 	void showMidiPage(bool instrument);
 	void showMEDPanel(bool show);
 	void advanceMEDMeters();

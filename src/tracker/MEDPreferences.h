@@ -6,6 +6,8 @@
 namespace TrackerActions {
 struct MEDKeySettings : MEDAdvance {
 	bool instrumentPad=false, map2=false, spaceDelete=false;
+	// Standard grids keep their own advance policy until an EDIT command changes it.
+	bool useEditAdvance=false;
 	static MEDKeySettings standard()
 	{
 		MEDKeySettings keys;
@@ -48,12 +50,14 @@ struct MEDKeySettings : MEDAdvance {
 // flags and the EDIT/PLAY fields. PPUI already stores general settings
 // in the tracker database and needs just these two parts.
 namespace MEDPreferences {
+enum class Layout { Classic, Standard };
 enum { EditorSize=9 };
 inline void encode(unsigned char &flags,unsigned char *editor,const ClassicOptions &o,
-                   const MEDKeySettings &e,int spacing,const bool *effects)
+                   const MEDKeySettings &e,int spacing,const bool *effects,Layout layout)
 {
 	flags=o.addPaths | o.removePaths<<1 | o.noteB<<2 | o.ptKeys<<3 |
 	      o.eightColumns<<4 | o.mouseCursor<<5 | o.depthTwo<<6;
+	if (layout==Layout::Standard && e.useEditAdvance) flags|=128;
 	editor[0]=spacing;
 	editor[1]=e.instrumentPad | e.map2<<1 | e.spaceDelete<<2 | e.audition<<3;
 	editor[2]=e.vertical+1;
@@ -63,11 +67,14 @@ inline void encode(unsigned char &flags,unsigned char *editor,const ClassicOptio
 }
 
 inline bool decode(unsigned char flags,const unsigned char *editor,ClassicOptions &o,
-                   MEDKeySettings &e,int &spacing,bool *effects)
+                   MEDKeySettings &e,int &spacing,bool *effects,Layout layout)
 {
-	if (flags>127 || !editor[0] || editor[0]>16 || editor[1]>15 ||
+	// Bit 7 is reserved in the original classic record. Standard layouts
+	// opt into the EDIT advance policy separately from its direction.
+	if ((layout==Layout::Classic && flags>127) || !editor[0] || editor[0]>16 || editor[1]>15 ||
 	    editor[2]>2 || editor[3]>2 || editor[4]>2) return false;
 	for (int i=0;i<4;++i) if (editor[5+i]>1) return false;
+	e.useEditAdvance=flags&128;
 	o.addPaths=flags&1; o.removePaths=flags&2; o.noteB=flags&4; o.ptKeys=flags&8;
 	o.eightColumns=flags&16; o.mouseCursor=flags&32; o.depthTwo=flags&64;
 	spacing=editor[0];

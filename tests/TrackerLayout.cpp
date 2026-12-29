@@ -324,12 +324,14 @@ static bool checkMEDMiscDialog()
 	for (int i=RedLevel;i<=Color7;++i) if (!layout.seen[i]) return false;
 	struct Updates : TrackerUIUpdates {
 		int levels[3]={},swatches[8]={};
-		bool info=false,add=false,strip=false;
+		bool info=false,add=false,strip=false,pt=false,noteB=true;
 		void setLabel(int,const char *) override {}
 		void select(int id,bool on) override {
 			if (id==FileInfo) info=on;
 			if (id==AddPaths) add=on;
 			if (id==RemovePaths) strip=on;
+			if (id==PTKeys) pt=on;
+			if (id==NoteB) noteB=on;
 		}
 		void setValue(int id,int n,int maximum) override {
 			if (maximum==15 && id>=RedLevel && id<=BlueLevel) levels[id-RedLevel]=n;
@@ -348,10 +350,11 @@ static bool checkMEDMiscDialog()
 		if (updates.swatches[i]!=rgb || updates.levels[0]!=rgb>>8 ||
 		    updates.levels[1]!=((rgb>>4)&15) || updates.levels[2]!=(rgb&15)) return false;
 	}
-	for (auto key:{FileInfo,AddPaths,RemovePaths})
+	if (!layout.seen[SaveClassicPrefs]) return false;
+	for (auto key:{FileInfo,AddPaths,RemovePaths,PTKeys,NoteB})
 		if (!layout.seen[key] || page.handle(key,0,options)) return false;
 	page.update(updates,options);
-	if (updates.info || !updates.add || !updates.strip || page.attached ||
+	if (!updates.pt || updates.noteB || updates.info || !updates.add || !updates.strip || page.attached ||
 	    page.change(RedLevel,16) || page.change(GreenLevel,-1)) return false;
 	if (!page.change(ResetColors,0) || !page.attached || page.colors[7]!=0xfcc ||
 	    !page.change(UndoColors,0) || page.attached || page.colors[7]!=0xeee) return false;

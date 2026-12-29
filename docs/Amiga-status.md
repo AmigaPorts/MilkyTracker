@@ -88,6 +88,13 @@ song. Standard MUI and PPUI also matched with Info disabled. A PPUI
 sample import and export check verified that stripping paths leaves
 the instrument name in memory intact.
 
+**Pattern → Misc** also exposes PTKEY, H>B and Save prefs on standard PPUI
+and native MUI. PPUI tests at both sizes covered Tab, Shift-Tab, track
+copy and paste, and Space with all three shortcut modes. A 320×240 MUI
+test in FS-UAE saved the settings, relaunched without the MEDKEYS argument
+and verified track movement and H note spelling. Classic grid options
+such as MOUSE2 and NO16 still belong to the OctaMED layout.
+
 FILES now builds the upper panel from the same layout on PPUI and MUI.
 Across 11 states, the toolbar matched outside the filesystem path and
 the active field’s 8×8 cursor. PPUI saved and reopened MED, XM, TMM and

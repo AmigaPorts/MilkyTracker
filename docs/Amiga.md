@@ -253,6 +253,20 @@ instrument or sample path as its name when it fits in 22 characters.
 **Strip paths** removes directories and drive prefixes from exported
 instrument names while keeping the names in the editor.
 
+### Standard editor preferences
+
+In **Pattern → Misc** (or **Song → Patn. → Misc** at 320×240),
+**PTKEY** enables the [ProTracker keys](#protracker-keys) over your selected
+shortcut mode. **H>B** displays B in the pattern grid. Turn it off to
+display H for the same pitch.
+
+**Save prefs** closes the dialog and saves the keyboard, note spelling,
+path switches, spacing and EDIT settings. The standard and OctaMED layouts
+keep separate editor preferences. PPUI stores them in the tracker config.
+Native MUI uses `ENVARC:milkytracker-standard.prefs` for standard mode.
+The **Info** export switch lasts for the session. Save the MED file with
+Info enabled to keep the song's colours.
+
 ### Optional MUI interfaces
 
 Each Amiga display backend has two independent build options,
@@ -651,7 +665,8 @@ manager shortcuts may intercept these keys, especially Alt-F4.
 
 In either native MUI layout, open Configuration, set Shortcuts to OctaMED
 and choose Apply. Choose MilkyTracker to switch back. The setting lasts
-for the session unless saved with MISC → SAVE PREFS in classic mode.
+for the session unless saved with **Pattern → Misc → Save prefs** in
+standard mode or **MISC → SAVE PREFS** in the OctaMED layout.
 To start in this mode use `MilkyTracker OCTAMED MEDKEYS`
 or `MilkyTracker MUI MEDKEYS` on 68k. On PPC add `-medkeys` to `-mui`
 or `-octamed`. PPUI has a separate [edit mode](#octamed-controls-in-desktop-ppui).
