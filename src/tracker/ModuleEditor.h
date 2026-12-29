@@ -30,6 +30,7 @@
 #include "PlayerController.h"
 #include "DialogSynth.h"
 #include "MEDInputMap.h"
+#include "MEDWaveEditor.h"
 #include "MidiInputFilter.h"
 #include "MEDSongList.h"
 
@@ -48,6 +49,8 @@ class ModuleEditor
 {
 public:
 	MEDInputMap inputMap;
+	// Scratch wave shared by SMPED and both synth editors in this tab.
+	MEDWave workWave={};
 	MidiInputFilter midiInput;
 	enum
 	{

@@ -8,7 +8,6 @@
 class ModuleEditor;
 class PlayerController;
 struct TXMSample;
-struct MEDWave;
 
 // The UI never retains the sample's PCM buffer. The original waveform
 // uses one signed byte per column and y=109 as its zero line.
@@ -148,7 +147,7 @@ public:
 	bool changesAudio(Action a) const { return (a==TrackerActions::PCMGraph && freehand) || editsSample(a); }
 	static bool number(const char *text,int &value);
 	void refresh(ModuleEditor &doc,MEDSampleView &v,bool waveform=true);
-	const char *command(ModuleEditor &doc,PlayerController &player,MEDWave *work,Action a,int value,
+	const char *command(ModuleEditor &doc,PlayerController &player,Action a,int value,
 	                    const MEDSampleStroke *stroke=nullptr);
 };
 

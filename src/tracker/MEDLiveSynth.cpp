@@ -30,6 +30,7 @@ void LiveSynthController::readSynth(ModuleEditor &editor,SynthView &s,bool reset
 		s.tables[0]=program->volume;
 		s.tables[1]=program->waveform;
 	} else s.tables[0]=s.tables[1]={};
+	s.waves[1]=editor.workWave.size ? editor.workWave : MEDWave{128,{}};
 	auto &w=s.waves[0];
 	w.size=0;
 	if (s.count && (s.index || !s.hybrid)) {
@@ -239,15 +240,15 @@ void LiveSynthController::waveCommand(ModuleEditor &editor,SynthView &s,TXMSampl
 	}
 	case WaveCut: case WaveCopy:
 		if (right) return;
-		s.waves[1].size=s.end-s.start+1;
-		std::copy(first,limit,s.waves[1].points);
+		s.waves[1].copyRange(w,s.start,s.end);
+		editor.workWave=s.waves[1];
 		if (a==WaveCopy) return;
 		// A fixed-size MED wave keeps its loop length.
 		std::fill(first,limit,0);
 		break;
 	case WavePaste:
 		if (right) return;
-		std::copy_n(s.waves[1].points,std::min(s.waves[1].size,w.size-s.start),first);
+		result.paste(s.waves[1],s.start);
 		break;
 	case WaveVolume: result.volume(s.start,s.end,input); break;
 	case WaveStretch:
@@ -267,6 +268,7 @@ void LiveSynthController::waveCommand(ModuleEditor &editor,SynthView &s,TXMSampl
 	beforeWave=w;
 	undoSide=right;
 	w=result;
+	if (right || a==WaveExchange) editor.workWave=s.waves[1];
 	if (s.end>=s.waves[s.right].size) { s.start=0; s.end=s.waves[s.right].size-1; }
 }
 

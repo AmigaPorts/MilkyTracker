@@ -542,6 +542,9 @@ static bool checkMEDSampleDialog()
 	using namespace TrackerActions;
 	DialogControls<MEDSampleDialog> layout;
 	MEDSampleDialog::build(layout,MEDSampleDialog::Common);
+#ifdef SYNTH
+	if (!layout.seen[PCMToSynth]) return false;
+#endif
 	auto wave=layout;
 	MEDSampleDialog::build(layout,MEDSampleDialog::Effects);
 	MEDSampleDialog::build(wave,MEDSampleDialog::Wave);

@@ -171,8 +171,9 @@ public:
 		static const char *names[SynthEditorModel::ModeCount+1];
 		for (int i=0;i<SynthEditorModel::ModeCount;++i) names[i]=SynthEditorModel::label(i);
 		mode=cycle(names,model->mode());
-		prev=button("_Prev");
-		next=button("_Next");
+		const bool scroll=classicScreen->Width<600;
+		prev=button(scroll ? "<" : "_Prev");
+		next=button(scroll ? ">" : "_Next");
 		apply=button("_Apply");
 		cancel=button("_Cancel");
 		Object *header=MUI_NewObject(MUIC_Group,MUIA_Group_Horiz,TRUE,
@@ -205,10 +206,17 @@ public:
 		}
 		body=MUI_NewObject(MUIC_Group,MUIA_Group_PageMode,TRUE,MUIA_Group_Spacing,0,
 			Child,(ULONG)MUI_NewObjectA(MUIC_Group,tags),Child,(ULONG)messagePage(),TAG_DONE);
+		// Keep the mode, status and Apply/Cancel accessible at 320x240.
+		Object *fields=scroll && body ? scrollable(body) : body;
+		if (!fields) {
+			MUI_DisposeObject(header);
+			MUI_DisposeObject(status);
+			MUI_DisposeObject(footer);
+			model.reset();
+			return;
+		}
 		Object *root=MUI_NewObject(MUIC_Group,MUIA_Group_Spacing,1,Child,(ULONG)header,
-			Child,(ULONG)status,Child,(ULONG)body,Child,(ULONG)footer,TAG_DONE);
-		const bool scroll=classicScreen->Width<600;
-		if (root && scroll) root=scrollable(root);
+			Child,(ULONG)status,Child,(ULONG)fields,Child,(ULONG)footer,TAG_DONE);
 		if (!root) { model.reset(); return; }
 		dialog=MUI_NewObject(MUIC_Window,MUIA_Window_Screen,(ULONG)classicScreen,
 			MUIA_Window_Title,(ULONG)"MilkyTracker - Instrument synth",MUIA_Window_SizeGadget,scroll,

@@ -142,7 +142,7 @@ bool MEDSampleEditor::editsSample(Action a)
 	       (a>=PCMChangeRate && a<=PCMLoopRange && a!=PCMCopy && a!=PCMLoopStart && a!=PCMLoopEnd);
 }
 
-const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,MEDWave *work,Action a,int value,
+const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,Action a,int value,
                                      const MEDSampleStroke *stroke)
 {
 	auto &e=*doc.getSampleEditor();
@@ -299,8 +299,7 @@ const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,
 		break;
 	case PCMCopy: e.copy(); break;
 	case PCMToSynth:
-		if (!work) return "Open the synth editor first.";
-		MEDSampleTools::toSynth(*base,first,last+1,*work);
+		MEDSampleTools::toSynth(*base,first,last+1,doc.workWave);
 		notice="Copied to synth editor.";
 		break;
 	case PCMCut: case PCMDelete: case PCMPaste:
@@ -407,7 +406,7 @@ void MEDSampleToolEditor::resolveResize(TrackerUIUpdates &ui,MEDRecorder::Event 
 {
 	if (!editor.pendingLength()) return;
 	const auto action=MEDRecorder::control(editor.mode(),choice);
-	update(ui,editor.command(doc,player,nullptr,action,0));
+	update(ui,editor.command(doc,player,action,0));
 }
 
 TrackerActions::Action MEDSampleToolEditor::poll(bool &updated)
@@ -423,14 +422,14 @@ void MEDSampleToolEditor::handle(TrackerUIUpdates &ui,Action key,Fields &fields)
 	// particular a second queued click cannot start an unrelated edit.
 	if (live()) {
 		if (MEDSampleDialog::inputCommand(key))
-			update(ui,editor.command(doc,player,nullptr,key,0));
+			update(ui,editor.command(doc,player,key,0));
 		return;
 	}
 	if (!MEDSampleDialog::includes(key) || editor.pendingLength()) return;
 	if (key==PCMLength || key==PCMResize) {
 		int size;
 		if (!editor.number(fields[PCMLength],size)) return update(ui,"Enter a numeric size");
-		update(ui,editor.command(doc,player,nullptr,PCMLength,size));
+		update(ui,editor.command(doc,player,PCMLength,size));
 		return;
 	}
 	if (view.length) {
@@ -464,7 +463,7 @@ void MEDSampleToolEditor::handle(TrackerUIUpdates &ui,Action key,Fields &fields)
 			return update(ui,"End must follow start");
 		for (int id=PCMStart;id<=PCMPhase;++id) {
 			const int n=values[id-PCMStart];
-			if (n!=previous[id-PCMStart]) editor.command(doc,player,nullptr,Action(id),n);
+			if (n!=previous[id-PCMStart]) editor.command(doc,player,Action(id),n);
 		}
 	}
 	// A string may still have focus when the user clicks an effect. Test
@@ -473,9 +472,9 @@ void MEDSampleToolEditor::handle(TrackerUIUpdates &ui,Action key,Fields &fields)
 	if (const char *error=view.rangeError(key)) return update(ui,error);
 	if (key==PCMWavePage) {
 		wave=!wave;
-		if (!wave && view.freehand) editor.command(doc,player,nullptr,PCMFreehand,0);
+		if (!wave && view.freehand) editor.command(doc,player,PCMFreehand,0);
 	} else if (!MEDSampleDialog::entry(key)) {
-		const auto *error=editor.command(doc,player,nullptr,key,0,key==PCMGraph ? &stroke : nullptr);
+		const auto *error=editor.command(doc,player,key,0,key==PCMGraph ? &stroke : nullptr);
 		if (live()) wave=true;
 		return update(ui,error);
 	}

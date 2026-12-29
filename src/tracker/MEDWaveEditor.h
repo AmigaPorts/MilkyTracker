@@ -27,6 +27,15 @@ struct MEDWave
 			}
 		}
 	}
+	void copyRange(const MEDWave &src,int first,int last)
+	{
+		size=last-first+1;
+		std::copy_n(src.points+first,size,points);
+	}
+	void paste(const MEDWave &src,int first)
+	{
+		std::copy_n(src.points,std::min(src.size,size-first),points+first);
+	}
 	void mix(const MEDWave &src,bool add)
 	{
 		for (int i=0;i<std::min(size,src.size);++i) {

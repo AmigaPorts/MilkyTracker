@@ -16,7 +16,7 @@ class SynthEditorModel
 {
 public:
 	enum { Rows=10, BytesPerPage=6 };
-	enum Mode { FM, Cycle, Sonant, Unz, MEDVolume, MEDWaveform, TableTools, BankTools, RangeTools, ShapeTools, InstrumentType, MidiRouting,
+	enum Mode { FM, Cycle, Sonant, Unz, MEDVolume, MEDWaveform, TableTools, BankTools, RangeTools, WorkWave, ShapeTools, InstrumentType, MidiRouting,
 #ifdef MILKY_MIDI
 		MidiSync,
 #endif

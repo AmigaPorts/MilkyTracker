@@ -756,7 +756,7 @@ public:
 	{
 		if (pcm.changesAudio(a) || a==PCMMonitor || a==PCMRecord)
 			tracker.ensureSongStopped(true,false);
-		if (const char *error=pcm.command(*tracker.moduleEditor,*tracker.playerController,&live.waves[1],a,input,
+		if (const char *error=pcm.command(*tracker.moduleEditor,*tracker.playerController,a,input,
 		                                  a==PCMGraph ? &samples->stroke : nullptr))
 			tracker.showMessageBox(MESSAGEBOX_UNIVERSAL,error,Tracker::MessageBox_OK);
 		update(true);
@@ -1132,11 +1132,9 @@ public:
 			force=true;
 			refreshFields=false;
 		}
-		// SMPED can fill the right-hand synth wave before SYNTH is opened.
-		if (synthOwner!=&doc && (shows(SamplePage) || shows(LiveSynthPage))) {
+		if (synthOwner!=&doc && shows(LiveSynthPage)) {
 			liveSynth.leave();
 			live={};
-			live.waves[1].size=128;
 			synthOwner=&doc;
 			refreshSynth=true;
 		}

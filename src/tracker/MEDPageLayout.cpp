@@ -1773,11 +1773,16 @@ void MEDSampleDialog::build(TrackerUI &ui,Part part)
 		key(PCMRecord,62,"Record");
 		end();
 		row();
-		key(PCMCut,42,"Cut");
-		key(PCMCopy,47,"Copy");
-		key(PCMPaste,57,"Paste");
-		key(PCMMix,42,"Mix");
-		key(PCMDiscard,100,"Clear clip");
+		key(PCMCut,38,"Cut");
+		key(PCMCopy,43,"Copy");
+		key(PCMPaste,50,"Paste");
+		key(PCMMix,37,"Mix");
+#ifdef SYNTH
+		key(PCMDiscard,72,"Clr clip");
+		key(PCMToSynth,47,"R>SY");
+#else
+		key(PCMDiscard,120,"Clear clip");
+#endif
 		end();
 		row();
 		key(PCMClear,55,"Clear");

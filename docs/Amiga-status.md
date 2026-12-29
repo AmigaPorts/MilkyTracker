@@ -154,7 +154,14 @@ Retain pads growth with
 silence and removes loops on shrink. In PPUI three-button dialogs,
 Escape now selects Cancel even if the second button appears first.
 Monitor and Record use the same capture controls in both layouts.
-Transfer to the live synth still uses the OctaMED page.
+**R>SY** shares a per-tab work wave with both synth editors.
+The [combined editor](../src/tracker/SynthEditorModel.cpp) can paste,
+replace, mix, add, exchange or copy back a selected range.
+In a native MUI test at 320×240, the saved MMD3 hybrid retained all
+32 original PCM bytes. Wave 1 contained the 28 selected bytes and
+100 unchanged trailing zeroes. The mode selector and Apply and Cancel
+buttons stay visible while the parameter fields scroll.
+
 Linux PPUI at 320×240 and 640×480 and native MUI at 320×240 produced
 byte-identical WAV files after range, loop, reverse, octave, resize and
 freehand edits.

@@ -1120,6 +1120,12 @@ void testSynthEditor()
 	CHECK(ramp.points[1]==-20 && ramp.points[6]==-128 && ramp.points[7]==120);
 	ramp.volume(6,6,-100);
 	CHECK(ramp.points[6]==127);
+	MEDWave work={},target={8,{}};
+	work.copyRange(ramp,5,7);
+	CHECK(work.size==3 && work.points[1]==127 && work.points[2]==120);
+	target.paste(work,6);
+	CHECK(!target.points[5] && target.points[6]==ramp.points[5] && target.points[7]==127);
+	CHECK(work.size==3 && work.points[2]==120);
 	MEDWave a={8,{}},b={8,{}};
 	unsigned seed=1;
 	a.generate(MEDWave::Sine,seed);

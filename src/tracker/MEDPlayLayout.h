@@ -53,6 +53,9 @@ struct MEDSampleDialog {
 		using namespace TrackerActions;
 		return entry(id) || id==PCMResize || id==PCMWavePage || id==PCMGraph ||
 		       (id>=PCMPlayDisplay && id<=PCMRecord) ||
+#ifdef SYNTH
+		       id==PCMToSynth ||
+#endif
 		       id==PCMDiscard || (id>=PCMChangeRate && id<=PCMFromLoop);
 	}
 	static bool inputCommand(int id)

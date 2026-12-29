@@ -792,7 +792,24 @@ directly. The dialog checks the values before editing audio.
   **Filt** and **Boost** use depth and phase. **Echo** uses delay in
   samples, **Dec** for the gain decrement and **N** for the repeat count.
 
-Use the OctaMED sample page to copy a range into the synth work wave.
+* **R>SY** copies up to 128 points into the same work wave as the OctaMED
+  sample page. Each tab has its own temporary copy. You can change
+  instruments or layouts without losing it. Copying leaves the song
+  unchanged.
+
+In the synth editor, select **MED work wave** and choose a destination
+wave. On a hybrid, wave 0 is the PCM sample. If it is the only wave,
+use **MED wave bank → Add last** and apply before choosing wave 1.
+Use the page arrows to choose an operation, then press **Apply**.
+
+* **Paste at start** writes at the **Start** offset and stops at the end
+  of the destination wave. **Mix** averages the overlapping points.
+  **Add** sums them and clips to the 8-bit range.
+* **Replace wave** and **Exchange** require equal lengths. Exchange puts
+  the previous instrument wave in the work buffer.
+* **Copy to work** copies the inclusive **Start** to **End** range from
+  the instrument into the buffer. This also updates the right-hand wave
+  on the OctaMED SYNTH page.
 
 The standard layout opens the usual file picker for each operation. The
 OctaMED layout keeps the browser on the FILES page. Ctrl-O and the regular

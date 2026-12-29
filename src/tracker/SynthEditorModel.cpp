@@ -29,6 +29,7 @@ namespace {
 enum BankTool { ResizeWave,InsertHere,AppendWave,DeleteHere,DeleteLast,Interpolate,ClearBank,BankCount };
 enum RangeTool { ChangeVolume,StretchWave,DrawLine,ReverseRange,DoubleRange,ClearRange,
                  RotateLeft,RotateRight,CopyFrom,MixFrom,AddFrom,RangeCount };
+enum WorkTool { PasteWork,ReplaceWork,MixWork,AddWork,ExchangeWork,CopyToWork,WorkCount };
 enum TableTool { InsertVolume,RemoveVolume,InsertWave,RemoveWave,FillTransition,TableCount };
 }
 
@@ -39,7 +40,7 @@ const char *SynthEditorModel::label(int mode)
 {
 	static const char *labels[]={"MilkySynth FM","MilkySynth Cycle","MilkySynth Sonant","MilkySynth UNZ",
 	                             "MED volume table","MED waveform table","MED table tools",
-	                             "MED wave bank","MED wave tools","MED wave shapes","MED instrument type","MIDI routing"
+	                             "MED wave bank","MED wave tools","MED work wave","MED wave shapes","MED instrument type","MIDI routing"
 #ifdef MILKY_MIDI
 	                             ,"MIDI sync"
 #endif
@@ -150,6 +151,7 @@ const char *SynthEditorModel::toolName() const
 		"Delete last","Interpolate waves","Reset bank and tables"};
 	static const char *range[RangeCount]={"Scale volume","Stretch","Draw line","Reverse","Double",
 		"Clear range","Rotate left","Rotate right","Copy from wave","Mix with wave","Add wave"};
+	static const char *work[WorkCount]={"Paste at start","Replace wave","Mix","Add","Exchange","Copy to work"};
 	static const char *shapes[]={"Sine","Ramp down","Triangle","Ramp up","Square","Noise","Silence"};
 	static const char *commands[TableCount]={"Insert volume byte","Delete volume byte",
 		"Insert waveform byte","Delete waveform byte","Generate transition"};
@@ -157,6 +159,7 @@ const char *SynthEditorModel::toolName() const
 	case TableTools: return commands[current];
 	case BankTools: return bank[current];
 	case RangeTools: return range[current];
+	case WorkWave: return work[current];
 	case ShapeTools: return shapes[current];
 	case InstrumentType: return current ? "Hybrid (PCM wave 0)" : "Synth (looped wave 0)";
 	default: return "";
@@ -220,7 +223,13 @@ SynthEditorModel::Field SynthEditorModel::toolField(int row) const
 		if (current==ResizeWave && waveLength) return {"Length (bytes)",2,128,waveLength,false};
 		if (current==Interpolate) return {"Other endpoint",0,int(waves)-1,otherWave,false};
 	}
-	if (selected!=RangeTools || !waveLength) return {};
+	if (!waveLength) return {};
+	if (selected==WorkWave) {
+		if (row==1 && (current==PasteWork || current==CopyToWork)) return {"Start",0,waveLength-1,first,false};
+		if (row==2 && current==CopyToWork) return {"End",0,waveLength-1,last,false};
+		return {};
+	}
+	if (selected!=RangeTools) return {};
 	if (current>=CopyFrom)
 		return row==1 ? Field{"Source wave",0,int(waves)-1,otherWave,false} : Field{};
 	if (row==1) return {"Start",0,waveLength-1,first,false};
@@ -241,6 +250,7 @@ int SynthEditorModel::pages() const
 	if (selected==InstrumentType) return 2;
 	if (selected==BankTools) return BankCount;
 	if (selected==RangeTools) return RangeCount;
+	if (selected==WorkWave) return WorkCount;
 	if (selected==ShapeTools) return MEDWave::Zero+1;
 	if (selected==TableTools) return TableCount;
 	if (live()) return (128+BytesPerPage-1)/BytesPerPage;
@@ -348,7 +358,7 @@ void SynthEditorModel::change(int row,int value)
 	if (waveTools()) {
 		if (!row) selectWave(value);
 		else if (selected==BankTools && current==ResizeWave) waveLength=value;
-		else if (selected==BankTools || current>=CopyFrom) otherWave=value;
+		else if (selected==BankTools || (selected==RangeTools && current>=CopyFrom)) otherWave=value;
 		else if (row==1) first=value;
 		else if (row==2) last=value;
 		else if (current==ChangeVolume) volume=value;
@@ -403,6 +413,8 @@ void SynthEditorModel::describe(char *text,unsigned size)
 	if (midiPage) return midiPage->describe(text,size);
 	if (selected>=TableTools && selected!=InstrumentType && !existing)
 		snprintf(text,size,"Apply a MED program first.");
+	else if (selected==WorkWave)
+		snprintf(text,size,"%s / %d bytes / %d of %d",toolName(),module.workWave.size,current+1,pages());
 	else if (selected>=TableTools)
 		snprintf(text,size,"%s  /  %d of %d",toolName(),current+1,pages());
 	else if (live())
@@ -483,10 +495,31 @@ const char *SynthEditorModel::applyTool(TXMSample &base)
 		if (running && !master.start()) return "Audio restart failed.";
 		return ok ? NULL : "Check wave type and bank size.";
 	}
+	if (!w && p->hybrid && !waveIndex)
+		return waves==1 ? "Use MED wave bank > Add last." : "Select wave 1 or higher.";
 	if (!w) return "Select an editable 8-bit wave.";
 	MEDWave result={int(w->samplen),{}};
 	std::copy_n(w->sample,result.size,result.points);
-	if (selected==ShapeTools) {
+	if (selected==WorkWave) {
+		auto &work=module.workWave;
+		if (current==CopyToWork) {
+			if (first>last || last>=result.size) return "Check the wave range.";
+			work.copyRange(result,first,last);
+			return NULL;
+		}
+		if (!work.size) return "Copy a range with R>SY first.";
+		if (current==PasteWork) {
+			if (first>=result.size) return "Wave length changed.";
+			result.paste(work,first);
+		} else if (current==MixWork || current==AddWork) {
+			result.mix(work,current==AddWork);
+		} else {
+			if (work.size!=result.size) return "Use waves of equal length.";
+			if (!module.setMEDWave(instrument,base,waveIndex,work)) return "Could not edit this wave.";
+			if (current==ExchangeWork) work=result;
+			return NULL;
+		}
+	} else if (selected==ShapeTools) {
 		unsigned seed=PPGetTickCount();
 		result.generate(MEDWave::Shape(current),seed);
 	} else if (current>=CopyFrom) {

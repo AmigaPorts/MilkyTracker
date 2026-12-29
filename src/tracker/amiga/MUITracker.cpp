@@ -321,7 +321,6 @@ class Session : private MEDPageState
 			resetScore(med.notation);
 			liveSynth.leave();
 			view.live={};
-			view.live.waves[1].size=128;
 #endif
 		}
 		editState.column=0;
@@ -658,7 +657,7 @@ class Session : private MEDPageState
 		}
 #ifdef MILKY_MUI_OCTAMED
 		if (action>=PCMGraph && action<=PCMInputError) {
-			if (const char *error=pcm.command(doc,*player,&view.live.waves[1],action,inputValue(),
+			if (const char *error=pcm.command(doc,*player,action,inputValue(),
 			                                  action==PCMGraph ? &sampleStroke() : nullptr)) message(error);
 			return;
 		}

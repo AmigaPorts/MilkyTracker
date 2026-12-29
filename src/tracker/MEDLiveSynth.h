@@ -46,8 +46,8 @@ struct SynthView {
 // Own the editing state separately from MUI objects and the player.
 class LiveSynthController
 {
-	// One session-local work buffer, separate from the live instrument. Read
-	// the program only on page entry or edits, never on a playback tick.
+	// Undo snapshot of the last edit to either side. The current work
+	// wave belongs to the document and survives a change of editor.
 	MEDWave beforeWave={};
 	int transformStart=0, undoSide=-1, anchor=-1, instrument=-1;
 	bool firstNibble=true;
