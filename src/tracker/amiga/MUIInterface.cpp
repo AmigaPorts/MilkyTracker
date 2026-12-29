@@ -634,6 +634,8 @@ static bool handleKey(const IntuiMessage *event)
 		return sections.libraryActive() && activeView && activeView->medKeys && (event->Qualifier & 48) &&
 		       !(event->Qualifier & (3|8|192)) && sections.library.shortcut(event->Code);
 	}
+	if (event && sections.sampleTools && sections.sampleTools->model.live())
+		return NativeRecorder::input(event,sections.sampleTools->model.graph().mode);
 	if (event && event->Class==IDCMP_MOUSEBUTTONS && sections.sampleTools && sections.sampleTools->press(*event))
 		return true;
 	if (event && event->Class==IDCMP_MOUSEBUTTONS && event->Code==SELECTDOWN) {
@@ -644,17 +646,7 @@ static bool handleKey(const IntuiMessage *event)
 	if (event && classic && activeView && ui.shows(SamplePage) && !sections.active() &&
 	    activeView->pcm.mode!=MEDRecorder::Idle) {
 		const auto mode=activeView->pcm.mode;
-		Action action=None;
-		if (event->Class==IDCMP_MOUSEBUTTONS) {
-			if (event->Code==SELECTDOWN || event->Code==MENUDOWN)
-				action=MEDRecorder::control(mode,event->Code==SELECTDOWN ? MEDRecorder::Left : MEDRecorder::Right);
-		} else if (event->Class==IDCMP_RAWKEY) {
-			if (event->Code==0x45) action=PCMCancel;
-			else if (event->Code==0x33 || event->Code==0x13)
-				action=MEDRecorder::control(mode,event->Code==0x33 ? MEDRecorder::Clear : MEDRecorder::Retain);
-		} else return false;
-		if (action!=None) DoMethod(application,MUIM_Application_ReturnID,action);
-		return true;
+		return NativeRecorder::input(event,mode);
 	}
 	if (event && event->Class==IDCMP_MOUSEBUTTONS && classic && activeView &&
 	    ui.shows(SamplePage) && !sections.active() && samplePanel.button(*event,activeView->pcm)) return true;
@@ -803,7 +795,7 @@ Action poll()
 	if (sections.active()) {
 		sections.focusInstrumentField();
 		sections.updateMidi();
-		if (!id && sections.sampleTools) sections.sampleTools->motion(sections.nativeWindow());
+		if (!id && sections.sampleTools) return sections.sampleTools->poll(sections.nativeWindow());
 	}
 #ifdef MILKY_MUI_OCTAMED
 	if (classic && !id) {

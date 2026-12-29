@@ -652,7 +652,7 @@ class Session : private MEDPageState
 			openSampleTools(doc,prefs,*player);
 			return;
 		}
-		if (!isClassic() && MEDSampleDialog::includes(action)) {
+		if (!isClassic() && (MEDSampleDialog::includes(action) || MEDSampleDialog::inputCommand(action))) {
 			applySampleTools(action);
 			return;
 		}
@@ -1381,8 +1381,8 @@ public:
 			Action action=poll();
 #ifdef MILKY_MUI_OCTAMED
 			if (action==None && pcm.live()) action=pcm.poll(PPGetTickCount());
-			if (action==PCMMonitor || action==PCMRecord) player->stop();
 #endif
+			if (action==PCMMonitor || action==PCMRecord) player->stop();
 			if (action==Quit && !editor->hasChanged()) break;
 			// ASL, disk I/O, confirmations and the length estimator can block
 			// this thread. Stop both clocks before leaving the audio loop.

@@ -774,6 +774,14 @@ directly. The dialog checks the values before editing audio.
   **Hear** auditions the visible part of the waveform.
   **Change rate** converts the whole sample using **Dest** divided by
   **Pitch**. Both periods accept 113–999.
+* **Monitor** stops playback and shows the input on the waveform without
+  sending it to the speakers. Either mouse button stops monitoring.
+* **Record** arms the input at the rate set by **Pitch**. First set
+  **Size** if the slot is empty. Left-click to start recording from
+  point zero. Right-click before starting to cancel, or while recording
+  to keep the take and leave the remaining audio untouched. Filling the
+  buffer ends recording automatically. **Esc** discards the take.
+  **Undo** restores the previous sample and selection.
 * **Set loop** uses the selection. **Get loop** restores the loop as a
   selection. Pick **Start** or **End** beside **Loop**, then move that
   point by two samples with **<** or **>**, or find a zero crossing with
@@ -782,8 +790,7 @@ directly. The dialog checks the values before editing audio.
   **Filt** and **Boost** use depth and phase. **Echo** uses delay in
   samples, **Dec** for the gain decrement and **N** for the repeat count.
 
-Use the OctaMED sample page for recording and copying a range into
-the synth work wave.
+Use the OctaMED sample page to copy a range into the synth work wave.
 
 The standard layout opens the usual file picker for each operation. The
 OctaMED layout keeps the browser on the FILES page. Ctrl-O and the regular

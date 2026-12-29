@@ -48,10 +48,12 @@ private:
 	std::unique_ptr<MEDInput> device;
 	std::unique_ptr<short[]> take;
 	Mode state=Idle;
+	const int width;
 	int size=0,used=0,column=0;
 	unsigned last=0;
 	unsigned char trace[Columns];
 public:
+	explicit MEDRecorder(int columns=Columns):width(columns>0 && columns<=Columns ? columns : Columns) {}
 	Mode mode() const { return state; }
 	bool live() const { return device!=nullptr; }
 	int length() const { return size; }
@@ -104,9 +106,10 @@ public:
 		return true;
 	}
 	// A bounded drain lets slow displays catch up without blocking input.
-	Action poll(unsigned now)
+	Action poll(unsigned now,bool *updated=nullptr)
 	{
 		using namespace TrackerActions;
+		if (updated) *updated=false;
 		if (!device) return None;
 		if (state==Recording && used==size) return PCMFinish;
 		short block[1024];
@@ -114,10 +117,11 @@ public:
 			const int n=device->read(block,1024);
 			if (n<0 || n>1024 || (!n && now-last>3000)) return PCMInputError;
 			if (!n) break;
+			if (updated) *updated=true;
 			last=now;
 			for (int i=0;i<n;++i) {
 				trace[column]=static_cast<unsigned char>((int(block[i])+32768)>>10);
-				if (++column==Columns) column=0;
+				if (++column==width) column=0;
 				if (state==Recording) {
 					take[used++]=block[i];
 					if (used==size) return PCMFinish;

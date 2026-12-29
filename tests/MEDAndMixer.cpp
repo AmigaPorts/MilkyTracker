@@ -4102,6 +4102,20 @@ static void testMEDRecorder()
 	};
 	R r;
 	CHECK(R::rate(428)==8287 && R::rate(429)==8287 && R::rate(160)==22168);
+	// A compact monitor wraps at the visible width. Empty polls leave
+	// the graph alone, and triggering discards all preview samples.
+	R compact(4);
+	Signal *preview=new Signal;
+	CHECK(compact.open(std::unique_ptr<MEDInput>(preview),0,0));
+	bool updated=false;
+	CHECK(compact.poll(1,&updated)==None && updated);
+	CHECK(compact.poll(2,&updated)==None && !updated);
+	preview->ready=true;
+	CHECK(compact.poll(3,&updated)==None && updated);
+	CHECK(compact.levels()[0]==31 && compact.levels()[1]==32 &&
+	      compact.levels()[2]==63 && compact.levels()[3]==33);
+	CHECK(!compact.recorded() && compact.poll(3004)==PCMInputError);
+	compact.close();
 	CHECK(!r.open(nullptr,16,0));
 	CHECK(!r.open(std::unique_ptr<MEDInput>(new Signal),R::MaxLength+1,0));
 	r.resize(999);

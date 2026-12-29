@@ -47,6 +47,11 @@ void selectRange(SampleEditor &editor,int first,int last)
 }
 }
 
+void MEDSampleEditor::monitor(MEDSampleView &v) const
+{
+	std::copy_n(recorder.levels(),columns,v.y);
+}
+
 void MEDSampleEditor::refresh(ModuleEditor &doc,MEDSampleView &v,bool waveform)
 {
 	auto &e=*doc.getSampleEditor();
@@ -95,11 +100,7 @@ void MEDSampleEditor::refresh(ModuleEditor &doc,MEDSampleView &v,bool waveform)
 	v.redo=!v.synth && e.canRedo();
 	v.clipboard=!e.clipBoardIsEmpty();
 	if (!waveform) return;
-	if (recorder.live()) {
-		if (columns==v.Width) std::copy_n(recorder.levels(),v.Width,v.y);
-		else for (int i=0;i<columns;++i) v.y[i]=recorder.levels()[i*v.Width/columns];
-		return;
-	}
+	if (recorder.live()) return monitor(v);
 	if (!n) return;
 	// floor(x * span / columns), without a multiply and divide for every
 	// column on 68k. The v4 trace has positive amplitudes below zero.
@@ -409,8 +410,22 @@ void MEDSampleToolEditor::resolveResize(TrackerUIUpdates &ui,MEDRecorder::Event 
 	update(ui,editor.command(doc,player,nullptr,action,0));
 }
 
+TrackerActions::Action MEDSampleToolEditor::poll(bool &updated)
+{
+	const Action action=editor.poll(PPGetTickCount(),&updated);
+	if (action==None && updated) editor.monitor(view);
+	return action;
+}
+
 void MEDSampleToolEditor::handle(TrackerUIUpdates &ui,Action key,Fields &fields)
 {
+	// An armed or running recorder owns the input until it closes. In
+	// particular a second queued click cannot start an unrelated edit.
+	if (live()) {
+		if (MEDSampleDialog::inputCommand(key))
+			update(ui,editor.command(doc,player,nullptr,key,0));
+		return;
+	}
 	if (!MEDSampleDialog::includes(key) || editor.pendingLength()) return;
 	if (key==PCMLength || key==PCMResize) {
 		int size;
@@ -460,7 +475,9 @@ void MEDSampleToolEditor::handle(TrackerUIUpdates &ui,Action key,Fields &fields)
 		wave=!wave;
 		if (!wave && view.freehand) editor.command(doc,player,nullptr,PCMFreehand,0);
 	} else if (!MEDSampleDialog::entry(key)) {
-		return update(ui,editor.command(doc,player,nullptr,key,0,key==PCMGraph ? &stroke : nullptr));
+		const auto *error=editor.command(doc,player,nullptr,key,0,key==PCMGraph ? &stroke : nullptr);
+		if (live()) wave=true;
+		return update(ui,error);
 	}
 	update(ui);
 }

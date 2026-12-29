@@ -101,8 +101,13 @@ void PPScreen::raiseEvent(PPEvent* event)
 			lastMouseOverControl = getFocusedControl();
 		}
 
-		// when modalDialog is open, don't do contextmenus
-		if( modalControl && modalControl->isVisible() && event->getID() == eRMouseDown ){
+		// A modal listener may use the right button to finish or cancel
+		// an operation. Never pass the press on to controls or menus.
+		if (modalControl && modalControl->isVisible() && event->getID()==eRMouseDown)
+		{
+			EventListenerInterface* listener = modalControl->getEventListener();
+			if (listener && listener != eventListener)
+				listener->handleEvent(this, event);
 			return;
 		}
 	}

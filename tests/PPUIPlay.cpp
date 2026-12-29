@@ -97,6 +97,29 @@ int main()
 	Commands commands;
 	PPScreen screen(&display,&commands);
 	{
+		// Right presses during capture go to the modal listener only.
+		struct RightPress : EventListenerInterface {
+			int count=0;
+			pp_int32 handleEvent(PPObject *,PPEvent *e) override {
+				if (e->getID()==eRMouseDown) ++count;
+				return 0;
+			}
+		} root,modal;
+		PPScreen local(&display,&root);
+		PPContainer box(1,&local,&modal,PPPoint(0,0),PPSize(240,60));
+		local.setModalControl(&box,false);
+		PPPoint point(10,10);
+		PPEvent right(eRMouseDown,&point,sizeof(point));
+		local.raiseEvent(&right);
+		CHECK(modal.count==1 && !root.count);
+		CHECK(PPUIMEDSample::recorderAction(MEDRecorder::Armed,&right)==PCMCancel);
+		CHECK(PPUIMEDSample::recorderAction(MEDRecorder::Recording,&right)==PCMFinish);
+		PPEvent left(eLMouseDown,&point,sizeof(point));
+		CHECK(PPUIMEDSample::recorderAction(MEDRecorder::Armed,&left)==PCMStartTake);
+		CHECK(PPUIMEDSample::recorderAction(MEDRecorder::Monitor,&left)==PCMCancel);
+		local.setModalControl(nullptr,false);
+	}
+	{
 		// In the resize requester the second button clears the sample.
 		PPContainer dialog(1,&screen,&commands,PPPoint(0,0),PPSize(240,60));
 		auto add=[&](int id,int x) {
@@ -878,6 +901,11 @@ int main()
 		v.update(ui,true);
 		CHECK(!ui.enabled[PCMChangeRate] && !ui.enabled[PCMEcho] && !ui.enabled[PCMVolume]);
 		CHECK(ui.enabled[PCMLength] && ui.enabled[PCMResize]);
+		CHECK(ui.enabled[PCMMonitor] && !ui.enabled[PCMRecord]);
+		v.mode=MEDRecorder::Monitor;
+		v.update(ui,true);
+		CHECK(ui.enabled[PCMGraph]);
+		v.mode=MEDRecorder::Idle;
 		v.synth=true;
 		v.update(ui,true);
 		CHECK(!ui.enabled[PCMLength] && !ui.enabled[PCMResize]);

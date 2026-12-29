@@ -803,15 +803,7 @@ public:
 	{
 		if (pcm.mode()!=MEDRecorder::Idle && !tracker.forwardingMidi) {
 			auto id=event->getID();
-			Action a=None;
-			if (id==eLMouseDown || id==eRMouseDown)
-				a=MEDRecorder::control(pcm.mode(),id==eLMouseDown ? MEDRecorder::Left : MEDRecorder::Right);
-			else if (id==eKeyDown && event->getDataSize()>=2) {
-				const auto key=*static_cast<const pp_uint16 *>(event->getDataPtr());
-				if (key==VK_ESCAPE) a=PCMCancel;
-				else if (key=='C' || key=='R')
-					a=MEDRecorder::control(pcm.mode(),key=='C' ? MEDRecorder::Clear : MEDRecorder::Retain);
-			}
+			const Action a=PPUIMEDSample::recorderAction(pcm.mode(),event);
 			if (a!=None) sampleCommand(a);
 			return id!=eKeyUp;
 		}

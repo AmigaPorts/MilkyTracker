@@ -1766,9 +1766,11 @@ void MEDSampleDialog::build(TrackerUI &ui,Part part)
 		key(PCMRangeAll,74,"All");
 		end();
 		row();
-		key(PCMUndo,96,"Undo");
-		key(PCMRedo,96,"Redo");
-		key(PCMReverse,98,"Reverse");
+		key(PCMUndo,45,"Undo");
+		key(PCMRedo,45,"Redo");
+		key(PCMReverse,67,"Reverse");
+		key(PCMMonitor,68,"Monitor");
+		key(PCMRecord,62,"Record");
 		end();
 		row();
 		key(PCMCut,42,"Cut");

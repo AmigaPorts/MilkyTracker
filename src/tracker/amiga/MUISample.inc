@@ -3,7 +3,7 @@
 class SamplePanel : private TrackerUIUpdates
 {
 	ClassicPanel<68> panel;
-	bool restoreMenus=false;
+	NativeRecorder recorder;
 	Object *controls[PCMFromLoop-PCMGraph+1];
 	Object *&control(int id) { return controls[id-PCMGraph]; }
 	void setLabel(int id,const char *label) override
@@ -45,7 +45,7 @@ public:
 	Object *body()
 	{
 		stroke.active=false;
-		restoreMenus=false;
+		recorder=NativeRecorder();
 		struct Layout : TrackerUI {
 			SamplePanel &page;
 			std::vector<ClassicSlot> children;
@@ -85,17 +85,7 @@ public:
 	}
 	void update(const MEDSampleView &v,const MEDSampleView &old,bool all)
 	{
-		// During capture Intuition must deliver MENUDOWN to the window
-		// instead of opening the Workbench menu strip.
-		if (auto *w=nativeWindow()) {
-			if (v.mode!=MEDRecorder::Idle && !(w->Flags&WFLG_RMBTRAP)) {
-				restoreMenus=true;
-				w->Flags|=WFLG_RMBTRAP;
-			} else if (v.mode==MEDRecorder::Idle && restoreMenus) {
-				restoreMenus=false;
-				w->Flags&=~WFLG_RMBTRAP;
-			}
-		}
+		recorder.trap(nativeWindow(),v.mode!=MEDRecorder::Idle);
 		if (memcmp(&v,&old,sizeof(v))) stroke.active=false;
 		else if (!all) return;
 		if (all || v.mode<MEDRecorder::Monitor || v.mode!=old.mode) v.update(*this);

@@ -551,7 +551,7 @@ static bool checkMEDSampleDialog()
 	for (int i=0;i<ActionCount;++i)
 		if ((layout.seen[i] || wave.seen[i])!=MEDSampleDialog::includes(i)) return false;
 	for (auto key:{PCMLength,PCMResize,PCMStart,PCMEnd,PCMRangeAll,PCMPlayRange,PCMUndo,PCMRedo,PCMFilter,PCMVolume,PCMNoise,
-	               PCMChangeRate,PCMOctaveUp,PCMOctaveDown,PCMLoop,PCMLoopRange,PCMFromLoop})
+	               PCMChangeRate,PCMOctaveUp,PCMOctaveDown,PCMLoop,PCMLoopRange,PCMFromLoop,PCMMonitor,PCMRecord})
 		if (!layout.seen[key]) return false;
 	return true;
 }

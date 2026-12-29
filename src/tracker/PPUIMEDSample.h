@@ -6,6 +6,7 @@
 #include "PPUIMEDBody.h"
 #include "GraphicsAbstract.h"
 #include "ListBox.h"
+#include "VirtualKeys.h"
 #include <cstring>
 
 class PPUIMEDSample : public PPUIMEDBody
@@ -78,6 +79,19 @@ private:
 	Palette palette;
 	MEDSampleView view={};
 public:
+	static TrackerActions::Action recorderAction(MEDRecorder::Mode mode,PPEvent *event)
+	{
+		const auto id=event->getID();
+		if (id==eLMouseDown || id==eRMouseDown)
+			return MEDRecorder::control(mode,id==eLMouseDown ? MEDRecorder::Left : MEDRecorder::Right);
+		if (id==eKeyDown && event->getDataSize()>=2) {
+			const auto key=*static_cast<const pp_uint16 *>(event->getDataPtr());
+			if (key==VK_ESCAPE) return MEDRecorder::control(mode,MEDRecorder::Escape);
+			if (key=='C' || key=='R')
+				return MEDRecorder::control(mode,key=='C' ? MEDRecorder::Clear : MEDRecorder::Retain);
+		}
+		return TrackerActions::None;
+	}
 	MEDSampleStroke stroke;
 	PPUIMEDSample(PPScreen *s,EventListenerInterface *listener,int id,PPControl *grid,Palette colors)
 		:PPUIMEDBody(s,listener,id,grid,&colors.theme,TrackerActions::SamplePage),palette(colors)

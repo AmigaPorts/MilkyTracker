@@ -52,8 +52,12 @@ struct MEDSampleDialog {
 	{
 		using namespace TrackerActions;
 		return entry(id) || id==PCMResize || id==PCMWavePage || id==PCMGraph ||
-		       (id>=PCMPlayDisplay && id<=PCMRedo) ||
+		       (id>=PCMPlayDisplay && id<=PCMRecord) ||
 		       id==PCMDiscard || (id>=PCMChangeRate && id<=PCMFromLoop);
+	}
+	static bool inputCommand(int id)
+	{
+		return id>=TrackerActions::PCMStartTake && id<=TrackerActions::PCMInputError;
 	}
 };
 

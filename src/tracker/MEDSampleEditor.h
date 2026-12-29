@@ -134,12 +134,13 @@ class MEDSampleEditor {
 	int pitch=428,destination=428,picking=0;
 	bool editEnd=false,dots=false,freehand=false;
 public:
-	explicit MEDSampleEditor(bool compact=false):columns(compact ? int(MEDSampleDialog::GraphWidth) : int(MEDSampleView::Width)) {}
+	explicit MEDSampleEditor(bool compact=false):columns(compact ? int(MEDSampleDialog::GraphWidth) : int(MEDSampleView::Width)),recorder(columns) {}
 	void reset() { source=nullptr; length=span=offset=0; leave(); }
 	void leave() { recorder.close(); picking=0; notice=nullptr; }
 	MEDRecorder::Mode mode() const { return recorder.mode(); }
 	bool live() const { return recorder.live(); }
-	Action poll(unsigned now) { return recorder.poll(now); }
+	Action poll(unsigned now,bool *updated=nullptr) { return recorder.poll(now,updated); }
+	void monitor(MEDSampleView &v) const;
 	int pendingLength() const { return mode()==MEDRecorder::Resize ? recorder.length() : 0; }
 	bool pickingNote() const { return picking!=0; }
 	void pickNote(int note);
@@ -164,6 +165,9 @@ public:
 	MEDSampleStroke stroke;
 	const MEDSampleView &graph() const { return view; }
 	bool showingWave() const { return wave; }
+	bool live() const { return editor.live(); }
+	Action poll(bool &updated);
+	void close() { editor.leave(); }
 	bool changesAudio(Action key) const { return editor.changesAudio(key); }
 	struct Fields {
 		const char *text[TrackerActions::PCMPhase-TrackerActions::PCMLength+1]={};

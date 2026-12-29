@@ -242,7 +242,8 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	{
 		if (tracker.moduleEditor!=&doc) return;
 		if (sample) {
-			if (sample->changesAudio(key)) tracker.ensureSongStopped(true,false);
+			if (sample->changesAudio(key) || key==PCMMonitor || key==PCMRecord)
+				tracker.ensureSongStopped(true,false);
 			MEDSampleToolEditor::Fields fields;
 			for (int i=PCMLength;i<=PCMPhase;++i) fields[i]=static_cast<PPListBox *>(find(i))->getItem(0);
 			sample->handle(*this,key,fields);
@@ -338,6 +339,19 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 	}
 	pp_int32 handleEvent(PPObject *sender,PPEvent *event) override
 	{
+		if (sample && sample->live() && sender==parentScreen) {
+			Action action=None;
+			if (event->getID()==eTimer) {
+				bool updated;
+				action=sample->poll(updated);
+				if (action==None && updated) parentScreen->paintControl(find(PCMGraph));
+			} else if (!tracker.forwardingMidi) {
+				action=PPUIMEDSample::recorderAction(sample->graph().mode,event);
+			}
+			if (event->getID()!=eAppQuit) event->cancel();
+			if (action!=None) choose(action);
+			return 0;
+		}
 		if (play && event->getID()==eTimer) {
 			if (play->update(*this)) parentScreen->paintControl(getMessageBoxContainer());
 			return 0;
@@ -408,6 +422,7 @@ class Tracker::BlockDialog final : public PPDialogBase, private TrackerUI, priva
 public:
 	void show(bool on=true) override
 	{
+		if (!on && sample && sample->live()) sample->close();
 		if (!on && transpose && pending==None) tracker.medState().trans.picking=0;
 		PPDialogBase::show(on);
 		if (!on && editing && tracker.editMode==EditModeMilkyTracker && entryOnClose)

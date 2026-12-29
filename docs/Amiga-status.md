@@ -149,11 +149,12 @@ waveform. The standard and OctaMED pages share range selection, zoom,
 loop markers, audition and freehand strokes with one undo step per drag.
 Only the waveform needs custom drawing. MUI blits the changed columns
 during drawing and uses native gadgets for the surrounding controls.
-The Size field shares
-the v4 buffer rules with the OctaMED page. Retain pads growth with
+The Size field shares the v4 buffer rules with the OctaMED page.
+Retain pads growth with
 silence and removes loops on shrink. In PPUI three-button dialogs,
 Escape now selects Cancel even if the second button appears first.
-Recording and transfer to the live synth still use the OctaMED page.
+Monitor and Record use the same capture controls in both layouts.
+Transfer to the live synth still uses the OctaMED page.
 Linux PPUI at 320×240 and 640×480 and native MUI at 320×240 produced
 byte-identical WAV files after range, loop, reverse, octave, resize and
 freehand edits.
@@ -198,6 +199,15 @@ creation, clear and retain, cancellation, short and full takes, hybrid
 instrument data and selection recovery on undo. In 68040 FS-UAE a test
 input supplied a known waveform to native MUI. All 640 monitor columns
 matched, cancellation preserved the original and redo restored the take.
+
+The standard dialog wraps the monitor at 288 columns. Linux PPUI
+passed full and short takes with SDL disk input at both screen sizes.
+On a 68040 FS-UAE guest, native MUI recorded a known test input,
+cancelled on right-click before recording and discarded a take on Esc.
+Stopping with the right button during a longer take saved exactly 1,088
+points of test data with the remaining 31,680 points unchanged. Undo and
+redo restored the corresponding traces. A separate run using the actual
+AHI driver reported an input failure and preserved all 32 source points.
 
 **Hardware checks remain open.** The production AHI input opened on the
 emulated Toccata but delivered no samples. The timeout preserved the

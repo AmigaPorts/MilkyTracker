@@ -197,6 +197,7 @@ class StandardSampleTools final : private TrackerUIUpdates
 	Object *status=nullptr,*resizeButton=nullptr,*waveButton=nullptr;
 	BitMap *bitmap=nullptr;
 	ULONG graphAction=0;
+	NativeRecorder recorder;
 	Object *&control(int id)
 	{
 		if (id==PCMStatus) return status;
@@ -227,10 +228,21 @@ public:
 	{
 		return model.showingWave() && NativeSampleGraph::press(graph,model.stroke,event,model.graph(),graphAction);
 	}
-	void motion(Object *dialog)
+	Action poll(Object *dialog)
 	{
-		if (model.stroke.active)
-			NativeSampleGraph::motion(graph,model.stroke,(struct Window *)value(dialog,MUIA_Window_Window));
+		if (!model.live() && !model.stroke.active) return None;
+		auto *w=(struct Window *)value(dialog,MUIA_Window_Window);
+		if (!model.live()) {
+			NativeSampleGraph::motion(graph,model.stroke,w);
+			return None;
+		}
+		if (!w || !(w->Flags&WFLG_WINDOWACTIVE)) return PCMCancel;
+		// MUI 3.8 can reset RMBTRAP when the pointer changes gadgets.
+		recorder.trap(w,true);
+		bool updated;
+		const Action action=model.poll(updated);
+		if (updated && action==None) MUI_Redraw(graph,MADF_DRAWUPDATE);
+		return action;
 	}
 	void paint(RastPort &rp,bool all)
 	{
@@ -265,7 +277,7 @@ public:
 	void update() { model.update(*this); }
 	void handle(Action key,Object *parent)
 	{
-		if (key==PCMWavePage && !bitmap) {
+		if ((key==PCMWavePage || key==PCMMonitor || key==PCMRecord) && !bitmap) {
 			auto *screenMap=classicScreen->RastPort.BitMap;
 			bitmap=AllocBitMap(MEDSampleDialog::GraphWidth,MEDSampleView::Height,
 			                   GetBitMapAttr(screenMap,BMA_DEPTH),BMF_CLEAR,screenMap);
@@ -273,7 +285,13 @@ public:
 		}
 		MEDSampleToolEditor::Fields fields;
 		for (int i=PCMLength;i<=PCMPhase;++i) fields[i]=(const char *)value(control(i),MUIA_String_Contents);
+		const bool wasLive=model.live();
 		model.handle(*this,key,fields);
+		if (wasLive!=model.live()) {
+			if (model.live()) SetAttrs(parent,MUIA_Window_ActiveObject,MUIV_Window_ActiveObject_None,TAG_DONE);
+			SetAttrs(parent,MUIA_Window_DisableKeys,model.live() ? MUIKEYF_WINDOW_CLOSE : 0,TAG_DONE);
+			recorder.trap((struct Window *)value(parent,MUIA_Window_Window),model.live());
+		}
 		char question[48];
 		if (model.resizeQuestion(question)) {
 			char title[]="Sample size",choices[]="_Retain|_Clear|Cancel";
@@ -1028,7 +1046,8 @@ public:
 		if (libraryActive() || scoreActive() || transposeActive() || play || sampleTools) {
 			if (libraryActive()) library.begin();
 			dialogKeys=keyboard;
-			dialogKeys.ehn_Events=(play || sampleTools) ? IDCMP_MOUSEBUTTONS : IDCMP_RAWKEY | (scoreActive() ? IDCMP_MOUSEBUTTONS : 0);
+			dialogKeys.ehn_Events=play ? IDCMP_MOUSEBUTTONS :
+				IDCMP_RAWKEY | ((scoreActive() || sampleTools) ? IDCMP_MOUSEBUTTONS : 0);
 			DoMethod(dialog,MUIM_Window_AddEventHandler,&dialogKeys);
 		}
 		if (instrumentPage) instrumentPage->focus(*this,FocusInstrumentName);
@@ -1060,6 +1079,7 @@ public:
 	{
 		if (section==TrackerSection::MEDSample) {
 			if (id==Cancel) close();
+			else if (sampleTools->model.live()) return MEDSampleDialog::inputCommand(id) ? Action(id) : None;
 			else if (id>=PanelKey && id<PanelKey+ActionCount && MEDSampleDialog::includes(id-PanelKey))
 				return Action(id-PanelKey);
 			return None;
