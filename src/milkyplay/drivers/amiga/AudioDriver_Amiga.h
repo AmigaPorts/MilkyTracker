@@ -13,7 +13,7 @@
 #include "ProxyProcessor.h"
 
 #include <exec/exec.h>
-#include <clib/exec_protos.h>
+#include <proto/exec.h>
 
 #include <hardware/custom.h>
 #include <hardware/dmabits.h>
@@ -47,6 +47,10 @@ protected:
 	virtual ~AudioDriverInterface_Amiga();
 public:
 	virtual void bufferAudio();
+	// A device with its own completion signal can pace the application.
+	// DMA drivers continue to use vertical blank.
+	virtual bool serviceAudioFrame() { return false; }
+	virtual void discardQueuedAudio() {}
 };
 
 class AudioDriver_Amiga : public AudioDriverInterface_Amiga, public ProxyProcessor
@@ -60,6 +64,8 @@ protected:
 
 	MixerProxy * 		mixerProxy;
 
+	bool                initialFilter=false, currentFilter=false;
+	void                setHardwareFilter(bool enabled);
 	bool                allocated;
 	bool                irqEnabled;
 
@@ -74,7 +80,7 @@ protected:
 	mp_sint32           statRingBufferFull, statRingBufferFullMedian;
 	mp_sint32           statCountPerSecond;
 
-	struct Interrupt *	irqPlayAudio;
+	struct Interrupt *	irqPlayAudio = NULL;
 	struct Interrupt *	irqAudioOld;
 
 	virtual mp_sint32	alloc(mp_sint32 bufferSize);

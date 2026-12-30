@@ -84,11 +84,7 @@ void TitlePageManager::showSongTitleEditField(bool update/* = true*/)
 	buttonShowPeak->setPressed(false);
 	buttonShowTime->setPressed(false);
 	buttonShowTitle->setPressed(true);
-#ifdef __LOWRES__
-	text->setText("Title:");
-#else
-	text->setText("Song Title:");
-#endif
+	text->setText(screen.getWidth()<=320 ? "Title:" : "Song Title:");
 	text->setColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
 
 	if (update)
@@ -140,11 +136,7 @@ void TitlePageManager::showPeakControl(bool update/* = true*/)
 	buttonShowPeak->setPressed(true);
 	buttonShowTime->setPressed(false);
 	buttonShowTitle->setPressed(false);
-#ifdef __LOWRES__
-	text->setText("Peak:");
-#else
-	text->setText("Peak level:");
-#endif
+	text->setText(screen.getWidth()<=320 ? "Peak:" : "Peak level:");
 	text->setColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
 
 	if (update)

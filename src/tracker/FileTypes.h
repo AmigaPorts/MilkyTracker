@@ -42,6 +42,7 @@ struct FileTypes
 		FileTypeSongMOD,
 		FileTypeSongXM,
 		FileTypeSongTMM,
+		FileTypeSongMED,
 		FileTypeSongWAV,
 		FileTypePatternXP,
 		FileTypeTrackXT,
@@ -50,7 +51,8 @@ struct FileTypes
 		FileTypeInstrumentTMI,
 		FileTypeSongAllSamples,
 		FileTypeSampleWAV,
-		FileTypeSampleIFF
+		FileTypeSampleIFF,
+		FileTypeSampleSF2
 	};
 
 	Types type;

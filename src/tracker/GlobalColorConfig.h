@@ -91,6 +91,17 @@ public:
 
 	void setColor(GlobalColors whichColor, const PPColor& color);
 
+	// A temporary document palette must never become the saved user theme.
+	void setSongPalette(const unsigned short *rgb);
+	bool hasSongPalette() const { return songPalette; }
+	void getMEDPens(PPColor (&pens)[8]) const;
+	void getMEDColors(unsigned short (&rgb)[8]) const;
+
+private:
+	PPColor saved[ColorLast], savedBackground;
+	bool songPalette=false;
+
+public:
 	GlobalColorConfig()
 	{
 		dummy.set(0, 0, 0);

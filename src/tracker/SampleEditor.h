@@ -34,6 +34,12 @@
 #include "EditorBase.h"
 #include "Undo.h"
 #include "Singleton.h"
+#include "Synth.h"
+#include "fx/Filter.h"
+#include "fx/Equalizer.h"
+#include "fx/EQConstants.h"
+#include "fx/Convolver.h"
+#include <math.h>
 
 struct TXMSample;
 
@@ -58,10 +64,12 @@ public:
 		
 	public:
 		~ClipBoard();
+		void clear();
 		
 		void makeCopy(TXMSample& sample, XModule& module, pp_int32 selectionStart, pp_int32 selectionEnd, bool cut = false);
 		void paste(TXMSample& sample, XModule& module, pp_int32 pos);
 		bool isEmpty() const { return buffer == NULL; }
+		mp_sbyte * getBuffer(){ return buffer; }
 		
 		pp_int32 getWidth() const { return selectionWidth; }
 		
@@ -84,7 +92,7 @@ public:
 			if (numBits == 16)
 				return *((mp_sword*)buffer + i);
 			else if (numBits == 8)
-				return *(buffer + i) << 8;
+				return *(buffer + i) * 256;
 			else ASSERT(false);
 			return 0;
 		}
@@ -103,6 +111,8 @@ public:
 private:
 	TXMSample* sample;
 	TXMSample lastSample;
+	pp_int32 lastRelNote = 0;
+	pp_int32 lastFineTune = 0;
 	
 	// Current selection
 	pp_int32 selectionStart, selectionEnd;
@@ -120,12 +130,20 @@ private:
 	bool drawing;
 	pp_int32 lastSamplePos;
 
+    #ifdef SYNTH
+    Synth *synth;
+    friend class Synth;
+    #endif
+
 	void prepareUndo();
 	void finishUndo();
 	
 	bool revoke(const SampleUndoStackEntry* stackEntry);
 	
 	void notifyChanges(bool condition, bool lazy = true);
+ 
+  friend class Tracker;
+  friend class Addon;
 	
 public:
 	SampleEditor();
@@ -144,6 +162,10 @@ public:
 	bool isEmptySample() const;	
 	bool canMinimize() const;
 	bool isEditableSample() const;
+
+    #ifdef SYNTH
+    Synth *getSynth(){ return synth; }
+    #endif
 
 	void setSelectionStart(pp_int32 selectionStart) { this->selectionStart = selectionStart; }
 	pp_int32& getSelectionStart() { return selectionStart; }
@@ -182,6 +204,9 @@ public:
 	void resetSelection() { selectionStart = selectionEnd = -1; }
 	pp_int32 getSelectionLength() const { return abs(selectionEnd - selectionStart); }
 	bool hasValidSelection() const { return ((selectionStart >= 0 && selectionEnd >= 0) && (selectionStart != selectionEnd)); }
+	bool wasGeneratedByMilkySynth() const { 
+		return sample != NULL && sample->name != NULL && sample->name[0] == 'M' && sample->name[1] == '1'; 
+	}
 	
 	void selectAll();
 	void loopRange();
@@ -253,6 +278,8 @@ public:
 	void minimizeSample();
 	void cropSample();
 	void clearSample();
+	void mixSpreadPasteSample();
+	void mixOverflowPasteSample();
 	void mixPasteSample();
 	void AMPasteSample();
 	void FMPasteSample();
@@ -261,9 +288,22 @@ public:
 	void convertSampleResolution(bool convert);
 
 	// remember to stop playing before using this
-	void cut();
+	void cut(bool copySelection=true);
 	void copy();
-	void paste();
+	void paste(bool insert=false);
+
+	// One undo record and one notification for a bounded PCM operation.
+	template<class Transform> void transformSelection(Transform transform)
+	{
+		if (!isEditableSample() || !hasValidSelection()) return;
+		const int start=getLogicalSelectionStart(),end=getLogicalSelectionEnd();
+		if (start>=end) return;
+		preFilter(NULL,NULL);
+		prepareUndo();
+		transform(*sample,start,end);
+		finishUndo();
+		postFilter();
+	}
 
 	class WorkSample
 	{
@@ -301,6 +341,11 @@ public:
 	
 	WorkSample* createWorkSample(pp_uint32 size, pp_uint8 numBits, pp_uint32 sampleRate);
 	void pasteOther(WorkSample& src);
+	// Replace PCM at the same tuning and commit scaled loop points
+	// with the new buffer in a single undo entry.
+	void replacePCM(WorkSample &src,pp_uint32 loopStart,pp_uint32 loopLength);
+	// Commit a complete or stopped take without modifying the remaining audio.
+	void recordPCM(const short *input,pp_int32 count);
 	
 private:
 	// -- sample tool stuff
@@ -326,6 +371,7 @@ public:
 	void tool_FMPasteSample(const FilterParameters* par);
 	void tool_PHPasteSample(const FilterParameters* par);
 	void tool_FLPasteSample(const FilterParameters* par);
+	void tool_foldSample(const FilterParameters* par);
 	
 	// convert sample resolution
 	void tool_convertSampleResolution(const FilterParameters* par);
@@ -336,6 +382,7 @@ public:
 	void tool_compressSample(const FilterParameters* par);
 	void tool_reverseSample(const FilterParameters* par);
 	void tool_PTboostSample(const FilterParameters* par);
+	void tool_MTboostSample(const FilterParameters* par);
 	bool isValidxFadeSelection();
 	void tool_xFadeSample(const FilterParameters* par);
 	void tool_changeSignSample(const FilterParameters* par);
@@ -347,6 +394,16 @@ public:
 	void tool_triangularSmoothSample(const FilterParameters* par);
 	void tool_eqSample(const FilterParameters* par,bool selective);
 	void tool_eqSample(const FilterParameters* par);
+	void tool_reverb(const FilterParameters* par);
+	void tool_convolution(const FilterParameters* par);
+	void tool_filter(const FilterParameters* par);
+	void tool_saturate(const FilterParameters* par);
+	void tool_timestretch(const FilterParameters* par);
+	void tool_delay(const FilterParameters* par);
+	void tool_synth(const FilterParameters* par);
+	void tool_vocodeSample(const FilterParameters* par);
+	void tool_addon(const FilterParameters* par);
+	void tool_soundfont(const FilterParameters* par);
 	
 	// generators
 	void tool_generateSilence(const FilterParameters* par);

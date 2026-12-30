@@ -35,6 +35,7 @@ add_library(ppui STATIC
     DictionaryKey.cpp
     Event.cpp
     Font.cpp
+    Graphics_4BIT.cpp
     Graphics_8BIT.cpp
     Graphics_15BIT.cpp
     Graphics_16BIT.cpp
@@ -43,7 +44,6 @@ add_library(ppui STATIC
     Graphics_ARGB32.cpp
     Graphics_BGR24.cpp
     Graphics_BGR24_SLOW.cpp
-#   Graphics_OGL.cpp
     KeyboardBindingHandler.cpp
     ListBox.cpp
     ListBoxFileBrowser.cpp
@@ -103,12 +103,19 @@ add_library(ppui STATIC
     VirtualKeys.h
 )
 
-target_include_directories(ppui
-    PUBLIC
-        .
-    PRIVATE
-        osinterface
-)
+if (HAIKU)
+    target_include_directories(ppui
+        PRIVATE
+            osinterface
+    )
+else()
+    target_include_directories(ppui
+        PUBLIC
+            .
+        PRIVATE
+            osinterface
+    )
+endif()
 
 target_link_libraries(ppui
     PRIVATE
@@ -142,36 +149,77 @@ elseif(WIN32)
             win32
     )
 elseif(AROS OR AMIGA)
+	if(AMIGAOS3 AND NOT AMIGA_FRONTEND MATCHES "^SDL")
+		enable_language(ASM_VASM)
+	
+		target_sources(ppui
+			PRIVATE
+				# Sources
+				amiga/DisplayDevice_Amiga.cpp
+				amiga/DisplayDevice_Amiga.asm
+	
+				# Headers
+				amiga/DisplayDevice_Amiga.h
+		)
+	elseif(NOT AMIGAOS3)
+		target_link_libraries(ppui PRIVATE ${SDL_LIBRARY})
+		if(MORPHOS)
+			target_link_libraries(ppui PRIVATE GL)
+		endif()
+		target_sources(ppui
+			PRIVATE
+				# Sources
+				sdl/DisplayDeviceFB_SDL.cpp
+				sdl/DisplayDevice_SDL.cpp
 
+				# Headers
+				sdl/DisplayDeviceFB_SDL.h
+				sdl/DisplayDevice_SDL.h
+		)
+
+		target_include_directories(ppui
+			PUBLIC
+				sdl
+				${SDL_INCLUDE_DIRS}
+				${OPENGL_INCLUDE_DIR}
+		)
+	endif()
+	target_include_directories(ppui
+		PUBLIC
+			osinterface/amiga
+			osinterface/posix
+			amiga
+	)
+	target_include_directories(ppui
+		PRIVATE
+			${PROJECT_SOURCE_DIR}/include/amiga
+	)
+elseif(HAIKU)
     target_sources(ppui
         PRIVATE
-            # Sources
-            amiga/DisplayDevice_Amiga.cpp
-
-            # Headers
-            amiga/DisplayDevice_Amiga.h
-    )
-
-    if (AMIGAOS3)
-        enable_language(ASM_VASM)
-        target_sources(ppui
-                PRIVATE
-                # Sources
-                amiga/DisplayDevice_Amiga.asm
-        )
-    endif()
-
-
-    target_include_directories(ppui
-        PUBLIC
-            osinterface/amiga
-            osinterface/posix
-            amiga
+            haiku/DisplayDevice_Haiku.cpp
+            haiku/DisplayDevice_Haiku.h
+            haiku/MilkyView.cpp
+            haiku/MilkyView.h
+            haiku/MilkyWindow.cpp
+            haiku/MilkyWindow.h
+            haiku/KeyCodeMap.cpp
+            haiku/KeyCodeMap.h
     )
     target_include_directories(ppui
         PRIVATE
-            ${PROJECT_SOURCE_DIR}/include/amiga
+            ${PROJECT_SOURCE_DIR}/src/milkyplay
+            ${PROJECT_SOURCE_DIR}/src/ppui/osinterface
+            ${PROJECT_SOURCE_DIR}/src/ppui/osinterface/haiku
+            ${PROJECT_SOURCE_DIR}/src/ppui/osinterface/posix
+            ${PROJECT_SOURCE_DIR}/src/ppui/haiku
+            ${PROJECT_SOURCE_DIR}/src/tracker
+            ${PROJECT_SOURCE_DIR}/src/tracker/haiku
+        PUBLIC
+            haiku
+            osinterface/posix
     )
+    target_compile_options(ppui PRIVATE -iquote ${PROJECT_SOURCE_DIR}/src/ppui)
 else()
     target_sources(ppui
         PRIVATE
@@ -186,7 +234,7 @@ else()
     target_include_directories(ppui
         PUBLIC
             sdl
-            ${SDL2_INCLUDE_DIRS}
+            ${SDL_INCLUDE_DIRS}
     )
 endif()
 

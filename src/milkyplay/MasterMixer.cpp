@@ -106,7 +106,7 @@ mp_sint32 MasterMixer::openAudioDevice()
 		return res;
 
 	// Only notify if the buffer size really changed
-	if (res > 0 && res != bufferSize)
+	if (res > 0 && res != bufferSize*MP_NUMCHANNELS)
 	{
 		// if the result is positive it reflects the number of 16 bit words
 		// in the obtained buffer => divide by MP_NUMCHANNELS is the correct buffer size
@@ -120,6 +120,7 @@ mp_sint32 MasterMixer::openAudioDevice()
 		notifyListener(MasterMixerNotificationSampleRateChanged);
 	}
 
+	masteringLimiter.init(sampleRate, bufferSize);
 	initialized = true;
 	return 0;
 }
@@ -249,7 +250,7 @@ bool MasterMixer::removeDevice(Mixable* device, bool blocking/* = true*/)
 	{
 		if (devices[i].mixable == device)
 		{
-			if (!started)
+			if (!started || audioDriver->mixesOnCallerThread())
 			{
 				devices[i].markedForRemoval = false;
 				devices[i].mixable = 0;
@@ -309,7 +310,7 @@ bool MasterMixer::pauseDevice(Mixable* device, bool blocking/* = true*/)
 	{
 		if (devices[i].mixable == device)
 		{
-			if (!started)
+			if (!started || audioDriver->mixesOnCallerThread())
 			{
 				devices[i].markedForPause = false;
 				devices[i].paused = true;
@@ -377,7 +378,7 @@ bool MasterMixer::isDevicePaused(Mixable* device)
 	return false;
 }
 
-void MasterMixer::mixerHandler(mp_sword* buffer, MixerProxy * mixerProxy)
+void MasterMixer::mixerHandler(mp_sword* buffer, MixerProxy * mixerProxy, uint64_t outputTimeUs)
 {
 	bool mixDown = buffer && !mixerProxy;
 
@@ -403,6 +404,7 @@ void MasterMixer::mixerHandler(mp_sword* buffer, MixerProxy * mixerProxy)
 	}
 
 	// Lock the mix buffer(s)
+	mixerProxy->outputTimeUs=outputTimeUs;
 	if (!disableMixing)
 		mixerProxy->lock(bufferSize, sampleShift);
 
@@ -430,6 +432,10 @@ void MasterMixer::mixerHandler(mp_sword* buffer, MixerProxy * mixerProxy)
 
 	// Unlock and obtain mix buffer
 	if (!disableMixing) {
+		if (mixDown && limiterDrive) {
+			masteringLimiter.ingain = 3.0f * limiterDrive;
+			masteringLimiter.mix(mixerProxy->getBuffer<mp_sint32>(MixerProxyMixDown::MixBuffer), bufferSize);
+		}
 		mixerProxy->unlock(filterHook);
 
 		if(mixDown) {

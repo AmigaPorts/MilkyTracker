@@ -34,7 +34,7 @@
 #include "PlayerController.h"
 #include "ModuleEditor.h"
 #include "RecorderLogic.h"
-
+#include "ControlIDs.h"
 #include "ListBox.h"
 #include "Screen.h"
 #include "PatternEditorControl.h"
@@ -55,15 +55,16 @@ void PlayerLogic::setLiveSwitch(bool liveSwitch)
 		tracker.playerMaster->resetQueuedPositions();
 }
 
-void PlayerLogic::playSong(pp_int32 row/* = 0*/)
+void PlayerLogic::playSong(pp_int32 row, pp_int32 order)
 {
 	tracker.initPlayback();
 
 	if (stopBackgroundOnPlay)
 		stopAll();
 
-	pp_int32 index = tracker.moduleEditor->getCurrentOrderIndex();
-	tracker.playerController->playSong(index, row, tracker.muteChannels);
+	if (order < 0) order = tracker.moduleEditor->getCurrentOrderIndex();
+	tracker.playerController->playSongFromUI(order, row, tracker.muteChannels);
+  tracker.updatePlayButtons(MAINMENU_PLAY_SONG, true, true);
 }
 
 void PlayerLogic::playPattern()
@@ -73,10 +74,11 @@ void PlayerLogic::playPattern()
 	if (stopBackgroundOnPlay)
 		stopAll();
 
-	tracker.playerController->playPattern(tracker.moduleEditor->getCurrentPatternIndex(),
+	tracker.playerController->playPatternFromUI(tracker.moduleEditor->getCurrentPatternIndex(),
 										  tracker.moduleEditor->getCurrentOrderIndex(),
 										  0,
 										  tracker.muteChannels);
+  tracker.updatePlayButtons(MAINMENU_PLAY_PATTERN, true, true);
 }
 
 void PlayerLogic::playPosition(bool rowOnly/* = false*/)
@@ -99,30 +101,30 @@ void PlayerLogic::playPosition(bool rowOnly/* = false*/)
 	if (stopBackgroundOnPlay)
 		stopAll();
 
-	tracker.playerController->playPattern(tracker.moduleEditor->getCurrentPatternIndex(),
-										  tracker.moduleEditor->getCurrentOrderIndex(),
-										  tracker.getPatternEditorControl()->getCurrentRow(),
-										  tracker.muteChannels,
-										  rowOnly);
+	const auto pattern=tracker.moduleEditor->getCurrentPatternIndex();
+	const auto order=tracker.moduleEditor->getCurrentOrderIndex();
+	const auto row=tracker.getPatternEditorControl()->getCurrentRow();
+	if (rowOnly)
+		tracker.playerController->playPattern(pattern,order,row,tracker.muteChannels,true);
+	else
+		tracker.playerController->playPatternFromUI(pattern,order,row,tracker.muteChannels);
+  tracker.updatePlayButtons(MAINMENU_PLAY_PATTERN, true, true);
 }
 
-void PlayerLogic::stopPlayer(PlayerController& playerController)
-{
-	playerController.stop();
-	playerController.resetPlayTimeCounter();
-}
-
-void PlayerLogic::stopSong()
+void PlayerLogic::stopSong(bool userCommand)
 {
 	tracker.recorderLogic->reset();
 
-	stopPlayer(*tracker.playerController);
+	if (userCommand) tracker.playerController->stopFromUI();
+	else tracker.playerController->stop();
+	tracker.playerController->resetPlayTimeCounter();
 
 	tracker.moduleEditor->cleanUnusedPatterns();
 
 	tracker.getPatternEditorControl()->setSongPosition(-1, -1);
 	tracker.screen->paintControl(tracker.getPatternEditorControl());
 	tracker.updateSpeed();
+  tracker.updatePlayButtons(MAINMENU_STOP, true, true);
 }
 
 void PlayerLogic::stopAll()
@@ -132,7 +134,7 @@ void PlayerLogic::stopAll()
 		if (tracker.playerController != tracker.playerMaster->getPlayerController(i))
 			tracker.playerMaster->getPlayerController(i)->pause();
 	}
-		//stopPlayer(*tracker.playerMaster->getPlayerController(i));
+  tracker.updatePlayButtons(MAINMENU_STOP, true, true);
 }
 
 void PlayerLogic::storePosition()
@@ -213,23 +215,6 @@ void PlayerLogic::ensureSongPlaying(bool continuePlaying)
 		tracker.playerController->continuePlaying();
 }
 
-#define CONTINUEPATTERN \
-	if (tracker.playerController->isPlayingPattern() && \
-		!tracker.playerController->isPlayingRowOnly()) \
-		tracker.playerController->playPattern(tracker.moduleEditor->getCurrentPatternIndex(), \
-		tracker.moduleEditor->getCurrentOrderIndex(), \
-		0, \
-		tracker.muteChannels);
-
-#define CONTINUE \
-	CONTINUEPATTERN \
-	else if (tracker.playerController->isPlaying() && \
-			!tracker.playerController->isPlayingRowOnly() && \
-			tracker.shouldFollowSong()) \
-		tracker.playerController->playSong(tracker.moduleEditor->getCurrentOrderIndex(), \
-		0, \
-		tracker.muteChannels);
-
 void PlayerLogic::continuePlayingPattern()
 {
 	if (liveSwitch)
@@ -244,17 +229,6 @@ void PlayerLogic::continuePlayingPattern()
 											  tracker.moduleEditor->getCurrentOrderIndex(),
 											  -1,
 											  tracker.muteChannels);
-}
-
-void PlayerLogic::continuePlayingSong()
-{
-	if (liveSwitch)
-	{
-		tracker.playerController->setNextOrderToPlay(tracker.moduleEditor->getCurrentOrderIndex());
-		return;
-	}
-
-	CONTINUE
 }
 
 void PlayerLogic::finishTraceAndRowPlay()

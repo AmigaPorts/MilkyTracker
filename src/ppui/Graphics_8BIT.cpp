@@ -27,6 +27,34 @@
 PPGraphics_8BIT::PPGraphics_8BIT(pp_int32 w, pp_int32 h, pp_int32 p, void* buff)
 : PPGraphicsFrameBuffer(w, h, p, buff)
 {
+	setPalette(NULL);
+}
+
+void PPGraphics_8BIT::setPalette(PPColor *palette)
+{
+	PPGraphicsAbstract::setPalette(palette);
+	memset(paletteIndexCache, -1, sizeof(paletteIndexCache));
+}
+
+pp_uint8 PPGraphics_8BIT::lookupPaletteIndex(const PPColor& color)
+{
+	if (!currentPalette) return 0;
+	int key = color.getRGB444();
+	if (paletteIndexCache[key]>=0) return paletteIndexCache[key];
+	int best = 0, distance = 0x7fffffff;
+	for (int i=0; i<(1<<8); ++i) {
+		int r = color.r - currentPalette[i].r;
+		int g = color.g - currentPalette[i].g;
+		int b = color.b - currentPalette[i].b;
+		int diff = r*r + g*g + b*b;
+		if (diff < distance) {
+			distance = diff;
+			best = i;
+			if (!diff) break;
+		}
+	}
+	paletteIndexCache[key] = best;
+	return best;
 }
 
 void PPGraphics_8BIT::setPixel(pp_int32 x, pp_int32 y)
@@ -45,7 +73,7 @@ void PPGraphics_8BIT::setPixel(pp_int32 x, pp_int32 y, const PPColor& color)
 		x >= currentClipRect.x1 && x < currentClipRect.x2)
 	{
 		pp_uint8 * d = buffer + pitch * y + x;
-		*d = searchPaletteIndex(color);
+		*d = lookupPaletteIndex(color);
 	}
 }
 
@@ -55,14 +83,14 @@ void PPGraphics_8BIT::setColor(pp_int32 r, pp_int32 g, pp_int32 b)
 	currentColor.g = g;
 	currentColor.b = b;
 
-	currentColorIndex = searchPaletteIndex(currentColor);
+	currentColorIndex = lookupPaletteIndex(currentColor);
 }
 
 void PPGraphics_8BIT::setColor(const PPColor& color)
 {
 	currentColor = color;
 
-	currentColorIndex = searchPaletteIndex(currentColor);
+	currentColorIndex = lookupPaletteIndex(currentColor);
 }
 
 void PPGraphics_8BIT::setSafeColor(pp_int32 r, pp_int32 g, pp_int32 b)

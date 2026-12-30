@@ -356,7 +356,7 @@ public:
 
 		if (!(flags&4))
 		{
-			const mp_sbyte* sample = chn->sample;
+			const mp_sbyte* sample = SamplePool::pcm(chn->sample);
 			while (count--)
 			{
 				/*sd1 = sample[smppos] << 8;
@@ -397,7 +397,7 @@ public:
 		}
 		else
 		{
-			const mp_sword* sample = (const mp_sword*)chn->sample;
+			const mp_sword* sample = (const mp_sword*)SamplePool::pcm(chn->sample);
 			while (count--)
 			{
 				mp_sint32 ofsf, v0, v1, v2, v3;
@@ -433,7 +433,7 @@ public:
 
 		/*if (!(chn->flags&4))
 		{
-			const mp_sbyte* sample = chn->sample + basepos;
+			const mp_sbyte* sample = SamplePool::pcm(chn->sample) + basepos;
 			while (count--)
 			{
 				sd1 = sample[posfixed>>16]<<8;
@@ -451,7 +451,7 @@ public:
 		}
 		else
 		{
-			const mp_sword* sample = (const mp_sword*)chn->sample + basepos;
+			const mp_sword* sample = (const mp_sword*)SamplePool::pcm(chn->sample) + basepos;
 			while (count--)
 			{
 				sd1 = sample[posfixed>>16];

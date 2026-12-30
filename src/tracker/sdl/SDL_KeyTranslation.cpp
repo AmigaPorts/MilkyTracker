@@ -168,6 +168,11 @@ pp_uint16 toSC(const SDL_Keysym& keysym)
 {
 	switch (keysym.scancode)
 	{
+		case SDL_SCANCODE_KP_LEFTPAREN: return SC_KP_LEFTPAREN;
+		case SDL_SCANCODE_KP_RIGHTPAREN: return SC_KP_RIGHTPAREN;
+		case SDL_SCANCODE_RSHIFT: return SC_RSHIFT;
+		case SDL_SCANCODE_RALT: return SC_RALT;
+		case SDL_SCANCODE_RGUI: return SC_RGUI;
 		// Letters
 		case SDL_SCANCODE_A:	return SC_A;
 		case SDL_SCANCODE_B:	return SC_B;

@@ -93,16 +93,21 @@ void PPDisplayDevice::update(const PPRect& r)
 {
 	// Partial screen update
 	NSRect r1 = NSMakeRect(r.x1, r.y1, r.width(), r.height());
-	
-	if (immediateUpdates)
-		[theTrackerView displayRect:r1];
-	else
-		[theTrackerView setNeedsDisplayInRect:r1];
+	dispatch_async(dispatch_get_main_queue(), ^{
+		if (immediateUpdates)
+			[theTrackerView displayRect:r1];
+		else
+			[theTrackerView setNeedsDisplayInRect:r1];
+	});
 }
+
 
 void PPDisplayDevice::setTitle(const PPSystemString& title)
 {
-	[theWindow setTitle:[NSString stringWithCString:title encoding:NSUTF8StringEncoding]];
+	NSString* nsTitle = [NSString stringWithCString:title encoding: NSUTF8StringEncoding];
+	dispatch_async(dispatch_get_main_queue(), ^{
+		theWindow.title = nsTitle;
+	});
 }
 
 void PPDisplayDevice::setSize(const PPSize& size)
@@ -114,8 +119,11 @@ bool PPDisplayDevice::goFullScreen(bool b)
 {
 	if (b != bFullScreen)
 	{
-		[theWindow toggleFullScreen:nil];
 		bFullScreen = b;
+		// AppKit can initiate the transition via the green window button.
+		// A confirmation from the window delegate must not toggle it back.
+		if (b != ((theWindow.styleMask & NSWindowStyleMaskFullScreen) != 0))
+			[theWindow toggleFullScreen:nil];
 		return true;
 	}
 	return false;

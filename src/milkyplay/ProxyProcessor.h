@@ -34,11 +34,24 @@
 
 class ProxyProcessor {
 public:
+    struct BlockTiming {
+        unsigned packets; // Normally the number of 250 Hz timer events
+        bool songTick;    // One whole tracker tick per hardware reload
+        bool periodsAtReload; // Reads period and gain at tickDone, never software steps
+        BlockTiming(unsigned n,bool tick,bool periods=false)
+            : packets(n),songTick(tick),periodsAtReload(periods) {}
+    };
+    virtual BlockTiming beginBlock(const TXMHeader *, unsigned tempo, mp_uint32 &channels) {
+        return {250u / getOperationFrequency(), false};
+    }
     virtual void setChannelFrequency(ChannelMixer::TMixerChannel * chn) { }
     virtual void setChannelVolume(ChannelMixer::TMixerChannel * chn) { }
     virtual void playSample(ChannelMixer::TMixerChannel * chn) { }
     virtual void stopSample(ChannelMixer::TMixerChannel * chn) { }
-    virtual void tickDone(ChannelMixer::TMixerChannel * chn) { }
+    virtual void tickDone(ChannelMixer::TMixerChannel * chn, mp_uint32 count, bool filterOn) { }
+    virtual int getOperationFrequency() {
+        return 50;
+    }
 };
 
 #endif /* __PROXY_PROCESSOR_H__ */

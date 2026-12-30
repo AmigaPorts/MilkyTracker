@@ -70,6 +70,14 @@ DECLARE_LOADERCLASS(LoaderIMF)		// Imago Orpheus
 DECLARE_LOADERCLASS(LoaderIT)		// Impulse Tracker
 DECLARE_LOADERCLASS(LoaderMDL)		// Digitrakker 2.0/3.0
 DECLARE_LOADERCLASS(LoaderMOD)		// Protracker and compatible (1..32 channels)
+class LoaderMED : public XModule::LoaderInterface
+{
+	const unsigned songIndex;
+public:
+	explicit LoaderMED(unsigned index = 0) : songIndex(index) {}
+	const char *identifyModule(const mp_ubyte *buffer);
+	mp_sint32 load(XMFileBase &file, XModule *module);
+};
 DECLARE_LOADERCLASS(LoaderMTM)		// MultiTracker
 DECLARE_LOADERCLASS(LoaderMXM)		// Cubic Tiny XM
 DECLARE_LOADERCLASS(LoaderOKT)		// Oktalyzer

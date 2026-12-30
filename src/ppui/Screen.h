@@ -77,6 +77,9 @@ private:
 
 	void adjustEventMouseCoordinates(PPEvent* event);
 
+	bool flat;
+	bool classic;
+
 public:
 	PPScreen(PPDisplayDeviceBase* displayDevice, EventListenerInterface* eventListener = NULL);
 
@@ -105,6 +108,7 @@ public:
 	PPControl* getFocusedControl() const;
 
 	bool hasFocus(PPControl* control) const;
+	bool hasFocusModal(){ return modalControl != NULL && lastMouseOverControl == modalControl; }
 
 	void addControl(PPControl* control);
 	bool removeControl(PPControl* control);
@@ -164,6 +168,12 @@ public:
 	MouseCursorTypes getCurrentActiveMouseCursor() const;
 
 	void shutDown();
+
+	void setFlat(bool f) { this->flat  = f; };
+	bool getFlat() { return this->flat;  };
+	void setClassic(bool f) { this->classic  = f; };
+	bool getClassic() { return this->classic;  };
+
 };
 
 #endif

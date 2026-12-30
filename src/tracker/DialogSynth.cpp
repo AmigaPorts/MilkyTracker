@@ -43,7 +43,7 @@
 #include <math.h>
 #include <time.h>
 
-#ifdef __AMIGA__
+#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
 #	include <clib/exec_protos.h>
 
 int GetAudioDriverResolution();
@@ -1112,7 +1112,7 @@ void DialogSynth::generateSample()
 
 		// Find out sample resolution
 		int res = 16;
-#ifdef __AMIGA__
+#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
 		res = GetAudioDriverResolution();
 #endif
 		// Let playmode enforce a resolution to make it sound "original"

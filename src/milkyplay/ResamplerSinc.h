@@ -130,7 +130,7 @@ private:
 public:
 	static inline void addBlock(mp_sint32* buffer, ChannelMixer::TMixerChannel* chn, mp_uint32 count)
 	{
-		const bufferType* sample = (const bufferType*)chn->sample;
+		const bufferType* sample = (const bufferType*)SamplePool::pcm(chn->sample);
 
 		mp_sint32 voll = chn->finalvoll;
 		mp_sint32 volr = chn->finalvolr;
@@ -391,7 +391,7 @@ class SincTableResamplerDummy : public ResamplerSincTableBase<windowSize>
 public:
 	static inline void addBlock(mp_sint32* buffer, ChannelMixer::TMixerChannel* chn, mp_uint32 count)
 	{
-		const bufferType* sample = (const bufferType*)chn->sample;
+		const bufferType* sample = (const bufferType*)SamplePool::pcm(chn->sample);
 
 		mp_sint32 voll = chn->finalvoll;
 		mp_sint32 volr = chn->finalvolr;

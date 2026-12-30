@@ -50,6 +50,7 @@ Library libmilkyplay :
 	SampleLoaderWAV.cpp
 	XIInstrument.cpp
 	XMFile.cpp
+	SamplePool.cpp
 	XModule.cpp
 	# --- Haiku specific ---
 	drivers/haiku/AudioDriver_Haiku.cpp

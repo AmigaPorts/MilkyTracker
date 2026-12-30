@@ -33,6 +33,7 @@
 
 #include "BasicTypes.h"
 #include "Dictionary.h"
+#include "MilkyPlayCommon.h"
 
 class PPDictionaryKey;
 class XMFile;
@@ -60,9 +61,16 @@ public:
 
 	bool hasKey(const PPString& key);
 
+	bool classicLayout()
+	{
+		auto *setting = restore("CLASSIC");
+		return setting && setting->getBoolValue();
+	}
+
 	PPDictionaryKey* restore(const PPString& key);
 	
 	bool serialize(XMFile& file);
+	bool save(const SYSCHAR* path);
 	
 	void dump();
 

@@ -33,12 +33,19 @@ add_library(osinterface STATIC
     PPSystem.h
 )
 
-target_include_directories(osinterface
-    PUBLIC
-        ${CMAKE_CURRENT_SOURCE_DIR}
-    PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/..
-)
+if (HAIKU)
+    target_include_directories(osinterface
+        PUBLIC
+            ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+else()
+    target_include_directories(osinterface
+        PUBLIC
+            ${CMAKE_CURRENT_SOURCE_DIR}
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/..
+    )
+endif()
 
 target_link_libraries(osinterface
     PRIVATE
@@ -91,7 +98,7 @@ elseif(WIN32)
         PUBLIC
             win32
     )
-elseif(AROS OR AMIGA)
+elseif(AROS OR AMIGAOS3)
     target_sources(osinterface
         PRIVATE
             # Sources
@@ -117,6 +124,60 @@ elseif(AROS OR AMIGA)
             amiga
             posix
     )
+elseif(AMIGA)
+    target_sources(osinterface
+        PRIVATE
+            # Sources
+            amiga/PPOpenPanel_Amiga.cpp
+            amiga/PPSavePanel_Amiga.cpp
+            $<$<BOOL:${AMIGAOS4}>:amiga/AslRequester_OS4.cpp>
+            $<$<NOT:$<BOOL:${AMIGAOS4}>>:amiga/AslRequester.cpp>
+            posix/PPPath_POSIX.cpp
+            posix/PPSystem_POSIX.cpp
+            sdl/PPMessageBox_SDL.cpp
+            sdl/PPMutex.cpp
+            sdl/PPQuitSaveAlert_SDL.cpp
+            sdl/SDL_ModalLoop.cpp
+
+            # Headers
+            posix/PPMutex.h
+            amiga/AslRequester.h
+            posix/PPPath_POSIX.h
+            posix/PPSystemString_POSIX.h
+            posix/PPSystem_POSIX.h
+            sdl/PPMutex.h
+            sdl/SDL_ModalLoop.h
+    )
+    target_include_directories(osinterface PUBLIC sdl amiga posix ${SDL2_INCLUDE_DIRS})
+elseif(HAIKU)
+    target_sources(osinterface
+        PRIVATE
+            # Sources
+            PPPathFactory.cpp
+            posix/PPMutex.cpp
+            posix/PPPath_POSIX.cpp
+            posix/PPSystem_POSIX.cpp
+            haiku/SynchronousFilePanel.cpp
+            haiku/PPMessageBox_Haiku.cpp
+            haiku/PPOpenPanel_Haiku.cpp
+            haiku/PPQuitSaveAlert_Haiku.cpp
+            haiku/PPSavePanel_Haiku.cpp
+            haiku/WaitView.cpp
+            haiku/WaitWindow.cpp
+
+            # Headers
+            posix/PPMutex.h
+            posix/PPPath_POSIX.h
+            posix/PPSystemString_POSIX.h
+            posix/PPSystem_POSIX.h
+    )
+    target_include_directories(osinterface
+        PRIVATE
+            ${PROJECT_SOURCE_DIR}/src/ppui/haiku
+            ${PROJECT_SOURCE_DIR}/src/tracker/haiku
+            posix
+    )
+    target_compile_options(osinterface PRIVATE -iquote ${PROJECT_SOURCE_DIR}/src/ppui)
 else()
     target_sources(osinterface
         PRIVATE

@@ -37,7 +37,7 @@ class DisplayDevice_Amiga : public PPDisplayDeviceBase
 	enum ScreenMode
 	{
 		INVALID = 0,
-		AGA_C2P_8,
+		PLANAR,
 		RTG_WINDOWED_8,
 		RTG_WINDOWED_16,
 		RTG_FULLSCREEN_8,
@@ -56,6 +56,8 @@ class DisplayDevice_Amiga : public PPDisplayDeviceBase
 	};
 private:
 	AmigaApplication * 	app;
+
+	bool				active;
 
 	bool                useRTGWindowed;
 	bool                useRTGFullscreen;
@@ -77,6 +79,13 @@ private:
 	std::vector<PPRect> drawCommands;
 
 	pp_uint32			palette[1 + (256 * 3) + 1];
+	pp_uint32           paletteStore[1 + (256 * 3) + 1];
+	bool                paletteStored;
+	struct BitMap *lineBitmap = NULL;
+	pp_uint8 desktopPens[256] = {};
+	bool allocatedPens[256] = {};
+	int offsetX=0,offsetY=0;
+	void releasePens();
 	struct Screen * 	screen;
 	struct Window *     window;
 	struct RastPort * 	rastPort;
@@ -89,8 +98,15 @@ private:
 
 	void * 				allocMemAligned(pp_uint32 size, void ** aligned);
 
+	void				storePalette();
+	void				restorePalette();
 public:
 	void                flush();
+	int viewX() const { return offsetX; }
+	int viewY() const { return offsetY; }
+	void panWindow(unsigned key);
+
+	void                setActive(bool active);
 
 	DisplayDevice_Amiga(AmigaApplication * app);
 	virtual ~DisplayDevice_Amiga();

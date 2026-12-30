@@ -16,23 +16,11 @@ const char* LoaderTMM::identifyModule(const mp_ubyte* buffer)
 
 mp_sint32 LoaderTMM::load(XMFileBase& f, XModule* module)
 {
-	mp_sint32 ret;
-	mp_ubyte sig;
-
-	sig = f.readByte();
-	f.seek(-1, XMFile::SeekOffsetTypeCurrent);
-
-	if(sig == 232) {
-		LoaderMOD* mod = new LoaderMOD;
-		module->type = XModule::ModuleType_TMM;
-		ret = mod->load(f, module);
-		delete mod;
-	} else {
-		LoaderXM* xm  = new LoaderXM;
-		module->type = XModule::ModuleType_TMM;
-		ret = xm->load(f, module);
-		delete xm;
-	}
-
-	return ret;
+	const mp_ubyte sig=f.readByte();
+	// Both loaders expect the module header. Relative seeks use unsigned
+	// offsets, so -1 advances by UINT32_MAX on 64-bit stdio.
+	f.seekWithBaseOffset(0);
+	if (sig==232)
+		return LoaderMOD().load(f,module);
+	return LoaderXM().load(f,module);
 }

@@ -85,6 +85,13 @@ void AudioDriverBase::setIdle(bool idle)
 	if (mixer == 0)
 		return;
 
+	if (mixesOnCallerThread())
+	{
+		this->idle = idle;
+		markedAsIdle = false;
+		return;
+	}
+
 	if (idle)
 	{
 		if (markedAsIdle || this->idle)

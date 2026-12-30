@@ -31,7 +31,7 @@
 #include "PPPathFactory.h"
 #include "BasicTypes.h"
 
-#if defined(__AMIGA__)
+#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
 
 #include "PPPath_Amiga.h"
 

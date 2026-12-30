@@ -45,6 +45,8 @@ class EnvelopeContainer;
 class SectionInstruments : public SectionAbstract
 {
 private:
+	void initSmallControls(pp_int32 x, pp_int32 y);
+	void initDesktopControls(pp_int32 x, pp_int32 y);
 	PPContainer* containerEntire;
 
 	PPContainer* containerEnvelopes;

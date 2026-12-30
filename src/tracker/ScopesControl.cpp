@@ -44,9 +44,7 @@
 
 pp_int32 ScopesControl::WRAPCHANNELS() const
 {
-#ifdef __LOWRES__
-    return 16;
-#else
+    if (getSize().width<=320) return 16;
     if (numChannels <= 32) {
         if (getSize().width < 800)
         {
@@ -67,7 +65,6 @@ pp_int32 ScopesControl::WRAPCHANNELS() const
     {
         return 32;
     }
-#endif
 }
 
 ScopesControl::ScopesControl(pp_int32 id,
@@ -109,6 +106,7 @@ ScopesControl::ScopesControl(pp_int32 id,
 	backgroundButton = new PPButton(0, parentScreen, NULL, PPPoint(location.x, location.y), PPSize(size.width, size.height), false, false);
 	backgroundButton->setColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorListBoxBackground));
 	backgroundButton->setInvertShading(true);
+	selectedChannel = 0;
 }
 
 ScopesControl::~ScopesControl()
@@ -134,6 +132,8 @@ private:
 	pp_int32 lasty, lastx;
 
 public:
+	float peak;
+	pp_int32 max;
 	ScopePainter(PPGraphicsAbstract* g, pp_uint32 count, pp_uint32 channelHeight,
 				 const PPColor& scopebColor, const PPColor& scopedColor,
 				 pp_int32 locx, pp_int32 locy,
@@ -146,6 +146,8 @@ public:
 		locx(locx), locy(locy),
 		appearance(appearance),
 		flipped(false),
+    	max(0),
+    	peak(0.0),
 		counter(0), flipCounter(0), flipCounterStep(1)
 	{
 		count2 = count - 3;
@@ -166,6 +168,10 @@ public:
 	virtual void fetchSampleData(mp_sint32 sample)
 	{
 		const pp_int32 y = (((-sample >> 10)*(signed)channelHeight)>>6) + locy;
+		if( abs(sample) > max ){
+			max = abs(sample);
+			peak = (float)max;
+		}
 
 		if(g->needsPalette()) {
 			g->setColor(scopebColor);
@@ -256,7 +262,12 @@ void ScopesControl::paint(PPGraphicsAbstract* g)
 
 	backgroundButton->paint(g);
 
-	g->setRect(location.x, location.y, location.x + size.width+1, location.y + size.height+1);
+	PPRect scopesRect;
+	scopesRect.x1 = location.x;
+	scopesRect.y1 = location.y;
+	scopesRect.x2 = location.x + size.width+1;
+	scopesRect.y2 = location.y + size.height+1;
+	g->setRect(scopesRect);
 
 	if (border)
 	{
@@ -264,9 +275,6 @@ void ScopesControl::paint(PPGraphicsAbstract* g)
 	}
 
 	g->setRect(location.x + 2, location.y + 2, location.x + size.width - 2, location.y + size.height - 2);
-
-	//g->setColor(0,0,0);
-	//g->fill();
 
 	if (!playerController || numChannels < 2)
 		return;
@@ -363,9 +371,10 @@ void ScopesControl::paint(PPGraphicsAbstract* g)
 
 		pp_int32 sy2 = locy + channelHeight / 2 - smallFont->getCharHeight() - 1;
 
+		ScopePainter scopePainter(g, count, channelHeight, scopebColor, scopedColor, locx, locy, appearance);
+
 		if (!muteChannels[c])
 		{
-			ScopePainter scopePainter(g, count, channelHeight, scopebColor, scopedColor, locx, locy, appearance);
 
 			if (enabled)
 				playerController->grabSampleData(c, count, 160, scopePainter);
@@ -392,6 +401,27 @@ void ScopesControl::paint(PPGraphicsAbstract* g)
 			g->setColor(col);
 #endif
 			locx = scopePainter.getLocx();
+
+			// draw vu channelmeters *TODO* improve this code (they are wobbly and peak is not optional..perhaps add pan info too?)
+			float vumax = 24000.0;
+			pp_int32 marginx = 1;
+			pp_int32 vu = scopePainter.max * (float)(channelHeight-24)/vumax; 
+			pp_int32 peak = (pp_int32)(scopePainter.peak * (float)channelHeight/vumax);
+			PPRect vuRect;
+			vuRect.x1 = channelRects[c].x1+marginx;
+			vuRect.y1 = channelRects[c].y2; //-2;
+			vuRect.x2 = channelRects[c].x1+marginx+12; 
+			vuRect.y2 = channelRects[c].y2; //-2-vu;
+
+      		// discriminate between high/low-energy channels (peaking vs non-peaking channels) for better mixing-feedback
+			g->setColor( scopePainter.peak > (vumax/2.0) ? TrackerConfig::colorScopes : TrackerConfig::colorSampleEditorWaveform);
+			if( vu > 2 ){
+				for( pp_int32 i = 0; i < vu; i+=2 ){
+					g->drawHLine( vuRect.x1, vuRect.x2, vuRect.y1-i);
+				}
+				g->setColor( TrackerConfig::colorSampleEditorWaveform );
+				g->drawHLine( vuRect.x1, vuRect.x2, vuRect.y1+peak);
+			}
 		}
 		else
 		{
@@ -422,7 +452,7 @@ void ScopesControl::paint(PPGraphicsAbstract* g)
 		g->setFont((channelWidth < 40 || wrapped) ? smallFont : font);
 		g->setColor(0, 0, 0);
 		g->drawString(buffer, sx+1, sy+1);
-		g->setColor(foregroundColor);
+		g->setColor( foregroundColor );
 		g->drawString(buffer, sx, sy);
 
 		if (cn == 0)
@@ -611,7 +641,8 @@ pp_int32 ScopesControl::dispatchEvent(PPEvent* event)
 				switch (currentClickType)
 				{
 					case ClickTypeMute:
-						handleMute(channel);
+						if (::getKeyModifier()&KeyModifierSHIFT) handleRec(channel);
+						else handleMute(channel);
 						break;
 					case ClickTypeSolo:
 						handleSolo(channel);

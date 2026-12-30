@@ -32,8 +32,10 @@
 #define __PATTERNEDITOR_H__
 
 #include "EditorBase.h"
+#include "InstrumentRotation.h"
 #include "PatternEditorTools.h"
 #include "Undo.h"
+#include "Button.h"
 
 struct TXMPattern;
 class XModule;
@@ -112,6 +114,7 @@ private:
 	{
 	private:
 		mp_ubyte* buffer;
+		mp_sint32 sourceSlotSize;
 		
 		PatternEditorTools::Position selectionStart, selectionEnd;
 
@@ -233,6 +236,7 @@ private:
 	void clearRange(const PatternEditorTools::Position& rangeStart, const PatternEditorTools::Position& rangeEnd);
 	
 public:
+	InstrumentRotation rotation;
 	PatternEditor();
 	virtual ~PatternEditor();
 
@@ -269,6 +273,7 @@ public:
 	bool selectionContains(const PatternEditorTools::Position& pos);
 	void selectChannel(pp_int32 channel);
 	void selectAll();
+	void selectColumn();
 
 	// dealing with instrument
 	void setCurrentInstrument(pp_int32 ins) { currentInstrument = ins; }
@@ -277,6 +282,7 @@ public:
 	bool isInstrumentEnabled() { return instrumentEnabled; }	
 	// Intelligent instrument backtrace?
 	void setInstrumentBackTrace(bool instrumentBackTrace) { this->instrumentBackTrace = instrumentBackTrace; }
+	bool getInstrumentBackTrace(){ return this->instrumentBackTrace; }
 
 	void setCurrentOctave(pp_int32 octave) { currentOctave = octave; }
 	pp_int32 getCurrentOctave() const { return currentOctave; }
@@ -307,6 +313,24 @@ public:
 	
 	// resize pattern to a new number of rows
 	bool resizePattern(pp_int32 newRowNum, bool withUndo = true);
+
+	// Group an entire block operation into a single normal pattern undo step.
+	template<class Operation>
+	bool editPattern(Operation operation)
+	{
+		if (!pattern) return false;
+		enterCriticalSection();
+		prepareUndo();
+		bool ok=operation(*pattern);
+		if (ok) {
+			if (cursor.row>=getNumRows()) cursor.row=getNumRows()-1;
+			const bool resized=before->GetPattern().rows!=getNumRows();
+			if (resized) resetSelection();
+			finishUndo(resized ? LastChangeResizePattern : LastChangePaste);
+		}
+		leaveCriticalSection();
+		return ok;
+	}
 
 	// insert a blank line after each pattern line
 	bool expandPattern();
@@ -370,12 +394,19 @@ public:
 	bool writeNote(pp_int32 note, 
 				   bool withUndo = false,
 				   PatternAdvanceInterface* advanceImpl = NULL);
+
+	bool writeStep(pp_uint32 channel,
+				   pp_uint32 stup,
+				   pp_uint32 note,
+				   pp_uint32 barRow,								
+				   bool withUndo/* = false*/);	
 				   
 	// --- write through, without undo etc. ----------------------------------
 	void writeDirectNote(pp_int32 note,
 						 pp_int32 track = -1,
 						 pp_int32 row = -1,
-						 pp_int32 order = -1);
+						 pp_int32 order = -1,
+						 pp_int32 instrument = -1);
 	
 	enum NibbleTypes
 	{
@@ -421,6 +452,9 @@ public:
 	// --- moving entire selection -------------------------------------------
 	void moveSelection(pp_int32 channels, pp_int32 rows);
 	void cloneSelection(pp_int32 channels, pp_int32 rows);
+
+  //  -- improved UX by linking context-menu items to button-clicks
+  void triggerButton( pp_uint32 id, PPScreen *s, EventListenerInterface *e );
 
 };
 

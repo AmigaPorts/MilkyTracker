@@ -41,6 +41,17 @@ class SampleEditorControl;
 class SectionSamples : public SectionAbstract
 {
 private:
+	void initSmallControls(pp_int32 x, pp_int32 y);
+	void initDesktopControls(pp_int32 x, pp_int32 y);
+	enum BankMode
+	{
+		Synth,
+		Switch_Synth,
+		Switch_SF2
+	};
+	BankMode bankMode = Synth;
+	pp_uint32 sf2Preset = 0;
+
 	PPContainer* containerEntire;
 
 	bool visible;

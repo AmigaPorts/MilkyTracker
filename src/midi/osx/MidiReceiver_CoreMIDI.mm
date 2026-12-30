@@ -88,16 +88,17 @@ void MidiReceiver::readProc(const MIDIPacketList* pktlist, void* readProcRefCon,
 	Tracker& tracker = receiver.tracker;
 	PPMutex& mutex = receiver.criticalSection;
 
-	for (int i = 0; i < pktlist->numPackets; i++)
+	const MIDIPacket *packet = &pktlist->packet[0];
+	for (UInt32 i = 0; i < pktlist->numPackets; ++i, packet = MIDIPacketNext(packet))
 	{
-		MIDIPacket packet = pktlist->packet[i];
-		Byte status = packet.data[0];
+		if (packet->length < 3) continue;
+		Byte status = packet->data[0];
 		Byte command = status >> 4;
 
 		if (command == 0x09 || command == 0x08)
 		{
-			Byte note = packet.data[1] & 0x7F;
-			Byte velocity = packet.data[2] & 0x7F;
+			Byte note = packet->data[1] & 0x7F;
+			Byte velocity = packet->data[2] & 0x7F;
 
 			mutex.lock();
 			if (command == 0x09 && velocity)
@@ -112,13 +113,10 @@ void MidiReceiver::readProc(const MIDIPacketList* pktlist, void* readProcRefCon,
 PPString MidiReceiver::getMidiDeviceName(MIDIEndpointRef endpointRef)
 {
 	CFStringRef nameStringRef = NULL;
-	MIDIObjectGetStringProperty(endpointRef, kMIDIPropertyName, &nameStringRef);
-	CFIndex strLen = CFStringGetLength(nameStringRef);
-	CFIndex bufSize = CFStringGetMaximumSizeForEncoding(strLen, kCFStringEncodingUTF8);
-	char strBuf[bufSize];
-	CFStringGetCString(nameStringRef, strBuf, bufSize, kCFStringEncodingUTF8);
-	CFRelease(nameStringRef);
-	return PPString(strBuf);
+	if (MIDIObjectGetStringProperty(endpointRef, kMIDIPropertyName, &nameStringRef) != noErr ||
+	    !nameStringRef) return PPString("");
+	NSString *name = CFBridgingRelease(nameStringRef);
+	return PPString([name UTF8String]);
 }
 
 bool MidiReceiver::init()
@@ -160,6 +158,9 @@ bool MidiReceiver::init()
 		sourceEndpoints[i].name = getMidiDeviceName(endpointRef);
 
 		NSLog(@"Core MIDI: Endpoint ID: %d, name: %s", endpointRef, sourceEndpoints[i].name.getStrBuffer());
+
+		// Do not feed our own virtual output back into live note entry.
+		if (!sourceEndpoints[i].name.compareTo("MilkyTracker Out")) continue;
 
 		// Attach endpoint to our input port
 		CORE_MIDI_CHECK(MIDIPortConnectSource(inputPortRef, endpointRef, NULL), "Error while attaching endpoint to input port!");

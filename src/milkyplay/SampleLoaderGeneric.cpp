@@ -39,6 +39,7 @@
 #include "SampleLoaderWAV.h"
 #include "SampleLoaderIFF.h"
 #include "SampleLoaderAIFF.h"
+#include "SampleLoaderSF2.h"
 #include "SampleLoaderALL.h"
 
 SampleLoaderGeneric::SampleLoaderGeneric(const SYSCHAR* fileName, XModule& module, bool supportRawLoading/* = true*/) 
@@ -141,6 +142,11 @@ mp_sint32 SampleLoaderGeneric::saveSample(const SYSCHAR* fileName, mp_sint32 ind
 
 SampleLoaderAbstract* SampleLoaderGeneric::getSuitableLoader()
 {
+	// A requester can return a typed name that does not exist. Reject
+	// it before probing headers or falling back to the raw loader.
+	if (!theFileName || !*theFileName || !XMFile::exists(theFileName))
+		return NULL;
+
 	// Try to find WAV first
 	SampleLoaderAbstract* loader = new SampleLoaderWAV(theFileName, theModule);
 	if (loader && loader->identifySample())
@@ -157,6 +163,13 @@ SampleLoaderAbstract* SampleLoaderGeneric::getSuitableLoader()
 
 	// Try to find AIFF then
 	loader = new SampleLoaderAIFF(theFileName, theModule);
+	if (loader && loader->identifySample())
+		return loader;
+	
+	delete loader;
+
+	// Try to find SF2 then
+	loader = new SampleLoaderSF2(theFileName, theModule);
 	if (loader && loader->identifySample())
 		return loader;
 	

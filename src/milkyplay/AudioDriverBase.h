@@ -46,6 +46,7 @@
 #define MP_NUMBYTES (MP_NUMBITS>>3)
 
 class MasterMixer;
+struct TXMHeader;
 
 class AudioDriverInterface
 {
@@ -103,10 +104,19 @@ public:
 	virtual		void		msleep(mp_uint32 msecs) = 0;
 	virtual		bool		isMixerActive() = 0;
 	virtual		void		setIdle(bool idle) = 0;
+	// True only if mixerHandler runs synchronously on the control thread.
+	// Waiting for a separate callback there would stall the mixer itself.
+	virtual bool mixesOnCallerThread() const { return false; }
 
 	virtual     mp_sint32   getStatValue(mp_uint32 key) { return 0; }
 	virtual     mp_sint32   getChannels() const { return -1; }
 	virtual     bool        isMultiChannel() const { return false; }
+
+	// Zero means the mixer can render separate virtual preview voices.
+	virtual mp_uint32 auditionChannelLimit(const TXMHeader &) const
+	{
+		return isMultiChannel() && getChannels()>0 ? getChannels() : 0;
+	}
 };
 
 // -------------------------------------------------------------------------

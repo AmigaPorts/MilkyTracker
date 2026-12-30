@@ -73,8 +73,8 @@ mp_sint32 PlayerBase::kick()
 	return MP_OK;
 }
 
-PlayerBase::PlayerBase(mp_uint32 frequency) :
-	ChannelMixer(32, frequency),
+PlayerBase::PlayerBase(mp_uint32 frequency, mp_uint32 channels, mp_uint32 bufferSize) :
+	ChannelMixer(channels, frequency, bufferSize),
 	timeRecord(NULL)
 {
 	module = NULL;
@@ -182,6 +182,11 @@ void PlayerBase::restart(mp_uint32 startPosition/* = 0*/, mp_uint32 startRow/* =
 //////////////////////////////////////////////////////
 // setup mixer and start playing
 //////////////////////////////////////////////////////
+const TXMHeader *PlayerBase::hardwareSong() const
+{
+	return module ? &module->header : NULL;
+}
+
 mp_sint32 PlayerBase::startPlaying(XModule *module,
 							   bool repeat /* = false*/,
 							   mp_uint32 startPosition /* = 0*/,

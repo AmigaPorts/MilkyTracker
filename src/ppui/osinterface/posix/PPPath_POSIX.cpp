@@ -66,8 +66,10 @@ void PPPathEntry_POSIX::create(const PPSystemString& path, const PPSystemString&
 			type = Hidden;
 		if (S_ISFIFO(file_status.st_mode))
 			type = Hidden;
+#ifndef __MINGW32__
 		if (S_ISSOCK(file_status.st_mode))
 			type = Hidden;
+#endif
 		if (S_ISREG(file_status.st_mode))
 			type = File;
 	}
@@ -168,17 +170,26 @@ const PPPathEntry* PPPath_POSIX::getNextEntry()
 
 bool PPPath_POSIX::canGotoHome() const
 {
+	#ifdef __MORPHOS__
+	return false;
+	#else
 	return getenv("HOME") ? true : false;
+	#endif
 }
 
 void PPPath_POSIX::gotoHome()
 {
+	#ifndef __MORPHOS__
+	
+	
 	char* home = getenv("HOME");
 	if (home)
 	{
 		change(home);
 		updatePath();
 	}
+	
+	#endif
 }
 
 bool PPPath_POSIX::canGotoRoot() const

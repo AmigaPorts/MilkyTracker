@@ -34,6 +34,7 @@
 #include "ModuleEditor.h"
 #include "PlayerMaster.h"
 #include "ResamplerHelper.h"
+#include "VolumeRampHelper.h"
 #include "PlayerController.h"
 #include "SystemMessage.h"
 
@@ -53,6 +54,7 @@
 
 #include "PatternTools.h"
 #include "TrackerSettingsDatabase.h"
+#include "PPSystem.h"
 #include "SectionSamples.h"
 #include "ColorPaletteContainer.h"
 #include "ColorExportImport.h"
@@ -64,11 +66,7 @@
 
 #include "ControlIDs.h"
 
-#ifdef __LOWRES__
-#define SECTIONHEIGHT		148
-#else
-#define SECTIONHEIGHT		118
-#endif
+
 #define UPPERFRAMEHEIGHT	118
 
 // small custom button class which will be used to show a color preview
@@ -146,13 +144,16 @@ enum ControlIDs
 	RADIOGROUP_SETTINGS_FREQTAB,
 	STATICTEXT_SETTINGS_BUFFERSIZE,
 	STATICTEXT_SETTINGS_MIXERVOL,
+	STATICTEXT_SETTINGS_LIMITDRIVE,
+	CHECKBOX_SETTINGS_LIMITRESET,
 	SLIDER_SETTINGS_BUFFERSIZE,
 	SLIDER_SETTINGS_MIXERVOL,
+	SLIDER_SETTINGS_LIMITDRIVE,
 	STATICTEXT_SETTINGS_FORCEPOWER2BUFF,
 	CHECKBOX_SETTINGS_FORCEPOWER2BUFF,
 	RADIOGROUP_SETTINGS_AMPLIFY,
 	BUTTON_SETTINGS_RESAMPLING,
-	CHECKBOX_SETTINGS_RAMPING,
+	BUTTON_SETTINGS_RAMPING,
 	RADIOGROUP_SETTINGS_MIXFREQ,
 	BUTTON_SETTINGS_CHOOSEDRIVER,
     RADIOGROUP_SETTINGS_XMCHANNELLIMIT,
@@ -167,16 +168,19 @@ enum ControlIDs
 	CHECKBOX_SETTINGS_MULTICHN_EDIT,
 	CHECKBOX_SETTINGS_MULTICHN_RECORDKEYOFF,
 	CHECKBOX_SETTINGS_MULTICHN_RECORDNOTEDELAY,
+	CHECKBOX_SETTINGS_BUGFIX_ROUNDTOCLOSESTROW,
 
 	// Page II
 	CHECKBOX_SETTINGS_HEXCOUNT,
 	CHECKBOX_SETTINGS_SHOWZEROEFFECT,
 	CHECKBOX_SETTINGS_FULLSCREEN,
+	CHECKBOX_SETTINGS_FLATCONTROLS,
+	CHECKBOX_SETTINGS_CLASSIC,
+	CHECKBOX_SETTINGS_MEDLAYOUT,
 	LISTBOX_SETTINGS_RESOLUTIONS,
 	BUTTON_RESOLUTIONS_CUSTOM,
 	BUTTON_RESOLUTIONS_FULL,
 	STATICTEXT_SETTINGS_MAGNIFY,
-	STATICTEXT_SETTINGS_WINDOWED_ONLY,
 	RADIOGROUP_SETTINGS_MAGNIFY,
 	LISTBOX_COLORS,
 	SLIDER_COLOR_RED,
@@ -223,6 +227,7 @@ enum ControlIDs
 	// PAGE VI
 	CHECKBOX_SETTINGS_INSTRUMENTBACKTRACE,
 	CHECKBOX_SETTINGS_WRAPCURSOR,
+	CHECKBOX_SETTINGS_ADVANCED_DND,
 	CHECKBOX_SETTINGS_PROSPECTIVE,
 	//CHECKBOX_SETTINGS_FOLLOWSONG,
 	CHECKBOX_SETTINGS_TABTONOTE,
@@ -277,7 +282,8 @@ enum ControlIDs
 	RESPONDMESSAGEBOX_CUSTOMRESOLUTION,
 	RESPONDMESSAGEBOX_RESTOREPALETTES,
 	RESPONDMESSAGEBOX_SELECTAUDIODRV,
-	RESPONDMESSAGEBOX_SELECTRESAMPLER
+	RESPONDMESSAGEBOX_SELECTRESAMPLER,
+	RESPONDMESSAGEBOX_SELECTVOLUMERAMPING
 };
 
 struct TScreenRes
@@ -286,12 +292,13 @@ struct TScreenRes
 	const char* name;
 };
 
-#define NUMRESOLUTIONS	13
+#define NUMRESOLUTIONS	14
 #define MINWIDTH		640
-#define MINHEIGHT		480
+#define MINHEIGHT		256
 
 static TScreenRes resolutions[NUMRESOLUTIONS] =
 {
+	{640, 256, "640x256"},
 	{640, 480, "640x480"},
 	{720, 480, "720x480"},
 	{800, 480, "800x480"},
@@ -344,6 +351,12 @@ public:
 			{
 				PPListBox* listBox = reinterpret_cast<DialogListBox*>(sender)->getListBox();
 				section.storeResampler(listBox->getSelectedIndex());
+				break;
+			}
+			case RESPONDMESSAGEBOX_SELECTVOLUMERAMPING:
+			{
+				PPListBox* listBox = reinterpret_cast<DialogListBox*>(sender)->getListBox();
+				section.storeVolumeRamping(listBox->getSelectedIndex());
 				break;
 			}
 		}
@@ -481,10 +494,13 @@ public:
 
 		y2+=12;
 
-		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_RAMPING, screen, this, PPPoint(x + 4 + 17 * 8 + 4, y2 - 1));
-		container->addControl(checkBox);
-		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x + 4, y2), "Volume ramping:", checkBox, true));
-
+		button = new PPButton(BUTTON_SETTINGS_RAMPING, screen, this, PPPoint(x + 4 + 11*11 + 9, y2-1), PPSize(20, 11));
+		button->setFont(PPFont::getFont(PPFont::FONT_TINY));
+		button->setText(PPSTR_PERIODS);
+		container->addControl(button);
+		 
+		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x + 4, y2), "Volume ramping", checkBox, true));
+		
 		//container->addControl(new PPSeperator(0, screen, PPPoint(x + 158, y+4), UPPERFRAMEHEIGHT-8, TrackerConfig::colorThemeMain, false));
 	}
 
@@ -567,9 +583,9 @@ public:
 
 		static_cast<PPRadioGroup*>(container->getControlByID(RADIOGROUP_SETTINGS_AMPLIFY))->setChoice(v);
 
-		// checkboxes
-		v = settingsDatabase->restore("RAMPING")->getIntValue();
-		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_RAMPING))->checkIt(v!=0);
+		//// checkboxes
+		//v = settingsDatabase->restore("RAMPING")->getIntValue();
+		//static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_RAMPING))->checkIt(v!=0);
 	}
 
 };
@@ -622,6 +638,13 @@ public:
 
 		radioGroup->addItem("Amiga frequencies");
 		radioGroup->addItem("Linear frequencies");
+
+#if defined(__AMIGA__) && !defined(MILKY_AMIGA_PPC)
+		extern bool ForceLogPeriod();
+		if(ForceLogPeriod()) {
+			radioGroup->enable(false);
+		}
+#endif
 
 		container->addControl(radioGroup);
 
@@ -882,6 +905,20 @@ public:
 #endif
 
         container->addControl(radioGroup);
+
+        y2 += 60;
+        container->addControl(new PPStaticText(0, NULL, NULL, PPPoint(x2 + 2, y2 + 2), "Mastering limiter", true, true));
+        container->addControl(new PPStaticText(STATICTEXT_SETTINGS_LIMITDRIVE, NULL, NULL, PPPoint(x2 + 4, y2 + 30), "", false));
+        
+        PPSlider *slider = new PPSlider(SLIDER_SETTINGS_LIMITDRIVE, screen, this, PPPoint(x + 4, y2 + 4 + 11), 151, true);
+        slider->setMaxValue(10);
+        slider->setBarSize(8192);
+        container->addControl(slider);
+
+        y2+=44;
+        PPCheckBox *checkBox = new PPCheckBox(CHECKBOX_SETTINGS_LIMITRESET, screen, this, PPPoint(x + 4 + 17 * 8 + 4, y2 - 1));
+        container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x + 4, y2), "Reset on mod.load", checkBox, true));
+        container->addControl(checkBox);
     }
 
     virtual void update(PPScreen* screen, TrackerSettingsDatabase* settingsDatabase, ModuleEditor& moduleEditor)
@@ -901,6 +938,20 @@ public:
                 break;
 
         }
+
+        PPStaticText *text = static_cast<PPStaticText*>(container->getControlByID(STATICTEXT_SETTINGS_LIMITDRIVE));
+        PPSlider *slider = static_cast<PPSlider*>(container->getControlByID(SLIDER_SETTINGS_LIMITDRIVE));
+        v = 0;
+        PPDictionaryKey *k = settingsDatabase->restore("LIMITDRIVE");
+        if( k != NULL ) v = k->getIntValue();
+        char buffer[30];
+        if( v == 0 ) sprintf(buffer, "disabled");
+        else         sprintf(buffer, "Drive: +%i", v);
+        text->setText(buffer);
+        slider->setCurrentValue(v);
+
+        v = settingsDatabase->restore("LIMITRESET")->getIntValue();
+        static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_LIMITRESET))->checkIt(v>0);
     }
 
 };
@@ -1117,11 +1168,7 @@ public:
 			sectionSettings.listBoxColors->addItem(sectionSettings.colorDescriptors[j].readableDecription);
 		}
 
-#ifdef __LOWRES__
-		y2+=sectionSettings.listBoxColors->getSize().height + 2;
-#else
-		y2+=sectionSettings.listBoxColors->getSize().height + 4;
-#endif
+		y2+=sectionSettings.listBoxColors->getSize().height + (screen->getWidth()<=320 ? 2 : 4);
 		container->addControl(sectionSettings.listBoxColors);
 
 		button = new PPColPrevButton(BUTTON_COLOR, screen, this, PPPoint(x2 + 88, y2 + 1), PPSize(31, 34));
@@ -1250,7 +1297,12 @@ public:
 
 		y2+=12;
 
-		pp_int32 lbheight = container->getSize().height - (y2 - y) - (18);
+		pp_int32 lbheight = container->getSize().height - (y2 - y);
+#ifdef __AMIGA__
+		lbheight -= 4;
+#else
+		lbheight -= 18;
+#endif
 		PPListBox* listBox;
 		listBox = new PPListBox(LISTBOX_SETTINGS_RESOLUTIONS, screen, this, PPPoint(x2+2, y2+2), PPSize(153,lbheight), true, false, true, true);
 		listBox->setBorderColor(TrackerConfig::colorThemeMain);
@@ -1264,9 +1316,7 @@ public:
 
 		y2+=lbheight + 6;
 
-#ifdef __AMIGA__
-		container->addControl(new PPStaticText(STATICTEXT_SETTINGS_WINDOWED_ONLY, NULL, NULL, PPPoint(x2 + 2, y2), "Windowed mode only", true));
-#else
+#ifndef __AMIGA__
 		container->addControl(new PPStaticText(STATICTEXT_SETTINGS_MAGNIFY, NULL, NULL, PPPoint(x2 + 2, y2), "Scale:", true));
 
 		PPRadioGroup* radioGroup = new PPRadioGroup(RADIOGROUP_SETTINGS_MAGNIFY, screen, this, PPPoint(x2 + 2 + 7*8, y2 - 4), PPSize(120, 16));
@@ -1352,12 +1402,36 @@ public:
 		PPCheckBox* checkBox = new PPCheckBox(CHECKBOX_SETTINGS_FULLSCREEN, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 1));
 		container->addControl(checkBox);
 		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 4, y2), "Fullscreen:", checkBox, true));
+
+		y2+=12;
+		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_FLATCONTROLS, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 1));
+		container->addControl(checkBox);
+		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "flat controls", checkBox, true));
+
+		y2+=12;
+		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_CLASSIC, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 1));
+		container->addControl(checkBox);
+		container->addControl( new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "classic UX", checkBox, true));
+
+		y2+=12;
+		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_MEDLAYOUT, screen, this, PPPoint(x2 + 144, y2 - 1));
+		container->addControl(checkBox);
+		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "OctaMED layout", checkBox, true));
+
 	}
 
 	virtual void update(PPScreen* screen, TrackerSettingsDatabase* settingsDatabase, ModuleEditor& moduleEditor)
 	{
 		pp_int32 v = settingsDatabase->restore("FULLSCREEN")->getIntValue();
 		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_FULLSCREEN))->checkIt(v!=0);
+
+		v = settingsDatabase->restore("FLATCONTROLS")->getIntValue();
+		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_FLATCONTROLS))->checkIt(v!=0);
+
+		v = settingsDatabase->restore("CLASSIC")->getIntValue();
+		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_CLASSIC))->checkIt(v!=0);
+		v = settingsDatabase->restore("MEDLAYOUT")->getIntValue();
+		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_MEDLAYOUT))->checkIt(v!=0);
 	}
 
 };
@@ -1407,6 +1481,7 @@ public:
 		container->addControl(new PPSeperator(0, screen, PPPoint(x2, y2), 158, TrackerConfig::colorThemeMain, true));
 
 		y2+=5;
+
 
 		//container->addControl(new PPSeperator(0, screen, PPPoint(x2 + 158, y+4), UPPERFRAMEHEIGHT-8, TrackerConfig::colorThemeMain, false));
 	}
@@ -1505,11 +1580,12 @@ public:
 
 		container->addControl(new PPStaticText(0, NULL, NULL, PPPoint(x2 + 2, y2 + 2), "Edit mode", true, true));
 
-		PPRadioGroup* radioGroup = new PPRadioGroup(RADIOGROUP_SETTINGS_EDITMODE, screen, this, PPPoint(x2, y2+2+11), PPSize(160, 42));
+		PPRadioGroup* radioGroup = new PPRadioGroup(RADIOGROUP_SETTINGS_EDITMODE, screen, this, PPPoint(x2, y2+2+11), PPSize(160, 30), 1);
 		radioGroup->setColor(TrackerConfig::colorThemeMain);
 
 		radioGroup->addItem("MilkyTracker");
 		radioGroup->addItem("Fasttracker II");
+		radioGroup->addItem("OctaMED v4");
 		container->addControl(radioGroup);
 
 		y2+=3*12+8;
@@ -1587,41 +1663,15 @@ public:
 		container->addControl(checkBox);
 		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "Wrap cursor:", checkBox, true));
 
-		y2+=11;
-
-		//container->addControl(new PPStaticText(0, NULL, NULL, PPPoint(x2 + 2, y2), "Follow song:", true));
-		//container->addControl(new PPCheckBox(CHECKBOX_SETTINGS_FOLLOWSONG, screen, this, PPPoint(x2 + 4 + 17*8 + 4, y2-1)));
-
-		// ------------------ sample editor -------------------
-		container->addControl(new PPSeperator(0, screen, PPPoint(x2, y2), 158, TrackerConfig::colorThemeMain, true));
-
-		y2+=3;
-
-		container->addControl(new PPStaticText(0, NULL, NULL, PPPoint(x2 + 2, y2), "Sample Editor", true, true));
-		y2+=4+11;
-		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_SAMPLEEDITORUNDO, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 1));
+		y2+=12;
+		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_ADVANCED_DND, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 1));
 		container->addControl(checkBox);
-		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "Enable undo buff:", checkBox, true));
+		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "Advanced dragdrop:", checkBox, true));
 
-		y2+=14;
-		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_AUTOMIXDOWNSAMPLES, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 3));
+		y2+=15;
+		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_BUGFIX_ROUNDTOCLOSESTROW, screen, this, PPPoint(x + 4 + 17 * 8 + 4, y2 - 1));
 		container->addControl(checkBox);
-		PPCheckBoxLabel* cbLabel = new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "Auto-mixdown stereo samples:", checkBox, true);
-		cbLabel->setFont(PPFont::getFont(PPFont::FONT_TINY));
-		container->addControl(cbLabel);
-
-
-		y2+=10;
-
-		/*// ------------------ other -------------------
-			container->addControl(new PPStaticText(0, NULL, NULL, PPPoint(x2 + 2, y2), "Other", true, true));
-		y2+=4+11;
-		PPStaticText* statict = new PPStaticText(0, NULL, NULL, PPPoint(x2 + 2, y2), "Estimate playtime after load", true);
-		statict->setFont(PPFont::getFont(PPFont::FONT_TINY));
-		container->addControl(statict);
-		container->addControl(new PPCheckBox(CHECKBOX_SETTINGS_AUTOESTPLAYTIME, screen, this, PPPoint(x2 + 4 + 17*8 + 4, y2-3)));*/
-
-		//container->addControl(new PPSeperator(0, screen, PPPoint(x2 + 158, y+4), UPPERFRAMEHEIGHT-8, TrackerConfig::colorThemeMain, false));
+		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x + 4, y2), "Rec closest row:", checkBox, true));
 	}
 
 	virtual void update(PPScreen* screen, TrackerSettingsDatabase* settingsDatabase, ModuleEditor& moduleEditor)
@@ -1638,20 +1688,14 @@ public:
 		v = settingsDatabase->restore("CLICKTOCURSOR")->getIntValue();
 		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_CLICKTOCURSOR))->checkIt(v!=0);
 
-		//v = settingsDatabase->restore("WRAPAROUND")->getIntValue();
-		//static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_WRAPCURSOR))->checkIt(v!=0);
+		v = settingsDatabase->restore("WRAPAROUND")->getIntValue();
+		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_WRAPCURSOR))->checkIt(v!=0);
 
-		//v = settingsDatabase->restore("FOLLOWSONG")->getIntValue();
-		//static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_FOLLOWSONG))->checkIt(v!=0);
+		v = settingsDatabase->restore("ADVANCEDDND")->getIntValue();
+		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_ADVANCED_DND))->checkIt(v!=0);
 
-		/*v = settingsDatabase->restore("AUTOESTPLAYTIME")->getIntValue();
-		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_AUTOESTPLAYTIME))->checkIt(v!=0);*/
-
-		v = settingsDatabase->restore("SAMPLEEDITORUNDOBUFFER")->getIntValue();
-		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_SAMPLEEDITORUNDO))->checkIt(v!=0);
-
-		v = settingsDatabase->restore("AUTOMIXDOWNSAMPLES")->getIntValue();
-		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_AUTOMIXDOWNSAMPLES))->checkIt(v!=0);
+		v = settingsDatabase->restore("BUGFIX_ROUNDTOCLOSESTROW")->getIntValue();
+		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_BUGFIX_ROUNDTOCLOSESTROW))->checkIt(v!=0);
 	}
 
 };
@@ -1659,7 +1703,74 @@ public:
 class TabPageMisc_3 : public TabPage
 {
 public:
-	TabPageMisc_3(pp_uint32 id, SectionSettings& sectionSettings) :
+    TabPageMisc_3(pp_uint32 id, SectionSettings& sectionSettings) :
+        TabPage(id, sectionSettings)
+    {
+    }
+
+    virtual void init(PPScreen* screen)
+    {
+        pp_int32 x = 0;
+        pp_int32 y = 0;
+
+        container = new PPTransparentContainer(id, screen, this, PPPoint(x, y), PPSize(PageWidth,PageHeight));
+
+        pp_int32 x2 = x;
+        pp_int32 y2 = y;
+
+        // ------------------ sample editor -------------------
+        container->addControl(new PPSeperator(0, screen, PPPoint(x2, y2), 158, TrackerConfig::colorThemeMain, true));
+
+        y2+=3;
+
+        container->addControl(new PPStaticText(0, NULL, NULL, PPPoint(x2 + 2, y2), "Sample Editor", true, true));
+        y2+=4+11;
+        PPCheckBox* checkBox = new PPCheckBox(CHECKBOX_SETTINGS_SAMPLEEDITORUNDO, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 1));
+        container->addControl(checkBox);
+        container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "Enable undo buff:", checkBox, true));
+
+        y2+=14;
+        checkBox = new PPCheckBox(CHECKBOX_SETTINGS_AUTOMIXDOWNSAMPLES, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 3));
+        container->addControl(checkBox);
+        PPCheckBoxLabel* cbLabel = new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "Auto-mixdown stereo samples:", checkBox, true);
+        cbLabel->setFont(PPFont::getFont(PPFont::FONT_TINY));
+        container->addControl(cbLabel);
+
+        y2+=10;
+
+        container->addControl(new PPStaticText(0, NULL, NULL, PPPoint(x2 + 2, y2 + 2), "Mouse Wheel", true, true));
+        y2+=4+11;
+        checkBox = new PPCheckBox(CHECKBOX_SETTINGS_INVERTMWHEEL, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 1));
+        container->addControl(checkBox);
+        container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "Inv PatEd scroll:", checkBox, true));
+
+        y2+=12;
+
+        checkBox = new PPCheckBox(CHECKBOX_SETTINGS_INVERTMWHEELZOOM, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 1));
+        container->addControl(checkBox);
+        container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "Invert zoom:", checkBox, true));
+
+        y2+=12;
+    }
+
+    virtual void update(PPScreen* screen, TrackerSettingsDatabase* settingsDatabase, ModuleEditor& moduleEditor)
+    {
+        pp_int32 v = settingsDatabase->restore("SAMPLEEDITORUNDOBUFFER")->getIntValue();
+        static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_SAMPLEEDITORUNDO))->checkIt(v!=0);
+        v = settingsDatabase->restore("AUTOMIXDOWNSAMPLES")->getIntValue();
+        static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_AUTOMIXDOWNSAMPLES))->checkIt(v!=0);
+
+        v = settingsDatabase->restore("INVERTMWHEELZOOM")->getIntValue();
+        static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_INVERTMWHEELZOOM))->checkIt(v!=0);
+        v = settingsDatabase->restore("INVERTMWHEEL")->getIntValue();
+        static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_INVERTMWHEEL))->checkIt(v!=0);
+    }
+};
+
+class TabPageMisc_4 : public TabPage
+{
+public:
+	TabPageMisc_4(pp_uint32 id, SectionSettings& sectionSettings) :
 		TabPage(id, sectionSettings)
 	{
 	}
@@ -1681,6 +1792,9 @@ public:
 
 #ifndef __AMIGA__
 		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_INTERNALDISKBROWSER, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 1));
+#ifdef __MORPHOS__
+		checkBox->enable(false);
+#endif
 		container->addControl(checkBox);
 		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "Internal browser:", checkBox, true));
 		y2+=12;
@@ -1694,6 +1808,13 @@ public:
 		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_AUTOESTPLAYTIME, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 3));
 		container->addControl(checkBox);
 		PPCheckBoxLabel* cbLabel = new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "Estimate playtime after load", checkBox, true);
+		cbLabel->setFont(PPFont::getFont(PPFont::FONT_TINY));
+		container->addControl(cbLabel);
+		y2+=10;
+
+		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_SPECIALMAGIC, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 1));
+		container->addControl(checkBox);
+		cbLabel = new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "Titan's magic toolbox", checkBox, true);
 		cbLabel->setFont(PPFont::getFont(PPFont::FONT_TINY));
 		container->addControl(cbLabel);
 		y2+=10;
@@ -1738,69 +1859,11 @@ public:
 		static_cast<PPStaticText*>(container->getControlByID(STATICTEXT_SETTINGS_SCOPESAPPEARANCE))->enable((v & 1) != 0);
 		static_cast<PPRadioGroup*>(container->getControlByID(RADIOGROUP_SETTINGS_SCOPESAPPEARANCE))->setChoice(v >> 1);
 #endif
-	}
-
-};
-
-class TabPageMisc_4 : public TabPage
-{
-public:
-	TabPageMisc_4(pp_uint32 id, SectionSettings& sectionSettings) :
-		TabPage(id, sectionSettings)
-	{
-	}
-
-	virtual void init(PPScreen* screen)
-	{
-		pp_int32 x = 0;
-		pp_int32 y = 0;
-
-		container = new PPTransparentContainer(id, screen, this, PPPoint(x, y), PPSize(PageWidth,PageHeight));
-
-		pp_int32 x2 = x;
-		pp_int32 y2 = y;
-
-		container->addControl(new PPStaticText(0, NULL, NULL, PPPoint(x2 + 2, y2 + 2), "Mouse Wheel", true, true));
-		y2+=4+11;
-		PPCheckBox* checkBox = new PPCheckBox(CHECKBOX_SETTINGS_INVERTMWHEEL, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 1));
-		container->addControl(checkBox);
-		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "Inv PatEd scroll:", checkBox, true));
-
-		y2+=12;
-
-		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_INVERTMWHEELZOOM, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 1));
-		container->addControl(checkBox);
-		container->addControl(new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "Invert zoom:", checkBox, true));
-
-		y2+=11;
-
-		// ------------------ special features -------------------
-		container->addControl(new PPSeperator(0, screen, PPPoint(x2, y2), 158, TrackerConfig::colorThemeMain, true));
-
-		y2+=3;
-
-		container->addControl(new PPStaticText(0, NULL, NULL, PPPoint(x2 + 2, y2), "Special features", true, true));
-		y2+=4+11;
-		checkBox = new PPCheckBox(CHECKBOX_SETTINGS_SPECIALMAGIC, screen, this, PPPoint(x2 + 4 + 17 * 8 + 4, y2 - 1));
-		container->addControl(checkBox);
-		PPCheckBoxLabel* cbLabel = new PPCheckBoxLabel(0, NULL, this, PPPoint(x2 + 2, y2), "Titan's magic toolbox", checkBox, true);
-		cbLabel->setFont(PPFont::getFont(PPFont::FONT_TINY));
-		container->addControl(cbLabel);
-	}
-
-	virtual void update(PPScreen* screen, TrackerSettingsDatabase* settingsDatabase, ModuleEditor& moduleEditor)
-	{
-		pp_int32 v;
-
-		v = settingsDatabase->restore("INVERTMWHEELZOOM")->getIntValue();
-		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_INVERTMWHEELZOOM))->checkIt(v!=0);
-
-		v = settingsDatabase->restore("INVERTMWHEEL")->getIntValue();
-		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_INVERTMWHEEL))->checkIt(v!=0);
 
 		v = settingsDatabase->restore("SPECIALMAGIC")->getIntValue();
 		static_cast<PPCheckBox*>(container->getControlByID(CHECKBOX_SETTINGS_SPECIALMAGIC))->checkIt(v!=0);
 	}
+
 };
 
 class TabPageTabs_1 : public TabPage
@@ -1885,7 +1948,7 @@ SectionSettings::SectionSettings(Tracker& theTracker) :
 {
 	pp_int32 i;
 
-	for (i = 0; i < NUMSETTINGSPAGES; i++)
+	for (i = 0; i < pageCount(); i++)
 	{
 		tabPages.add(new PPSimpleVector<TabPage>());
 		currentActiveSubPageNum[i] = 0;
@@ -1958,10 +2021,11 @@ void SectionSettings::showRestartMessageBox()
 {
 	if (tracker.settingsDatabase->restore("XRESOLUTION")->getIntValue() != tracker.settingsDatabaseCopy->restore("XRESOLUTION")->getIntValue() ||
 		tracker.settingsDatabase->restore("YRESOLUTION")->getIntValue() != tracker.settingsDatabaseCopy->restore("YRESOLUTION")->getIntValue() ||
-		tracker.settingsDatabase->restore("SCREENSCALEFACTOR")->getIntValue() != tracker.settingsDatabaseCopy->restore("SCREENSCALEFACTOR")->getIntValue() ||
-		tracker.settingsDatabase->restore("SPECIALMAGIC")->getIntValue() != tracker.settingsDatabaseCopy->restore("SPECIALMAGIC")->getIntValue())
+		tracker.settingsDatabase->restore("CLASSIC")->getIntValue() != tracker.settingsDatabaseCopy->restore("CLASSIC")->getIntValue() ||
+		tracker.settingsDatabase->restore("FLATCONTROLS")->getIntValue() != tracker.settingsDatabaseCopy->restore("FLATCONTROLS")->getIntValue() ||
+		tracker.settingsDatabase->restore("SCREENSCALEFACTOR")->getIntValue() != tracker.settingsDatabaseCopy->restore("SCREENSCALEFACTOR")->getIntValue())
 	{
-		SystemMessage message(*tracker.screen, SystemMessage::MessageResChangeRestart);
+		SystemMessage message(*tracker.screen, SystemMessage::MessageChangeRestart);
 		message.show();
 	}
 }
@@ -2016,48 +2080,33 @@ pp_int32 SectionSettings::handleEvent(PPObject* sender, PPEvent* event)
 			}
 
 			case BUTTON_SETTINGS_OK:
-			{
-				if (event->getID() != eCommand)
-					break;
-
-				showRestartMessageBox();
-
-				// Store new palette settings
-				saveCurrentGlobalPalette();
-				storeCurrentPaletteToDatabase();
-				tracker.applySettings(tracker.settingsDatabase, tracker.settingsDatabaseCopy);
-
-				// Store new mixer settings
-				saveCurrentMixerSettings(*mixerSettings);
-
-				show(false);
-				tracker.sectionSamples->update(false);
-				tracker.screen->paint();
-
-				break;
-			}
-
 			case BUTTON_SETTINGS_APPLY:
 			{
 				if (event->getID() != eCommand)
 					break;
 
-				showRestartMessageBox();
-
-				// Store new palette settings
-				saveCurrentGlobalPalette();
 				storeCurrentPaletteToDatabase();
-				tracker.applySettings(tracker.settingsDatabase, tracker.settingsDatabaseCopy);
+				if (!tracker.settingsDatabase->save(System::getConfigFileName()))
+				{
+					tracker.showMessageBox(MESSAGEBOX_UNIVERSAL, "Could not save settings", Tracker::MessageBox_OK);
+					break;
+				}
 
-				// Store new mixer settings
+				showRestartMessageBox();
+				tracker.applySettings(tracker.settingsDatabase, tracker.settingsDatabaseCopy);
+				saveCurrentGlobalPalette();
 				saveCurrentMixerSettings(*mixerSettings);
 
-				update(false);
+				if (reinterpret_cast<PPControl*>(sender)->getID() == BUTTON_SETTINGS_OK)
+					show(false);
+				else
+				{
+					delete tracker.settingsDatabaseCopy;
+					tracker.settingsDatabaseCopy = new TrackerSettingsDatabase(*tracker.settingsDatabase);
+					update(false);
+				}
 				tracker.sectionSamples->update(false);
 				tracker.screen->paint();
-
-				delete tracker.settingsDatabaseCopy;
-				tracker.settingsDatabaseCopy = new TrackerSettingsDatabase(*tracker.settingsDatabase);
 				break;
 			}
 
@@ -2079,13 +2128,11 @@ pp_int32 SectionSettings::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 			}
 
-			case CHECKBOX_SETTINGS_RAMPING:
+			case BUTTON_SETTINGS_RAMPING:
 			{
 				if (event->getID() != eCommand)
 					break;
-
-				tracker.settingsDatabase->store("RAMPING", (pp_int32)reinterpret_cast<PPCheckBox*>(sender)->isChecked());
-				update();
+				showVolumeRampingMessageBox();
 				break;
 			}
 
@@ -2189,6 +2236,16 @@ pp_int32 SectionSettings::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 			}
 
+			case CHECKBOX_SETTINGS_BUGFIX_ROUNDTOCLOSESTROW:
+			{
+				if (event->getID() != eCommand)
+					break;
+
+				tracker.settingsDatabase->store("BUGFIX_ROUNDTOCLOSESTROW", (pp_int32)reinterpret_cast<PPCheckBox*>(sender)->isChecked());
+				update();
+				break;
+			}
+
 			case CHECKBOX_SETTINGS_HEXCOUNT:
 			{
 				if (event->getID() != eCommand)
@@ -2215,6 +2272,31 @@ pp_int32 SectionSettings::handleEvent(PPObject* sender, PPEvent* event)
 					break;
 
 				tracker.settingsDatabase->store("FULLSCREEN", (pp_int32)reinterpret_cast<PPCheckBox*>(sender)->isChecked());
+				update();
+				break;
+			}
+
+			case CHECKBOX_SETTINGS_FLATCONTROLS:
+			{
+				if (event->getID() != eCommand)
+					break;
+
+				tracker.settingsDatabase->store("FLATCONTROLS", (pp_int32)reinterpret_cast<PPCheckBox*>(sender)->isChecked());
+				update();
+				break;
+			}
+
+			case CHECKBOX_SETTINGS_MEDLAYOUT:
+				if (event->getID() == eCommand)
+					tracker.settingsDatabase->store("MEDLAYOUT", (pp_int32)reinterpret_cast<PPCheckBox*>(sender)->isChecked());
+				break;
+
+			case CHECKBOX_SETTINGS_CLASSIC:
+			{
+				if (event->getID() != eCommand)
+					break;
+        pp_int32 value = (pp_int32)reinterpret_cast<PPCheckBox*>(sender)->isChecked();
+				tracker.settingsDatabase->store("CLASSIC", value);
 				update();
 				break;
 			}
@@ -2249,6 +2331,16 @@ pp_int32 SectionSettings::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 			}
 
+			case CHECKBOX_SETTINGS_LIMITRESET:
+			{
+				if (event->getID() != eCommand)
+					break;
+
+				tracker.settingsDatabase->store("LIMITRESET", (pp_int32)reinterpret_cast<PPCheckBox*>(sender)->isChecked());
+				update();
+				break;
+			}
+
 			case CHECKBOX_SETTINGS_CLICKTOCURSOR:
 			{
 				if (event->getID() != eCommand)
@@ -2265,6 +2357,16 @@ pp_int32 SectionSettings::handleEvent(PPObject* sender, PPEvent* event)
 					break;
 
 				tracker.settingsDatabase->store("WRAPAROUND", (pp_int32)reinterpret_cast<PPCheckBox*>(sender)->isChecked());
+				update();
+				break;
+			}
+
+			case CHECKBOX_SETTINGS_ADVANCED_DND:
+			{
+				if (event->getID() != eCommand)
+					break;
+
+				tracker.settingsDatabase->store("ADVANCEDDND", (pp_int32)reinterpret_cast<PPCheckBox*>(sender)->isChecked());
 				update();
 				break;
 			}
@@ -2633,6 +2735,14 @@ pp_int32 SectionSettings::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 			}
 
+			case SLIDER_SETTINGS_LIMITDRIVE:
+			{
+				pp_uint32 v = reinterpret_cast<PPSlider*>(sender)->getCurrentValue();
+				tracker.settingsDatabase->store("LIMITDRIVE", v);
+				update();
+				break;
+			}
+
 			case SLIDER_SPACING:
 			{
 				pp_uint32 v = reinterpret_cast<PPSlider*>(sender)->getCurrentValue();
@@ -2729,13 +2839,14 @@ pp_int32 SectionSettings::handleEvent(PPObject* sender, PPEvent* event)
 			case RADIOGROUP_SETTINGS_EDITMODE:
 			{
 				pp_int32 v = reinterpret_cast<PPRadioGroup*>(sender)->getChoice();
-#ifdef __LOWRES__
-				if (v != 0)
+				if (tracker.isSmall())
 				{
-					SystemMessage message(*tracker.screen, SystemMessage::MessageLimitedInput);
-					message.show();
+					if (v != 0)
+					{
+						SystemMessage message(*tracker.screen, SystemMessage::MessageLimitedInput);
+						message.show();
+					}
 				}
-#endif
 				tracker.settingsDatabase->store("EDITMODE", v);
 				update();
 				break;
@@ -2839,6 +2950,8 @@ void SectionSettings::show(bool bShow)
 	PPScreen* screen = tracker.screen;
 
 	visible = bShow;
+	// Edit and save the underlying user theme, even with a MED open.
+	tracker.updateSongPalette();
 
 	if (!initialised)
 	{
@@ -2855,12 +2968,13 @@ void SectionSettings::show(bool bShow)
 			if (control)
 			{
 /*#ifndef
-				control->setLocation(PPPoint(0, SECTIONHEIGHT));
-				control->setSize(PPSize(screen->getWidth(),screen->getHeight()-SECTIONHEIGHT));*/
-#ifdef __LOWRES__
-				control->setLocation(PPPoint(0, 0));
-				control->setSize(PPSize(screen->getWidth(),tracker.MAXEDITORHEIGHT()-SECTIONHEIGHT));
-#endif
+				control->setLocation(PPPoint(0, sectionHeight()));
+				control->setSize(PPSize(screen->getWidth(),screen->getHeight()-sectionHeight()));*/
+				if (tracker.isSmall())
+				{
+					control->setLocation(PPPoint(0, 0));
+					control->setSize(PPSize(screen->getWidth(),tracker.MAXEDITORHEIGHT()-sectionHeight()));
+				}
 			}
 			tracker.hideInputControl();
 
@@ -2905,11 +3019,14 @@ void SectionSettings::cancelSettings()
 
 void SectionSettings::init()
 {
-#ifndef __LOWRES__
-	init(0,0);
-#else
-	init(0,tracker.screen->getHeight()-SECTIONHEIGHT);
-#endif
+	if (!tracker.isSmall())
+	{
+		init(0,0);
+	}
+	else
+	{
+		init(0,tracker.screen->getHeight()-sectionHeight());
+	}
 }
 
 void SectionSettings::init(pp_int32 x, pp_int32 y)
@@ -2920,14 +3037,10 @@ void SectionSettings::init(pp_int32 x, pp_int32 y)
 
 	pp_int32 y2 = y;
 
-	sectionContainer = new PPContainer(CONTAINER_SETTINGS, screen, this, PPPoint(x, y2), PPSize(screen->getWidth(),SECTIONHEIGHT), false);
+	sectionContainer = new PPContainer(CONTAINER_SETTINGS, screen, this, PPPoint(x, y2), PPSize(screen->getWidth(),sectionHeight()), false);
 	static_cast<PPContainer*>(sectionContainer)->setColor(TrackerConfig::colorThemeMain);
 
-#ifdef __LOWRES__
-	pp_int32 x2 = 0;
-#else
-	pp_int32 x2 = 160;
-#endif
+	pp_int32 x2 = tracker.isSmall() ? 0 : 160;
 
 	while (x2 < screen->getWidth())
 	{
@@ -2939,16 +3052,18 @@ void SectionSettings::init(pp_int32 x, pp_int32 y)
 	tabPages.get(0)->add(new TabPageIO_1(PAGE_IO_1, *this));
 	tabPages.get(0)->add(new TabPageIO_2(PAGE_IO_2, *this));
 	tabPages.get(0)->add(new TabPageIO_3(PAGE_IO_3, *this));
-#ifndef __LOWRES__
-    tabPages.get(0)->add(new TabPageIO_4(PAGE_IO_4, *this, tracker.playerMaster));
-#endif
+if (!tracker.isSmall())
+{
+	    tabPages.get(0)->add(new TabPageIO_4(PAGE_IO_4, *this, tracker.playerMaster));
+}
 
 	tabPages.get(1)->add(new TabPageLayout_1(PAGE_LAYOUT_1, *this));
 	tabPages.get(1)->add(new TabPageLayout_2(PAGE_LAYOUT_2, *this));
-#ifndef __LOWRES__
-	tabPages.get(1)->add(new TabPageLayout_3(PAGE_LAYOUT_3, *this));
-	tabPages.get(1)->add(new TabPageLayout_4(PAGE_LAYOUT_4, *this));
-#endif
+	if (!tracker.isSmall())
+	{
+		tabPages.get(1)->add(new TabPageLayout_3(PAGE_LAYOUT_3, *this));
+		tabPages.get(1)->add(new TabPageLayout_4(PAGE_LAYOUT_4, *this));
+	}
 
 	tabPages.get(2)->add(new TabPageFonts_1(PAGE_FONTS_1, *this));
 	tabPages.get(2)->add(new TabPageFonts_2(PAGE_FONTS_2, *this));
@@ -2958,9 +3073,10 @@ void SectionSettings::init(pp_int32 x, pp_int32 y)
 	tabPages.get(3)->add(new TabPageMisc_3(PAGE_MISC_3, *this));
 	tabPages.get(3)->add(new TabPageMisc_4(PAGE_MISC_4, *this));
 
-#ifndef __LOWRES__
-	tabPages.get(4)->add(new TabPageTabs_1(PAGE_TABS_1, *this));
-#endif
+	if (!tracker.isSmall())
+	{
+		tabPages.get(4)->add(new TabPageTabs_1(PAGE_TABS_1, *this));
+	}
 
 	for (i = 0; i < tabPages.size(); i++)
 		for (pp_int32 j = 0; j < tabPages.get(i)->size(); j++)
@@ -2971,97 +3087,100 @@ void SectionSettings::init(pp_int32 x, pp_int32 y)
 
 	PPButton* button;
 
-	const pp_int32 numSettingsPages = NUMSETTINGSPAGES;
+	const pp_int32 numSettingsPages = pageCount();
 
-#ifndef __LOWRES__
-	const char* subSettingsTexts[] = {"I/O","Layout","Fonts","Misc.","Tabs"};
-
-	x2 = x;
-
-	static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x2 + 156, y+4), SECTIONHEIGHT-8, TrackerConfig::colorThemeMain, false));
-	static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x2 - 2, y+SECTIONHEIGHT-2-12-6), 157, TrackerConfig::colorThemeMain, true));
-
-	pp_int32 bWidth = 140 - 14*2;
-	pp_int32 bHeight = ((SECTIONHEIGHT - 2-12-6) - 8) / numSettingsPages;
-
-	pp_int32 sx = x2 + 10;
-	pp_int32 sy = y2 + 4;
-
-	for (i = 0; i < numSettingsPages; i++)
+	if (!tracker.isSmall())
 	{
-		button = new PPButton(PAGE_BUTTON_0+i, screen, this, PPPoint(sx, sy), PPSize(bWidth, bHeight), false, true, false);
-		button->setColor(TrackerConfig::colorThemeMain);
-		button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
-		button->setText(subSettingsTexts[i]);
-		static_cast<PPContainer*>(sectionContainer)->addControl(button);
+		const char* subSettingsTexts[] = {"I/O","Layout","Fonts","Misc.","Tabs"};
 
-		button = new PPButton(SUBPAGE_BUTTON_LEFT_0+i, screen, this, PPPoint(sx+140-14*2+1, sy), PPSize(14, bHeight), false);
+		x2 = x;
+
+		static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x2 + 156, y+4), sectionHeight()-8, TrackerConfig::colorThemeMain, false));
+		static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x2 - 2, y+sectionHeight()-2-12-6), 157, TrackerConfig::colorThemeMain, true));
+
+		pp_int32 bWidth = 140 - 14*2;
+		pp_int32 bHeight = ((sectionHeight() - 2-12-6) - 8) / numSettingsPages;
+
+		pp_int32 sx = x2 + 10;
+		pp_int32 sy = y2 + 4;
+
+		for (i = 0; i < numSettingsPages; i++)
+		{
+			button = new PPButton(PAGE_BUTTON_0+i, screen, this, PPPoint(sx, sy), PPSize(bWidth, bHeight), false, true, false);
+			button->setColor(TrackerConfig::colorThemeMain);
+			button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
+			button->setText(subSettingsTexts[i]);
+			static_cast<PPContainer*>(sectionContainer)->addControl(button);
+
+			button = new PPButton(SUBPAGE_BUTTON_LEFT_0+i, screen, this, PPPoint(sx+140-14*2+1, sy), PPSize(14, bHeight), false);
+			button->setColor(TrackerConfig::colorThemeMain);
+			button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
+			button->setText("<");
+			static_cast<PPContainer*>(sectionContainer)->addControl(button);
+
+			button = new PPButton(SUBPAGE_BUTTON_RIGHT_0+i, screen, this, PPPoint(sx+140-14+1, sy), PPSize(14, bHeight), false);
+			button->setColor(TrackerConfig::colorThemeMain);
+			button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
+			button->setText(">");
+			static_cast<PPContainer*>(sectionContainer)->addControl(button);
+
+			sy+=bHeight;
+		}
+		x2++;
+
+	}
+	else
+	{
+		const char* subSettingsTexts[] = {"I/O","Layout","Fonts","Misc."};
+
+		x2 = screen->getWidth()-160 + 4;
+
+		//static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x2 - 4, y+4), UPPERFRAMEHEIGHT-8, TrackerConfig::colorThemeMain, false));
+		static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x + 2, y+UPPERFRAMEHEIGHT-4), screen->getWidth()-4, TrackerConfig::colorThemeMain, true));
+
+		pp_int32 bWidth = (screen->getWidth()-8-26) / numSettingsPages;
+		pp_int32 bHeight = 13;
+
+		pp_int32 sx = x + 4;
+		pp_int32 sy = y + UPPERFRAMEHEIGHT;
+
+		for (i = 0; i < numSettingsPages; i++)
+		{
+			button = new PPButton(PAGE_BUTTON_0+i, screen, this, PPPoint(sx, sy), PPSize(bWidth, bHeight), false, true, false);
+			button->setColor(TrackerConfig::colorThemeMain);
+			button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
+			button->setText(subSettingsTexts[i]);
+			static_cast<PPContainer*>(sectionContainer)->addControl(button);
+			sx+=bWidth;
+		}
+
+		sx+=1;
+		button = new PPButton(SUBPAGE_BUTTON_LEFT_0, screen, this, PPPoint(sx, sy), PPSize(13, bHeight), false);
 		button->setColor(TrackerConfig::colorThemeMain);
 		button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
 		button->setText("<");
 		static_cast<PPContainer*>(sectionContainer)->addControl(button);
 
-		button = new PPButton(SUBPAGE_BUTTON_RIGHT_0+i, screen, this, PPPoint(sx+140-14+1, sy), PPSize(14, bHeight), false);
+		button = new PPButton(SUBPAGE_BUTTON_RIGHT_0, screen, this, PPPoint(sx+13, sy), PPSize(13, bHeight), false);
 		button->setColor(TrackerConfig::colorThemeMain);
 		button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
 		button->setText(">");
 		static_cast<PPContainer*>(sectionContainer)->addControl(button);
 
-		sy+=bHeight;
-	}
-	x2++;
-
-#else
-	const char* subSettingsTexts[] = {"I/O","Layout","Fonts","Misc."};
-
-	x2 = screen->getWidth()-160 + 4;
-
-	//static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x2 - 4, y+4), UPPERFRAMEHEIGHT-8, TrackerConfig::colorThemeMain, false));
-	static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x + 2, y+UPPERFRAMEHEIGHT-4), screen->getWidth()-4, TrackerConfig::colorThemeMain, true));
-
-	pp_int32 bWidth = (screen->getWidth()-8-26) / numSettingsPages;
-	pp_int32 bHeight = 13;
-
-	pp_int32 sx = x + 4;
-	pp_int32 sy = y + UPPERFRAMEHEIGHT;
-
-	for (i = 0; i < numSettingsPages; i++)
-	{
-		button = new PPButton(PAGE_BUTTON_0+i, screen, this, PPPoint(sx, sy), PPSize(bWidth, bHeight), false, true, false);
-		button->setColor(TrackerConfig::colorThemeMain);
-		button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
-		button->setText(subSettingsTexts[i]);
-		static_cast<PPContainer*>(sectionContainer)->addControl(button);
-		sx+=bWidth;
+		//static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x + 2, sy + bHeight + 1), screen->getWidth()-4, TrackerConfig::colorThemeMain, true));
 	}
 
-	sx+=1;
-	button = new PPButton(SUBPAGE_BUTTON_LEFT_0, screen, this, PPPoint(sx, sy), PPSize(13, bHeight), false);
-	button->setColor(TrackerConfig::colorThemeMain);
-	button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
-	button->setText("<");
-	static_cast<PPContainer*>(sectionContainer)->addControl(button);
-
-	button = new PPButton(SUBPAGE_BUTTON_RIGHT_0, screen, this, PPPoint(sx+13, sy), PPSize(13, bHeight), false);
-	button->setColor(TrackerConfig::colorThemeMain);
-	button->setTextColor(PPUIConfig::getInstance()->getColor(PPUIConfig::ColorStaticText));
-	button->setText(">");
-	static_cast<PPContainer*>(sectionContainer)->addControl(button);
-
-	//static_cast<PPContainer*>(sectionContainer)->addControl(new PPSeperator(0, screen, PPPoint(x + 2, sy + bHeight + 1), screen->getWidth()-4, TrackerConfig::colorThemeMain, true));
-#endif
-
-	button = new PPButton(BUTTON_SETTINGS_OK, screen, this, PPPoint(x2+3, y+SECTIONHEIGHT-2-12), PPSize(46, 11));
+	button = new PPButton(BUTTON_SETTINGS_OK, screen, this, PPPoint(x2+3, y+sectionHeight()-2-12), PPSize(46, 11));
 	button->setText("Ok");
 
 	static_cast<PPContainer*>(sectionContainer)->addControl(button);
 
-	button = new PPButton(BUTTON_SETTINGS_APPLY, screen, this, PPPoint(x2+3+48, y+SECTIONHEIGHT-2-12), PPSize(48, 11));
+	button = new PPButton(BUTTON_SETTINGS_APPLY, screen, this, PPPoint(x2+3+48, y+sectionHeight()-2-12), PPSize(48, 11));
 	button->setText("Apply");
 
 	static_cast<PPContainer*>(sectionContainer)->addControl(button);
 
-	button = new PPButton(BUTTON_SETTINGS_CANCEL, screen, this, PPPoint(x2+3+48+50, y+SECTIONHEIGHT-2-12), PPSize(50, 11));
+	button = new PPButton(BUTTON_SETTINGS_CANCEL, screen, this, PPPoint(x2+3+48+50, y+sectionHeight()-2-12), PPSize(50, 11));
 	button->setText("Cancel");
 
 	static_cast<PPContainer*>(sectionContainer)->addControl(button);
@@ -3082,17 +3201,14 @@ void SectionSettings::update(bool repaint/* = true*/)
 
 	pp_int32 i, j;
 
-#ifdef __LOWRES__
-	pp_int32 x = 0;
-#else
-	pp_int32 x = 160;
-#endif
+	pp_int32 x = tracker.isSmall() ? 0 : 160;
 	pp_int32 y = sectionContainer->getLocation().y;
 
-#ifdef __LOWRES__
-	static_cast<PPButton*>(sectionContainer->getControlByID(SUBPAGE_BUTTON_LEFT_0))->enable(false);
-	static_cast<PPButton*>(sectionContainer->getControlByID(SUBPAGE_BUTTON_RIGHT_0))->enable(false);
-#endif
+	if (tracker.isSmall())
+	{
+		static_cast<PPButton*>(sectionContainer->getControlByID(SUBPAGE_BUTTON_LEFT_0))->enable(false);
+		static_cast<PPButton*>(sectionContainer->getControlByID(SUBPAGE_BUTTON_RIGHT_0))->enable(false);
+	}
 
 	// hide all tab pages first
 	for (i = 0; i < tabPages.size(); i++)
@@ -3103,10 +3219,11 @@ void SectionSettings::update(bool repaint/* = true*/)
 			tabPages.get(i)->get(j)->setVisible(false);
 		}
 
-#ifndef __LOWRES__
-		static_cast<PPButton*>(sectionContainer->getControlByID(SUBPAGE_BUTTON_LEFT_0+i))->enable(false);
-		static_cast<PPButton*>(sectionContainer->getControlByID(SUBPAGE_BUTTON_RIGHT_0+i))->enable(false);
-#endif
+		if (!tracker.isSmall())
+		{
+			static_cast<PPButton*>(sectionContainer->getControlByID(SUBPAGE_BUTTON_LEFT_0+i))->enable(false);
+			static_cast<PPButton*>(sectionContainer->getControlByID(SUBPAGE_BUTTON_RIGHT_0+i))->enable(false);
+		}
 	}
 
 	PPPoint location(x, y);
@@ -3136,9 +3253,10 @@ void SectionSettings::update(bool repaint/* = true*/)
 	}
 
 	i = currentActiveTabNum;
-#ifdef __LOWRES__
-	i = 0;
-#endif
+	if (tracker.isSmall())
+	{
+		i = 0;
+	}
 	PPButton* button = static_cast<PPButton*>(sectionContainer->getControlByID(SUBPAGE_BUTTON_RIGHT_0+i));
 	button->enable(lastVisiblePage < tabPages.get(currentActiveTabNum)->size() - 1);
 
@@ -3169,7 +3287,7 @@ void SectionSettings::showPage(pp_int32 page, pp_int32 subPage/* = 0*/)
 
 	currentActiveSubPageNum[currentActiveTabNum] = subPage;
 
-	for (pp_int32 i = 0; i < NUMSETTINGSPAGES; i++)
+	for (pp_int32 i = 0; i < pageCount(); i++)
 		static_cast<PPButton*>(static_cast<PPContainer*>(sectionContainer)->getControlByID(PAGE_BUTTON_0+i))->setPressed(false);
 
 	static_cast<PPButton*>(static_cast<PPContainer*>(sectionContainer)->getControlByID(PAGE_BUTTON_0+page))->setPressed(true);
@@ -3391,6 +3509,30 @@ void SectionSettings::showResamplerMessageBox()
 	dialog->show();
 }
 
+void SectionSettings::showVolumeRampingMessageBox()
+{
+	if (dialog)
+	{
+		delete dialog;
+		dialog = NULL;
+	}
+
+	dialog = new DialogListBox(tracker.screen,
+							   responder,
+							   RESPONDMESSAGEBOX_SELECTVOLUMERAMPING,
+							   "Volume Ramping Type",
+							   true);
+	PPListBox* listBox = static_cast<DialogListBox*>(dialog)->getListBox();
+
+	VolumeRampHelper volumeRampingHelper;
+	for (pp_uint32 i = 0; i < volumeRampingHelper.getNumVolumeRamps(); i++)
+		listBox->addItem(volumeRampingHelper.getVolumeRampName(i));
+
+	listBox->setSelectedIndex(tracker.settingsDatabase->restore("RAMPING")->getIntValue(), false);
+
+	dialog->show();
+}
+
 void SectionSettings::storeAudioDriver(const char* driverName)
 {
 	const char* curDrvName = tracker.playerMaster->getCurrentDriverName();
@@ -3416,6 +3558,20 @@ void SectionSettings::storeResampler(pp_uint32 resampler)
 
 	TMixerSettings newMixerSettings;
 	newMixerSettings.resampler = resampler;
+	bool res = tracker.playerMaster->applyNewMixerSettings(newMixerSettings, true);
+	if (!res)
+	{
+		SystemMessage message(*tracker.screen, SystemMessage::MessageSoundDriverInitFailed);
+		message.show();
+	}
+}
+
+void SectionSettings::storeVolumeRamping(pp_uint32 ramptype)
+{
+	tracker.settingsDatabase->store("RAMPING", ramptype);
+
+	TMixerSettings newMixerSettings;
+	newMixerSettings.rampin = (MixerSettings::RampTypes)ramptype == MixerSettings::RampTypes::IN_OUT_FT2;
 	bool res = tracker.playerMaster->applyNewMixerSettings(newMixerSettings, true);
 	if (!res)
 	{

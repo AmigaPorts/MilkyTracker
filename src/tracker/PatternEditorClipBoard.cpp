@@ -42,7 +42,7 @@ PatternEditor::ClipBoard::ClipBoard() :
 
 PatternEditor::ClipBoard::~ClipBoard()
 {
-	delete buffer;
+	delete[] buffer;
 }
 
 void PatternEditor::ClipBoard::makeCopy(TXMPattern& pattern, const PatternEditorTools::Position& ss, const PatternEditorTools::Position& se, bool clear/*= false*/)
@@ -71,8 +71,8 @@ void PatternEditor::ClipBoard::makeCopy(TXMPattern& pattern, const PatternEditor
 
 	mp_sint32 slotSize = pattern.effnum * 2 + 2;
 	
-	// sanity check: only operate on internal XM pattern data
-	ASSERT(slotSize == 6);
+	ASSERT(slotSize >= 6);
+	sourceSlotSize = slotSize;
 	
 	mp_sint32 rowSizeDst = slotSize*selectionWidth;
 	mp_sint32 rowSizeSrc = slotSize*pattern.channum;
@@ -95,31 +95,10 @@ void PatternEditor::ClipBoard::makeCopy(TXMPattern& pattern, const PatternEditor
 			mp_ubyte* src = pattern.patternData + (selectionStart.row+i)*rowSizeSrc+(selectionStart.channel+j)*slotSize;
 			mp_ubyte* dst = buffer + i*rowSizeDst+j*slotSize;
 		
-			if (selectionWidth == 1)
-			{
-				PatternEditorTools::slotCopy(dst, src, selectionStart.inner, selectionEnd.inner);
-				if (clear)
-					PatternEditorTools::slotClear(src, selectionStart.inner, selectionEnd.inner);
-			}
-			else if (j == 0)
-			{
-				PatternEditorTools::slotCopy(dst, src, selectionStart.inner, 7);
-				if (clear)
-					PatternEditorTools::slotClear(src, selectionStart.inner, 7);
-			}
-			else if (j+selectionStart.channel == selectionEnd.channel)
-			{
-				PatternEditorTools::slotCopy(dst, src, 0, selectionEnd.inner);
-				if (clear)
-					PatternEditorTools::slotClear(src, 0, selectionEnd.inner);
-			}
-			else
-			{
-				//memcpy(dst, src, slotSize);
-				PatternEditorTools::slotCopy(dst, src, 0, 7);
-				if (clear)
-					PatternEditorTools::slotClear(src, 0, 7);
-			}
+			const int from=j==0 ? selectionStart.inner : 0;
+			const int to=j==selectionWidth-1 ? selectionEnd.inner : 7;
+			PatternEditorTools::slotCopy(dst,src,from,to,slotSize,slotSize);
+			if (clear) PatternEditorTools::slotClear(src,from,to,slotSize);
 		}
 
 }
@@ -133,7 +112,7 @@ void PatternEditor::ClipBoard::paste(TXMPattern& pattern, pp_int32 sc, pp_int32 
 		return;
 
 	mp_sint32 slotSize = pattern.effnum * 2 + 2;
-	mp_sint32 rowSizeSrc = slotSize*selectionWidth;
+	mp_sint32 rowSizeSrc = sourceSlotSize*selectionWidth;
 	mp_sint32 rowSizeDst = slotSize*pattern.channum;
 
 	for (pp_int32 i = 0; i < selectionHeight; i++)
@@ -144,36 +123,10 @@ void PatternEditor::ClipBoard::paste(TXMPattern& pattern, pp_int32 sc, pp_int32 
 				j + sc < pattern.channum && j + sc >= 0)
 			{
 				mp_ubyte* dst = pattern.patternData + (sr+i)*rowSizeDst+(sc+j)*slotSize;
-				mp_ubyte* src = buffer + i*rowSizeSrc+j*slotSize;
-				
-				if (selectionWidth == 1)
-				{
-					if (transparent)
-						PatternEditorTools::slotTransparentCopy(dst, src, selectionStart.inner, selectionEnd.inner);
-					else
-						PatternEditorTools::slotCopy(dst, src, selectionStart.inner, selectionEnd.inner);
-				}
-				else if (j == 0)
-				{
-					if (transparent)
-						PatternEditorTools::slotTransparentCopy(dst, src, selectionStart.inner, 7);
-					else
-						PatternEditorTools::slotCopy(dst, src, selectionStart.inner, 7);
-				}
-				else if (j+selectionStart.channel == selectionEnd.channel)
-				{
-					if (transparent)
-						PatternEditorTools::slotTransparentCopy(dst, src, 0, selectionEnd.inner);
-					else
-						PatternEditorTools::slotCopy(dst, src, 0, selectionEnd.inner);
-				}
-				else
-				{
-					if (transparent)
-						PatternEditorTools::slotTransparentCopy(dst, src, 0, 7);
-					else
-						PatternEditorTools::slotCopy(dst, src, 0, 7);
-				}
+				mp_ubyte* src = buffer + i*rowSizeSrc+j*sourceSlotSize;
+				const int from=j==0 ? selectionStart.inner : 0;
+				const int to=j==selectionWidth-1 ? selectionEnd.inner : 7;
+				PatternEditorTools::slotCopy(dst,src,from,to,slotSize,sourceSlotSize,transparent);
 			}
 		}
 }

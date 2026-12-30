@@ -29,6 +29,7 @@
  */
 
 #include "GlobalColorConfig.h"
+#include "MEDPalette.h"
 #include "TrackerConfig.h"
 #include "PPUIConfig.h"
 
@@ -223,10 +224,15 @@ void GlobalColorConfig::setColor(GlobalColors whichColor, const PPColor& color)
 		// Theme color (= desktop in FT2)
 		case ColorTheme:
 			TrackerConfig::colorThemeMain = color;
+			PPUIConfig::getInstance()->setColor(PPUIConfig::ColorMessageBoxContainer, color);
+			PPUIConfig::getInstance()->setColor(PPUIConfig::ColorMenuBackground, color);
 			break;
 		// Main text (= white?)
 		case ColorForegroundText:
 			PPUIConfig::getInstance()->setColor(PPUIConfig::ColorStaticText, color);
+			PPUIConfig::getInstance()->setColor(PPUIConfig::ColorSelection, color);
+			PPUIConfig::getInstance()->setColor(PPUIConfig::ColorMenuTextDark, color);
+			PPUIConfig::getInstance()->setColor(PPUIConfig::ColorMenuTextBright, color);
 			break;
 		// PPButton colors
 		case ColorButtons:
@@ -295,3 +301,82 @@ void GlobalColorConfig::setColor(GlobalColors whichColor, const PPColor& color)
 	}
 }
 
+
+// Read the live PPUI colours, including any temporary document overlay.
+// Only the MISC editor and MED files need four-bit components.
+void GlobalColorConfig::getMEDPens(PPColor (&pens)[8]) const
+{
+	using namespace MEDPalette;
+	pens[Background] = TrackerConfig::colorPatternEditorBackground;
+	pens[Text] = getColor(ColorPatternNote);
+	pens[Shadow] = getColor(ColorCursorLine);
+	pens[Face] = getColor(ColorTheme);
+	pens[Record] = getColor(ColorCursor);
+	pens[Accent] = getColor(ColorTextHighlited);
+	pens[Highlight] = getColor(ColorScopes);
+	pens[Light] = getColor(ColorTextHighlitedSecond);
+}
+
+void GlobalColorConfig::getMEDColors(unsigned short (&rgb)[8]) const
+{
+	PPColor pens[8];
+	getMEDPens(pens);
+	for (int i=0;i<8;++i)
+	{
+		const auto &c=pens[i];
+		rgb[i]=(((c.r+8)/17)<<8) | (((c.g+8)/17)<<4) | ((c.b+8)/17);
+	}
+}
+
+void GlobalColorConfig::setSongPalette(const unsigned short *rgb)
+{
+	if (!rgb)
+	{
+		if (songPalette)
+		{
+			for (int i=0;i<ColorLast;++i) setColor(GlobalColors(i),saved[i]);
+			TrackerConfig::colorPatternEditorBackground=savedBackground;
+		}
+		songPalette=false;
+		return;
+	}
+	if (!songPalette)
+	{
+		for (int i=0;i<ColorLast;++i) saved[i]=getColor(GlobalColors(i));
+		savedBackground=TrackerConfig::colorPatternEditorBackground;
+	}
+	songPalette=true;
+
+	using namespace MEDPalette;
+	static const struct { GlobalColors color; Pen pen; } mapping[]={
+		{ColorTheme,Face},{ColorButtons,Face},{ColorForegroundText,Background},
+		{ColorButtonText,Background},{ColorSelection,Text},{ColorListBoxBackground,Face},
+		{ColorScrollBarBackground,Shadow},{ColorPatternSelection,Shadow},
+		{ColorPatternNote,Text},{ColorPatternInstrument,Text},{ColorPatternVolume,Text},
+		{ColorPatternEffect,Text},{ColorPatternOperand,Text},{ColorCursor,Record},
+		{ColorCursorLine,Shadow},{ColorCursorLineHighlighted,Face},
+		{ColorTextHighlited,Accent},{ColorTextHighlitedSecond,Light},
+		{ColorScopes,Highlight},{ColorSampleEditorWaveform,Text},
+		{ColorRowHighlitedFirst,Background},{ColorRowHighlitedSecond,Background},
+		{ColorRecordModeButtonText,Record},{ColorScopesRecordIndicator,Record},
+		{ColorPeakClipIndicator,Record}
+	};
+	auto penColor=[rgb](Pen pen) {
+		unsigned c=rgb[pen];
+		return PPColor(17*((c>>8)&15),17*((c>>4)&15),17*(c&15));
+	};
+	TrackerConfig::colorPatternEditorBackground=penColor(Background);
+	for (const auto &role : mapping)
+		setColor(role.color,penColor(role.pen));
+
+	// A dark PPUI theme converted to RGB4 can have dark faces and a
+	// black pattern background. Use the more legible of the two inks.
+	auto brightness=[](const PPColor &c) { return (3*c.r+6*c.g+c.b)/10; };
+	const int face=brightness(penColor(Face));
+	if (abs(face-brightness(penColor(Background))) < abs(face-brightness(penColor(Text))))
+	{
+		setColor(ColorForegroundText,penColor(Text));
+		setColor(ColorButtonText,penColor(Text));
+		setColor(ColorSelection,penColor(Background));
+	}
+}

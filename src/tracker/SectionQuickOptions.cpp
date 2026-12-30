@@ -65,6 +65,11 @@ enum ControlIDs
 	QUICKOPTIONS_CHECKBOX_FOLLOWSONG
 };
 
+static const PlayerController::PlayModes playModes[]={
+	PlayerController::PlayMode_FastTracker2,PlayerController::PlayMode_ProTracker2,
+	PlayerController::PlayMode_ProTracker3,PlayerController::PlayMode_OctaMED4
+};
+
 SectionQuickOptions::SectionQuickOptions(Tracker& theTracker) :
 	SectionUpperLeft(theTracker),
 	checkBoxKeepSettings(NULL),
@@ -148,42 +153,17 @@ pp_int32 SectionQuickOptions::handleEvent(PPObject* sender, PPEvent* event)
 	{
 		switch (reinterpret_cast<PPControl*>(sender)->getID())
 		{
-			case QUICKOPTIONS_RADIOGROUP_PLAYBACKMODE:
-				switch (reinterpret_cast<PPRadioGroup*>(sender)->getChoice())
-				{
-					case 0:
-						tracker.playerController->switchPlayMode(PlayerController::PlayMode_FastTracker2, !keepSettings());
-						static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_CHECKBOX_PTPERIODRANGE)->enable(false);
-						static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_STATICTEXT_PTPERIODRANGE)->enable(false);
-						tracker.getPatternEditorControl()->setPtNoteLimit(false);
-						
-						static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_STATICTEXT_SETDEFAULTPANNING)->enable(false);
-						static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_BUTTON_SETDEFAULTPANNING)->enable(false);
-						break;
-					case 1:
-						tracker.playerController->switchPlayMode(PlayerController::PlayMode_ProTracker2, !keepSettings());						
-						static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_CHECKBOX_PTPERIODRANGE)->enable(true);
-						static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_STATICTEXT_PTPERIODRANGE)->enable(true);
-						tracker.getPatternEditorControl()->setPtNoteLimit(true);
-
-						static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_STATICTEXT_SETDEFAULTPANNING)->enable(true);
-						static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_BUTTON_SETDEFAULTPANNING)->enable(true);
-						break;
-					case 2:
-						tracker.playerController->switchPlayMode(PlayerController::PlayMode_ProTracker3, !keepSettings());						
-						static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_CHECKBOX_PTPERIODRANGE)->enable(true);
-						static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_STATICTEXT_PTPERIODRANGE)->enable(true);
-						tracker.getPatternEditorControl()->setPtNoteLimit(true);
-
-						static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_STATICTEXT_SETDEFAULTPANNING)->enable(true);
-						static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_BUTTON_SETDEFAULTPANNING)->enable(true);
-						break;
-					default:
-						ASSERT(false);
-				}
-				
+			case QUICKOPTIONS_RADIOGROUP_PLAYBACKMODE: {
+				const int choice=static_cast<PPRadioGroup*>(sender)->getChoice();
+				if (choice<0 || choice>=4) break;
+				tracker.playerController->switchPlayMode(playModes[choice],!keepSettings());
+				const bool pro=choice==1 || choice==2;
+				tracker.getPatternEditorControl()->setPtNoteLimit(pro &&
+					tracker.playerController->isPlayModeOptionEnabled(PlayerController::PlayModeOptionForcePTPitchLimit));
+				updateControlStates();
 				update();
 				break;
+			}
 		}
 		
 	}
@@ -246,12 +226,13 @@ void SectionQuickOptions::init(pp_int32 px, pp_int32 py)
 
 	y2+=10;
 
-	PPRadioGroup* radioGroup = new PPRadioGroup(QUICKOPTIONS_RADIOGROUP_PLAYBACKMODE, screen, this, PPPoint(x2+2, y2), PPSize(17*8, 3*14));
+	PPRadioGroup* radioGroup = new PPRadioGroup(QUICKOPTIONS_RADIOGROUP_PLAYBACKMODE, screen, this, PPPoint(x2+2, y2), PPSize(17*8, 4*14));
 	radioGroup->setColor(TrackerConfig::colorThemeMain);
 
 	radioGroup->addItem("Fasttracker 2.x");
 	radioGroup->addItem("Protracker 2.x");
 	radioGroup->addItem("Protracker 3.x");
+	radioGroup->addItem("OctaMED v4");
 
 	container->addControl(radioGroup);		
 
@@ -301,32 +282,14 @@ void SectionQuickOptions::init(pp_int32 px, pp_int32 py)
 
 void SectionQuickOptions::updateControlStates()
 {
-	switch (tracker.playerController->getPlayMode())
-	{
-		case PlayerController::PlayMode_ProTracker2:
-			static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_STATICTEXT_PTPERIODRANGE)->enable(true);
-			static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_CHECKBOX_PTPERIODRANGE)->enable(true);
-			static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_STATICTEXT_SETDEFAULTPANNING)->enable(true);
-			static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_BUTTON_SETDEFAULTPANNING)->enable(true);
-			break;
-			
-		case PlayerController::PlayMode_ProTracker3:
-			static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_STATICTEXT_PTPERIODRANGE)->enable(true);
-			static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_CHECKBOX_PTPERIODRANGE)->enable(true);
-			static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_STATICTEXT_SETDEFAULTPANNING)->enable(true);
-			static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_BUTTON_SETDEFAULTPANNING)->enable(true);
-			break;
-			
-		case PlayerController::PlayMode_FastTracker2:
-			static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_STATICTEXT_PTPERIODRANGE)->enable(false);
-			static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_CHECKBOX_PTPERIODRANGE)->enable(false);
-			static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_STATICTEXT_SETDEFAULTPANNING)->enable(false);
-			static_cast<PPContainer*>(sectionContainer)->getControlByID(QUICKOPTIONS_BUTTON_SETDEFAULTPANNING)->enable(false);
-			break;
-			
-		default:
-			ASSERT(false);
-	}
+	const auto mode=tracker.playerController->getPlayMode();
+	const bool pro=mode==PlayerController::PlayMode_ProTracker2 || mode==PlayerController::PlayMode_ProTracker3;
+	auto *container=static_cast<PPContainer*>(sectionContainer);
+	container->getControlByID(QUICKOPTIONS_STATICTEXT_PTPERIODRANGE)->enable(pro);
+	container->getControlByID(QUICKOPTIONS_CHECKBOX_PTPERIODRANGE)->enable(pro);
+	const bool panning=pro || mode==PlayerController::PlayMode_OctaMED4;
+	container->getControlByID(QUICKOPTIONS_STATICTEXT_SETDEFAULTPANNING)->enable(panning);
+	container->getControlByID(QUICKOPTIONS_BUTTON_SETDEFAULTPANNING)->enable(panning);
 }
 
 void SectionQuickOptions::show(bool bShow) 
@@ -345,24 +308,9 @@ void SectionQuickOptions::update(bool repaint/* = true*/)
 	PPRadioGroup* radioGroup = static_cast<PPRadioGroup*>(container->getControlByID(QUICKOPTIONS_RADIOGROUP_PLAYBACKMODE));
 	ASSERT(radioGroup);
 	
-	switch (tracker.playerController->getPlayMode())
-	{
-		case PlayerController::PlayMode_ProTracker2:
-			radioGroup->setChoice(1);
-			break;
+	for (int i=0;i<4;++i)
+		if (tracker.playerController->getPlayMode()==playModes[i]) radioGroup->setChoice(i);
 
-		case PlayerController::PlayMode_ProTracker3:
-			radioGroup->setChoice(2);
-			break;
-
-		case PlayerController::PlayMode_FastTracker2:
-			radioGroup->setChoice(0);
-			break;
-			
-		default:
-			ASSERT(false);
-	}
-	
 	PPCheckBox* checkBox = static_cast<PPCheckBox*>(container->getControlByID(QUICKOPTIONS_CHECKBOX_ALLOW8XX));
 	checkBox->checkIt(tracker.playerController->isPlayModeOptionEnabled(PlayerController::PlayModeOptionPanning8xx));
 

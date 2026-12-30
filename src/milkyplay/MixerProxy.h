@@ -30,6 +30,7 @@
 #ifndef __MIXER_PROXY_H__
 #define __MIXER_PROXY_H__
 
+#include <cstdint>
 #include "MilkyPlayTypes.h"
 
 #include <string.h>
@@ -61,6 +62,9 @@ protected:
 	mp_uint32 			sampleShift;
 
 public:
+	// Presentation time of frame zero in monotonic microseconds.
+	// Drivers without an output timestamp leave this at zero.
+	uint64_t outputTimeUs=0;
 	template <class SampleType>
 	void setBuffer(mp_uint32 idx, SampleType * buffer) {
 		buffers[idx] = buffer;
@@ -95,6 +99,7 @@ public:
 
 	virtual void 			unlock(Mixable * filterHook) { }
 	virtual ProcessingType 	getProcessingType() const = 0;
+	virtual mp_uint32       hardwareChannels() const { return 0; }
 	virtual mp_uint32       getNumChannels() const { return numChannels; }
 
 	ProxyProcessor *     	getProcessor() { return processor; }
@@ -119,6 +124,16 @@ public:
 
 	MixerProxyMixDown(mp_uint32 numChannels = 2, ProxyProcessor * processor = 0) : MixerProxy(numChannels, processor) {}
 	virtual ~MixerProxyMixDown();
+};
+
+// A single song clock drives both outputs. The PCM resampler starts
+// immediately after the hardware voices, so they cannot be heard twice.
+class MixerProxyHybrid : public MixerProxyMixDown
+{
+	const mp_uint32 voices;
+public:
+	MixerProxyHybrid(ProxyProcessor *dma, mp_uint32 channels) : MixerProxyMixDown(2, dma), voices(channels) {}
+	mp_uint32 hardwareChannels() const override { return voices; }
 };
 
 class MixerProxyDirectOut : public MixerProxy

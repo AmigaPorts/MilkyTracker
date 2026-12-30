@@ -6,7 +6,13 @@
 
 #include <inline/exec.h>
 
+#ifdef MILKY_GADTOOLS
+// Leave space for the loader's largest frame (8 KiB), nested file
+// identification, the editor call chain and the system libraries.
+#define STACKSIZE 32768
+#else
 #define STACKSIZE 80000
+#endif
 
 extern struct ExecBase * SysBase;
 
@@ -35,7 +41,7 @@ int main(int argc, char *argv[])
 
             MainReturn = main2(argc, argv);
 
-            // @todo can crash here - don't know why
+            // main2 arguments must have been popped here. See add_amiga_stack_swap.
 
             StackSwap(&MyStackSwap);
 
@@ -43,6 +49,7 @@ int main(int argc, char *argv[])
             FreeVec(MyStack);
         } else {
             printf("Error: Can't allocate new stack!\n");
+            return 20;
         }
 
         return MainReturn;

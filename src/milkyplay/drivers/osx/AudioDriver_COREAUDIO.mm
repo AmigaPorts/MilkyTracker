@@ -37,6 +37,7 @@
  */
 #include "AudioDriver_COREAUDIO.h"
 #include "MasterMixer.h"
+#include <CoreAudio/HostTime.h>
 #include <Foundation/Foundation.h>
 
 #define CHECK_ERROR(ERRNO, RESULT) \
@@ -75,7 +76,11 @@ OSStatus AudioDriver_COREAUDIO::audioIOProc(AudioObjectID			inDevice,
 	audioDriver->sampleCounter += numFrames;
 
 	if (audioDriver->isMixerActive())
-		mixer->mixerHandler(inputBuffer);
+	{
+		const bool timed=inOutputTime && (inOutputTime->mFlags & kAudioTimeStampHostTimeValid);
+		mixer->mixerHandler(inputBuffer, nullptr,
+			timed ? AudioConvertHostTimeToNanos(inOutputTime->mHostTime)/1000 : 0);
+	}
 	else
 		memset(inputBuffer, 0, numFrames * MP_NUMCHANNELS * sizeof(mp_sword));
 

@@ -110,7 +110,7 @@ bool SampleEditorResampler::resample(float oldRate, float newRate)
 	ChannelMixer::TMixerChannel channel;	
 	
 
-	channel.sample = (mp_sbyte*)buffer;
+	channel.sample = TXMSample::entry(buffer);
 	channel.smplen = sample.samplen;
 	channel.flags = ChannelMixer::MP_SAMPLE_PLAY | ((sample.type & 16) ? 4 : 0);
 	channel.smppos = 0;
