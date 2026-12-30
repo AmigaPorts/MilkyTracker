@@ -74,9 +74,9 @@ MilkyTracker OCTAMED Work:Modules/test.mod
 - Enable editing with Help for **NOTE ECHO** and **SLIDE**. Echo halves
   the volume every **DIST** rows until it reaches an occupied cell, falls
   below **MIN** or runs out of selected rows. **SLIDE VOL** fills in Cxx
-  values between two volume commands. **SLIDE 1** and **2** write MOD
-  pitch effects (3xx and 1xx/2xx). The 68000 player currently ignores
-  those pitch effects. A MOD cell has room for only one effect.
+  values between two volume commands. **SLIDE 1** moves the destination
+  note to the start of the glide and writes 3xx. **SLIDE 2** keeps both
+  notes and writes 1xx or 2xx. Each MOD cell has room for only one effect.
 - **CHORD** or **CHRD** lets you hold several keys to enter notes on one
   row, skipping disabled tracks. Releasing the first participating key
   advances by the edit step. **RST** returns to the starting track.
@@ -119,7 +119,11 @@ MilkyTracker OCTAMED Work:Modules/test.mod
   changes that would move the start of sample data in the saved MOD.
   The tempo and speed controls affect playback only.
 
-The 68000 player supports sample triggers, loops, Bxx, Cxx, Dxx and Fxx.
+The 68000 player supports sample triggers, loops, 1xx, 2xx, 3xx, Bxx,
+Cxx, Dxx and Fxx. Slides begin on the second tick. A speed of one
+leaves no slide ticks. 100 and 200 leave the pitch alone. 300 continues
+the glide at the last 3xx speed without restarting the sample. Both
+direct and split outputs retain the minimum playback period of 124.
 Other effects and sample finetune are preserved on disk but currently
 ignored during replay. This profile does not yet include MED or XM,
 resizing or recording samples, synth editing, MIDI, AHI or a windowed screen. Use the full

@@ -56,6 +56,7 @@ class Paula
 	WriteSlot slots[4][Banks];
 	CompactVoice voice[8];
 	CompactNote live[8];
+	CompactTicks ticks;
 	unsigned previousCycles;
 	CompactSplit split;
 	IOAudio device;
@@ -66,7 +67,8 @@ class Paula
 	Byte *silence;
 	int bank,spare[4];
 
-	void write(int ch,int bank,Byte *data,unsigned length,unsigned period,unsigned volume,int cycles)
+	void write(int ch,int bank,Byte *data,unsigned length,unsigned period,unsigned volume,int cycles,
+	           unsigned flags=ADIOF_PERVOL)
 	{
 		auto &slot=slots[ch][bank];
 		slot.finish();
@@ -74,7 +76,7 @@ class Paula
 		io=device;
 		io.ioa_Request.io_Unit=(Unit *)(1ul<<ch);
 		io.ioa_Request.io_Command=CMD_WRITE;
-		io.ioa_Request.io_Flags=ADIOF_PERVOL;
+		io.ioa_Request.io_Flags=flags;
 		io.ioa_Data=data;
 		io.ioa_Length=length;
 		io.ioa_Period=period;
@@ -110,7 +112,9 @@ class Paula
 		slots[ch][next].finish();
 		slots[ch][tail].finish();
 		if (!loop) write(ch,tail,silence,4,v.period,0,1);
-		else if (s.loop) write(ch,tail,s.data+2*s.loop,2*s.repeat,v.period,v.volume,0);
+		// Inherit the live period and level when the attack hands off to
+		// the loop. A queued ADIOF_PERVOL would undo slides and Cxx.
+		else if (s.loop) write(ch,tail,s.data+2*s.loop,2*s.repeat,0,0,0,0);
 		spare[ch]=next;
 	}
 
@@ -150,6 +154,7 @@ public:
 	{
 		mixing=false;
 		previousCycles=0;
+		ticks=CompactTicks();
 		for (auto &channel:slots) for (auto &slot:channel) slot.finish();
 		for (auto &v:voice) v=CompactVoice();
 		for (auto &note:live) note=CompactNote();
@@ -194,7 +199,13 @@ public:
 	// transport with silence while the initial screen is being drawn.
 	void service(const Editor &e)
 	{
+		serviceTicks(e);
 		if (mixing) fill(e);
+	}
+
+	void serviceTicks(const Editor &e)
+	{
+		while (ticks.pending() && LONG(now()-deadline)>=0) tick(e);
 	}
 
 	bool fill(const Editor &e)
@@ -238,16 +249,39 @@ public:
 		DoIO(&change.ioa_Request);
 	}
 
+	// Each direct channel keeps its original DMA request and loop. Only
+	// ADCMD_PERVOL changes on a slide tick. Paired channels are already
+	// rendered ahead of the live cursor by CompactSplit.
+	bool tick(const Editor &e)
+	{
+		if (!ticks.pending()) return false;
+		for (int ch=0;ch<e.song.channels;++ch) {
+			auto &note=live[ch];
+			note.elapse(previousCycles);
+			const unsigned pitch=note.tick();
+			if (!pitch || ch>=4 || ch<e.song.channels-4) continue;
+			voice[ch].period=CompactVoice::clampPeriod(pitch);
+			volume(e,ch);
+		}
+		deadline+=ticks.next();
+		return true;
+	}
+
 	void row(Editor &e)
 	{
 		const bool prime=!mixing && e.song.channels>4;
 		if (prime) split.start(e);
 		unsigned pending=0;
+		bool sliding=false;
 		for (int ch=0;ch<e.song.channels;ch++) {
 			const auto cell=e.song.cell(e.order,e.row,ch);
 			auto &note=live[ch];
 			note.elapse(previousCycles);
 			const unsigned pitch=note.read(e,ch,cell);
+			// A paired loop needs no live tick. A one-shot still needs
+			// an accurate end time for its scope.
+			if (note.slide.delta && (note.remaining || (ch<4 && ch>=e.song.channels-4)))
+				sliding=true;
 			e.effect(cell.effect(),cell.param());
 			if (pitch && e.layout==Editor::Octamed && e.options.effects[0] &&
 			    note.sample && !(e.muted&(1<<ch)))
@@ -264,12 +298,13 @@ public:
 			} else if (cell.effect()==12 || cell.instrument()) volume(e,ch);
 		}
 		if (!e.playing) return;
-		previousCycles=e.rowCycles();
+		previousCycles=e.tickCycles(sliding ? 1 : e.speed);
 		if (e.song.channels>4) fill(e);
 		if (pending) {
 			for (int ch=0;ch<4;++ch)
 				if (pending&(1u<<ch)) direct(ch);
 		}
+		deadline+=ticks.start(2500000ul*e.speed/e.bpm,e.speed,sliding);
 	}
 };
 
@@ -945,7 +980,7 @@ public:
 			}
 			for (int i=rendered;i<rows;++i) {
 				line(rp,top+8*i,base+i,e.order);
-				if (!all && paging()) audio.fill(e);
+				audio.service(e);
 			}
 			cachedRows=0;
 			dividers();
@@ -954,14 +989,18 @@ public:
 			if (!samePage) {
 				if (delta) {
 					ClipBlit(rp,0,top+(delta>0?8:0),rp,0,top+(delta<0?8:0),grid.width,8*(rows-1),0xc0);
+					audio.serviceTicks(e);
 					int i=delta>0?rows-1:0;
 					line(rp,top+i*8,base+i,e.order);
+					audio.serviceTicks(e);
 				}
 				if (!e.playing) line(rp,top+highlight*8,e.row,e.order);
 				dividers();
+				audio.serviceTicks(e);
 			}
 		}
 		mark(e.channel,highlight);
+		audio.serviceTicks(e);
 		oldHighlight=highlight;
 		SetFont(rp,saved);
 		drawScopes(all);
@@ -1061,7 +1100,6 @@ static void playRow()
 		editor.update(ui,AvailMem(MEMF_CHIP));
 		return;
 	}
-	deadline+=2500000ul*editor.speed/editor.bpm;
 	if (editor.bpm!=bpm || editor.speed!=speed)
 		editor.updateTempo(ui,bpm,speed);
 }
@@ -1354,7 +1392,7 @@ static bool key(unsigned code,unsigned qualifier)
 	}
 }
 
-static void waitForRow(timerequest &timer)
+static void waitForPlayback(timerequest &timer)
 {
 	// Wake for input or a free mixer buffer as well as the next row.
 	// Waiting for vertical blank instead can delay a row by 20 ms on PAL.
@@ -1399,7 +1437,7 @@ static void run(timerequest &timer)
 			WaitTOF();
 		} else if (editor.playing) {
 			ULONG clock=now();
-			if (LONG(clock-deadline)>=0) {
+			if (LONG(clock-deadline)>=0 && !audio.tick(editor)) {
 				if (editor.layout==Editor::Octamed) {
 					unsigned frames=(clock-lastDecay)/20000;
 					audio.meters.decay(frames);
@@ -1412,7 +1450,7 @@ static void run(timerequest &timer)
 			}
 			if (!editor.playing) continue;
 			if (editor.song.channels>4 && audio.fill(editor)) continue;
-			if (!ui.prepareRow()) waitForRow(timer);
+			if (!ui.prepareRow()) waitForPlayback(timer);
 		} else WaitPort(ui.window->UserPort);
 	}
 }

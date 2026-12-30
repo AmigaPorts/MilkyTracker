@@ -123,7 +123,8 @@ struct CompactSequence {
 	}
 
 	// PAL audio cycles at 2.5 seconds per tick at BPM 1, up to 31 ticks.
-	int rowCycles() const { return (3546895*5*speed+bpm)/(2*bpm); }
+	int tickCycles(int ticks) const { return (3546895*5*ticks+bpm)/(2*bpm); }
+	int rowCycles() const { return tickCycles(speed); }
 
 	void advance(const CompactMOD &song)
 	{

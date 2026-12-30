@@ -21,11 +21,16 @@ struct CompactVoice {
 
 	static unsigned clampPeriod(unsigned pitch) { return pitch<124 ? 124 : pitch; }
 
-	void trigger(const CompactMOD &song, unsigned pitch)
+	void tune(const CompactMOD &song,unsigned pitch)
 	{
 		period=clampPeriod(pitch);
-		pos=fraction=0;
 		step=(mixPeriod(song.channels)<<16)/period;
+	}
+
+	void trigger(const CompactMOD &song, unsigned pitch)
+	{
+		tune(song,pitch);
+		pos=fraction=0;
 		sample=instrument && song.sample(instrument).words ? &song.sample(instrument) : nullptr;
 	}
 
@@ -111,10 +116,76 @@ private:
 	}
 };
 
+// Divide one already scheduled row into ticks without accumulating rounding
+// error. Direct playback uses microseconds, split DMA uses PAL audio cycles.
+// When nothing slides the driver can sleep until the next row.
+class CompactTicks {
+	int left=0, count=0, length=0, extra=0, error=0;
+public:
+	bool pending() const { return left>0; }
+	int start(int duration,int speed,bool sliding)
+	{
+		if (!sliding || speed<=1) { left=0; return duration; }
+		left=count=speed;
+		length=duration/count;
+		extra=duration-length*count;
+		error=count/2;
+		return next();
+	}
+	int next()
+	{
+		--left;
+		error+=extra;
+		if (error<count) return length;
+		error-=count;
+		return length+1;
+	}
+};
+
+// ProTracker periods get smaller as pitch rises. Like LoaderMOD and
+// PlayerSTD, ignore 100/200, remember the 3xx rate and skip tick zero.
+struct CompactSlide {
+	int period=0, target=0, rate=0, delta=0, limit=0;
+
+	// Return an attack period only when a new sample should be triggered.
+	unsigned row(unsigned pitch,unsigned command,unsigned param)
+	{
+		delta=0;
+		if (command==3) {
+			if (pitch) target=int(pitch)==period ? 0 : pitch;
+			if (param) rate=param;
+			if (period && target && target!=period) {
+				limit=target;
+				delta=period<target ? rate : -rate;
+			}
+			return 0;
+		}
+		if (pitch) period=pitch;
+		if (period && param) {
+			if (command==1 && period>113) { delta=-int(param); limit=113; }
+			if (command==2 && period<856) { delta=param; limit=856; }
+		}
+		return pitch;
+	}
+
+	unsigned tick()
+	{
+		if (!delta) return 0;
+		period+=delta;
+		if (delta>0 ? period>=limit : period<=limit) {
+			period=limit;
+			if (period==target) target=0;
+			delta=0;
+		}
+		return period;
+	}
+};
+
 // A channel remembers the instrument and unscaled Cxx level even on
 // rows without a trigger. The display follows the live note, never the
 // renderer writing a future buffer.
 struct CompactNote {
+	CompactSlide slide;
 	unsigned instrument=0, level=0, volume=0, remaining=0;
 	const CompactMOD::Sample *sample=nullptr;
 
@@ -127,7 +198,7 @@ struct CompactNote {
 		}
 		if (cell.effect()==12) level=cell.param()>64 ? 64 : cell.param();
 		volume=e.outputVolume(ch,level);
-		const unsigned pitch=e.playPeriod(cell.period());
+		const unsigned pitch=slide.row(e.playPeriod(cell.period()),cell.effect(),cell.param());
 		if (pitch) {
 			sample=instrument && e.song.sample(instrument).words ? &e.song.sample(instrument) : nullptr;
 			remaining=sample && sample->repeat<=1 ? 2*sample->words*CompactVoice::clampPeriod(pitch) : 0;
@@ -143,6 +214,18 @@ struct CompactNote {
 		if (remaining>cycles) remaining-=cycles;
 		else { remaining=0; sample=nullptr; }
 	}
+
+	unsigned tick()
+	{
+		const unsigned old=slide.period;
+		const unsigned pitch=slide.tick();
+		if (pitch && remaining) {
+			// The outstanding one-shot length is in PAL cycles at the old rate.
+			const unsigned period=CompactVoice::clampPeriod(old);
+			remaining=((remaining+period-1)/period)*CompactVoice::clampPeriod(pitch);
+		}
+		return pitch;
+	}
 };
 
 // Queued DMA may reach the next row before the editor does. Render up
@@ -151,6 +234,7 @@ struct CompactNote {
 // both rows and DMA buffers.
 class CompactSplit {
 	CompactSequence cursor;
+	CompactTicks ticks;
 	CompactNote notes[8];
 	int cycles=0;
 	bool first=true;
@@ -160,23 +244,34 @@ class CompactSplit {
 	{
 		if (!first) cursor.advance(e.song);
 		first=false;
+		bool sliding=false;
 		for (int ch=0;ch<e.song.channels;++ch) {
 			const auto cell=e.song.cell(cursor.order,cursor.row,ch);
 			cursor.effect(cell.effect(),cell.param());
 			if (ch>=e.song.channels-4 && ch<4) continue;
 			auto &v=voices[ch];
 			const unsigned pitch=notes[ch].read(e,ch,cell);
+			sliding|=notes[ch].slide.delta!=0;
 			v.instrument=notes[ch].instrument;
 			v.volume=notes[ch].volume;
 			if (pitch) v.trigger(e.song,pitch);
 		}
-		cycles+=cursor.rowCycles();
+		cycles+=ticks.start(cursor.rowCycles(),cursor.speed,sliding);
+	}
+
+	void nextTick(const CompactMOD &song,CompactVoice *voices)
+	{
+		for (int ch=0;ch<song.channels;++ch) {
+			if (const unsigned pitch=notes[ch].slide.tick()) voices[ch].tune(song,pitch);
+		}
+		cycles+=ticks.next();
 	}
 
 public:
 	void start(const CompactSequence &position)
 	{
 		cursor=position;
+		ticks=CompactTicks();
 		first=true;
 		cycles=0;
 		for (auto &note:notes) note=CompactNote();
@@ -192,7 +287,8 @@ public:
 		for (int p=0;p<e.song.channels-4;++p) std::memset(outputs[p],0,frames);
 		for (unsigned offset=0;offset<frames && cursor.playing;) {
 			if (cycles<=0) {
-				nextRow(e,voices);
+				if (ticks.pending()) nextTick(e.song,voices);
+				else nextRow(e,voices);
 				if (!cursor.playing) break;
 			}
 			unsigned count=frames-offset;

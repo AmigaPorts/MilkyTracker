@@ -315,6 +315,115 @@ static int transpose(int channels)
 	return 0;
 }
 
+static int slideTicks()
+{
+	CompactTicks ticks;
+	for (int bpm:{32,125,137,255}) for (int speed=1;speed<=31;++speed) {
+		const int duration=2500000*speed/bpm;
+		CHECK(ticks.start(duration,speed,false)==duration && !ticks.pending());
+		int elapsed=ticks.start(duration,speed,true);
+		for (int i=1;i<speed;++i) {
+			CHECK(ticks.pending() && elapsed==(i*duration+speed/2)/speed);
+			elapsed+=ticks.next();
+		}
+		CHECK(!ticks.pending() && elapsed==duration);
+	}
+	CompactSlide s;
+	CHECK(!s.row(428,3,7) && !s.tick()); // no attack to glide from
+	CHECK(s.row(428,1,16)==428 && s.period==428);
+	CHECK(s.tick()==412 && s.tick()==396);
+	CHECK(!s.row(0,1,0) && !s.tick() && s.period==396);
+	CHECK(!s.row(0,2,16) && s.tick()==412);
+	CHECK(!s.row(0,2,0) && !s.tick() && s.period==412);
+	CHECK(!s.row(400,3,0) && s.tick()==405 && s.tick()==400 && !s.tick());
+	CHECK(!s.row(420,3,8) && s.tick()==408);
+	CHECK(!s.row(0,3,0) && s.tick()==416 && s.tick()==420 && !s.tick());
+	CHECK(s.row(124,1,255)==124 && s.tick()==113 && !s.tick());
+	CHECK(s.row(728,2,255)==728 && s.tick()==856 && !s.tick());
+	CHECK(!s.row(0,3,0) && !s.tick()); // completed target stays cleared
+	CompactNote shot;
+	shot.slide.row(428,1,16);
+	shot.remaining=428*20;
+	shot.elapse(428*8);
+	CHECK(shot.tick()==412 && shot.remaining==412*12);
+	shot.elapse(412*12);
+	CHECK(!shot.remaining && shot.tick()==396 && !shot.remaining);
+	return 0;
+}
+
+static int slidePlayback(int channels)
+{
+	std::vector<unsigned char> data(1084+channels*256+16);
+	data[950]=1;
+	std::memcpy(&data[1080],"4CHN",4);
+	data[1080]='0'+channels;
+	data[43]=data[49]=8;
+	data[45]=64;
+	for (int i=0;i<16;++i) data[data.size()-16+i]=i*8;
+	CompactTracker e;
+	CHECK(e.song.attach(data.data(),data.size()));
+	auto cell=[&](int row){return e.song.cell(0,row,0);};
+	cell(0).note(428,1);
+	cell(4).note(328,1);
+	CHECK(e.action(ToggleEntry));
+	for (auto effect:{RangeSlide2,RangeSlide1}) {
+		CHECK(e.point(0,effect==RangeSlide1 ? 1 : 0));
+		CHECK(e.action(effect));
+		CompactNote n;
+		for (int row=0;row<5;++row) {
+			const unsigned attack=n.read(e,0,cell(row));
+			if (row==0) CHECK(attack==428);
+			else if (row==4 && effect==RangeSlide2) CHECK(attack==328);
+			else CHECK(!attack);
+			for (int t=1;t<e.speed;++t) n.tick();
+			if (row==3 && effect==RangeSlide2) CHECK(n.slide.period==328);
+		}
+		CHECK(n.slide.period==328);
+	}
+	if (channels==4) return 0;
+
+	// Each byte of the ramp identifies the sample's position. Check the
+	// entire PCM stream across DMA writes, including the absence of a
+	// phase reset at the 3xx target note and the F01 single-tick row.
+	std::memset(cell(0).data,0,channels*256);
+	auto set=[&](int row,int track,int effect,int param) {
+		auto p=e.song.cell(0,row,track).data;
+		p[2]=(p[2]&0xf0)|effect;
+		p[3]=param;
+	};
+	cell(0).note(428,1);
+	set(0,0,1,10);
+	set(0,1,15,3);
+	set(1,0,2,5);
+	cell(2).note(438,1);
+	set(2,0,3,6);
+	set(3,0,3,0);
+	set(4,0,1,20);
+	set(4,1,15,1);
+	set(5,1,15,0);
+	CHECK(e.action(Play));
+	const unsigned periods[]={428,418,408,408,413,418,418,424,430,430,436,438,438};
+	const unsigned outputPeriod=CompactVoice::mixPeriod(channels);
+	for (unsigned size:{93u,312u}) {
+		CompactVoice voices[8];
+		CompactSplit split;
+		split.start(e);
+		signed char pcm[4][312];
+		signed char *dst[]={pcm[0],pcm[1],pcm[2],pcm[3]};
+		unsigned phase=0,cycles=0;
+		while (cycles<14*70938) {
+			split.render(e,voices,dst,size);
+			for (unsigned i=0;i<size;++i,cycles+=outputPeriod) {
+				const unsigned tick=cycles/70938;
+				if (tick>=13) { CHECK(!pcm[0][i]); continue; }
+				CHECK(pcm[0][i]==int(4*((phase>>16)&15)));
+				phase+=(outputPeriod<<16)/periods[tick];
+			}
+		}
+	}
+	return 0;
+}
+
 static int splitTiming(int channels)
 {
 	// A constant loop makes every volume change visible at one exact
@@ -404,6 +513,7 @@ static int splitTiming(int channels)
 
 int main()
 {
+	CHECK(slideTicks()==0);
 	for (int channels=5;channels<=8;++channels) CHECK(splitTiming(channels)==0);
 	CHECK(samples()==0);
 	CompactTracker tracker;
@@ -432,6 +542,7 @@ int main()
 		CHECK(mixerAndBlocks(channels)==0);
 		CHECK(ranges(channels)==0);
 		CHECK(transpose(channels)==0);
+		CHECK(slidePlayback(channels)==0);
 		CompactTracker e;
 		std::vector<unsigned char> data(1084+channels*256*2+8);
 		data[950]=2;
