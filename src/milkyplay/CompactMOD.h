@@ -31,6 +31,11 @@ public:
 	static unsigned word(const Byte *p) { return p[0]*256u+p[1]; }
 	static unsigned period(int note);
 	static int pitch(unsigned period);
+	unsigned highest() const {
+		unsigned n=0;
+		for (unsigned i=0;i<128;++i) if (block(i)>n) n=block(i);
+		return n;
+	}
 	unsigned orders() const { return bytes[950]; }
 	unsigned block(unsigned order) const { return bytes[952+order]; }
 	Cell cell(unsigned order, unsigned row, unsigned channel) const
@@ -38,6 +43,22 @@ public:
 		return {bytes+Header+4*((64*block(order)+row)*channels+channel)};
 	}
 	const Sample &sample(unsigned instrument) const { return samples[instrument-1]; }
+	void setVolume(unsigned instrument,unsigned level)
+	{
+		samples[instrument-1].volume=level;
+		bytes[20+(instrument-1)*30+25]=level;
+	}
+	void setLoop(unsigned instrument,unsigned start,unsigned repeat)
+	{
+		auto &sample=samples[instrument-1];
+		sample.loop=start;
+		sample.repeat=repeat;
+		auto *p=bytes+20+(instrument-1)*30+26;
+		p[0]=start>>8;
+		p[1]=start;
+		p[2]=repeat>>8;
+		p[3]=repeat;
+	}
 	const Byte *name(unsigned instrument) const { return bytes+20+(instrument-1)*30; }
 	Byte *bytes=nullptr;
 	unsigned size=0;

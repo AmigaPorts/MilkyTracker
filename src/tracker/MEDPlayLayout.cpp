@@ -1,5 +1,6 @@
 #include "MEDPlayLayout.h"
 #include "TrackerUI.h"
+#include "ClassicGrid.h"
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
@@ -188,6 +189,68 @@ void updateMEDPlayLayout(TrackerUIUpdates &ui,const MEDPlayOptions &options,
 		for (int i=0;i<4;++i) ui.select(History+i,options.effects[i]);
 }
 
+TrackerUI::Item MEDPALScreen::region(int index)
+{
+	using U=TrackerUI;
+	static const U::Item parts[]={
+		{U::Panel,EditorPanel,0,0,640,13,"",0},medToolbarPanel(),
+		{U::Pattern,GridSelect,0,ClassicGrid::Top,ClassicGrid::Width,ClassicGrid::Height,"",0},
+		{U::Panel,StatusPanel,0,197,640,11,"",0},
+		{U::Scopes,Spectrum,0,208,640,48,"",0}
+	};
+	return parts[index];
+}
+
+TrackerUI::Item MEDPALScreen::header(int index,const char *title)
+{
+	using U=TrackerUI;
+	const U::Item fields[]={
+		{U::Label,TimerTitle,0,0,50,13,"TIMER",U::Accent},
+		{U::Label,TimerValue,50,0,48,12,"00:00",U::RaisedFrame},
+		{U::Divider,None,50,12,48,1,"",U::Accent},
+		{U::Label,EditorTitle,98,0,444,13,title,U::Accent|U::CenterText},
+		{U::Button,Settings,542,0,98,13,"CONFIG",0}
+	};
+	return fields[index];
+}
+
+TrackerUI::Item MEDPALScreen::footer(int index)
+{
+	using U=TrackerUI;
+	static const U::Item fields[]={
+		{U::Label,MemoryValue,0,197,176,11,"",U::RaisedFrame},
+		{U::Label,StatusText,176,197,228,11,"",U::Accent},
+		{U::Label,SongTitleValue,404,197,202,11,"",U::Accent},
+		{U::Label,ModeText,606,197,34,11,"NRM",0}
+	};
+	return fields[index];
+}
+
+void buildMEDToolbarLayout(TrackerUI &ui,Action page)
+{
+	ui.create(medToolbarPanel());
+	if (page==PlayPage) buildMEDPlayLayout(ui);
+	else buildMEDPageLayout(ui,page);
+	buildMEDStatusLayout(ui);
+	for (int i=0;i<15;++i) ui.create(medPageKey(i));
+	ui.endPanel();
+}
+
+void MEDPALScreen::build(TrackerUI &ui,const char *title,Action page)
+{
+	ui.create(region(Head));
+	for (int i=0;i<5;++i) ui.create(header(i,title));
+	ui.endPanel();
+	buildMEDToolbarLayout(ui,page);
+	const auto body=region(Body);
+	if (page==FilePage) buildMEDBrowserLayout(ui,body.x,body.y,body.width,body.height);
+	else ui.create(body);
+	ui.create(region(Info));
+	for (int i=0;i<4;++i) ui.create(footer(i));
+	ui.endPanel();
+	ui.create(region(Meters));
+}
+
 // The full-size editor keeps the normal tracker grid, scopes and tabs below
 // the 118-pixel control area. Backends receive absolute gadget rectangles.
 void buildMEDEditorLayout(TrackerUI &ui,int width,const char *title)
@@ -197,17 +260,10 @@ void buildMEDEditorLayout(TrackerUI &ui,int width,const char *title)
 	ui.create({U::Label,EditorTempo,6,4,236,9,"",0});
 	ui.create({U::Label,EditorTitle,245,4,190,9,title,0});
 	ui.create({U::Button,Settings,542,0,98,13,"CONFIG",U::Compact});
-	ui.create(medToolbarPanel());
-	buildMEDPlayLayout(ui);
-	buildMEDStatusLayout(ui);
+	buildMEDToolbarLayout(ui,PlayPage);
 	auto key=[&](Action action,int x,int y,int w,int h,const char *label,unsigned style=U::Compact) {
 		ui.create({U::Button,action,x,y,w,h,label,style});
 	};
-	for (int i=0;i<15;++i) {
-		auto page=medPageKey(i);
-		ui.create(page);
-	}
-	ui.endPanel();
 	key(PrevBlock,514,101,24,13,"-");
 	key(NextBlock,538,101,24,13,"+");
 	key(Open,4,84,66,14,"LOAD");

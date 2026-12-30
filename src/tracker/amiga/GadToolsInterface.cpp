@@ -3,6 +3,10 @@
 #include "CompactTracker.h"
 #include "CompactPaula.h"
 #include "ControlIDs.h"
+#include "ClassicGrid.h"
+#include "ClassicMeters.h"
+#include <initializer_list>
+#include "ClassicGlyphs.h"
 #include "MEDShortcuts.h"
 #include "version.h"
 #include "amigaversion.h"
@@ -83,6 +87,8 @@ class Paula
 	}
 
 public:
+	ClassicMeters meters;
+	const CompactVoice &channel(int ch) const { return voice[ch]; }
 	bool start(int pairs)
 	{
 		if (!opened) {
@@ -110,6 +116,7 @@ public:
 	{
 		for (auto &channel:slots) for (auto &slot:channel) slot.finish();
 		for (auto &v:voice) v=CompactVoice();
+		meters=ClassicMeters();
 	}
 
 	void close()
@@ -164,7 +171,12 @@ public:
 			const int value=cell.param();
 			if (cell.effect()==12) v.volume=value>64 ? 64 : value;
 			else e.effect(cell.effect(),value);
-			if (cell.period()) v.trigger(e.song,cell.period());
+			if (cell.period()) {
+				v.trigger(e.song,cell.period());
+				if (e.layout==Editor::Octamed && e.options.effects[0] &&
+				    v.sample && !(e.muted&(1<<ch)))
+					meters.trigger(v.instrument,CompactMOD::pitch(cell.period())+1,ch,v.volume);
+			}
 			if (ch>=4 || ch<e.song.channels-4 || (e.muted&(1<<ch))) continue;
 			if (cell.period()) direct(ch);
 			else if (cell.effect()==12 || cell.instrument()) volume(e,ch);
@@ -172,190 +184,582 @@ public:
 	}
 };
 
+#include "NativeFonts.inc"
+#include "NativeWide.inc"
+#include "NativeSpectrum.inc"
+
+static Editor editor;
+static Paula audio;
+static ULONG deadline,started,lastDecay;
+
+// GadTools keeps pointers to list labels and gadget text until FreeGadgets.
+struct NativeList {
+	struct List list;
+	struct Row { Node node; char text[36]; };
+	Row *rows;
+	int size;
+	bool init(int n) {
+		NewList(&list);
+		size=n;
+		rows=(Row *)AllocMem(n*sizeof(Row),MEMF_CLEAR);
+		return rows!=nullptr;
+	}
+	void append(int i) {
+		rows[i].node.ln_Name=rows[i].text;
+		AddTail(&list,&rows[i].node);
+	}
+	void clear() {
+		if (rows) FreeMem(rows,size*sizeof(Row));
+		rows=nullptr;
+	}
+};
+
 class GadToolsUI : public TrackerUI, public TrackerUIUpdates
 {
-	struct Field { int id; Gadget *gadget; char text[80]; };
-	Field fields[12];
-	int count;
-	Gadget *head,*tail,*tracks[8],*filename;
+	struct Field {
+		Gadget *g;
+		Kind kind;
+		char text[48];
+		int value;
+	};
+	Field fields[128];
+	int count,depth,panels[10];
+	NativeList lists[3];
+	char directory[256];
+	int files;
+	Gadget *head,*tail,*scroll;
 	APTR visual;
 	Screen *screen;
-	TextAttr font;
-	int oldRow,oldOrder,oldColumn;
+	TextAttr font,small;
+	TextFont tiny,wide;
+	bool registered,med;
+	Item grid,scopes;
+	int top,rows,origin,stride,tracks,first,oldRow,oldOrder,oldColumn;
+	ClassicMeters previous;
+	unsigned scopeState[TrackerGrid::Tracks];
+	unsigned seconds;
+	// During split playback, keep DMA ahead by moving the highlight
+	// instead of scrolling two planes on every note. Rasterize the next
+	// page a line at a time whenever audio.device has no buffer due.
 	RastPort cache;
-	int cachedOrder,cachedPage,cachedRows;
-
-	static void drawLine(RastPort *rp,const Editor &e,int position,int index,int y)
-	{
-		char s[81];
-		e.format(index,s,position);
-		Move(rp,0,y+rp->Font->tf_Baseline);
-		Text(rp,s,80);
+	int cachedOrder,cachedPage,cachedRows,oldHighlight;
+	bool paging() const { return editor.playing && editor.song.channels>4; }
+	Field *find(int id) {
+		for (int i=0;i<count;++i) if (fields[i].g->GadgetID==id) return fields+i;
+		return nullptr;
 	}
-	void mark(int row,int column)
+	static const char *caption(const Item &item)
 	{
-		auto *rp=window->RPort;
-		const int y=Editor::PatternTop+(row%Editor::Rows)*8, x=Editor::Left+column*Editor::Column;
-		SetDrMd(rp,COMPLEMENT);
-		SetWriteMask(rp,1);
-		RectFill(rp,0,y,Editor::Width-1,y+7);
-		SetWriteMask(rp,2);
-		RectFill(rp,x,y,x+63,y+7);
-		SetWriteMask(rp,0xff);
-		SetDrMd(rp,JAM2);
+		switch (item.style&ArrowMask) {
+		case First: return "|^";
+		case Up: return "^";
+		case Down: return "v";
+		case Last: return "v|";
+		case Left: return "<";
+		case Right: return ">";
+		}
+		return item.style&Vertical ? "F" : item.text;
+	}
+	void bevel(int x,int y,int w,int h,bool inset=false)
+	{
+		DrawBevelBox(window->RPort,x,y,w,h,GT_VisualInfo,(ULONG)visual,GTBB_Recessed,inset,TAG_DONE);
+	}
+	void makeList(NewGadget &ng,int id)
+	{
+		if (id==SelectEntry || id==SelectVolume) {
+			auto &data=lists[id==SelectEntry ? 0 : 1];
+			if (!data.init(id==SelectEntry ? 128 : 3)) { tail=nullptr; return; }
+			if (id==SelectVolume) {
+				const char *roots[]={"SYS:","RAM:","PROGDIR:"};
+				for (int i=0;i<3;i++) {
+					std::strcpy(data.rows[i].text,roots[i]);
+					data.append(i);
+				}
+			} else {
+				files=0;
+				if (!directory[0]) GetCurrentDirName(directory,sizeof(directory));
+				BPTR dir=Lock(directory,ACCESS_READ);
+				// ExNext requires longword alignment.
+				alignas(4) FileInfoBlock info;
+				if (dir && Examine(dir,&info)) {
+					while (files<data.size && ExNext(dir,&info)) {
+						auto *name=info.fib_FileName;
+						if (std::strlen(name)>30) continue;
+						std::sprintf(data.rows[files].text,"%c %s",info.fib_DirEntryType>0?'/':' ',name);
+						data.append(files++);
+					}
+				}
+				if (dir) UnLock(dir);
+			}
+			ng.ng_Width+=20; // LISTVIEW_KIND owns the adjacent scrollbar
+			tail=CreateGadget(LISTVIEW_KIND,tail,&ng,GTLV_Labels,(ULONG)&data.list,
+				GTLV_ScrollWidth,20,GTLV_ShowSelected,0,TAG_DONE);
+			return;
+		}
+		const auto &song=editor.song;
+		bool order=id==LISTBOX_ORDERLIST;
+		auto &data=lists[order?0:id==LISTBOX_INSTRUMENTS?1:2];
+		if (!data.init(order?song.orders():31)) { tail=nullptr; return; }
+		for (int i=0;i<data.size;++i) {
+			auto *text=data.rows[i].text;
+			if (order) std::sprintf(text,"%02X %02X",i,song.block(i));
+			else std::sprintf(text,"%02X %.22s",i+1,song.name(i+1));
+			data.append(i);
+		}
+		ng.ng_TextAttr=&small;
+		tail=CreateGadget(LISTVIEW_KIND,tail,&ng,GTLV_Labels,(ULONG)&data.list,
+			GTLV_ScrollWidth,12,GTLV_ShowSelected,0,TAG_DONE);
+	}
+	void clear()
+	{
+		if (head) {
+			RemoveGList(window,head,-1);
+			FreeGadgets(head);
+			head=nullptr;
+		}
+		for (auto &list:lists) list.clear();
+		count=depth=0;
+		grid=scopes=Item{};
 	}
 public:
 	Window *window;
-	void create(const Item &item) override
+	void create(const Item &raw) override
 	{
-		if (!tail || (item.kind!=Button && item.kind!=Label && item.kind!=Entry)) return;
+		if (!tail) return;
+		const int parent=depth ? panels[depth-1] : -1;
+		const Item item=med ? raw : editor.panels.resolve(parent,raw);
+		const int id=item.id;
+		if (item.kind==Panel) {
+			if (depth==10) { tail=nullptr; return; }
+			panels[depth++]=id;
+			if (!(item.style&Flat) && (med ? (item.style&(InsetFrame|RaisedFrame)) : id!=CONTAINER_OPENREMOVETABS))
+				bevel(item.x,item.y,item.width,item.height,item.style&InsetFrame);
+			if (med && (id==SaveFormatGroup || id==FileToolGroup || id==PitchGroup || id==FineGroup)) buildMEDPageLayout(*this,Action(id));
+			return;
+		}
+		if (item.style&Hidden) return;
+		if (!med && (parent==CONTAINER_OPENREMOVETABS || id==STATICTEXT_ABOUT_TIME ||
+		             id==BUTTON_ABOUT_ESTIMATESONGLENGTH)) return;
+		if (item.kind==Scopes) { scopes=item; return; }
+		if (item.kind==Pattern) {
+			grid=item;
+			if (!med) {
+				const Item bar=TrackerGrid::scroller(grid,SetFirstTrack);
+				NewGadget ng={};
+				ng.ng_LeftEdge=bar.x;
+				ng.ng_TopEdge=bar.y;
+				ng.ng_Width=bar.width;
+				ng.ng_Height=bar.height;
+				ng.ng_GadgetID=bar.id;
+				ng.ng_VisualInfo=visual;
+				ng.ng_TextAttr=&font;
+				int shown=TrackerGrid::Tracks;
+				int total=editor.song.channels;
+				tail=scroll=CreateGadget(SCROLLER_KIND,tail,&ng,GTSC_Top,0,GTSC_Total,total>shown?total:shown,
+					GTSC_Visible,shown,GTSC_Arrows,16,PGA_Freedom,FREEHORIZ,TAG_DONE);
+			}
+			return;
+		}
+		if (item.kind!=Label && item.kind!=Button && item.kind!=List && item.kind!=Entry &&
+		    item.kind!=Slider) return;
+		if (count==128) { tail=nullptr; return; }
+		auto &f=fields[count];
+		f.kind=item.kind;
+		f.value=-1;
+		const char *label=caption(item);
+		std::snprintf(f.text,sizeof(f.text),"%s",label ? label : "");
 		NewGadget ng={};
 		ng.ng_LeftEdge=item.x;
 		ng.ng_TopEdge=item.y;
 		ng.ng_Width=item.width;
 		ng.ng_Height=item.height;
-		ng.ng_TextAttr=&font;
+		const int pad=item.kind==Button?2:0;
+		ng.ng_TextAttr=(item.style&Tiny) || item.height<8+pad ||
+			int(std::strlen(f.text))*8+pad>item.width ? &small : &font;
 		ng.ng_VisualInfo=visual;
-		ng.ng_GadgetID=item.id;
-		if (item.kind==Entry) {
-			ng.ng_GadgetText=(STRPTR)item.text;
-			ng.ng_Flags=PLACETEXT_LEFT;
-			tail=filename=CreateGadget(STRING_KIND,tail,&ng,GTST_MaxChars,255,TAG_DONE);
+		ng.ng_GadgetID=id;
+		if (item.kind==Button) {
+			if (med && id>=OrderAbove2 && id<=OrderBelow2) {
+				int index=editor.order+id-OrderCenter;
+				if (index>=0 && unsigned(index)<editor.song.orders())
+					std::sprintf(f.text,"%02d",editor.song.block(index));
+				else std::strcpy(f.text,"  ");
+			}
+			ng.ng_GadgetText=f.text;
+			tail=CreateGadget(BUTTON_KIND,tail,&ng,TAG_DONE);
+			// The Intuition disabled stipple obscures a six-pixel font.
+			// Use a subdued native text pen and explain the limitation
+			// in the status area if a user tries an unavailable tool.
+			if (tail && tail->GadgetText && !editor.supports(id)) tail->GadgetText->FrontPen=3;
 		} else if (item.kind==Label) {
-			auto &field=fields[count++];
-			field.id=item.id;
-			tail=field.gadget=CreateGadget(TEXT_KIND,tail,&ng,GTTX_Text,(ULONG)field.text,TAG_DONE);
-		} else {
-			ng.ng_GadgetText=(STRPTR)item.text;
-			if (item.style&Toggle) {
-				ng.ng_Flags=PLACETEXT_RIGHT;
-				tail=tracks[item.id-Mute0]=CreateGadget(CHECKBOX_KIND,tail,&ng,GTCB_Checked,TRUE,TAG_DONE);
-			} else tail=CreateGadget(BUTTON_KIND,tail,&ng,TAG_DONE);
-		}
+			bool inverse=med && (item.style&Accent);
+			tail=CreateGadget(TEXT_KIND,tail,&ng,GTTX_Text,(ULONG)f.text,GTTX_Clipped,TRUE,
+				GTTX_FrontPen,inverse?2:1,GTTX_BackPen,inverse?1:0,
+				GTTX_Justification,(item.style&CenterText)?GTJ_CENTER:GTJ_LEFT,TAG_DONE);
+		} else if (item.kind==Entry || id==LISTBOX_SONGTITLE) {
+			f.kind=Entry;
+			int size=id==LISTBOX_SONGTITLE?20:id==InstrumentName?22:editor.page==InstrumentPage?10:255;
+			tail=CreateGadget(STRING_KIND,tail,&ng,GTST_MaxChars,size,GA_Disabled,!editor.supports(id),TAG_DONE);
+		} else if (item.kind==Slider) {
+			if (!item.range) return;
+			tail=CreateGadget(SLIDER_KIND,tail,&ng,GTSL_Min,item.range->min,GTSL_Max,item.range->max,
+				GTSL_Level,item.range->initial,TAG_DONE);
+		} else makeList(ng,id);
+		if (tail) { f.g=tail; ++count; }
 	}
-	void endPanel() override {}
-	const char *path() const { return ((StringInfo *)filename->SpecialInfo)->Buffer; }
+	void endPanel() override { if (depth) --depth; }
 	bool open()
 	{
 		font={(STRPTR)"topaz.font",8,FS_NORMAL,FPF_ROMFONT};
-		screen=OpenScreenTags(nullptr,SA_DisplayID,HIRES_KEY,SA_Width,Editor::Width,
+		static UWORD pens[]={1,0,1,2,1,3,2,0,2,1,0,1,0xffff};
+		screen=OpenScreenTags(nullptr,SA_Pens,(ULONG)pens,SA_DisplayID,HIRES_KEY,SA_Width,Editor::Width,
 			SA_Height,Editor::Height,SA_Depth,2,SA_Type,CUSTOMSCREEN,SA_Font,(ULONG)&font,
 			SA_Quiet,TRUE,SA_ShowTitle,FALSE,SA_Title,(ULONG)MILKYTRACKER_VERSION_STRING,TAG_DONE);
 		if (!screen || !(visual=GetVisualInfo(screen,TAG_DONE))) return false;
 		UWORD palette[]={0x99a,0x000,0xfff,0x557};
 		LoadRGB4(&screen->ViewPort,palette,4);
-		tail=CreateContext(&head);
-		Editor::layout(*this);
-		if (!tail) return false;
 		window=OpenWindowTags(nullptr,WA_CustomScreen,(ULONG)screen,
 			WA_Width,Editor::Width,WA_Height,Editor::Height,WA_Borderless,TRUE,
-			WA_Backdrop,TRUE,WA_Activate,TRUE,WA_SimpleRefresh,TRUE,WA_Gadgets,(ULONG)head,
-			WA_IDCMP,BUTTONIDCMP|CHECKBOXIDCMP|IDCMP_RAWKEY|IDCMP_MOUSEBUTTONS|IDCMP_REFRESHWINDOW,TAG_DONE);
+			WA_Backdrop,TRUE,WA_Activate,TRUE,WA_SimpleRefresh,TRUE,
+			WA_IDCMP,BUTTONIDCMP|SCROLLERIDCMP|SLIDERIDCMP|LISTVIEWIDCMP|STRINGIDCMP|IDCMP_RAWKEY|
+				IDCMP_MOUSEBUTTONS|IDCMP_REFRESHWINDOW,TAG_DONE);
 		if (!window) return false;
+		prepareTinyFont(tiny,window->RPort->Font);
+		prepareWideFont(wide,window->RPort->Font,nullptr,nullptr);
+		small={(STRPTR)"MilkyTiny.font",6,FS_NORMAL,FPF_DESIGNED};
+		tiny.tf_Message={};
+		tiny.tf_Message.mn_Node.ln_Name=small.ta_Name;
+		tiny.tf_Flags=FPF_DESIGNED;
+		tiny.tf_Accessors=1;
+		AddFont(&tiny);
+		registered=true;
+		return rebuild();
+	}
+	bool rebuild()
+	{
+		clear();
+		med=editor.palPage();
+		auto *rp=window->RPort;
+		SetRast(rp,0);
+		tail=CreateContext(&head);
+		editor.build(*this,MILKYTRACKER_VERSION_STRING);
+		if (!tail) {
+			if (head) FreeGadgets(head);
+			head=nullptr;
+			return false;
+		}
+		AddGList(window,head,-1,-1,nullptr);
+		RefreshGList(head,window,nullptr,-1);
 		GT_RefreshWindow(window,nullptr);
+		ClassicGrid geometry(editor.song.channels);
+		tracks=med?geometry.columns:TrackerGrid::Tracks;
+		origin=med?geometry.origin:TrackerGrid::edge(0);
+		stride=med?geometry.stride:TrackerGrid::Stride*8;
+		top=grid.y+(med?0:TrackerGrid::Header);
+		rows=med?geometry.rows:(grid.height-TrackerGrid::Header-TrackerGrid::Scroll)/8;
+		first=0;
+		if (editor.page==FilePage) {
+			setLabel(Directory,directory);
+			setLabel(DiskName,files==128?"First 128 entries. Type any name below.":"Select a module or enter its name");
+		}
+		draw(true);
 		return true;
 	}
-	// Prepare the next page one row at a time between Paula writes.
-	// The cache is optional and is released before loading another module.
-	void preparePage(bool enable)
-	{
-		cachedRows=0;
-		if (enable && !cache.BitMap) {
-			InitRastPort(&cache);
-			cache.BitMap=AllocBitMap(Editor::Width,Editor::Rows*8,2,0,nullptr);
-			SetFont(&cache,window->RPort->Font);
-			SetDrMd(&cache,JAM2);
-			SetAPen(&cache,2);
-			SetBPen(&cache,1);
-		} else if (!enable && cache.BitMap) {
-			WaitBlit();
-			FreeBitMap(cache.BitMap);
-			cache.BitMap=nullptr;
+	bool browse(Action a,int index) {
+		if (a==SelectEntry) {
+			if (index<0 || index>=files) return true;
+			auto *text=lists[0].rows[index].text;
+			if (*text!='/') {
+				setLabel(AcceptFile,text+2);
+				return true;
+			}
+			if (!AddPart(directory,text+2,sizeof(directory))) return true;
+		} else if (a==SelectVolume) {
+			if (index<0 || index>=3) return true;
+			std::strcpy(directory,lists[1].rows[index].text);
+		} else {
+			std::snprintf(directory,sizeof(directory),"%s",entry(Directory));
+			if (a==Parent) *PathPart(directory)=0;
 		}
-	}
-	bool prepareRow(const Editor &e)
-	{
-		if (!cache.BitMap) return false;
-		const int page=(e.row/Editor::Rows+1)%(64/Editor::Rows);
-		const int order=page || e.loop ? e.order : (e.order+1)%e.song.orders();
-		if (order!=cachedOrder || page!=cachedPage) {
-			cachedPage=page;
-			cachedOrder=order;
-			cachedRows=0;
-		}
-		if (cachedRows>=Editor::Rows) return false;
-		drawLine(&cache,e,order,page*Editor::Rows+cachedRows,cachedRows*8);
-		++cachedRows;
-		return true;
+		return rebuild();
 	}
 	void close()
 	{
-		preparePage(false);
+		releaseCache();
+		clear();
 		if (window) CloseWindow(window);
-		if (head) FreeGadgets(head);
+		if (registered) RemFont(&tiny);
 		if (visual) FreeVisualInfo(visual);
 		if (screen) CloseScreen(screen);
 	}
 	void setEnabled(int id,bool on) override
 	{
-		if (id>=Mute0 && id<=Mute7)
-			GT_SetGadgetAttrs(tracks[id-Mute0],window,nullptr,GA_Disabled,!on,TAG_DONE);
+		if (auto *f=find(id)) {
+			bool disabled=!on || (f->kind==Entry && !editor.supports(id));
+			if (bool(f->g->Flags&GFLG_DISABLED)!=disabled)
+				GT_SetGadgetAttrs(f->g,window,nullptr,GA_Disabled,disabled,TAG_DONE);
+		}
 	}
 	void select(int id,bool on) override
 	{
-		if (id>=Mute0 && id<=Mute7)
-			GT_SetGadgetAttrs(tracks[id-Mute0],window,nullptr,GTCB_Checked,on,TAG_DONE);
+		auto *f=find(id);
+		if (!f || f->kind!=Button || f->value==int(on)) return;
+		f->value=on;
+		if (on) f->g->Flags|=GFLG_SELECTED;
+		else f->g->Flags&=~GFLG_SELECTED;
+		RefreshGList(f->g,window,nullptr,1);
 	}
-	void setValue(int,int,int) override {}
+	void setValue(int id,int n,int maximum) override
+	{
+		auto *f=find(id);
+		if (!f || f->value==n) return;
+		f->value=n;
+		if (f->kind==List)
+			GT_SetGadgetAttrs(f->g,window,nullptr,GTLV_Selected,n,GTLV_MakeVisible,n,TAG_DONE);
+		else if (f->kind==Slider)
+			GT_SetGadgetAttrs(f->g,window,nullptr,GTSL_Max,maximum,GTSL_Level,n,TAG_DONE);
+	}
+	const char *entry(int id) {
+		auto *f=find(id);
+		return f && f->kind==Entry ? ((StringInfo *)f->g->SpecialInfo)->Buffer : "";
+	}
 	void setLabel(int id,const char *s) override
 	{
-		for (int i=0;i<count;i++) {
-			Field &f=fields[i];
-			if (id!=f.id || !std::strcmp(s,f.text)) continue;
-			std::strncpy(f.text,s,sizeof(f.text)-1);
-			GT_SetGadgetAttrs(f.gadget,window,nullptr,GTTX_Text,(ULONG)f.text,TAG_DONE);
+		auto *f=find(id);
+		if (!f || (f->kind!=Entry && !std::strcmp(s,f->text))) return;
+		std::snprintf(f->text,sizeof(f->text),"%s",s);
+		Gadget *g=f->g;
+		if (f->kind==Label)
+			GT_SetGadgetAttrs(g,window,nullptr,GTTX_Text,(ULONG)f->text,TAG_DONE);
+		else if (f->kind==Entry)
+			GT_SetGadgetAttrs(g,window,nullptr,GTST_String,(ULONG)s,TAG_DONE);
+		else if (f->kind==Button && g->GadgetText) {
+			auto *t=g->GadgetText;
+			t->IText=f->text;
+			t->LeftEdge=(g->Width-IntuiTextLength(t))/2;
+			RefreshGList(g,window,nullptr,1);
 		}
 	}
-	void draw(const Editor &e,bool all)
+private:
+	void mark(int column,int row)
 	{
-		const int page=e.row/Editor::Rows;
-		const bool redraw=all || oldOrder!=e.order || oldRow/Editor::Rows!=page;
-		if (!redraw && e.playing) {
-			mark(oldRow,oldColumn);
-			mark(e.row,e.channel);
-			oldRow=e.row;
-			oldColumn=e.channel;
-			return;
-		}
-		if (all || oldOrder!=e.order) e.update(*this,MILKYTRACKER_VERSION_STRING,AvailMem(MEMF_CHIP));
 		auto *rp=window->RPort;
-		SetDrMd(rp,JAM2);
-		int first=0;
-		if (redraw && e.playing && cachedRows && cachedPage==page && cachedOrder==e.order) {
-			first=cachedRows;
-			BltBitMapRastPort(cache.BitMap,0,0,rp,0,Editor::PatternTop,Editor::Width,first*8,0xc0);
-			cachedRows=0;
+		int y=top+row*8;
+		SetDrMd(rp,COMPLEMENT);
+		SetWriteMask(rp,1);
+		RectFill(rp,0,y,grid.width-1,y+7);
+		if (column>=first && column<first+tracks) {
+			int x=origin+(column-first)*stride;
+			SetWriteMask(rp,2);
+			RectFill(rp,x,y,x+stride-2,y+7);
 		}
+		SetWriteMask(rp,0xff);
+		SetDrMd(rp,JAM2);
+	}
+	void line(RastPort *rp,int y,int index,int order)
+	{
+		char text[81];
+		editor.format(index,text,first,order);
 		SetAPen(rp,2);
 		SetBPen(rp,1);
-		for (int i=first;i<Editor::Rows;i++) {
-			int index=page*Editor::Rows+i;
-			if (redraw || index==oldRow || index==e.row)
-				drawLine(rp,e,e.order,index,Editor::PatternTop+i*8);
+		Move(rp,0,y+rp->Font->tf_Baseline);
+		Text(rp,text,grid.width/rp->Font->tf_XSize);
+		SetAPen(rp,3);
+	}
+	void dividers()
+	{
+		auto *rp=window->RPort;
+		SetAPen(rp,3);
+		for (int c=1;c<tracks;++c) {
+			int x=origin+stride*c-1;
+			RectFill(rp,x,top,x,top+rows*8-1);
 		}
-		mark(e.row,e.channel);
+	}
+	void spectrum(bool all)
+	{
+		auto *rp=window->RPort;
+		const int y=scopes.y;
+		if (all) {
+			SetAPen(rp,0);
+			RectFill(rp,0,y,scopes.width-1,y+scopes.height-1);
+			SetAPen(rp,1);
+			drawSpectrumScale(*rp,scopes.x,y);
+		}
+		auto bank=[&](int left,int count,const Byte *levels,Byte *last) {
+			for (int i=0;i<count;++i) {
+				int before=all?0:last[i], after=levels[i];
+				if (before==after) continue;
+				int x=left+i*8, base=y+40;
+				SetAPen(rp,after>before?3:0);
+				RectFill(rp,x,base-(after>before?after:before),x+7,base-(after>before?before:after)-1);
+				last[i]=after;
+			}
+		};
+		bank(16,ClassicMeters::Instruments,audio.meters.instruments,previous.instruments);
+		bank(280,ClassicMeters::Pitches,audio.meters.pitches,previous.pitches);
+	}
+	void drawScopes(bool all)
+	{
+		if (med) { spectrum(all); return; }
+		auto *rp=window->RPort;
+		const int y=scopes.y,h=scopes.height;
+		for (int c=0;c<tracks;++c) {
+			int x=origin+c*stride, ch=c+first;
+			if (all) {
+				bevel(x,y,stride,h,true);
+				if (ch<editor.song.channels) {
+					char digit='1'+ch;
+					SetAPen(rp,1);
+					SetBPen(rp,0);
+					Move(rp,x+5,y+9);
+					Text(rp,&digit,1);
+				}
+			}
+			if (ch>=editor.song.channels) continue;
+			const auto &voice=audio.channel(ch);
+			bool muted=editor.muted&(1<<ch);
+			bool active=editor.playing && voice.sample && !muted;
+			unsigned state=muted ? 1 : active ? (voice.instrument<<8)|voice.volume : 0;
+			if (!all && state==scopeState[c]) continue;
+			scopeState[c]=state;
+			int left=x+14, base=y+h/2;
+			SetAPen(rp,0);
+			RectFill(rp,left,y+2,x+stride-3,y+h-3);
+			SetAPen(rp,muted?3:1);
+			if (!active) RectFill(rp,left,base,x+stride-4,base);
+			else {
+				int size=voice.sample->words*2;
+				Move(rp,left,base);
+				for (int k=0;k<32;++k) {
+					int sample=(signed char)voice.sample->data[k%size];
+					Draw(rp,left+2*k,base+sample*int(voice.volume)/1024);
+				}
+			}
+		}
+	}
+public:
+	void releaseCache()
+	{
+		if (cache.BitMap) {
+			WaitBlit();
+			FreeBitMap(cache.BitMap);
+			cache.BitMap=nullptr;
+		}
+		cachedRows=0;
+	}
+	void allocateCache()
+	{
+		if (!paging() || cache.BitMap) return;
+		InitRastPort(&cache);
+		cache.BitMap=AllocBitMap(grid.width,rows*8,2,0,nullptr);
+		SetFont(&cache,window->RPort->Font);
+		SetDrMd(&cache,JAM2);
+	}
+	bool prepareRow()
+	{
+		if (!cache.BitMap || !paging()) return false;
+		int page=(editor.row/rows+1)*rows;
+		int order=editor.order;
+		if (page>=64) {
+			page=0;
+			if (!editor.loop && ++order>=int(editor.song.orders())) order=0;
+		}
+		if (page!=cachedPage || order!=cachedOrder) {
+			cachedPage=page;
+			cachedOrder=order;
+			cachedRows=0;
+		}
+		if (cachedRows>=rows) return false;
+		line(&cache,8*cachedRows,page+cachedRows,order);
+		++cachedRows;
+		return true;
+	}
+	void message(const char *text)
+	{
+		if (med) { setLabel(StatusText,text); return; }
+		auto *rp=window->RPort;
+		SetDrMd(rp,JAM2);
+		SetAPen(rp,1);
+		RectFill(rp,0,grid.y,grid.width-1,top-1);
+		SetAPen(rp,2);
+		SetBPen(rp,1);
+		Move(rp,32,top-4);
+		Text(rp,text,std::strlen(text));
+	}
+	void time(unsigned elapsed)
+	{
+		if (!med || seconds==elapsed) return;
+		seconds=elapsed;
+		char timer[16];
+		std::sprintf(timer,"%02u:%02u",elapsed/60,elapsed%60);
+		setLabel(TimerValue,timer);
+	}
+	Action hit(int x,int y)
+	{
+		if (grid.width && x>=origin && y>=top && y<top+8*rows && (x-origin)/stride<tracks) {
+			if (editor.point(first+(x-origin)/stride,editor.row+(y-top)/8-rows/2)) draw(false);
+		} else if (!med && y>=scopes.y && y<scopes.y+scopes.height && x>=origin) {
+			int c=(x-origin)/stride;
+			if (c<tracks && first+c<editor.song.channels) return Action(Mute0+first+c);
+		}
+		return None;
+	}
+	void draw(bool all)
+	{
+		const auto &e=editor;
+		auto *rp=window->RPort;
+		if (all || e.order!=oldOrder) e.update(*this,AvailMem(MEMF_CHIP));
+		SetDrMd(rp,JAM2);
+		if (!grid.width) { if (med && all) spectrum(true); return; }
+		int offset=first;
+		if (e.channel>=first+tracks) first=e.channel-tracks+1;
+		if (e.channel<first) first=e.channel;
+		if (offset!=first) all=true;
+		if (!med && all) {
+			GT_SetGadgetAttrs(scroll,window,nullptr,GTSC_Top,first,TAG_DONE);
+			message(e.editing?"EDIT  /  HELP TO STOP EDITING":"NOTE  /  HELP TO RECORD");
+		}
+		TextFont *saved=rp->Font;
+		if (med && tracks==4) SetFont(rp,&wide);
+		int delta=e.row-oldRow;
+		int highlight=paging()?e.row%rows:rows/2;
+		int base=e.row-highlight;
+		bool samePage=paging() && oldRow-oldHighlight==base;
+		if (all || oldOrder!=e.order || (!samePage && (paging() || delta>1 || delta< -1))) {
+			int rendered=0;
+			if (paging() && cache.BitMap && cachedRows && cachedPage==base && cachedOrder==e.order) {
+				rendered=cachedRows;
+				BltBitMapRastPort(cache.BitMap,0,0,rp,0,top,grid.width,rendered*8,0xc0);
+			}
+			for (int i=rendered;i<rows;++i) {
+				line(rp,top+8*i,base+i,e.order);
+				if (!all && paging()) audio.fill(e);
+			}
+			cachedRows=0;
+			dividers();
+		} else {
+			mark(oldColumn,oldHighlight);
+			if (!samePage) {
+				if (delta) {
+					ClipBlit(rp,0,top+(delta>0?8:0),rp,0,top+(delta<0?8:0),grid.width,8*(rows-1),0xc0);
+					int i=delta>0?rows-1:0;
+					line(rp,top+i*8,base+i,e.order);
+				}
+				if (!e.playing) line(rp,top+highlight*8,e.row,e.order);
+				dividers();
+			}
+		}
+		mark(e.channel,highlight);
+		oldHighlight=highlight;
+		SetFont(rp,saved);
+		drawScopes(all);
+		oldRow=e.row;
 		oldColumn=e.channel;
 		oldOrder=e.order;
-		oldRow=e.row;
-		e.updatePosition(*this);
 	}
 };
 
-static Editor editor;
 static GadToolsUI ui;
-static Paula audio;
-static ULONG deadline;
-
 static ULONG now()
 {
 	ULONG seconds,micros;
@@ -388,6 +792,7 @@ static bool load(const char *path)
 		std::memcpy(data,"Untitled",8);
 	}
 	Editor replacement;
+	replacement.layout=editor.layout;
 	if (ok && replacement.song.attach(data,length)) {
 		releaseSong();
 		editor=replacement;
@@ -403,9 +808,8 @@ static bool confirm(const char *message)
 	return EasyRequest(ui.window,&ask,nullptr)==1;
 }
 
-static const char *requestFile(bool save)
+static const char *requestFile(bool save,const char *path)
 {
-	const char *path=ui.path();
 	if (!path[0]) {
 		return "Enter a MOD path in the File field";
 	}
@@ -430,8 +834,8 @@ static const char *requestFile(bool save)
 static void stopPlayback()
 {
 	audio.stop();
+	ui.releaseCache();
 	editor.action(Stop);
-	ui.preparePage(false);
 }
 
 static void playRow()
@@ -440,52 +844,171 @@ static void playRow()
 	audio.row(editor);
 	if (!editor.playing) {
 		stopPlayback();
-		editor.updatePosition(ui);
+		editor.update(ui,AvailMem(MEMF_CHIP));
 		return;
 	}
 	deadline+=2500000ul*editor.speed/editor.bpm;
 	if (editor.bpm!=bpm || editor.speed!=speed)
-		editor.update(ui,MILKYTRACKER_VERSION_STRING,AvailMem(MEMF_CHIP));
+		editor.update(ui,AvailMem(MEMF_CHIP));
 }
 
-static bool dispatch(Action a)
+static int request(const char *text,const char *buttons="OK")
 {
-	auto &e=editor;
-	if (a==Quit || a==TrackerActions::Open || a==Save || a==Stop) {
-		stopPlayback();
-		if (a!=Stop && (a==Save || !e.dirty || confirm("Discard unsaved pattern edits?"))) {
-			if (a==Quit) return false;
-			ui.setLabel(StatusPanel,requestFile(a==Save));
-		}
-		ui.draw(e,true);
+	EasyStruct ask={sizeof(ask),0,(STRPTR)MILKYTRACKER_VERSION_STRING,(STRPTR)text,(STRPTR)buttons};
+	return EasyRequest(ui.window,&ask,nullptr);
+}
+
+static bool acceptFile()
+{
+	const bool save=editor.files.saving();
+	const char *name=ui.entry(AcceptFile);
+	if (!*name) { ui.setLabel(StatusText,"Enter a filename"); return true; }
+	char path[512];
+	std::snprintf(path,sizeof(path),"%s",ui.entry(Directory));
+	if (!AddPart(path,(STRPTR)name,sizeof(path))) return true;
+	if (!save && editor.dirty && !confirm("Discard unsaved edits?")) return true;
+	const char *result=requestFile(save,path);
+	if (std::strcmp(result,"Loaded") && std::strcmp(result,"Saved")) {
+		ui.setLabel(StatusText,result);
 		return true;
 	}
-	if (!e.action(a)) return true;
-	if (a>=Mute0 && a<=Mute7) {
-		audio.volume(e,a-Mute0);
-	} else if (a==Play || a==PlayBlock || a==ContinueSong) {
+	editor.page=PlayPage;
+	return ui.rebuild();
+}
+
+static bool dispatch(Action a,int input=0)
+{
+	auto &e=editor;
+	if (a==None) return true;
+	if (a==TrackerActions::Open || a==Save || a==FilePage) {
+		stopPlayback();
+		e.files.format=FormatMOD;
+		e.files.choose(a==FilePage ? TrackerActions::Open : a);
+		if (e.page==FilePage) {
+			e.files.update(ui);
+			if (a!=FilePage && *ui.entry(AcceptFile)) return acceptFile();
+			return true;
+		}
+		e.page=FilePage;
+		return ui.rebuild();
+	}
+	if (a==AcceptFile) return acceptFile();
+	if (a==SelectEntry || a==SelectVolume || a==Directory || a==Parent || a==Rescan)
+		return ui.browse(a,input);
+	if (a==Quit || a==Stop || a==ClearSong) {
+		stopPlayback();
+		if (a!=Stop && (!e.dirty || confirm("Discard unsaved edits?"))) {
+			if (a==Quit) return false;
+			load(nullptr);
+			return ui.rebuild();
+		}
+		ui.draw(true);
+		return true;
+	}
+	if (a==Settings || a==OpenSection || a==About) {
+		stopPlayback();
+		auto section=TrackerSection(input);
+		if (a==Settings || section==TrackerSection::Configuration) {
+			int result=request("Editor layout","Standard|Classic UX|OctaMED|Cancel");
+			if (result) {
+				e.layout=Editor::Layout(result-1);
+				e.page=PlayPage;
+				return ui.rebuild();
+			}
+		} else if (section==TrackerSection::Instrument || section==TrackerSection::Sample) {
+			e.page=InstrumentPage;
+			return ui.rebuild();
+		} else request("MilkyTracker 68000   MOD editor\nReturn  Play    Space  Stop    Help  Edit\nF1/F2  Octave   Del  Clear    Esc  Quit");
+		ui.draw(true);
+		return true;
+	}
+	if (a==LoopStart || a==LoopLength) {
+		const bool ok=e.changeLoop(ui.entry(LoopStart),ui.entry(LoopLength));
+		ui.setLabel(StatusText,ok?"":"Check loop bounds/alignment");
+		e.update(ui,AvailMem(MEMF_CHIP));
+		return true;
+	}
+	if (a==InstrumentName) {
+		e.renameInstrument(ui.entry(InstrumentName));
+		e.update(ui,AvailMem(MEMF_CHIP));
+		return true;
+	}
+	if (a==SetTitle) {
+		std::strncpy((char *)e.song.bytes,ui.entry(LISTBOX_SONGTITLE),20);
+		e.dirty=true;
+		return true;
+	}
+	if (a==PlayPage || a==PatternPage || a==InstrumentPage) {
+		stopPlayback();
+		e.page=a==PatternPage?PlayPage:a;
+		return ui.rebuild();
+	}
+	if (!e.action(a,input)) {
+		ui.message(e.playing?"Stop playback to edit":"Outside MOD limits");
+		return true;
+	}
+	if (a>=Mute0 && a<=Mute7) audio.volume(e,a-Mute0);
+	else if (a==Play || a==PlayBlock || a==ContinueSong || a==ContinueBlock) {
 		audio.stop();
+		ui.allocateCache();
 		if (!audio.start(e.song.channels-4)) {
 			stopPlayback();
-			ui.setLabel(StatusPanel,"Paula channels or chip memory unavailable");
-		} else ui.preparePage(true);
-		ui.draw(e,true);
+			request("Paula channels or chip memory unavailable");
+		}
+		ui.draw(true);
 		if (e.playing) {
-			deadline=now();
+			ui.time(0);
+			started=lastDecay=deadline=now();
 			playRow();
 		}
-	} else {
-		if (!e.playing) ui.draw(e,false);
-		else e.updatePosition(ui);
-		if (a<CursorUp || a>CursorRight)
-			e.update(ui,MILKYTRACKER_VERSION_STRING,AvailMem(MEMF_CHIP));
+		return true;
 	}
+	if (!e.playing && e.layout!=Editor::Octamed && (a==DuplicateOrder || a==InsertOrder || a==InsertAdvance || a==DeleteOrder ||
+		a==Longer || a==Shorter || a==IncBlock || a==DecBlock)) return ui.rebuild();
+	if (a<CursorUp || a>CursorRight) e.update(ui,AvailMem(MEMF_CHIP));
+	if (!e.playing || (a>=Mute0 && a<=Mute7)) ui.draw(a==ToggleEntry);
 	return true;
+}
+
+static bool gadget(int id,int input,unsigned qualifier)
+{
+	if (!editor.palPage()) {
+		if (id==SetFirstTrack) {
+			if (input>=0 && input+TrackerGrid::Tracks<=editor.song.channels) {
+				editor.channel=input ? editor.song.channels-1 : 0;
+				ui.draw(false);
+			}
+			return true;
+		}
+		if (id==BUTTON_ORDERLIST_EXTENT || id==BUTTON_SPEEDCONTAINERFLIP) {
+			if (editor.playing) { ui.message("Stop playback to change panel layout"); return true; }
+			auto &p=editor.panels;
+			if (id==BUTTON_ORDERLIST_EXTENT) p.extendedOrders=!p.extendedOrders;
+			else p.flippedSpeed=!p.flippedSpeed;
+			return ui.rebuild();
+		}
+	}
+	if (!editor.supports(id)) {
+		ui.message("Not in the 68000 MOD build");
+		return true;
+	}
+	if (editor.palPage() && id>=History && id<=FromRow) {
+		editor.command(id,input);
+		ui.select(id,editor.options.effects[id-History]);
+		if (id==History) {
+			audio.meters=ClassicMeters();
+			ui.draw(false);
+		}
+		return true;
+	}
+	Action a=editor.command(id,input,qualifier&(IEQUALIFIER_LSHIFT|IEQUALIFIER_RSHIFT));
+	return dispatch(a,input);
 }
 
 static bool key(unsigned code)
 {
 	if (code&128) return true;
+	if (editor.page!=PlayPage) return code==0x45 ? dispatch(PlayPage) : true;
 	switch (code) {
 	case 0x45: return dispatch(Quit);
 	case 0x40: return dispatch(Stop);
@@ -501,7 +1024,7 @@ static bool key(unsigned code)
 	default:
 		if (editor.editing && !editor.playing && MEDKeys::noteOffset(code)>=0) {
 			editor.input(MEDKeys::noteOffset(code));
-			ui.draw(editor,false);
+			ui.draw(true);
 		}
 		return true;
 	}
@@ -509,33 +1032,39 @@ static bool key(unsigned code)
 
 static void run()
 {
-	ui.setLabel(StatusPanel,"Enter Play  Space Stop  F1/F2 Octave");
-	ui.draw(editor,true);
 	for (;;) {
 		while (auto *msg=GT_GetIMsg(ui.window->UserPort)) {
 			const auto type=msg->Class;
-			const UWORD code=msg->Code;
+			const UWORD code=msg->Code,qualifier=msg->Qualifier;
 			const int x=msg->MouseX,y=msg->MouseY;
 			const int id=type==IDCMP_GADGETUP ? ((Gadget *)msg->IAddress)->GadgetID : 0;
 			GT_ReplyIMsg(msg);
 			if (type==IDCMP_RAWKEY && !key(code)) return;
-			if (type==IDCMP_GADGETUP && id!=DiskName && !dispatch(Editor::command(id))) return;
-			if (type==IDCMP_MOUSEBUTTONS && code==SELECTDOWN && editor.point(x,y)) ui.draw(editor,false);
+			if (type==IDCMP_GADGETUP && !gadget(id,code,qualifier)) return;
+			if (type==IDCMP_MOUSEBUTTONS && code==SELECTDOWN) dispatch(ui.hit(x,y));
 			if (type==IDCMP_REFRESHWINDOW) {
 				GT_BeginRefresh(ui.window);
-				ui.draw(editor,true);
+				ui.draw(true);
 				GT_EndRefresh(ui.window,TRUE);
 			}
 		}
 		if (editor.playing) {
-			if (LONG(now()-deadline)>=0) {
+			ULONG clock=now();
+			if (LONG(clock-deadline)>=0) {
+				if (editor.layout==Editor::Octamed) {
+					unsigned frames=(clock-lastDecay)/20000;
+					audio.meters.decay(frames);
+					lastDecay+=frames*20000;
+					ui.time((clock-started)/1000000);
+				}
 				editor.advance();
 				playRow();
-				ui.draw(editor,false);
+				if (editor.playing && editor.song.channels>4) audio.fill(editor);
+				ui.draw(false);
 			}
 			if (!editor.playing) continue;
 			if (editor.song.channels>4 && audio.fill(editor)) continue;
-			if (!ui.prepareRow(editor)) WaitTOF();
+			if (!ui.prepareRow()) WaitTOF();
 		} else WaitPort(ui.window->UserPort);
 	}
 }
@@ -548,7 +1077,13 @@ int main(int argc,char **argv)
 	GadToolsBase=OpenLibrary("gadtools.library",39);
 	int result=20;
 	if (IntuitionBase && GfxBase && GadToolsBase) {
-		if (!load(argc>1 ? argv[1] : nullptr)) puts("Cannot load 4-8 channel MOD into chip memory");
+		const char *path=nullptr;
+		for (int i=1;i<argc;++i) {
+			if (!stricmp(argv[i],"CLASSIC")) editor.layout=Editor::Classic;
+			else if (!stricmp(argv[i],"OCTAMED")) editor.layout=Editor::Octamed;
+			else path=argv[i];
+		}
+		if (!load(path)) puts("Cannot load 4-8 channel MOD into chip memory");
 		else if (!ui.open()) puts("Cannot open GadTools screen");
 		else {
 			run();

@@ -122,11 +122,12 @@ namespace TrackerActions
 		BlockRowsValue, BlockFactorValue, ApplyBlockEdit, SetRangeOptions,
 		ScoreBack, ScoreForward, ScoreEdit, ScorePosition, ScoreStatus, PaletteStatus, SampleTools, PCMStatus, PCMResize, PCMWavePage, SynthTableStatus,
 		SynthWavePage, SynthBankPage, SynthWaveNumber, SynthWaveGraph, SynthBankInfo,
-		SynthSelectWave, SynthSetLength, SynthSetStretch, SynthSetVolume, ToggleRotation, ActionCount
+		SynthSelectWave, SynthSetLength, SynthSetStretch, SynthSetVolume, ToggleRotation, TimerTitle, TimerValue, MemoryValue, StatusText, ModeText, Spectrum, ActionCount
 	};
 
 	// Standard editor controls, including the small editor pages.
 	Action editorAction(int control);
+	Action standardCommand(int control,bool shift,int &input);
 	inline int channelCount(int count,Action action,int limit)
 	{
 		if (action==MoreChannels) return count+2>limit ? limit : count+2;

@@ -432,12 +432,18 @@ static Object *classicRoot()
 	// The timer has a double bevel around the 40 by 8 counter.
 	static ClassicPanel<5> header;
 	ui.clock=field("00:00",0,false,false,font);
-	Object *head=header.make(0,0,640,13,{
-		{banner("TIMER"),0,0,50,13},
-		{framed(framed(ui.clock,Raised),Raised),50,0,48,12},
-		{banner(""),50,12,48,1},
-		{ui.headingText=banner(MILKYTRACKER_VERSION_STRING,0,false,true),98,0,444,13},
-		{key(Settings,"CONFIG"),542,0,98,13}
+	using NativeLayout=MEDPALScreen;
+	auto slot=[](const TrackerUI::Item &r,Object *o) {
+		return ClassicSlot{o,WORD(r.x),WORD(r.y),WORD(r.width),WORD(r.height)};
+	};
+	auto heading=[&](int i) { return NativeLayout::header(i,MILKYTRACKER_VERSION_STRING); };
+	const auto h=NativeLayout::region(NativeLayout::Head);
+	Object *head=header.make(h.x,h.y,h.width,h.height,{
+		slot(heading(0),banner(heading(0).text)),
+		slot(heading(1),framed(framed(ui.clock,Raised),Raised)),
+		slot(heading(2),banner("")),
+		slot(heading(3),ui.headingText=banner(heading(3).text,0,false,true)),
+		slot(heading(4),key(Settings,heading(4).text))
 	});
 	ui.pages=toolPages();
 	if (ui.pages) SetAttrs(ui.pages,MUIA_Group_ActivePage,ui.pageIndex(),TAG_DONE);
@@ -461,14 +467,17 @@ static Object *classicRoot()
 	pattern=bindControl((Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_FillArea,FALSE,MUIA_InputMode,MUIV_InputMode_RelVerify,
 		MUIA_ShowSelState,FALSE,MUIA_Background,MUII_SHADOW,MUIA_FixHeight,ClassicGrid::Height,TAG_DONE),GridSelect);
 	ui.body=group(Pages,{pattern,browser.body(),sampleList.body(),notationPanel.body(),livePanel.body(),samplePanel.body()},ClassicGrid::Width,ClassicGrid::Height);
-	Object *bottom=info.make(0,197,640,11,{
-		{ui.memory=field("",0,true,true),0,197,176,11},{ui.warning=banner("",0,true),176,197,228,11},
-		{ui.title=banner("",0,true),404,197,202,11},{field("NRM"),606,197,34,11}
+	const auto f=NativeLayout::region(NativeLayout::Info);
+	Object *bottom=info.make(f.x,f.y,f.width,f.height,{
+		slot(NativeLayout::footer(0),ui.memory=field("",0,true,true)),
+		slot(NativeLayout::footer(1),ui.warning=banner("",0,true)),
+		slot(NativeLayout::footer(2),ui.title=banner("",0,true)),
+		slot(NativeLayout::footer(3),field(NativeLayout::footer(3).text))
 	});
 	ui.scope=(Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_FillArea,FALSE,MUIA_Background,MUII_BACKGROUND,TAG_DONE);
 	return root.make(0,0,640,256,{
-		{head,0,0,640,13},{top,0,13,640,64},
-		{ui.body,0,ClassicGrid::Top,ClassicGrid::Width,ClassicGrid::Height},{bottom,0,197,640,11},{ui.scope,0,208,640,48}
+		slot(h,head),slot(bar,top),slot(NativeLayout::region(NativeLayout::Body),ui.body),
+		slot(f,bottom),slot(NativeLayout::region(NativeLayout::Meters),ui.scope)
 	});
 }
 
@@ -498,18 +507,10 @@ static void prepareThinFont()
 	}
 }
 
-static UWORD strike[8][96];
-static ULONG locations[96];
+#include "NativeWide.inc"
 static void prepareFont()
 {
-	wide=*font;
-	wide.tf_XSize=16;
-	wide.tf_LoChar=32;
-	wide.tf_HiChar=126;
-	wide.tf_CharData=strike;
-	wide.tf_CharLoc=locations;
-	wide.tf_CharSpace=wide.tf_CharKern=NULL;
-	wide.tf_Modulo=sizeof(strike[0]);
+	prepareWideFont(wide,font,titleStrike,titleLoc);
 	prepareLabels();
 	sideArrowFont=arrowFont;
 	sideArrowFont.tf_XSize=8;
@@ -523,30 +524,6 @@ static void prepareFont()
 	heading.tf_YSize=12;
 	heading.tf_Baseline=10;
 	prepareThinFont();
-	for (int c=0;c<96;++c) {
-		const ULONG loc=((ULONG *)font->tf_CharLoc)[c+32-font->tf_LoChar];
-		locations[c]=(ULONG(c*16)<<16)|16;
-		titleLoc[c]=(ULONG(c*8)<<16)|8;
-		for (int row=0; row<8; ++row) {
-			UWORD mask=0;
-			UBYTE bits=0;
-			for (int k=0;k<8;++k) {
-				unsigned bit=(loc>>16)+k;
-				mask<<=2;
-				if (((UBYTE *)font->tf_CharData)[row*font->tf_Modulo+bit/8] & (128>>(bit&7))) {
-					mask|=3;
-					bits|=128>>k;
-				}
-			}
-			strike[row][c]=mask;
-			for (int y=row*3/2;y<(row+1)*3/2;++y) titleStrike[y][c]=bits;
-		}
-		unsigned short rows[8];
-		for (int r=0;r<8;++r) rows[r]=strike[r][c];
-		ClassicGlyphs::centerWide(c+32,rows);
-		const auto mark=ClassicGrid::noteMark(c+32,16);
-		for (int r=0;r<8;++r) strike[r][c]=mark.w ? mark.bits(16,r) : rows[r];
-	}
 }
 
 static void prepareBarPens()
@@ -958,6 +935,7 @@ static void paintGrid(RastPort &screen,const View &v,bool all)
 	}
 }
 
+#include "NativeSpectrum.inc"
 static void paintScope(RastPort &rp,const View &v,bool all)
 {
 	int x=WORD(value(ui.scope,MUIA_LeftEdge)),y=WORD(value(ui.scope,MUIA_TopEdge));
@@ -968,21 +946,7 @@ static void paintScope(RastPort &rp,const View &v,bool all)
 		SetAPen(&rp,MUIInterface::pen(Paper));
 		RectFill(&rp,x,y,x+width-1,y+height-1);
 		SetAPen(&rp,MUIInterface::pen(Ink));
-		// v4 uses unequal scales, with a 16-pixel gap between them.
-		const int bottom=y+40;
-		for (int edge : {14,264,278,624}) RectFill(&rp,x+edge,y+8,x+edge+1,bottom);
-		for (int t=y+8;t<bottom;t+=4) {
-			RectFill(&rp,x+8,t,x+13,t);
-			RectFill(&rp,x+264,t,x+279,t);
-			RectFill(&rp,x+626,t,x+631,t);
-		}
-		RectFill(&rp,x+14,bottom,x+265,bottom);
-		RectFill(&rp,x+278,bottom,x+625,bottom);
-		for (int i=16;i<620;i+=8) {
-			if (i==264 || i==272) continue;
-			RectFill(&rp,x+i,bottom+1,x+i,bottom+(i>=280 && (i-280)%96==0 ? 5 : 3));
-			RectFill(&rp,x+i+7,bottom+1,x+i+7,bottom+3);
-		}
+		drawSpectrumScale(rp,x,y);
 	}
 	if (!meter || !ui.effects[0]) return;
 	auto bank=[&](int left,int count,const UBYTE *levels,const UBYTE *previous) {

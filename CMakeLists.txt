@@ -151,14 +151,14 @@ if(AMIGAOS3 AND AMIGA_FRONTEND STREQUAL "GADTOOLS")
         message(FATAL_ERROR "Use -DM68K_CPU=68000 -DM68K_FPU=soft for the A500 profile")
     endif()
     add_executable(tracker src/tracker/amiga/GadToolsInterface.cpp
-        src/tracker/CompactTracker.cpp src/tracker/TrackerLayout.cpp)
+        src/tracker/CompactTracker.cpp src/tracker/TrackerLayout.cpp src/tracker/MEDPlayLayout.cpp src/tracker/MEDPageLayout.cpp)
     target_include_directories(tracker PRIVATE src/tracker src/milkyplay
         ${PROJECT_BINARY_DIR}/src/tracker)
     target_compile_definitions(tracker PRIVATE MILKY_GADTOOLS)
-    target_compile_options(tracker PRIVATE -Os -fno-exceptions -fno-rtti)
+    target_compile_options(tracker PRIVATE -Os -flto -fno-exceptions -fno-rtti)
     set_target_properties(tracker PROPERTIES OUTPUT_NAME milkytracker
         RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/src/tracker"
-        LINK_FLAGS "-s")
+        LINK_FLAGS "-s -flto -Os")
     install(TARGETS tracker RUNTIME DESTINATION .)
     install(FILES resources/packaging/amigaos/milkytracker.info DESTINATION .)
     set(CPACK_GENERATOR ZIP)
@@ -453,7 +453,7 @@ if(MILKYPLAY_TESTS)
     add_executable(tracker_layout_tests tests/TrackerLayout.cpp src/tracker/TrackerLayout.cpp src/tracker/MEDPlayLayout.cpp src/tracker/MEDPageLayout.cpp)
     target_include_directories(tracker_layout_tests PRIVATE src/tracker)
     add_test(NAME tracker_layout COMMAND tracker_layout_tests)
-    add_executable(compact_tracker_tests tests/CompactTracker.cpp src/tracker/CompactTracker.cpp src/tracker/TrackerLayout.cpp)
+    add_executable(compact_tracker_tests tests/CompactTracker.cpp src/tracker/CompactTracker.cpp src/tracker/TrackerLayout.cpp src/tracker/MEDPlayLayout.cpp src/tracker/MEDPageLayout.cpp)
     target_include_directories(compact_tracker_tests PRIVATE src/tracker src/milkyplay)
     add_test(NAME compact_tracker COMMAND compact_tracker_tests)
     add_executable(ppui_play_tests tests/PPUIPlay.cpp src/tracker/MEDPlayLayout.cpp src/tracker/MEDPageLayout.cpp

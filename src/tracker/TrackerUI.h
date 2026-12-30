@@ -87,6 +87,16 @@ public:
 	virtual void endList(int id)=0;
 };
 
+// Full-size native pattern view. The column boundaries also position
+// the channel scopes and determine which track a click selects.
+struct TrackerGrid {
+	enum { Tracks=7, Rows=35, Left=3, Stride=11, Header=18, Scroll=16 };
+	static int edge(int track) { return (Left+Stride*track)*8; }
+	static TrackerUI::Item scroller(const TrackerUI::Item &grid,int id) {
+		return {TrackerUI::List,id,grid.x,grid.y+grid.height-Scroll,grid.width,Scroll,"",0};
+	}
+};
+
 inline int trackerScopeHeight(int height)
 {
 	// Keep the pattern aligned to eight-pixel text rows on PAL high-res.

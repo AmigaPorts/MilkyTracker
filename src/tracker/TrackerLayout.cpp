@@ -129,6 +129,42 @@ TrackerSection trackerSectionFor(int control)
 	}
 }
 
+// Toolbar actions are independent of toolkit event types. List selections
+// and other controls with toolkit-specific values are handled after this.
+TrackerActions::Action TrackerActions::standardCommand(int id,bool shift,int &input)
+{
+	const Action editor=editorAction(id);
+	if (editor!=None) return editor;
+	auto section=trackerSectionFor(id);
+	if (section!=TrackerSection::None) {
+		input=int(section);
+		return OpenSection;
+	}
+	switch (id) {
+	case BUTTON_APP_EXIT: return Quit;
+	case BUTTON_ABOUT_ESTIMATESONGLENGTH: return EstimateTime;
+	case BUTTON_ABOUT_FOLLOWSONG: return ToggleFollow;
+	case BUTTON_ABOUT_WRAPCURSOR: return ToggleWrap;
+	case MAINMENU_QUICKOPTIONS: return Quick;
+	case MAINMENU_PLAY_SONG: case MAINMENU_PLAY_PATTERN: return playButtonAction(id,shift);
+	case MAINMENU_PLAY_POSITION: return ContinueSong;
+	case MAINMENU_STOP: return Stop;
+	case MAINMENU_LOAD: case MAINMENU_DISKMENU: return Open;
+	case MAINMENU_SAVE: case MAINMENU_SAVEAS: return Save;
+	case MAINMENU_ABOUT: return About;
+	case MAINMENU_EDIT: return ToggleEntry;
+	case MAINMENU_ZAP: return ClearSong;
+	case BUTTON_INSTRUMENTEDITOR_CLEAR: return ClearInstrument;
+	case BUTTON_SAMPLE_LOAD: return LoadSample;
+	case BUTTON_SAMPLE_SAVE: return SaveSample;
+	case BUTTON_SAMPLE_EDIT_CLEAR: return ClearSample;
+	case BUTTON_INSTRUMENTEDITOR_LOAD: return LoadInstrument;
+	case BUTTON_INSTRUMENTEDITOR_SAVE: return SaveInstrument;
+
+	default: return None;
+	}
+}
+
 // Main editor layout. The compact and classic MilkyTracker settings apply
 // equally to every backend. Glyphs are translated by the receiving toolkit.
 namespace {

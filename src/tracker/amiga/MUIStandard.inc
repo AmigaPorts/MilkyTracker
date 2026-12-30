@@ -1,31 +1,17 @@
 // MUI lays out real objects at the coordinates emitted by the tracker. No
 // PPUI screen, display buffer or PPUI control tree exists in this backend.
 namespace {
-#include "NativeTiny.inc"
+#include "NativeFonts.inc"
 static TextFont tiny;
-static ULONG tinyLoc[96];
-static void prepareTiny()
-{
-	tiny=*font;
-	tiny.tf_XSize=5;
-	tiny.tf_YSize=6;
-	tiny.tf_Baseline=5;
-	tiny.tf_LoChar=32;
-	tiny.tf_HiChar=126;
-	tiny.tf_CharData=tinyStrike;
-	tiny.tf_Modulo=sizeof(tinyStrike[0]);
-	tiny.tf_CharLoc=tinyLoc;
-	tiny.tf_CharSpace=tiny.tf_CharKern=NULL;
-	for (int i=0;i<96;++i) tinyLoc[i]=(ULONG(i*8)<<16)|5;
-}
+static void prepareTiny() { prepareTinyFont(tiny,font); }
 
 enum { TrackScroll=0x12000, ScopeButton,
        ScopeTop=118, ScopeHeight=48, GridTop=ScopeTop+ScopeHeight,
-       GridStart=GridTop+18, ScrollHeight=16 };
+       GridStart=GridTop+TrackerGrid::Header, ScrollHeight=TrackerGrid::Scroll };
 static_assert(GridStart+GridRows*8+ScrollHeight==480,"Pattern must fit the screen");
 static int cellWidth() { return smallLayout?5:8; }
 static int trackEdge(int column) { return (GridLeft+GridStride*column)*cellWidth(); }
-static int gridStart() { return smallLayout?17:ScopeTop+trackerScopeHeight(standardHeight)+18; }
+static int gridStart() { return smallLayout?17:ScopeTop+trackerScopeHeight(standardHeight)+TrackerGrid::Header; }
 enum { PianoKey=0x13000, ExtendedKey=PianoKey+24, JamKey=ExtendedKey+24,
        PianoRelease=JamKey+24, InputScroll, ExtendedScroll, JamScroll };
 
@@ -410,7 +396,7 @@ public:
 				MUIA_Prop_Entries,gridTracks(),MUIA_Prop_Visible,gridTracks(),TAG_DONE);
 			if (!scroll) { failed=true; return; }
 			panels[count]=0;
-			slots[count++]={{List,TrackScroll,item.x,item.y+item.height-ScrollHeight,item.width,ScrollHeight,"",0},scroll};
+			slots[count++]={TrackerGrid::scroller(item,TrackScroll),scroll};
 			obj=(Object *)NewObject(areaClass->mcc_Class,NULL,MUIA_UserData,PATTERN_EDITOR,MUIA_InputMode,MUIV_InputMode_RelVerify,
 				MUIA_ShowSelState,FALSE,MUIA_Background,MUII_SHADOW,TAG_DONE);
 			break;
@@ -534,13 +520,8 @@ static void showList(int id,const char *entries,int count,int stride,int active)
 
 static Action standardAction(ULONG id)
 {
-	const Action editor=editorAction(id);
-	if (editor!=None) return editor;
-	auto section=trackerSectionFor(id);
-	if (section!=TrackerSection::None) {
-		input=int(section);
-		return OpenSection;
-	}
+	const Action shared=standardCommand(id,shiftClick,input);
+	if (shared!=None) return shared;
 	if (id>=ScopeButton && id<ScopeButton+gridTracks()) {
 		input=id-ScopeButton;
 		return recordingAction(normal.scopeAction(),shiftClick,input);
@@ -559,14 +540,10 @@ static Action standardAction(ULONG id)
 	switch (id) {
 	case InputScroll: case ExtendedScroll: case JamScroll: normal.scrollPiano(id); return None;
 	case BUTTON_JAMMENU_TOGGLEPIANOSIZE: normal.resizeJam(); return None;
-	case BUTTON_APP_EXIT: return Quit;
 	case BUTTON_ABOUT_SHOWTITLE: case BUTTON_ABOUT_SHOWTIME: case BUTTON_ABOUT_SHOWPEAK:
 	case BUTTON_SPEEDCONTAINERFLIP: case BUTTON_ORDERLIST_EXTENT:
 		normal.togglePanel(id);
 		return None;
-	case BUTTON_ABOUT_ESTIMATESONGLENGTH: return EstimateTime;
-	case BUTTON_ABOUT_FOLLOWSONG: return ToggleFollow;
-	case BUTTON_ABOUT_WRAPCURSOR: return ToggleWrap;
 	case BUTTON_INSTRUMENTS_FLIP: normal.flipList(); return None;
 	case BUTTON_SCOPECONTROL_MUTE: normal.setScopeMode(MuteVisible); return None;
 	case BUTTON_SCOPECONTROL_SOLO: normal.setScopeMode(SoloVisible); return None;
@@ -577,23 +554,7 @@ static Action standardAction(ULONG id)
 	case INPUT_BUTTON_INSLINE: return InsertLine;
 	case INPUT_BUTTON_BACKLINE: return DeleteLine;
 	case INPUT_BUTTON_KEYOFF: return NoteOff;
-	case MAINMENU_QUICKOPTIONS: return Quick;
-	case MAINMENU_PLAY_SONG: case MAINMENU_PLAY_PATTERN: return playButtonAction(id,shiftClick);
-	case MAINMENU_PLAY_POSITION: return ContinueSong;
-	case MAINMENU_STOP: return Stop;
-	case MAINMENU_LOAD: case MAINMENU_DISKMENU: return Open;
-	case MAINMENU_SAVE: case MAINMENU_SAVEAS: return Save;
-	case MAINMENU_ABOUT: return About;
-	case MAINMENU_EDIT: return ToggleEntry;
 	case TrackScroll: input=value(normal.find(id),MUIA_Prop_First); return SetFirstTrack;
-	case MAINMENU_ZAP: return ClearSong;
-	case BUTTON_INSTRUMENTEDITOR_CLEAR: return ClearInstrument;
-	case BUTTON_SAMPLE_LOAD: return LoadSample;
-	case BUTTON_SAMPLE_SAVE: return SaveSample;
-	case BUTTON_SAMPLE_EDIT_CLEAR: return ClearSample;
-	case BUTTON_INSTRUMENTEDITOR_LOAD: return LoadInstrument;
-	case BUTTON_INSTRUMENTEDITOR_SAVE: return SaveInstrument;
-
 	case LISTBOX_SONGTITLE: return SetTitle;
 	case LISTBOX_INSTRUMENTS: input=1+value(normal.find(id),MUIA_List_Active); return SetInstrument;
 	case LISTBOX_ORDERLIST: input=value(normal.find(id),MUIA_List_Active); return SetOrder;
@@ -602,7 +563,7 @@ static Action standardAction(ULONG id)
 		struct Window *w=nativeWindow();
 		Object *grid=normal.find(PATTERN_EDITOR);
 		int x=w->MouseX-WORD(value(grid,MUIA_LeftEdge));
-		int y=w->MouseY-WORD(value(grid,MUIA_TopEdge))-(smallLayout?17:18);
+		int y=w->MouseY-WORD(value(grid,MUIA_TopEdge))-(smallLayout?17:TrackerGrid::Header);
 		if (x<GridLeft*cellWidth() || y<0 || y>=gridRows()*8) return None;
 		input=(x-GridLeft*cellWidth())/(GridStride*cellWidth());
 		if (input>=gridTracks()) return None;
@@ -762,7 +723,7 @@ static void paintPattern(RastPort &rp,const View &v,const View &last,bool all)
 {
 	Object *grid=normal.find(PATTERN_EDITOR);
 	const int left=WORD(value(grid,MUIA_LeftEdge)), top=WORD(value(grid,MUIA_TopEdge));
-	const int base=top+(smallLayout?17:18);
+	const int base=top+(smallLayout?17:TrackerGrid::Header);
 	const int width=smallLayout?320:640;
 	const int chars=width/cellWidth();
 	const int baseline=smallLayout?6:font->tf_Baseline;

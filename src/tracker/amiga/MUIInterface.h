@@ -25,7 +25,7 @@ namespace MUIInterface
 	using namespace TrackerActions;
 	using TrackerActions::Open; // also an AmigaDOS function
 	// Standard grid columns use 11 cells per channel after the row number.
-	enum { GridTracks=7, GridRows=35, GridLeft=3, GridStride=11 };
+	enum { GridTracks=TrackerGrid::Tracks, GridRows=TrackerGrid::Rows, GridLeft=TrackerGrid::Left, GridStride=TrackerGrid::Stride };
 	using TrackerActions::InstrumentView;
 	using EditView=MEDEditView;
 	using TrackerActions::ClassicOptions;

@@ -8,29 +8,34 @@ using namespace TrackerActions;
 #define CHECK(test) do { if (!(test)) { std::fprintf(stderr,"line %d: %s\n",__LINE__,#test); return 1; } } while (0)
 
 struct Layout : TrackerUI {
-	bool valid=true;
-	int buttons=0,labels=0;
-	void create(const Item &i) override
-	{
-		if (i.x<0 || i.y<0 || i.width<=0 || i.height<=0 ||
-		    i.x+i.width>CompactTracker::Width || i.y+i.height>CompactTracker::Height) valid=false;
-		if (i.kind==Button) {
-			++buttons;
-			if (CompactTracker::command(i.id)==None) valid=false;
-		}
-		if (i.kind==Label) ++labels;
-	}
-	void endPanel() override {}
+	std::vector<Item> items;
+	void create(const Item &i) override { items.push_back(i); }
+	void endPanel() override { items.push_back({Panel,-1,0,0,0,0,"",0}); }
 };
 
 int main()
 {
-	Layout ui;
-	CompactTracker::layout(ui);
-	CHECK(ui.valid && ui.buttons==25 && ui.labels==9);
-	CHECK(CompactTracker::command(MAINMENU_PLAY_SONG)==Play);
-	CHECK(CompactTracker::command(MAINMENU_PLAY_PATTERN)==PlayBlock);
-	CHECK(CompactTracker::command(BUTTON_JAMMENU_NEXTINSTRUMENT)==NextInstrument);
+	CompactTracker tracker;
+	for (auto mode:{CompactTracker::Standard,CompactTracker::Classic,CompactTracker::Octamed}) {
+		Layout expected,actual;
+		tracker.layout=mode;
+		tracker.build(actual,"Test");
+		if (mode==CompactTracker::Octamed) MEDPALScreen::build(expected,"Test",PlayPage);
+		else buildTrackerLayout(expected,640,256,mode==CompactTracker::Classic,24);
+		CHECK(actual.items.size()==expected.items.size() && actual.items.size()>60);
+		for (unsigned j=0;j<actual.items.size();++j) {
+			auto &a=actual.items[j],&b=expected.items[j];
+			CHECK(a.id==b.id && a.kind==b.kind && a.x==b.x && a.y==b.y);
+			CHECK(a.width==b.width && a.height==b.height && a.style==b.style);
+			CHECK(a.text==b.text || (a.text && b.text && !std::strcmp(a.text,b.text)));
+		}
+	}
+	tracker.layout=CompactTracker::Standard;
+	int input=0;
+	CHECK(tracker.command(MAINMENU_PLAY_SONG,input)==Play);
+	CHECK(tracker.command(MAINMENU_PLAY_PATTERN,input)==PlayBlock);
+	CHECK(tracker.command(BUTTON_JAMMENU_NEXTINSTRUMENT,input)==NextInstrument);
+	CHECK(tracker.command(LISTBOX_INSTRUMENTS,input)==SetInstrument && input==1);
 	for (int n=0;n<36;n++) CHECK(CompactMOD::pitch(CompactMOD::period(n))==n);
 	for (int channels=4;channels<=8;channels++) {
 		CompactTracker e;
@@ -52,10 +57,34 @@ int main()
 		data[953]=1;
 		CHECK(e.song.attach(data.data(),data.size()));
 		CHECK(e.song.channels==channels && e.song.sample(1).data==data.data()+data.size()-8);
+		CHECK(e.supports(MAINMENU_CONFIG) && e.supports(LISTBOX_ORDERLIST));
+		CHECK(!e.supports(BUTTON_MIDI_PAGE));
+		e.page=FilePage;
+		CHECK(e.palPage() && e.supports(SelectEntry) && !e.supports(FormatXM));
+		e.page=InstrumentPage;
+		CHECK(e.supports(SampleLevel) && !e.supports(MEDHybrid));
+		CHECK(!e.changeLoop("1","4") && !e.changeLoop("4","6"));
+		CHECK(e.changeLoop("2","6") && data[47]==1 && data[49]==3);
+		CHECK(e.changeLoop("4","4"));
+		CHECK(e.action(LevelDown) && data[45]==63 && e.song.sample(1).volume==63);
+		CHECK(e.action(SampleLevel,64) && !e.action(SampleLevel,65));
+		e.renameInstrument("12345678901234567890123");
+		char name[23];
+		auto view=e.instrumentView(name);
+		CHECK(std::strlen(view.name)==22 && view.details.length==8 && view.details.level==64);
+		CHECK(view.details.start==4 && view.details.repeat==4 && data[42]==0);
+		e.page=PlayPage;
 		CHECK(e.action(NextOrder) && e.order==1);
 		CHECK(e.action(CursorUp) && e.row==63);
-		CHECK(!e.point(e.Left+channels*e.Column,e.PatternTop));
-		CHECK(e.point(e.Left+(channels-1)*e.Column,e.PatternTop+127));
+		CHECK(!e.point(channels,63) && !e.point(1,64));
+		CHECK(!e.action(DeleteOrder) && !e.action(DecBlock));
+		CHECK(e.song.orders()==2 && e.song.block(1)==1);
+		CHECK(e.action(DuplicateOrder) && e.song.orders()==3);
+		CHECK(e.action(DeleteOrder) && e.song.orders()==2);
+		e.dirty=false;
+		e.layout=CompactTracker::Octamed;
+		CHECK(e.command(OrderAbove,input)==SetOrder && input==0);
+		CHECK(e.point(channels-1,63));
 		CHECK(e.channel==channels-1 && e.row==63);
 		auto cell=e.song.cell(1,63,channels-1);
 		CHECK(cell.data==data.data()+data.size()-12);
@@ -70,7 +99,7 @@ int main()
 		CHECK(cell.effect()==12 && cell.param()==32 && e.row==0);
 		char line[81];
 		e.format(63,line);
-		CHECK(!std::memcmp(line+4+9*e.channel,"C-11FC20",8));
+		CHECK(!std::memcmp(line+4+9*e.channel,"C-1 VC20",8));
 		e.action(PlayBlock);
 		e.row=63;
 		e.advance();
