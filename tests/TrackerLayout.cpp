@@ -826,6 +826,15 @@ static bool checkMEDNavigation()
 
 int main()
 {
+	for (bool classic : {false,true}) {
+		LayoutRecorder pal;
+		buildTrackerLayout(pal,640,256,classic,trackerScopeHeight(256));
+		const auto *scope=pal.find(SCOPES_CONTROL,TrackerUI::Scopes);
+		const auto *grid=pal.find(PATTERN_EDITOR,TrackerUI::Pattern);
+		if (!pal.valid || !scope || !grid || scope->height!=24 ||
+		    scope->y+scope->height!=grid->y || grid->y+grid->height!=256 ||
+		    (grid->height-18-16)/8!=10) return 1;
+	}
 	{
 		using namespace TrackerActions;
 		int input=7;

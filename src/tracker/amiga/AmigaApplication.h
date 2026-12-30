@@ -41,20 +41,24 @@ class AmigaApplication
 {
 public:
     // The Amiga display ID alone cannot distinguish four and eight planes.
-    static const LONG AGA_MODE = 0x7fff0008, AGA_SMALL = 0x7fff0108;
+    static const LONG AGA_MODE = 0x7fff0008, AGA_SMALL = 0x7fff0108, AGA_HIRES = 0x7fff0208;
     static const LONG SDL_FULL = -5, SDL_WINDOW = -6;
     static const LONG PLANAR_WINDOW = -7, AGA_WINDOW = -8;
     static const LONG SMALL_WINDOW = -9, SMALL_AGA_WINDOW = -10;
-    static LONG planarMode(bool aga, bool small, bool windowed) {
+    static const LONG HIRES_WINDOW = -11, HIRES_AGA_WINDOW = -12;
+    static LONG planarMode(bool aga, int height, bool windowed) {
+        if (height==256)
+            return windowed ? (aga ? HIRES_AGA_WINDOW : HIRES_WINDOW) : (aga ? AGA_HIRES : HIRES_KEY);
+        const bool small=height==240;
         if (windowed)
             return small ? (aga ? SMALL_AGA_WINDOW : SMALL_WINDOW) : (aga ? AGA_WINDOW : PLANAR_WINDOW);
         return small ? (aga ? AGA_SMALL : LORES_KEY) : (aga ? AGA_MODE : HIRESLACE_KEY);
     }
     static bool planarWindow(LONG id) {
-        return id==PLANAR_WINDOW || id==AGA_WINDOW || id==SMALL_WINDOW || id==SMALL_AGA_WINDOW;
+        return id==HIRES_WINDOW || id==HIRES_AGA_WINDOW || id==PLANAR_WINDOW || id==AGA_WINDOW || id==SMALL_WINDOW || id==SMALL_AGA_WINDOW;
     }
     static bool planarScreen(LONG id) {
-        return id==LORES_KEY || id==HIRESLACE_KEY || id==AGA_SMALL || id==AGA_MODE;
+        return id==HIRES_KEY || id==AGA_HIRES || id==LORES_KEY || id==HIRESLACE_KEY || id==AGA_SMALL || id==AGA_MODE;
     }
     bool isPlanarWindow() const { return planarWindow(displayID); }
     bool isPlanar() const { return isPlanarWindow() || planarScreen(displayID); }

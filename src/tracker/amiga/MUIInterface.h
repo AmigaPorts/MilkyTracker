@@ -60,7 +60,7 @@ namespace MUIInterface
 	void configure(bool standard, bool octamed, bool inWindow=false,bool medKeys=false);
 	bool initialMedKeys();
 	void setWindowed(bool inWindow);
-	void setSmall(bool small);
+	void setScreenHeight(int height);
 	bool isSmall();
 	inline int gridTracks() { return isSmall()?5:GridTracks; }
 	int gridRows();

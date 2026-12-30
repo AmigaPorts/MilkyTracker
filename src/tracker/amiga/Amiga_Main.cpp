@@ -266,6 +266,8 @@ bool QueryClassicBrowser(bool currentSetting) {
 // Windowed planar modes are explicit choices for this launch only.
 static LONG persistentDisplayID(LONG id)
 {
+	if (id == AmigaApplication::HIRES_WINDOW) return HIRES_KEY;
+	if (id == AmigaApplication::HIRES_AGA_WINDOW) return AmigaApplication::AGA_HIRES;
 	if (id == AmigaApplication::SMALL_WINDOW) return LORES_KEY;
 	if (id == AmigaApplication::SMALL_AGA_WINDOW) return AmigaApplication::AGA_SMALL;
 	if (id == AmigaApplication::PLANAR_WINDOW) return HIRESLACE_KEY;
@@ -445,18 +447,20 @@ static Screen * discoverDisplayModes(LONG preferred)
 	ADD_DISPLAY_MODE(AmigaApplication::SDL_WINDOW, 640, 480, 16);
 	return pubScreen;
 #endif
-	if (preferred==AmigaApplication::AGA_MODE || preferred==AmigaApplication::AGA_SMALL || args.setup)
+	if (preferred==AmigaApplication::AGA_HIRES || preferred==AmigaApplication::AGA_MODE || preferred==AmigaApplication::AGA_SMALL || args.setup)
 		SetChipRev(SETCHIPREV_BEST);
 	const bool agaAvailable=reinterpret_cast<struct GfxBase *>(GfxBase)->ChipRevBits0 & GFXF_AA_LISA;
 	const bool desktopPlanar=GetBitMapAttr(pubScreen->RastPort.BitMap,BMA_FLAGS)&BMF_STANDARD;
 	for (int win=0;win<=(desktopPlanar?1:0);++win) {
-		for (int scale=1;scale<=2;++scale) {
+		const int heights[]={256,240,480};
+		for (int height : heights) {
+			const int width=height==240 ? 320 : 640;
 			for (int aga=0;aga<=(agaAvailable?1:0);++aga) {
-				const LONG id=AmigaApplication::planarMode(aga,scale==1,win);
+				const LONG id=AmigaApplication::planarMode(aga,height,win);
 				displayModeNames[displayCount]=new char[64];
 				sprintf(displayModeNames[displayCount],"%s%s: %dx%d, %d colors",
-					win?"Win: ":"",aga?"AGA":"OCS/ECS/AGA",320*scale,240*scale,aga?256:16);
-				ADD_DISPLAY_MODE(id,320*scale,240*scale,aga?8:4);
+					win?"Win: ":"",aga?"AGA":"OCS/ECS/AGA",width,height,aga?256:16);
+				ADD_DISPLAY_MODE(id,width,height,aga?8:4);
 			}
 		}
 	}
@@ -598,16 +602,16 @@ static int setup(AmigaApplication * app)
 	if (MUIInterface::enabled()) {
 		// Native MUI owns its screen. Never enumerate or start an SDL or RTG display.
 		const bool classic=MUIInterface::isClassic();
-		unsigned mode=(args.windowed?1:0)+(!classic && args.interlaced?2:0), mix=app->getAudioMixer();
+		unsigned mode=(args.windowed?1:0)+(classic?0:args.small?2:args.interlaced?4:0), mix=app->getAudioMixer();
 		if (mix>2) mix=0;
-		char full[]="MUI fullscreen", win[]="MUI window";
+		char full[]="640x256 fullscreen", win[]="640x256 window";
 		char small[]="320x240 fullscreen", smallWin[]="320x240 window";
 		char hires[]="640x480 fullscreen", hiresWin[]="640x480 window";
-		char *screens[]={classic?full:small,classic?win:smallWin,classic?NULL:hires,hiresWin,NULL};
+		char *screens[]={full,win,classic?NULL:small,smallWin,hires,hiresWin,NULL};
 		if (args.setup && !MUIInterface::setup(screens,driverNames,mixTypeNames,mode,driverIndex,mix))
 			return 1;
 		MUIInterface::setWindowed(mode&1);
-		MUIInterface::setSmall(!classic && mode<2);
+		MUIInterface::setScreenHeight(mode<2 ? 256 : mode<4 ? 240 : 480);
 		app->setAudioDriver(drivers[driverIndex]);
 		app->setAudioMixer(mixTypes[mix]);
 		return 0;
@@ -640,7 +644,7 @@ static int setup(AmigaApplication * app)
 			const LONG id=displayModeIDs[i];
 			if (id>=0) continue;
 			const bool planar=AmigaApplication::planarWindow(id);
-			if (planar && (args.rtg || id!=AmigaApplication::planarMode(args.aga,!args.interlaced,true))) continue;
+			if (planar && (args.rtg || id!=AmigaApplication::planarMode(args.aga,args.small?240:args.interlaced?480:256,true))) continue;
 			if (!planar && (args.planar || args.aga || args.small || args.interlaced)) continue;
 			if (!foundDisplay || (!planar && displayModeDepths[i]>displayModeDepths[displayIndex])) {
 				foundDisplay=true;
@@ -980,7 +984,7 @@ static int boot(int argc, char * argv[])
 		return 5;
 	}
 	if (args.planar || args.aga || args.small || args.interlaced) {
-		app->setDisplayID(AmigaApplication::planarMode(args.aga,!args.interlaced,false));
+		app->setDisplayID(AmigaApplication::planarMode(args.aga,args.small?240:args.interlaced?480:256,false));
 		args.setup = 0;
 	}
 	if(args.file) app->setLoadFile(args.file);

@@ -129,7 +129,8 @@ static struct MUI_CustomClass *createAreaClass(const char *base)
 }
 
 static bool classic,windowed,smallLayout,twoPlanes;
-void setSmall(bool enabled) { smallLayout=enabled; }
+static WORD standardHeight=480;
+void setScreenHeight(int height) { standardHeight=height; smallLayout=height==240; }
 bool isSmall() { return smallLayout; }
 static ULONG palettePens[16];
 static bool borrowed[16];
@@ -233,7 +234,7 @@ static bool editorScreen(UWORD *pens,UWORD *palette,int height)
 	if (windowed) classicScreen=LockPubScreen(NULL);
 	else classicScreen=OpenScreenTags(NULL,SA_Pens,(ULONG)pens,
 #ifndef MILKY_AMIGA_PPC
-		SA_DisplayID,classic?HIRES_KEY:(smallLayout?LORES_KEY:HIRESLACE_KEY),
+		SA_DisplayID,height==256?HIRES_KEY:(smallLayout?LORES_KEY:HIRESLACE_KEY),
 #endif
 		SA_Width,smallLayout?320:640,SA_Height,height,SA_Depth,twoPlanes?2:4,SA_Type,CUSTOMSCREEN,
 		SA_Quiet,TRUE,SA_ShowTitle,FALSE,SA_Title,(ULONG)MILKYTRACKER_VERSION_STRING,TAG_DONE);
@@ -256,7 +257,7 @@ static bool show(Object *contents, const char *title, struct Screen *target=NULL
 {
 	if (!contents) return false;
 	const bool fullscreen=target && !windowed;
-	const int width=smallLayout?320:640, height=classic?256:(smallLayout?240:480);
+	const int width=smallLayout?320:640, height=classic?256:standardHeight;
 	const bool scroll=target && windowed && (target->Width<width+20 || target->Height<height+32);
 	if (scroll && !(contents=scrollable(contents))) return false;
 	window = MUI_NewObject(MUIC_Window,

@@ -427,7 +427,7 @@ void Tracker::applySettingByKey(PPDictionaryKey* theKey, TMixerSettings& setting
 #ifndef __AMIGA__
 		showScopes(v2 & 1, v2>>1);
 #else
-        showScopes(false, 0);
+		showScopes(screen->getHeight()==256 && (v2 & 1), v2>>1);
 #endif
 	}
 	else if (theKey->getKey().compareTo("SPACING") == 0)

@@ -99,7 +99,7 @@ static inline pp_int32 myMod(pp_int32 a, pp_int32 b)
 pp_int32 Tracker::SCOPESHEIGHT()
 {
 	if (smallLayout) return 64;
-	return (48*screen->getHeight()) / 480;
+	return trackerScopeHeight(screen->getHeight());
 }
 
 pp_int32 Tracker::CURRENTSCOPESHEIGHT()

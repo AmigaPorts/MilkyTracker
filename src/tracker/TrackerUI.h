@@ -87,6 +87,12 @@ public:
 	virtual void endList(int id)=0;
 };
 
+inline int trackerScopeHeight(int height)
+{
+	// Keep the pattern aligned to eight-pixel text rows on PAL high-res.
+	return height==256 ? 24 : 48*height/480;
+}
+
 void buildTrackerLayout(TrackerUI &ui, int width, int height, bool classic, int scopeHeight);
 
 // Resolve alternate toolbar positions from the original layout each time.

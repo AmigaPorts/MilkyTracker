@@ -16,7 +16,7 @@ a screen at run time.
 
 | AMIGA_FRONTEND | Display and input | Runtime |
 | --- | --- | --- |
-| NATIVE (default) | 320×240 or 640×480 interlaced planar, 16 colors on OCS/ECS/AGA or 256 on AGA. Window or fullscreen on RTG | OS 3.x, optional Picasso96 or CyberGraphX |
+| NATIVE (default) | 640×256 planar by default, 320×240 or 640×480 interlaced, 16 colors on OCS/ECS/AGA or 256 on AGA. Window or fullscreen on RTG | OS 3.x, optional Picasso96 or CyberGraphX |
 | MUI | Native build with standard MUI selected by default | MUI 3.8 |
 | SDL12 | SDL 1.2 RTG window or fullscreen, RGB565 software surface | CGX or Picasso96 with CGX support |
 | SDL2 | SDL2 RTG window or fullscreen, RGB565 software surface | Matching sdl2.library v33 in LIBS: for the shared build |
@@ -314,8 +314,9 @@ the regular tracker. Supplying a module on the command line starts playback.
 Run `MilkyTracker SETUP MUI` for the native display, audio and mixer selector.
 Plain `SETUP` uses the original GadTools selector on the native build.
 
-On 68k, standard MUI and native planar PPUI default to the 320×240
-editor. The five buttons at the bottom select Main, Song, Ins., Scopes
+On 68k, standard MUI and native planar PPUI default to 640×256
+non-interlaced, with the full toolbar and a 24-pixel scope strip.
+Use `SMALL` to select the 320×240 editor. The five buttons at the bottom select Main, Song, Ins., Scopes
 and Jam. The editor uses one document at a time. In MUI the lower panel
 uses native page groups. Click Flip on the Ins. page to switch between
 instruments and samples.
@@ -997,9 +998,9 @@ Workbench windows share the desktop palette.
 ### Display and audio selection
 
 On OS 3.x, use `PLANAR` for 16 colours or `AGA` for 256 colours.
-Both select 320×240. Add `INTERLACED` for 640×480. Select a size in
+Both select 640×256. Add `SMALL` for 320×240 or `INTERLACED` for 640×480. Select a size in
 `SETUP` to save a PPUI display preference. The regular MUI selector also
-offers both sizes. Classic MUI always uses the 640×256 layout.
+offers all three sizes. Classic MUI always uses the 640×256 layout.
 
 Use `WINDOWED` or `FULLSCREEN` with the selected frontend.
 The planar OCS/ECS/AGA modes always start fullscreen unless you request

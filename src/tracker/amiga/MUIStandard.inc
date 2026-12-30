@@ -25,7 +25,7 @@ enum { TrackScroll=0x12000, ScopeButton,
 static_assert(GridStart+GridRows*8+ScrollHeight==480,"Pattern must fit the screen");
 static int cellWidth() { return smallLayout?5:8; }
 static int trackEdge(int column) { return (GridLeft+GridStride*column)*cellWidth(); }
-static int gridStart() { return smallLayout?17:GridStart; }
+static int gridStart() { return smallLayout?17:ScopeTop+trackerScopeHeight(standardHeight)+18; }
 enum { PianoKey=0x13000, ExtendedKey=PianoKey+24, JamKey=ExtendedKey+24,
        PianoRelease=JamKey+24, InputScroll, ExtendedScroll, JamScroll };
 
@@ -136,7 +136,7 @@ class MUIBackend : public TrackerUI
 		auto &b=*static_cast<MUIBackend *>(hook->h_Data);
 		const Region part=Region(hook-b.hooks);
 		if (msg->lm_Type==MUILM_MINMAX) {
-			if (!smallLayout) msg->lm_MinMax={640,480,640,480,640,480};
+			if (!smallLayout) msg->lm_MinMax={640,standardHeight,640,standardHeight,640,standardHeight};
 			else if (part==Root) msg->lm_MinMax={320,240,320,240,320,240};
 			else if (part==Jam || part==Keyboard) msg->lm_MinMax={320,67,320,117,320,103};
 			else if (part==CompactKeys || part==ExpandedKeys) msg->lm_MinMax={320,39,320,52,320,39};
@@ -446,7 +446,7 @@ public:
 		keyboard=typing=jam=TrackerPiano();
 		jam.resize(true);
 		count=currentPanel=0;
-		buildTrackerLayout(*this,smallLayout?320:640,smallLayout?240:480,classicLayout,ScopeHeight);
+		buildTrackerLayout(*this,smallLayout?320:640,standardHeight,classicLayout,trackerScopeHeight(standardHeight));
 		if (failed) {
 			for (unsigned i=0;i<count;++i) MUI_DisposeObject(slots[i].object);
 			return NULL;
@@ -498,7 +498,7 @@ static bool openStandard(bool classicLayout)
 	UWORD pens[]={1,0,1,2,3,UWORD(twoPlanes?2:4),1,0,2,1,2,1,(UWORD)~0};
 	UWORD palette[16];
 	MEDPalette::standardPens(palette,NULL);
-	if (!editorScreen(pens,palette,smallLayout?240:480)) return false;
+	if (!editorScreen(pens,palette,standardHeight)) return false;
 	if (!show(normal.root(classicLayout),MILKYTRACKER_VERSION_STRING,classicScreen)) return false;
 	normal.connect();
 	SetAttrs(normal.find(BUTTON_ABOUT_SHOWTITLE),MUIA_Selected,TRUE,TAG_DONE);
@@ -890,4 +890,4 @@ static void paintPattern(RastPort &rp,const View &v,const View &last,bool all)
 }
 }
 
-int gridRows() { return smallLayout ? normal.rows() : GridRows; }
+int gridRows() { return smallLayout ? normal.rows() : (standardHeight-gridStart()-ScrollHeight)/8; }

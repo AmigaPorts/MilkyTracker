@@ -20,6 +20,15 @@ UI coverage, MED fidelity and hardware validation.
 | **Native MUI on AmigaOS 3.x** | **Native MUI on AmigaOS 3.x** · 640×256 |
 | [![Standard MUI with native instrument and sample lists](screenshots/mui.png)](screenshots/mui.png) | [![MUI with the OctaMED PLAY panel on a non-interlaced screen](screenshots/mui-octamed.png)](screenshots/mui-octamed.png) |
 
+### Default planar screens
+
+The standard Amiga editors now use 640×256 non-interlaced by default.
+These captures show the new PAL layout in FS-UAE on 30 December 2026.
+
+| PPUI · 640×256 | Native MUI · 640×256 |
+| --- | --- |
+| [![Standard PPUI on a non-interlaced planar screen](screenshots/ppui-planar.png)](screenshots/ppui-planar.png) | [![Standard MUI on a non-interlaced planar screen](screenshots/mui-planar.png)](screenshots/mui-planar.png) |
+
 ### Compact planar screens
 
 | PPUI · 320×240 | Native MUI · 320×240 |
@@ -51,8 +60,8 @@ uses SDL2 compatibility libraries and remains unbuilt and untested.
 
 On 68k, native, SDL 1.2 and SDL2 displays are separate builds. The original
 GadTools startup selector remains available with `SETUP`. Planar screens
-default to fullscreen and the 320×240 small layout. Select `INTERLACED` for
-640×480 or explicitly request `WINDOWED` for a Workbench window. PPUI defaults
+default to 640×256 fullscreen. Select `SMALL` for 320×240, `INTERLACED` for
+640×480 or `WINDOWED` for a Workbench window. PPUI defaults
 to flat controls. Both MUI layouts support fullscreen and windowed use.
 [Display and audio options](Amiga.md#display-and-audio-selection)
 

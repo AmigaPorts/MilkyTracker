@@ -271,7 +271,7 @@ int AmigaApplication::start()
                     TAG_DONE);
             } else if(useCGX || isPlanar()) {
                 screen = OpenScreenTags(NULL,
-                    SA_DisplayID                , isPlanar() ? (small ? LORES_KEY : HIRESLACE_KEY) : displayID,
+                    SA_DisplayID                , isPlanar() ? (small ? LORES_KEY : windowSize.height==256 ? HIRES_KEY : HIRESLACE_KEY) : displayID,
                     SA_Left                     , 0,
                     SA_Top                      , 0,
                     SA_Width                    , windowSize.width,
