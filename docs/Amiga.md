@@ -80,6 +80,21 @@ MilkyTracker OCTAMED Work:Modules/test.mod
 - **CHORD** or **CHRD** lets you hold several keys to enter notes on one
   row, skipping disabled tracks. Releasing the first participating key
   advances by the edit step. **RST** returns to the starting track.
+- **TRANS**, **Transpose** or Ctrl-F9 opens the transpose editor.
+  Stop playback and choose a scope. **SONG** asks for confirmation and
+  visits each stored pattern once, even when several orders use it.
+  **SEL.TRKS** uses the track switches on RANGE. **RANGE** uses the
+  Shift-click rectangle. **CURR** limits pitch edits to the current
+  instrument. Pitches crossing the three-octave MOD range wrap by an octave.
+- Click each **NOTE** field and play a key to choose the two pitches.
+  Esc cancels a pending choice. For **INSTR**, select an instrument in
+  the status strip and click the corresponding number field. **>** replaces
+  the left value with the right one, **=** swaps them, and **DEL** clears
+  the left instrument and its notes while preserving effects.
+- **PLAY TRANSPOSE** shifts newly triggered notes by up to 12 semitones
+  in either direction during direct and split playback. This setting and
+  the 70-character **TEXT** annotation last until the song is replaced or
+  closed. MOD has no fields for either. Pattern edits are saved normally.
 - **VOL** or Ctrl-F7 opens the mixer. Select a track, then adjust its
   level or the master level from 1 to 64. Use the buttons or type a
   value and press Return. Opening a page stops playback. With the

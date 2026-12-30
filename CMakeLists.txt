@@ -144,14 +144,22 @@ configure_file(
     ${PROJECT_BINARY_DIR}/src/tracker/amigaversion.h
 )
 
+set(COMPACT_TRACKER_SOURCES
+    src/tracker/CompactTracker.cpp
+    src/tracker/CompactRange.cpp
+    src/tracker/CompactTranspose.cpp
+    src/tracker/CompactSample.cpp
+    src/tracker/TrackerLayout.cpp
+    src/tracker/MEDPlayLayout.cpp
+    src/tracker/MEDPageLayout.cpp)
+
 # A 512 KiB machine cannot load the desktop mixer or GUI libraries. Select
 # this profile before probing dependencies for the full tracker.
 if(AMIGAOS3 AND AMIGA_FRONTEND STREQUAL "GADTOOLS")
     if(NOT M68K_CPU STREQUAL "68000" OR NOT M68K_FPU STREQUAL "soft")
         message(FATAL_ERROR "Use -DM68K_CPU=68000 -DM68K_FPU=soft for the A500 profile")
     endif()
-    add_executable(tracker src/tracker/amiga/GadToolsInterface.cpp
-        src/tracker/CompactTracker.cpp src/tracker/CompactRange.cpp src/tracker/CompactSample.cpp src/tracker/TrackerLayout.cpp src/tracker/MEDPlayLayout.cpp src/tracker/MEDPageLayout.cpp)
+    add_executable(tracker src/tracker/amiga/GadToolsInterface.cpp ${COMPACT_TRACKER_SOURCES})
     target_include_directories(tracker PRIVATE src/tracker src/milkyplay
         ${PROJECT_BINARY_DIR}/src/tracker)
     target_compile_definitions(tracker PRIVATE MILKY_GADTOOLS)
@@ -453,7 +461,7 @@ if(MILKYPLAY_TESTS)
     add_executable(tracker_layout_tests tests/TrackerLayout.cpp src/tracker/TrackerLayout.cpp src/tracker/MEDPlayLayout.cpp src/tracker/MEDPageLayout.cpp)
     target_include_directories(tracker_layout_tests PRIVATE src/tracker)
     add_test(NAME tracker_layout COMMAND tracker_layout_tests)
-    add_executable(compact_tracker_tests tests/CompactTracker.cpp src/tracker/CompactTracker.cpp src/tracker/CompactRange.cpp src/tracker/CompactSample.cpp src/tracker/TrackerLayout.cpp src/tracker/MEDPlayLayout.cpp src/tracker/MEDPageLayout.cpp)
+    add_executable(compact_tracker_tests tests/CompactTracker.cpp ${COMPACT_TRACKER_SOURCES})
     target_include_directories(compact_tracker_tests PRIVATE src/tracker src/milkyplay)
     add_test(NAME compact_tracker COMMAND compact_tracker_tests)
     add_executable(ppui_play_tests tests/PPUIPlay.cpp src/tracker/MEDPlayLayout.cpp src/tracker/MEDPageLayout.cpp

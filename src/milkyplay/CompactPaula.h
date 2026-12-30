@@ -119,7 +119,7 @@ struct CompactNote {
 	const CompactMOD::Sample *sample=nullptr;
 
 	template<class Song>
-	void read(const Song &e,int ch,CompactMOD::Cell cell)
+	unsigned read(const Song &e,int ch,CompactMOD::Cell cell)
 	{
 		if (cell.instrument()) {
 			instrument=cell.instrument();
@@ -127,10 +127,12 @@ struct CompactNote {
 		}
 		if (cell.effect()==12) level=cell.param()>64 ? 64 : cell.param();
 		volume=e.outputVolume(ch,level);
-		if (cell.period()) {
+		const unsigned pitch=e.playPeriod(cell.period());
+		if (pitch) {
 			sample=instrument && e.song.sample(instrument).words ? &e.song.sample(instrument) : nullptr;
-			remaining=sample && sample->repeat<=1 ? 2*sample->words*CompactVoice::clampPeriod(cell.period()) : 0;
+			remaining=sample && sample->repeat<=1 ? 2*sample->words*CompactVoice::clampPeriod(pitch) : 0;
 		}
+		return pitch;
 	}
 
 	// Scopes follow audible row time, even if a one-shot has already
@@ -163,10 +165,10 @@ class CompactSplit {
 			cursor.effect(cell.effect(),cell.param());
 			if (ch>=e.song.channels-4 && ch<4) continue;
 			auto &v=voices[ch];
-			notes[ch].read(e,ch,cell);
+			const unsigned pitch=notes[ch].read(e,ch,cell);
 			v.instrument=notes[ch].instrument;
 			v.volume=notes[ch].volume;
-			if (cell.period()) v.trigger(e.song,cell.period());
+			if (pitch) v.trigger(e.song,pitch);
 		}
 		cycles+=cursor.rowCycles();
 	}

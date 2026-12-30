@@ -226,6 +226,95 @@ static int ranges(int channels)
 	return 0;
 }
 
+static int transpose(int channels)
+{
+	// Pattern 0 is referenced twice, pattern 1 is unsequenced.
+	std::vector<unsigned char> data(1084+channels*256*3+8);
+	data[950]=3;
+	data[954]=2;
+	data[43]=data[49]=4;
+	data[45]=64;
+	std::memcpy(&data[1080],"4CHN",4);
+	data[1080]='0'+channels;
+	CompactTracker e;
+	CHECK(e.song.attach(data.data(),data.size()));
+	for (auto mode:{CompactTracker::Standard,CompactTracker::Classic,CompactTracker::Octamed}) {
+		e.layout=mode;
+		const int id=mode==CompactTracker::Octamed ? int(TransposePage) : int(MAINMENU_TRANSPOSE);
+		int value=0;
+		CHECK(e.supports(id) && e.command(id,value)==TransposePage);
+		CHECK(e.navigate(TransposePage));
+		Layout page;
+		e.build(page,"Test");
+		int shifts=0,sliders=0,entries=0;
+		for (auto &item:page.items) {
+			if (item.id>=TransposeUp && item.id<=OctaveDown && e.supports(item.id)) ++shifts;
+			if (item.id==SetPlayTranspose && item.range && item.range->min==-12 && item.range->max==12) ++sliders;
+			if (item.id==SetAnnotation && e.supports(item.id)) ++entries;
+		}
+		CHECK(shifts==4 && sliders==1 && entries==1);
+		CHECK(e.action(SourceNote) && e.navigate(PlayPage) && !e.transpose.picking);
+	}
+	CHECK(e.navigate(TransposePage));
+	auto cell=[&](int index,int track,int row){return e.song.patternCell(index,row,track);};
+	for (int b=0;b<3;++b) {
+		cell(b,0,0).note(428,17);
+		cell(b,0,0).data[2]|=12;
+		cell(b,0,0).data[3]=43;
+		cell(b,1,1).note(428,31);
+		cell(b,2,2).note(428,17);
+	}
+	const auto initial=data;
+	CHECK(e.editTranspose(TransposeUp,0,nullptr,[](){return false;})==nullptr);
+	CHECK(e.action(PlayTransposeDown) && e.playPeriod(428)==453);
+	CHECK(e.action(SetPlayTranspose,-50) && e.transpose.amount==-12 && e.playPeriod(428)==856);
+	CHECK(e.action(SetPlayTranspose,50) && e.transpose.amount==12 && e.playPeriod(856)==428);
+	CHECK(e.playPeriod(0)==0 && e.playPeriod(600)==300 && e.playPeriod(214)==107);
+	CHECK(!e.editTranspose(SetAnnotation,0,"Session note"));
+	CHECK(!std::strcmp(e.transposeView().annotation,"Session note"));
+	CHECK(!e.dirty && data==initial);
+	CHECK(e.action(TransposeUp));
+	for (int i=0;i<3;++i) CHECK(cell(i,0,0).period()==404);
+	CHECK(e.action(AffectBlock) && e.action(AffectCurrent) && e.action(SetInstrument,17));
+	CHECK(e.action(TransposeDown) && cell(0,0,0).period()==428);
+	CHECK(cell(0,1,1).period()==404 && cell(1,0,0).period()==404);
+	CHECK(e.action(AffectTracks) && e.action(RangeClearTracks) && e.action(Action(RangeTrack0+2)));
+	CHECK(e.action(OctaveUp) && cell(0,2,2).period()==214 && cell(0,0,0).period()==428);
+	CHECK(e.action(OctaveUp) && cell(0,2,2).period()==214);
+	CHECK(e.action(AffectRange) && !e.action(TransposeUp));
+	CHECK(e.point(2,1) && e.point(0,0,true) && e.action(AffectAll));
+	CHECK(e.action(OctaveDown) && cell(0,0,0).period()==856 && cell(0,2,2).period()==214);
+	CHECK(e.action(TransposeDown) && cell(0,0,0).period()==453);
+	CHECK(e.action(AffectTrack) && e.action(SourceNote) && e.pickTransposeNote(11));
+	CHECK(!e.action(ReplaceNote) && !e.pickTransposeNote(1));
+	CHECK(e.action(TargetNote) && e.pickTransposeNote(14));
+	CHECK(!std::strcmp(e.transposeView().notes[1],"D-2"));
+	CHECK(e.action(ReplaceNote) && cell(0,0,0).period()==381);
+	CHECK(e.action(SwapNotes) && cell(0,0,0).period()==453);
+	CHECK(e.action(SourceInstrument) && e.action(SetInstrument,31) && e.action(TargetInstrument));
+	cell(0,0,3).note(427,17);
+	cell(0,0,4).note(0,17);
+	CHECK(e.action(ReplaceInstrument) && cell(0,0,3).instrument()==31 && cell(0,0,3).period()==427);
+	CHECK(cell(0,0,4).instrument()==17);
+	CHECK(e.action(SwapInstruments) && cell(0,0,0).instrument()==17);
+	CHECK(e.action(DeleteInstrumentNotes) && !cell(0,0,0).period() && !cell(0,0,4).instrument());
+	CHECK(cell(0,0,0).effect()==12 && cell(0,0,0).param()==43 && cell(0,2,2).instrument()==17);
+	cell(0,0,0).note(428,1);
+	CHECK(e.action(Play) && !e.action(TransposeUp));
+	CompactNote direct;
+	CHECK(direct.read(e,0,cell(0,0,0))==214);
+	if (channels>4) {
+		CompactVoice voices[8];
+		CompactSplit split;
+		split.start(e);
+		signed char pcm[4]={};
+		signed char *dst[]={pcm,pcm+1,pcm+2,pcm+3};
+		split.render(e,voices,dst,1);
+		CHECK(voices[0].period==214);
+	}
+	return 0;
+}
+
 static int splitTiming(int channels)
 {
 	// A constant loop makes every volume change visible at one exact
@@ -342,6 +431,7 @@ int main()
 	for (int channels=4;channels<=8;channels++) {
 		CHECK(mixerAndBlocks(channels)==0);
 		CHECK(ranges(channels)==0);
+		CHECK(transpose(channels)==0);
 		CompactTracker e;
 		std::vector<unsigned char> data(1084+channels*256*2+8);
 		data[950]=2;

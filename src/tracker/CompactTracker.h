@@ -24,7 +24,13 @@ private:
 	int anchorTrack=-1,anchorRow=-1;
 	void clearSelection();
 	bool editBlock(Action action);
+	static void noteName(char *out,int pitch);
 public:
+	MEDTransposeView transpose={};
+	MEDTransposeView transposeView() const;
+	bool pickTransposeNote(int note);
+	const char *editTranspose(Action action,int value=0,const char *text=nullptr,bool (*confirmSong)()=nullptr);
+	unsigned playPeriod(unsigned period) const;
 	static bool blockCommand(int id);
 	static bool rangeCommand(int id);
 	const char *editRange(Action action,int value=0);

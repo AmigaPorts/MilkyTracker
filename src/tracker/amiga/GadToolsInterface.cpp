@@ -247,18 +247,18 @@ public:
 			const auto cell=e.song.cell(e.order,e.row,ch);
 			auto &note=live[ch];
 			note.elapse(previousCycles);
-			note.read(e,ch,cell);
+			const unsigned pitch=note.read(e,ch,cell);
 			e.effect(cell.effect(),cell.param());
-			if (cell.period() && e.layout==Editor::Octamed && e.options.effects[0] &&
+			if (pitch && e.layout==Editor::Octamed && e.options.effects[0] &&
 			    note.sample && !(e.muted&(1<<ch)))
-				meters.trigger(note.instrument,CompactMOD::pitch(cell.period())+1,ch,note.volume);
+				meters.trigger(note.instrument,CompactMOD::pitch(pitch)+1,ch,note.volume);
 			if (ch>=4 || ch<e.song.channels-4) continue;
 			auto &v=voice[ch];
 			v.instrument=note.instrument;
 			v.volume=note.volume;
-			if (cell.period()) v.trigger(e.song,cell.period());
+			if (pitch) v.trigger(e.song,pitch);
 			if (e.muted&(1<<ch)) continue;
-			if (cell.period()) {
+			if (pitch) {
 				if (prime) pending|=1u<<ch;
 				else direct(ch);
 			} else if (cell.effect()==12 || cell.instrument()) volume(e,ch);
@@ -519,6 +519,7 @@ public:
 			f.kind=Entry;
 			int size=255;
 			if (id==LISTBOX_SONGTITLE) size=20;
+			else if (id==SetAnnotation) size=MEDTransposeView::AnnotationLength;
 			else if (id==EchoDistance) size=3;
 			else if (id==SetTrackVolume || id==SetMasterVolume || id==EchoMinimum) size=2;
 			else if (id==InstrumentName) size=MEDInstrumentView::NameLength;
@@ -530,6 +531,7 @@ public:
 			// MOD Fxx uses 01..1F for ticks and 20..FF for BPM.
 			const int minimum=id==SetBPM ? 32 : item.range->min;
 			const int maximum=id==SetBPM ? 255 : id==SetTicks ? 31 : item.range->max;
+			f.value=item.range->initial;
 			tail=CreateGadget(SLIDER_KIND,tail,&ng,GTSL_Min,minimum,GTSL_Max,maximum,
 				GTSL_Level,item.range->initial,GA_RelVerify,TRUE,TAG_DONE);
 		} else makeList(ng,id);
@@ -678,10 +680,13 @@ public:
 			GT_SetGadgetAttrs(g,window,nullptr,GTTX_Text,(ULONG)f->text,TAG_DONE);
 		else if (f->kind==Entry)
 			GT_SetGadgetAttrs(g,window,nullptr,GTST_String,(ULONG)s,TAG_DONE);
-		else if (f->kind==Button && g->GadgetText) {
-			auto *t=g->GadgetText;
-			t->IText=f->text;
-			t->LeftEdge=(g->Width-IntuiTextLength(t))/2;
+		else if (f->kind==Button) {
+			// GadTools V39 can render the caption in the button image.
+			// ng_GadgetText points to our persistent field buffer.
+			if (auto *t=g->GadgetText) {
+				t->IText=f->text;
+				t->LeftEdge=(g->Width-IntuiTextLength(t))/2;
+			}
 			RefreshGList(g,window,nullptr,1);
 		}
 	}
@@ -1121,6 +1126,7 @@ static bool dispatch(Action a,int input=0)
 			int result=request("Editor layout","Standard|Classic UX|OctaMED|Cancel");
 			if (result) {
 				e.layout=Editor::Layout(result-1);
+				e.transpose.picking=0;
 				e.pages=MEDNavigation();
 				return ui.rebuild();
 			}
@@ -1145,7 +1151,8 @@ static bool dispatch(Action a,int input=0)
 		e.dirty=true;
 		return true;
 	}
-	if (a==PlayPage || a==RangePage || a==BlockPage || a==VolumePage || a==PatternPage || a==InstrumentPage || a==SamplePage) {
+	if (a==PlayPage || a==RangePage || a==TransposePage || a==BlockPage || a==VolumePage ||
+	    a==PatternPage || a==InstrumentPage || a==SamplePage) {
 		if (e.pages.shows(a)) return true;
 		stopPlayback();
 		e.navigate(a);
@@ -1165,6 +1172,18 @@ static bool dispatch(Action a,int input=0)
 			return true;
 		}
 		ui.sampleCommand(a,input);
+		return true;
+	}
+	if (a>=AffectSong && a<=CancelNotePick) {
+		const auto before=e.transposeView();
+		const auto confirmSong=[]() { return request("Change all MOD patterns?","Change|Cancel")==1; };
+		const char *error=e.editTranspose(a,input,a==SetAnnotation ? ui.entry(a) : nullptr,confirmSong);
+		if (!error && MEDTransposeDialog::editsPattern(a)) ui.draw(true);
+		else e.transposeView().update(ui,&before,a);
+		if (error) ui.message(error);
+		else if (a==SetAnnotation || (a>=PlayTransposeDown && a<=PlayTransposeUp))
+			ui.message("Session only in MOD");
+		else ui.message(e.transpose.picking ? "Play a note or Esc" : "");
 		return true;
 	}
 	if (Editor::rangeCommand(a)) {
@@ -1243,6 +1262,8 @@ static bool dispatch(Action a,int input=0)
 
 static bool gadget(int id,int input,unsigned qualifier)
 {
+	// GadTools delivers the signed slider level in the unsigned IDCMP code.
+	if (id==SetPlayTranspose && editor.palPage()) input=WORD(input);
 	if (!editor.palPage()) {
 		if (id==SetFirstTrack) {
 			if (input>=0 && input+TrackerGrid::Tracks<=editor.song.channels) {
@@ -1283,12 +1304,21 @@ static bool key(unsigned code,unsigned qualifier)
 		return true;
 	}
 	const auto shortcut=MEDKeys::lookup(code,qualifier,true);
-	if (shortcut==BlockPage || shortcut==VolumePage || shortcut==RangePage || shortcut==PlayPage)
+	if (shortcut==BlockPage || shortcut==VolumePage || shortcut==RangePage || shortcut==TransposePage || shortcut==PlayPage)
 		return dispatch(shortcut);
 	if (shortcut==MarkRow && !editor.showingSample() &&
 	    (editor.pages.active==PlayPage || editor.pages.active==BlockPage)) return dispatch(shortcut);
-	const bool range=editor.pages.active==RangePage;
-	if (editor.showingSample() || (editor.pages.active!=PlayPage && (!range || code==0x45))) {
+	const bool trans=editor.pages.active==TransposePage;
+	if (trans && editor.transpose.picking) {
+		if (code==0x45) return dispatch(CancelNotePick);
+		if (editor.pickTransposeNote(MEDKeys::noteOffset(code))) {
+			editor.transposeView().update(ui);
+			ui.message("");
+			return true;
+		}
+	}
+	const bool gridPage=editor.pages.active==RangePage || trans;
+	if (editor.showingSample() || (editor.pages.active!=PlayPage && (!gridPage || code==0x45))) {
 		if (code==0x40) return dispatch(Stop);
 		if (!editor.showingSample() && (editor.pages.active==BlockPage || editor.pages.active==VolumePage)) {
 			if (code==0x44) return dispatch(ContinueSong);
@@ -1297,6 +1327,7 @@ static bool key(unsigned code,unsigned qualifier)
 		if (code!=0x45) return true;
 		stopPlayback();
 		editor.cancelChord();
+		editor.transpose.picking=0;
 		editor.pages=MEDNavigation();
 		return ui.rebuild();
 	}

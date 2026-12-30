@@ -38,9 +38,13 @@ public:
 	}
 	unsigned orders() const { return bytes[950]; }
 	unsigned block(unsigned order) const { return bytes[952+order]; }
+	Cell patternCell(unsigned pattern,unsigned row,unsigned channel) const
+	{
+		return {bytes+Header+4*((64*pattern+row)*channels+channel)};
+	}
 	Cell cell(unsigned order, unsigned row, unsigned channel) const
 	{
-		return {bytes+Header+4*((64*block(order)+row)*channels+channel)};
+		return patternCell(block(order),row,channel);
 	}
 	const Sample &sample(unsigned instrument) const { return samples[instrument-1]; }
 	void setVolume(unsigned instrument,unsigned level)

@@ -52,10 +52,7 @@ MEDTransposeView MEDPageState::transposeView(const XModule &m,bool classic) cons
 
 bool MEDPageState::pickTransposeNote(int note)
 {
-	if (!trans.picking || note<1 || note>=PatternTools::getNoteOffNote()) return false;
-	trans.note[trans.picking-1]=note;
-	trans.picking=0;
-	return true;
+	return MEDTranspose::pick(trans,note,PatternTools::getNoteOffNote()-1);
 }
 
 MEDVolumeView MEDPageState::volumeView(const TXMHeader &h,int firstVisible) const
@@ -871,30 +868,10 @@ struct Command
 		auto &edit=*doc.getPatternEditor();
 		auto &module=*doc.getModule();
 		const int current=doc.getCurrentInstrumentIndex()+1;
-		if (action<=AffectRange) { state.trans.scope=action-AffectSong; return; }
-		if (action<=AffectCurrent) { state.trans.current=action==AffectCurrent; return; }
-		if (action==CancelNotePick) { state.trans.picking=0; return; }
-		if (action==SourceNote || action==TargetNote) {
-			int index=action==SourceNote ? 1 : 2;
-			state.trans.picking=state.trans.picking==index ? 0 : index;
-			return;
-		}
-		// In the modal standard editor the main instrument list is unavailable.
-		if (action>=PrevSourceInstrument && action<=NextTargetInstrument) {
-			int &id=state.trans.instrument[action>=PrevTargetInstrument];
-			const int step=action==PrevSourceInstrument || action==PrevTargetInstrument ? -1 : 1;
-			const int count=doc.getNumInstruments();
-			if (count) id=std::max(1,std::min(count,(id?id:current)+step));
-			return;
-		}
-		if (action==SourceInstrument || action==TargetInstrument) {
-			state.trans.instrument[action==TargetInstrument]=current;
-			return;
-		}
+		if (MEDTranspose::select(state.trans,action,current,doc.getNumInstruments())) return;
 		if (action>=PlayTransposeDown && action<=PlayTransposeUp) {
 			auto &amount=module.header.med.playTranspose;
-			int n=action==SetPlayTranspose ? input : amount+(action==PlayTransposeUp?1:-1);
-			n=std::max(-MEDTransposeView::MaxShift,std::min(int(MEDTransposeView::MaxShift),n));
+			const int n=MEDTranspose::playback(action,amount,input,MEDTransposeView::MaxShift);
 			if (amount!=n) { amount=n; doc.setChanged(); }
 			return;
 		}
@@ -911,25 +888,7 @@ struct Command
 		}
 
 		MEDTranspose op;
-		if (state.trans.current) op.instrument=current;
-		if (action>=TransposeUp && action<=OctaveDown) {
-			static const int shifts[]={1,-1,12,-12};
-			op.amount=shifts[action-TransposeUp];
-		} else if (action==ReplaceNote || action==SwapNotes) {
-			op.operation=action==SwapNotes ? MEDTranspose::ExchangePitch : MEDTranspose::ReplacePitch;
-			op.from=state.trans.note[0];
-			op.to=state.trans.note[1];
-			if (!op.from || !op.to) { message("Click each note field and play a note."); return; }
-		} else {
-			op.operation=action==DeleteInstrumentNotes ? MEDTranspose::DeleteID :
-				action==SwapInstruments ? MEDTranspose::ExchangeID : MEDTranspose::ReplaceID;
-			op.from=state.trans.instrument[0];
-			op.to=state.trans.instrument[1];
-			if (!op.from || (!op.to && op.operation!=MEDTranspose::DeleteID)) {
-				message("Select an instrument and click its number field."); return;
-			}
-		}
-
+		if (const char *error=op.configure(state.trans,action,current)) { message(error); return; }
 		Action scope=Action(AffectSong+state.trans.scope);
 		if (scope==AffectSong) {
 			if (!confirm("Change the entire song?\nThis clears pattern undo.")) return;

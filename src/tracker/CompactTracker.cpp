@@ -32,6 +32,7 @@ void CompactTracker::build(TrackerUI &ui,const char *title) const
 bool CompactTracker::navigate(Action target)
 {
 	if (!pages.navigate(target)) return false;
+	if (pages.active!=TransposePage) transpose.picking=0;
 	cancelChord();
 	if (showingSample()) sample.refresh(song,instrument);
 	return true;
@@ -50,6 +51,7 @@ Action CompactTracker::command(int id,int &input,bool shift)
 	Action key=standardCommand(id,shift,input);
 	if (key==OpenSection) {
 		if (input==int(TrackerSection::Block)) return BlockPage;
+		if (input==int(TrackerSection::Transpose)) return TransposePage;
 		if (input==int(TrackerSection::Sample)) return SamplePage;
 		if (input==int(TrackerSection::Instrument)) return InstrumentPage;
 	}
@@ -63,6 +65,7 @@ bool CompactTracker::supports(int id) const
 	if (palPage()) {
 		if (id>=VolumeTrack0 && id<=MasterUp10) return true;
 		if (blockCommand(id) || rangeCommand(id) || id==RangePage) return true;
+		if (id==TransposePage || (id>=AffectSong && id<=CancelNotePick)) return true;
 		if (id>=PCMGraph && id<=PCMFromLoop) return showingSample() && CompactSample::supports(id);
 		if (id>=Mute0 && id<=Mute15) return id<Mute0+song.channels;
 		if (id>=OrderAbove2 && id<=OrderBelow2) return true;
@@ -86,7 +89,8 @@ bool CompactTracker::supports(int id) const
 	int input=0;
 	switch (standardCommand(id,false,input)) {
 	case OpenSection:
-		return input==int(TrackerSection::Block) || input==int(TrackerSection::Help) || input==int(TrackerSection::Instrument) ||
+		return input==int(TrackerSection::Transpose) || input==int(TrackerSection::Block) ||
+		       input==int(TrackerSection::Help) || input==int(TrackerSection::Instrument) ||
 		       input==int(TrackerSection::Sample) || input==int(TrackerSection::Configuration);
 	case Open: case Save: case ClearSong: case About: case Quit: case ToggleEntry:
 	case Play: case PlayBlock: case Stop: case ContinueSong: case DuplicateOrder:
@@ -184,6 +188,7 @@ bool CompactTracker::action(Action a,int input)
 {
 	if (blockCommand(a)) return editBlock(a);
 	if (rangeCommand(a)) return !editRange(a,input);
+	if (a>=AffectSong && a<=CancelNotePick) return !editTranspose(a,input);
 	if (a>=VolumeTrack0 && a<=MasterUp10) {
 		if (a<=VolumeTrack15) volume.selected=a-VolumeTrack0;
 		else if (a>=MasterDown10) volume.master=MEDVolumeView::adjusted(volume.master,a,input);
@@ -328,10 +333,17 @@ void CompactTracker::advance()
 	if (before!=order) clearSelection();
 }
 
+void CompactTracker::noteName(char *p,int n)
+{
+	static const char names[]="C-C#D-D#E-F-F#G-G#A-A#B-";
+	p[0]=n<0 ? '-' : names[n%12*2];
+	p[1]=n<0 ? '-' : names[n%12*2+1];
+	p[2]=n<0 ? '-' : '1'+n/12;
+}
+
 void CompactTracker::format(int index,char *line,int first,int position) const
 {
 	static const char hex[]="0123456789ABCDEF";
-	static const char names[]="C-C#D-D#E-F-F#G-G#A-A#B-";
 	const bool med=palPage();
 	const int stride=med?9:TrackerGrid::Stride, start=med?4:TrackerGrid::Left;
 	std::memset(line,' ',80);
@@ -346,9 +358,7 @@ void CompactTracker::format(int index,char *line,int first,int position) const
 		int n=song.pitch(cell.period());
 		char *p=line+start+(c-first)*stride;
 		if (!med) ++p;
-		p[0]=n<0 ? '-' : names[n%12*2];
-		p[1]=n<0 ? '-' : names[n%12*2+1];
-		p[2]=n<0 ? '-' : '1'+n/12;
+		noteName(p,n);
 		if (med) p[4]=instrumentDigit(cell.instrument());
 		else {
 			p[3]=hex[cell.instrument()>>4];
@@ -418,6 +428,7 @@ void CompactTracker::update(TrackerUIUpdates &ui,unsigned long freeChip) const
 		if (page==PlayPage) updateMEDPlayLayout(ui,options,v,nullptr);
 		updateMEDStatusLayout(ui,v,nullptr);
 		if (page==RangePage) range.update(ui);
+		if (page==TransposePage) transposeView().update(ui);
 		if (page==VolumePage) volume.update(ui);
 		if (page==BlockPage) {
 			ui.setLabel(SetBlockRows,"64");

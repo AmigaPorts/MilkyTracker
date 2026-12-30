@@ -36,7 +36,7 @@ MilkyTracker toolbar. To use it, turn on Classic UX and leave OctaMED layout off
 ### GadTools on an unexpanded A500
 
 The A500 row above shows the three editor layouts. The following views
-show the shared instrument, file, block and mixer controls.
+show the shared instrument, file, mixer and pattern editing controls.
 The captures use a cycle-exact 68000, OCS, 512 KiB of Chip RAM, no slow
 or Fast RAM and Kickstart 3.1 in FS-UAE.
 
@@ -44,9 +44,11 @@ or Fast RAM and Kickstart 3.1 in FS-UAE.
 | --- | --- | --- |
 | [![Instrument volume adjusted to 29](screenshots/gadtools-instrument.png)](screenshots/gadtools-instrument.png) | [![Native file lists and filename entry](screenshots/gadtools-files.png)](screenshots/gadtools-files.png) | [![Eight tracks playing in the shared OctaMED layout](screenshots/gadtools-split.png)](screenshots/gadtools-split.png) |
 
-| BLOCK · every fourth row marked | VOL · track 04 and master set to 54 | RANGE · echoes pasted to track 2 |
-| --- | --- | --- |
-| [![Eight tracks with rows 0, 4, 8 and 12 highlighted](screenshots/gadtools-block.png)](screenshots/gadtools-block.png) | [![Track 04 selected in the native volume panel](screenshots/gadtools-vol.png)](screenshots/gadtools-vol.png) | [![RANGE with track 2 selected and four-row echoes](screenshots/gadtools-range.png)](screenshots/gadtools-range.png) |
+| BLOCK · every fourth row marked | VOL · track 04 and master set to 54 |
+| --- | --- |
+| [![Eight tracks with rows 0, 4, 8 and 12 highlighted](screenshots/gadtools-block.png)](screenshots/gadtools-block.png) | [![Track 04 selected in the native volume panel](screenshots/gadtools-vol.png)](screenshots/gadtools-vol.png) |
+| **RANGE · echoes pasted to track 2** | **TRANS · replace C-2 with D-2 in one block** |
+| [![RANGE with track 2 selected and four-row echoes](screenshots/gadtools-range.png)](screenshots/gadtools-range.png) | [![TRANS with BLOCK selected and D-2 on track 1](screenshots/gadtools-transpose.png)](screenshots/gadtools-transpose.png) |
 
 [Build and use the A500 editor](Amiga.md#a500-gadtools-editor) · [Implementation 6d237736](https://github.com/AmigaPorts/MilkyTracker/commit/6d2377364698a9b8d0563fe46dfe30c272016be0)
 
@@ -102,14 +104,14 @@ to flat controls. Both MUI layouts support fullscreen and windowed use.
 
 The [68000 profile](../src/tracker/CompactTracker.cpp) uses the same
 Standard and Classic UX layout builder as PPUI and MUI. OctaMED uses
-the shared PLAY, FILES, INSTR, SMPED, BLOCK, RANGE and VOL panels, page selectors and status strip, with
+the shared PLAY, FILES, INSTR, SMPED, BLOCK, RANGE, TRANS and VOL panels, page selectors and status strip, with
 the PAL screen geometry used by MUI. [GadTools](../src/tracker/amiga/GadToolsInterface.cpp)
 creates native buttons, lists, scrollers, sliders and text fields. The
 pattern and signal areas use Amiga graphics primitives. The editor keeps
 a single writable MOD in Chip RAM. **Config** switches layouts without
 reloading the song.
 
-**A500 limits.** The 68000 executable is about 112 KiB. It supports four to
+**A500 limits.** The 68000 executable is about 115 KiB. It supports four to
 eight MOD channels and a subset of replay commands. OctaMED here selects
 the interface. MED and XM loading, the remaining OctaMED pages, sample
 resizing and recording, synths, MIDI and AHI still require the full build.
@@ -137,6 +139,14 @@ currently plays only the volume changes among these effects. In FS-UAE,
 NOTE ECHO halved the volume every four rows on track 0. PASTE SELECT
 skipped track 1 and copied the result to track 2 starting at row 8.
 All 3,388 bytes of the saved eight-channel MOD matched the expected file.
+
+**TRANS** opens with Ctrl-F9 in all three layouts. The [compact editor](../src/tracker/CompactTranspose.cpp)
+uses the full tracker's [pitch and instrument transforms](../src/tracker/MEDTransposeOps.h).
+In a five-channel FS-UAE test, changing 16 pitches and 16 instrument IDs
+produced the expected 2,492-byte MOD. PLAY TRANSPOSE and TEXT stay in
+memory for the current song. Moving playback down two semitones changed
+a direct Paula test tone from 129.4 to 115.7 Hz and a split-mixed tone
+from 97.2 to 86.8 Hz. Neither change altered the saved patterns.
 
 **A500 verification.** Saving and reopening a note edit in FS-UAE changed
 only the three expected MOD bytes. A separate volume edit changed only

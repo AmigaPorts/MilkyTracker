@@ -4,50 +4,22 @@
 #define MILKYTRACKER_MED_TRANSPOSE_H
 
 #include "XModule.h"
-#include "MEDTrackMask.h"
+#include "MEDTransposeOps.h"
 
-struct MEDTranspose
+struct MEDTranspose : MEDTransposeOps
 {
-	enum Operation { Shift, ReplacePitch, ExchangePitch, ReplaceID, ExchangeID, DeleteID };
-	Operation operation=Shift;
-	const MEDTrackMask *selected=nullptr;
-	int amount=0, from=0, to=0, instrument=0;
-	int firstTrack=0, lastTrack=65535, firstRow=0, lastRow=65535;
-
 	bool apply(TXMPattern &p) const
 	{
-		if (!p.patternData || firstRow<0 || firstTrack<0) return false;
+		if (!p.patternData) return false;
 		const unsigned stride=2+2*p.effnum;
-		bool changed=false;
-		for (int row=firstRow;row<p.rows && row<=lastRow;++row)
-		for (int track=firstTrack;track<p.channum && track<=lastTrack;++track) {
-			if (selected && (unsigned(track)>=selected->size() || !(*selected)[track])) continue;
+		return visit(p.channum,p.rows,[&](int track,int row) {
 			mp_ubyte *slot=p.patternData+(row*p.channum+track)*stride;
 			int note=slot[0],id=slot[1];
-			if (operation==DeleteID) {
-				if (id!=from) continue;
-				note=id=0;
-			} else {
-				if (!note || note>XModule::NOTE_LAST) continue;
-				if (operation==ReplaceID || operation==ExchangeID) {
-					if (id==from) id=to;
-					else if (operation==ExchangeID && id==to) id=from;
-				} else {
-					if (instrument && id!=instrument) continue;
-					if (operation==Shift) {
-						note+=amount;
-						if (note<1) note+=12;
-						if (note>XModule::NOTE_LAST) note-=12;
-					} else if (note==from) note=to;
-					else if (operation==ExchangePitch && note==to) note=from;
-				}
-			}
-			if (slot[0]==note && slot[1]==id) continue;
+			if (!transform(note,id,XModule::NOTE_LAST)) return false;
 			slot[0]=note;
 			slot[1]=id;
-			changed=true;
-		}
-		return changed;
+			return true;
+		});
 	}
 
 	bool applySong(XModule &module) const
