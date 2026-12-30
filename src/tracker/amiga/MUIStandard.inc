@@ -38,7 +38,6 @@ class MUIBackend : public TrackerUI
 	enum Region { Main, Song, Instruments, Signals, Jam, Keyboard, CompactKeys, ExpandedKeys, Root, RegionCount };
 	Hook hooks[RegionCount];
 	Region page;
-	bool samples;
 	Action scopeMode;
 	Object *pages,*inputPages,*lower,*lists,*toolbar,*gauges[2],*editorGroup;
 	TrackerPiano keyboard,typing,jam;
@@ -150,7 +149,7 @@ class MUIBackend : public TrackerUI
 			const auto &s=b.slots[i];
 			Item r=b.currentItem(i);
 			if (part==Instruments && r.id==LISTBOX_SAMPLES) continue;
-			if ((r.style&Hidden) && r.id!=LISTBOX_SAMPLES) continue;
+			if ((r.style&Hidden) && !(part==Instruments && r.id==LISTBOX_INSTRUMENTS)) continue;
 			Object *child=part==Instruments && r.id==LISTBOX_INSTRUMENTS ? b.lists : s.object;
 			MUI_Layout(child,r.x,r.y-b.top(part),r.width,r.height,0);
 		}
@@ -308,10 +307,14 @@ public:
 		}
 	}
 	void flipList() {
-		samples=!samples;
-		SetAttrs(find(BUTTON_INSTRUMENT),MUIA_Text_Contents,(ULONG)(samples?"Samples":"Ins."),
-			MUIA_Disabled,samples,TAG_DONE);
-		SetAttrs(lists,MUIA_Group_ActivePage,samples?1:0,TAG_DONE);
+		if (!DoMethod(editorGroup,MUIM_Group_InitChange)) return;
+		panelsState.samples=!panelsState.samples;
+		for (unsigned i=0;i<count;++i)
+			if (panels[i]==CONTAINER_INSTRUMENTLIST && slots[i].geometry.kind!=List)
+				SetAttrs(slots[i].object,MUIA_ShowMe,!(currentItem(i).style&Hidden),TAG_DONE);
+		SetAttrs(lists,MUIA_Group_ActivePage,panelsState.samples?1:0,TAG_DONE);
+		DoMethod(editorGroup,MUIM_Group_ExitChange);
+		redraw=true;
 	}
 	bool scopesShown() const { return !smallLayout || page==Signals; }
 	void setScopeMode(Action value) {
@@ -337,7 +340,9 @@ public:
 	{
 		int id=item.id;
 		if (item.kind==Panel) { currentPanel=id; return; }
-		if (((item.style&Hidden) && !(smallLayout && id==LISTBOX_SAMPLES) &&
+		const bool alternate=smallLayout && (id==LISTBOX_SAMPLES ||
+			id==STATICTEXT_INSTRUMENTS_ALTERNATIVEHEADER || id==STATICTEXT_INSTRUMENTS_ALTERNATIVEHEADER2);
+		if (((item.style&Hidden) && !alternate &&
 		     currentPanel!=CONTAINER_SPEED && currentPanel!=CONTAINER_ORDERLIST) ||
 		    currentPanel==CONTAINER_OPENREMOVETABS || item.kind==Tabs)
 			return;
@@ -431,7 +436,7 @@ public:
 	bool failed;
 	Object *root(bool classicLayout)
 	{
-		failed=samples=false;
+		failed=false;
 		scopeMode=MuteVisible;
 		titleTab=BUTTON_ABOUT_SHOWTITLE;
 		panelsState={};
@@ -562,12 +567,7 @@ static Action standardAction(ULONG id)
 	case BUTTON_ABOUT_ESTIMATESONGLENGTH: return EstimateTime;
 	case BUTTON_ABOUT_FOLLOWSONG: return ToggleFollow;
 	case BUTTON_ABOUT_WRAPCURSOR: return ToggleWrap;
-	case BUTTON_INSTRUMENT: return ToggleInstrument;
 	case BUTTON_INSTRUMENTS_FLIP: normal.flipList(); return None;
-	case BUTTON_JAMMENU_NEXTORDERLIST: return NextOrder;
-	case BUTTON_JAMMENU_PREVORDERLIST: return PrevOrder;
-	case BUTTON_JAMMENU_NEXTINSTRUMENT: return NextInstrument;
-	case BUTTON_JAMMENU_PREVINSTRUMENT: return PrevInstrument;
 	case BUTTON_SCOPECONTROL_MUTE: normal.setScopeMode(MuteVisible); return None;
 	case BUTTON_SCOPECONTROL_SOLO: normal.setScopeMode(SoloVisible); return None;
 	case BUTTON_SCOPECONTROL_REC: normal.setScopeMode(ArmTrack); return None;
@@ -593,10 +593,6 @@ static Action standardAction(ULONG id)
 	case BUTTON_SAMPLE_EDIT_CLEAR: return ClearSample;
 	case BUTTON_INSTRUMENTEDITOR_LOAD: return LoadInstrument;
 	case BUTTON_INSTRUMENTEDITOR_SAVE: return SaveInstrument;
-	case BUTTON_MENU_ITEM_ADDCHANNELS: return MoreChannels;
-	case BUTTON_MENU_ITEM_SUBCHANNELS: return FewerChannels;
-	case BUTTON_INSTRUMENTS_PLUS: return AddInstrument;
-	case BUTTON_INSTRUMENTS_MINUS: return RemoveInstrument;
 
 	case LISTBOX_SONGTITLE: return SetTitle;
 	case LISTBOX_INSTRUMENTS: input=1+value(normal.find(id),MUIA_List_Active); return SetInstrument;
@@ -624,8 +620,11 @@ static void standardLists(ModuleEditor &module)
 {
 	char list[ModuleEditor::MAX_INSTRUMENTS][24]={};
 	int ins=module.getCurrentInstrumentIndex();
+	const auto &range=module.getPatternEditor()->rotation;
+	SetAttrs(normal.find(BUTTON_INSTRUMENTS_ROUNDROBIN),MUIA_Text_Contents,(ULONG)range.label(),
+		MUIA_Selected,range.active() || range.choosing(),TAG_DONE);
 	for (int i=0;i<module.getNumInstruments();++i) {
-		snprintf(list[i],24,"%02X ",i+1);
+		snprintf(list[i],24,"%02X%c",i+1,range.contains(i+1) ? '*' : ' ');
 		module.getInstrumentName(i,list[i]+3,16);
 	}
 	showList(LISTBOX_INSTRUMENTS,list[0],module.getNumInstruments(),24,ins);
@@ -736,7 +735,10 @@ static void paintNormal(const View &v,bool all)
 	if (smallLayout) {
 		if (all || v.order!=last.order) number(STATICTEXT_JAMMENU_CURORDER,v.order);
 		if (all || v.block!=last.block) number(STATICTEXT_JAMMENU_CURPATTERN,v.block);
-		if (all || v.ins!=last.ins) number(STATICTEXT_JAMMENU_CURINSTRUMENT,v.ins);
+		if (all || v.ins!=last.ins) {
+			number(STATICTEXT_JAMMENU_CURINSTRUMENT,v.ins);
+			number(STATICTEXT_INSTRUMENTS_ALTERNATIVEHEADER2,v.ins);
+		}
 	}
 	if (all || last.firstTrack!=v.firstTrack || last.tracks!=v.tracks ||
 	    memcmp(last.muted,v.muted,sizeof(v.muted)) || last.entry!=v.entry) {

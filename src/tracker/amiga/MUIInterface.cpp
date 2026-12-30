@@ -11,6 +11,7 @@
 #include "MidiPage.h"
 #include "ControlIDs.h"
 #include "ModuleEditor.h"
+#include "PatternEditor.h"
 #include "MEDInstrumentFields.h"
 #include "MEDVolumeEditor.h"
 #include "MEDSampleEditor.h"

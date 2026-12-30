@@ -137,6 +137,13 @@ void SectionAbstract::replaceInstrumentListBoxes(bool b, pp_int32 listBoxContain
 		visibility[8] = ctrl->getControlByID(BUTTON_JAMMENU_NEXTINSTRUMENT)->isHidden();
 		visibility[9] = ctrl->getControlByID(BUTTON_JAMMENU_PREVINSTRUMENT)->isHidden();
 
+		// The split editor replaces the small instrument toolbar.
+		const int tools[]={BUTTON_INSTRUMENTS_ROUNDROBIN,BUTTON_SAMPLE_LIST,BUTTON_MIDI_PAGE};
+		for (int i=0;i<3;++i) {
+			auto *button=ctrl->getControlByID(tools[i]);
+			visibility[10+i]=button->isHidden();
+			button->hide(true);
+		}
 		replaceAndResizeInstrumentListContainer(listBoxContainerHeight);
 
 		// flip button is always hidden
@@ -216,6 +223,10 @@ void SectionAbstract::replaceInstrumentListBoxes(bool b, pp_int32 listBoxContain
 		ctrl->getControlByID(BUTTON_JAMMENU_NEXTINSTRUMENT)->hide(visibility[8]);
 		ctrl->getControlByID(BUTTON_JAMMENU_PREVINSTRUMENT)->hide(visibility[9]);
 		
+		ctrl->getControlByID(BUTTON_INSTRUMENTS_ROUNDROBIN)->hide(visibility[10]);
+		ctrl->getControlByID(BUTTON_SAMPLE_LIST)->hide(visibility[11]);
+		ctrl->getControlByID(BUTTON_MIDI_PAGE)->hide(visibility[12]);
+
 		PPControl* dummy = ctrl->getControlByID(BUTTON_SAMPLES_INVOKEHDRECORDER);
 		if (dummy)
 			dummy->hide(true);

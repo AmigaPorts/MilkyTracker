@@ -102,7 +102,7 @@ private:
 	PPSize oldInstrumentListContainerSize;
 	PPPoint oldInstrumentListContainerLocation;
 	PPPoint oldControlLocations[4];
-	bool visibility[10];
+	bool visibility[13];
 
 protected:
 	enum

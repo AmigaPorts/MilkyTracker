@@ -71,9 +71,7 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 	PatternEditor* patternEditor = patternEditorControl->getPatternEditor();
 
 	pp_int32 i;
-		
-	patternEditorControl->roundRobin();
-	
+
 	if (note >= 1 && note != PatternTools::getNoteOffNote() /* Key Off */)
 	{
 		
@@ -176,15 +174,6 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 		if (chn != -1)
 		{
 
-			// apply roundrobin if any
-			PatternEditorControl::RoundRobin *rr = patternEditorControl->getRoundRobin();
-			int currentIns = ins;
-			ins = rr->ins_size > 0 ? (rr->ins_start + rr->ins_index) : ins;
-
-			if (binding && binding->keep[1]!=63) {
-				ins=binding->merge(1,ins)&63;
-				if (!ins || ins>tracker.getModuleEditor()->getNumInstruments()) return;
-			}
 			// Different input keys may map to the same pitch. Replace the
 			// owner of this voice before considering a free slot, otherwise
 			// a delayed release can stop a newer note on the same channel.
@@ -199,6 +188,12 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 				if (!voice && !keys[i].note) voice = &keys[i];
 			}
 			if (!voice) return;
+			if (playerController==tracker.playerController && !tracker.screen->getModalControl())
+				ins=patternEditor->rotation.next(ins);
+			if (binding && binding->keep[1]!=63) {
+				ins=binding->merge(1,ins)&63;
+				if (!ins || ins>tracker.getModuleEditor()->getNumInstruments()) return;
+			}
 			*voice = {note, ins, source, chn, pos, row, playerController, generation};
 
 			// play it
@@ -228,7 +223,6 @@ void RecorderLogic::sendNoteDownToPatternEditor(PPEvent* event, pp_int32 note, P
 			else if (record && alt>=0 && !playerController->isPlaying() &&
 			         tracker.medState().writeModifiedNote(*patternEditor,patternEditor->getNumChannels(),note,ins,alt))
 				patternEditorControl->advanceRow(true);
-			patternEditor->setCurrentInstrument(currentIns); // undo rr if any
 		}
 		else if (event)
 		{

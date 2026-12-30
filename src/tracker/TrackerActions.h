@@ -122,11 +122,17 @@ namespace TrackerActions
 		BlockRowsValue, BlockFactorValue, ApplyBlockEdit, SetRangeOptions,
 		ScoreBack, ScoreForward, ScoreEdit, ScorePosition, ScoreStatus, PaletteStatus, SampleTools, PCMStatus, PCMResize, PCMWavePage, SynthTableStatus,
 		SynthWavePage, SynthBankPage, SynthWaveNumber, SynthWaveGraph, SynthBankInfo,
-		SynthSelectWave, SynthSetLength, SynthSetStretch, SynthSetVolume, ActionCount
+		SynthSelectWave, SynthSetLength, SynthSetStretch, SynthSetVolume, ToggleRotation, ActionCount
 	};
 
-	// Standard order, speed and pattern panels, including the small editor's Song page.
+	// Standard editor controls, including the small editor pages.
 	Action editorAction(int control);
+	inline int channelCount(int count,Action action,int limit)
+	{
+		if (action==MoreChannels) return count+2>limit ? limit : count+2;
+		if (action==FewerChannels && count>2) return count<=4 ? 2 : count-2;
+		return count;
+	}
 	// The panel displays octaves 0..7. The pattern editor stores them as 1..8.
 	inline int adjustOctave(int octave,Action action)
 	{

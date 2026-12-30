@@ -62,6 +62,16 @@ TrackerActions::Action TrackerActions::typingAction(int control,bool med,bool sh
 TrackerActions::Action TrackerActions::editorAction(int control)
 {
 	switch (control) {
+	case BUTTON_INSTRUMENT: return ToggleInstrument;
+	case BUTTON_INSTRUMENTS_PLUS: return AddInstrument;
+	case BUTTON_INSTRUMENTS_MINUS: return RemoveInstrument;
+	case BUTTON_JAMMENU_NEXTORDERLIST: return NextOrder;
+	case BUTTON_JAMMENU_PREVORDERLIST: return PrevOrder;
+	case BUTTON_JAMMENU_NEXTINSTRUMENT: return NextInstrument;
+	case BUTTON_JAMMENU_PREVINSTRUMENT: return PrevInstrument;
+	case BUTTON_MENU_ITEM_ADDCHANNELS: return MoreChannels;
+	case BUTTON_MENU_ITEM_SUBCHANNELS: return FewerChannels;
+	case BUTTON_INSTRUMENTS_ROUNDROBIN: return ToggleRotation;
 	case BUTTON_ORDERLIST_INSERT: return DuplicateOrder;
 	case BUTTON_ORDERLIST_DELETE: return DeleteOrder;
 	case BUTTON_ORDERLIST_SEQENTRY: return SeqOrder;
@@ -271,13 +281,15 @@ class EditorLayout
 		panel(CONTAINER_INSTRUMENTLIST,320,0,width-320,h);
 		int w=width<800?28:92;
 		key(BUTTON_INSTRUMENT,2,2,w,12,width<800?"Ins":"Instruments",U::Caption|U::Selected|U::Flat|U::Toggle);
-		key(BUTTON_INSTRUMENTS_PLUS,w+4,3,15,10,"+");
-		key(BUTTON_INSTRUMENTS_MINUS,w+20,3,15,10,"-");
-		key(BUTTON_INSTRUMENTS_ROUNDROBIN,w+36,3,15,10,"%",U::Tiny);
-		key(BUTTON_INSTRUMENT_MAGIC,w+52,3,15,10,"M",U::Tiny|U::Hidden);
-		key(BUTTON_INSTRUMENTEDITOR_CLEAR,size-92,3,30,10,"Zap",U::Tiny);
-		key(BUTTON_INSTRUMENTEDITOR_LOAD,size-61,3,30,10,"Load",U::Tiny);
-		key(BUTTON_INSTRUMENTEDITOR_SAVE,size-30,3,30,10,"Save",U::Tiny);
+		// Reserve the optional Magic button's space even when hidden.
+		key(BUTTON_INSTRUMENTS_PLUS,w+3,3,11,10,"+");
+		key(BUTTON_INSTRUMENTS_MINUS,w+15,3,11,10,"-");
+		key(BUTTON_INSTRUMENTS_ROUNDROBIN,w+27,3,11,10,"%",U::Tiny);
+		key(BUTTON_INSTRUMENT_MAGIC,w+39,3,11,10,"M",U::Tiny|U::Hidden);
+		const int slot=std::min(31,(size-w-50)/3);
+		key(BUTTON_INSTRUMENTEDITOR_CLEAR,size-3*slot+1,3,slot-1,10,"Zap",U::Tiny);
+		key(BUTTON_INSTRUMENTEDITOR_LOAD,size-2*slot+1,3,slot-1,10,"Load",U::Tiny);
+		key(BUTTON_INSTRUMENTEDITOR_SAVE,size-slot+1,3,slot-1,10,"Save",U::Tiny);
 		ui.create({U::List,LISTBOX_INSTRUMENTS,322,15,size,h-18,"",0});
 		text(STATICTEXT_SAMPLEHEADER,size+6,4,23,"Smp",U::Caption);
 		key(BUTTON_MIDI_PAGE,size+30,3,24,10,"MIDI",U::Tiny);
@@ -325,8 +337,13 @@ class EditorLayout
 		key(MAINMENU_ADVEDIT,79,33,26,13,"Adv");
 		key(MAINMENU_TRANSPOSE,79,47,26,13,"Trn");
 		ui.endPanel();
+		smallInstruments();
+	}
+	void smallInstruments()
+	{
 		panel(CONTAINER_INSTRUMENTLIST,108,160,212,64);
-		key(BUTTON_INSTRUMENT,2,1,62,11,"Ins.",U::Flat|U::Caption|U::Toggle|U::Selected);
+		key(BUTTON_INSTRUMENT,2,1,46,11,"Ins.",U::Flat|U::Caption|U::Toggle|U::Selected);
+		key(BUTTON_INSTRUMENTS_ROUNDROBIN,49,2,15,9,"%",U::Tiny);
 		key(BUTTON_SAMPLE_LIST,65,2,30,9,"SLIST",U::Tiny);
 		key(BUTTON_INSTRUMENTS_PLUS,96,2,15,9,"+");
 		key(BUTTON_INSTRUMENTS_MINUS,112,2,15,9,"-");
@@ -334,8 +351,8 @@ class EditorLayout
 		key(BUTTON_JAMMENU_PREVINSTRUMENT,169,2,15,9,"^");
 		key(BUTTON_MIDI_PAGE,128,2,24,9,"MIDI",U::Tiny);
 		key(BUTTON_INSTRUMENTS_FLIP,185,1,24,11,"Flip",U::Tiny|U::Flat|U::Caption);
-		text(STATICTEXT_INSTRUMENTS_ALTERNATIVEHEADER,3,3,112,"Samples / Ins:",U::Caption|U::Hidden);
-		text(STATICTEXT_INSTRUMENTS_ALTERNATIVEHEADER2,115,3,18,"00",U::Hidden);
+		text(STATICTEXT_INSTRUMENTS_ALTERNATIVEHEADER,3,3,25,"Smp",U::Caption|U::Hidden);
+		text(STATICTEXT_INSTRUMENTS_ALTERNATIVEHEADER2,30,3,18,"00",U::Hidden);
 		text(STATICTEXT_SAMPLEHEADER,3,3,64,"Samples",U::Caption|U::Hidden);
 		ui.create({U::List,LISTBOX_INSTRUMENTS,110,173,207,48,"",0});
 		ui.create({U::List,LISTBOX_SAMPLES,110,173,207,48,"",U::Hidden});
@@ -448,6 +465,7 @@ public:
 	{
 		if (id==CONTAINER_ORDERLIST) orders();
 		else if (id==CONTAINER_SPEED) speed();
+		else if (id==CONTAINER_INSTRUMENTLIST && small) smallInstruments();
 	}
 	EditorLayout(U &backend,int w,int h,bool c):ui(backend),width(w),height(h),classic(c || w==320),small(w==320) {}
 	void build(int scopeHeight)
@@ -482,6 +500,16 @@ void TrackerPanelState::describe(TrackerUI &ui,int panel,int width,bool classic)
 
 TrackerUI::Item TrackerPanelState::resolve(int panel,TrackerUI::Item item) const
 {
+	if (panel==CONTAINER_INSTRUMENTLIST && samples) {
+		switch (item.id) {
+		case STATICTEXT_INSTRUMENTS_ALTERNATIVEHEADER: case STATICTEXT_INSTRUMENTS_ALTERNATIVEHEADER2:
+		case LISTBOX_SAMPLES: item.style&=~TrackerUI::Hidden; break;
+		case LISTBOX_INSTRUMENTS: case BUTTON_INSTRUMENT: case BUTTON_INSTRUMENTS_ROUNDROBIN:
+		case BUTTON_INSTRUMENTS_PLUS: case BUTTON_INSTRUMENTS_MINUS:
+			item.style|=TrackerUI::Hidden;
+			break;
+		}
+	}
 	if (panel==CONTAINER_ORDERLIST && extendedOrders) {
 		switch (item.id) {
 		case LISTBOX_ORDERLIST: item.height=60; break;

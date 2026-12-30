@@ -1,6 +1,6 @@
 # Amiga integration status
 
-**29 December 2026** · [Feature branch](https://github.com/AmigaPorts/MilkyTracker/tree/feature/amiga-integration) · [PR #57](https://github.com/AmigaPorts/MilkyTracker/pull/57) · [Baseline 7315306](https://github.com/AmigaPorts/MilkyTracker/commit/73153069a3d9881717e63524fa0927078b4fdc11)
+**30 December 2026** · [Feature branch](https://github.com/AmigaPorts/MilkyTracker/tree/feature/amiga-integration) · [PR #57](https://github.com/AmigaPorts/MilkyTracker/pull/57) · [Baseline 7315306](https://github.com/AmigaPorts/MilkyTracker/commit/73153069a3d9881717e63524fa0927078b4fdc11)
 
 **AmigaOS 3.x is ready for wider testing. The branch still needs work before merge.**
 The 68k builds run in FS-UAE. All three interfaces open MED files directly,
@@ -48,6 +48,14 @@ order edits in 320×240 and 640×480 Linux PPUI and in 320×240 native MUI
 on an emulated 68040. All three saved byte-identical MMD3 files.
 The controls also passed a live insertion test in PPUI and a live clone
 test in MUI with muted host output.
+
+The standard instrument panel shares the [round-robin range](../src/tracker/InstrumentRotation.h),
+instrument removal confirmation and compact sample list layout. **%** is
+available on the small **Ins.** page and beside the full instrument list.
+In a keyboard test, PPUI and native MUI at 320×240 and 640×480 all saved
+byte-identical MMD3 files with instruments 01, 02, 03, 01, 02. The test
+also covered cancelling and confirming removal of the selected last slot.
+The native runs used FS-UAE with a 68040 and AHI. Host audio was muted.
 
 The Fairlight test compared the 640×64 PLAY toolbar in Linux PPUI and
 68040 MUI in FS-UAE. With matching octave and spacing, all pixels matched

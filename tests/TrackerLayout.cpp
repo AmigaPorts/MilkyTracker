@@ -1,5 +1,6 @@
 // The shared layout must be usable without linking either UI toolkit.
 #include "TrackerUI.h"
+#include "InstrumentRotation.h"
 #include "TrackerPiano.h"
 #include "SIPButtons.h"
 #include "MEDPlayLayout.h"
@@ -26,7 +27,7 @@ public:
 		}
 		if (item.width<=0 || item.height<=0 || item.x<0 || item.y<0 ||
 		    item.x+item.width>640 || item.y+item.height>480) valid=false;
-		if (!(item.style&Hidden)) items.push_back(item);
+		if (!(item.style&Hidden) || item.id==BUTTON_INSTRUMENT_MAGIC) items.push_back(item);
 	}
 	void endPanel() override
 	{
@@ -41,7 +42,8 @@ public:
 	}
 	bool checkPanelReplay(int width,bool classic) const
 	{
-		for (int id:{CONTAINER_ORDERLIST,CONTAINER_SPEED}) {
+		for (int id:{CONTAINER_ORDERLIST,CONTAINER_SPEED,CONTAINER_INSTRUMENTLIST}) {
+			if (id==CONTAINER_INSTRUMENTLIST && width!=320) continue;
 			LayoutRecorder replay;
 			TrackerPanelState::describe(replay,id,width,classic);
 			auto *original=find(id,Panel);
@@ -57,9 +59,29 @@ public:
 		}
 		return true;
 	}
+	bool checkInstrumentPanel() const
+	{
+		auto *panel=find(CONTAINER_INSTRUMENTLIST,Panel);
+		const auto *end=items.data()+items.size();
+		if (!panel || !find(BUTTON_INSTRUMENTS_ROUNDROBIN,Button)) return false;
+		for (auto *a=panel+1;a!=end && a->kind!=Panel;++a) {
+			if (a->kind!=Button) continue;
+			if (a->x<panel->x || a->x+a->width>panel->x+panel->width || a->width<1) return false;
+			for (auto *b=a+1;b!=end && b->kind!=Panel;++b)
+				if (b->kind==Button && a->x<b->x+b->width && b->x<a->x+a->width &&
+				    a->y<b->y+b->height && b->y<a->y+a->height) return false;
+		}
+		return true;
+	}
 	bool checkSmall() const
 	{
-		if (!valid || panel || find(TABHEADER_CONTROL,Tabs)) return false;
+		if (!valid || panel || find(TABHEADER_CONTROL,Tabs) || !checkInstrumentPanel()) return false;
+		TrackerPanelState flipped;
+		flipped.samples=true;
+		for (int id:{BUTTON_INSTRUMENT,BUTTON_INSTRUMENTS_ROUNDROBIN,BUTTON_INSTRUMENTS_PLUS,BUTTON_INSTRUMENTS_MINUS}) {
+			const auto *button=find(id,Button);
+			if (!button || !(flipped.resolve(CONTAINER_INSTRUMENTLIST,*button).style&Hidden)) return false;
+		}
 		for (const auto &i:items)
 			if (i.x+i.width>320 || i.y+i.height>240) return false;
 		for (int i=0;i<5;++i) {
@@ -130,7 +152,7 @@ public:
 	}
 	bool check(bool classic,int scopeHeight) const
 	{
-		if (!valid || panel || (classic && !checkPanels())) return false;
+		if (!valid || panel || !checkInstrumentPanel() || (classic && !checkPanels())) return false;
 		for (int id:{MAINMENU_PLAY_SONG,MAINMENU_PLAY_PATTERN,MAINMENU_STOP,MAINMENU_EDIT,
 		             MAINMENU_LOAD,MAINMENU_CONFIG,MAINMENU_INSEDIT,MAINMENU_SMPEDIT,BUTTON_PATTERN_CHORD,
 		             BUTTON_SAMPLE_LOAD,BUTTON_SAMPLE_SAVE,BUTTON_SAMPLE_EDIT_CLEAR,BUTTON_SAMPLE_LIST,BUTTON_MIDI_PAGE})
@@ -878,6 +900,40 @@ int main()
 	}
 	{
 		using namespace TrackerActions;
+		if (editorAction(BUTTON_INSTRUMENT)!=ToggleInstrument ||
+		    editorAction(BUTTON_INSTRUMENTS_ROUNDROBIN)!=ToggleRotation ||
+		    editorAction(BUTTON_INSTRUMENTS_PLUS)!=AddInstrument ||
+		    editorAction(BUTTON_INSTRUMENTS_MINUS)!=RemoveInstrument ||
+		    editorAction(BUTTON_JAMMENU_NEXTINSTRUMENT)!=NextInstrument ||
+		    editorAction(BUTTON_JAMMENU_PREVINSTRUMENT)!=PrevInstrument ||
+		    editorAction(BUTTON_JAMMENU_NEXTORDERLIST)!=NextOrder ||
+		    editorAction(BUTTON_JAMMENU_PREVORDERLIST)!=PrevOrder ||
+		    editorAction(BUTTON_MENU_ITEM_ADDCHANNELS)!=MoreChannels ||
+		    editorAction(BUTTON_MENU_ITEM_SUBCHANNELS)!=FewerChannels) return 1;
+		if (channelCount(4,MoreChannels,32)!=6 || channelCount(6,FewerChannels,32)!=4 ||
+		    channelCount(31,MoreChannels,32)!=32 || channelCount(2,FewerChannels,32)!=2) return 1;
+		InstrumentRotation rotation;
+		for (int start:{1,3}) {
+			rotation.toggle(start);
+			if (!rotation.choosing() || rotation.active() || rotation.next(5)!=5) return 1;
+			rotation.select(4-start);
+			if (!rotation.active() || rotation.start()!=1 || rotation.end()!=3 ||
+			    !rotation.contains(2) || rotation.contains(4)) return 1;
+			for (int expected:{1,2,3,1,2}) {
+				if (rotation.next(0)!=0 || rotation.next(start)!=expected ||
+				    rotation.current(start)!=expected || rotation.current(0)!=0) return 1;
+			}
+			rotation.limit(2);
+			if (rotation.active() || rotation.current(4)!=4) return 1;
+		}
+		rotation.toggle(2);
+		rotation.toggle(2);
+		if (rotation.active() || rotation.choosing()) return 1;
+		rotation.toggle(1);
+		rotation.select(3);
+		rotation.next(3);
+		rotation.select(2);
+		if (rotation.active() || rotation.next(2)!=2) return 1;
 		if (adjustOctave(7,NextOctave)!=7 || adjustOctave(0,PrevOctave)!=0 ||
 		    adjustOctave(4,PrevOctave)!=3 || adjustOctave(4,NextOctave)!=5 ||
 		    adjustStep(16,MoreStep)!=0 || adjustStep(0,LessStep)!=16 ||

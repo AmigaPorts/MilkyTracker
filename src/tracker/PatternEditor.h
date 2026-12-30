@@ -32,6 +32,7 @@
 #define __PATTERNEDITOR_H__
 
 #include "EditorBase.h"
+#include "InstrumentRotation.h"
 #include "PatternEditorTools.h"
 #include "Undo.h"
 #include "Button.h"
@@ -235,6 +236,7 @@ private:
 	void clearRange(const PatternEditorTools::Position& rangeStart, const PatternEditorTools::Position& rangeEnd);
 	
 public:
+	InstrumentRotation rotation;
 	PatternEditor();
 	virtual ~PatternEditor();
 
@@ -403,7 +405,8 @@ public:
 	void writeDirectNote(pp_int32 note,
 						 pp_int32 track = -1,
 						 pp_int32 row = -1,
-						 pp_int32 order = -1);
+						 pp_int32 order = -1,
+						 pp_int32 instrument = -1);
 	
 	enum NibbleTypes
 	{

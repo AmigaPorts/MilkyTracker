@@ -1,4 +1,5 @@
 #include "Tracker.h"
+#include "TrackerConfig.h"
 #include "MEDPageState.h"
 #include "MEDEditView.h"
 #include "MEDNavigation.h"
@@ -1406,6 +1407,49 @@ void Tracker::configureSynthBrowser(DialogInstrumentSynth &editor)
 }
 #endif
 
+class Tracker::RemoveInstrumentDialog final : public PPDialogBase, private DialogResponder
+{
+	Tracker &tracker;
+	ModuleEditor *owner;
+	const int count;
+public:
+	RemoveInstrumentDialog(Tracker &t,const char *question) :
+		PPDialogBase(t.screen,this,PP_DEFAULT_ID,question,PPDialogBase::MessageBox_OKCANCEL),
+		tracker(t),owner(t.moduleEditor),count(owner->getNumInstruments()) {}
+
+	pp_int32 ActionOkay(PPObject *) override
+	{
+		if (tracker.moduleEditor==owner && owner->getNumInstruments()==count)
+			tracker.changeInstrumentCount(RemoveInstrument,true);
+		return 0;
+	}
+};
+
+void Tracker::changeInstrumentCount(Action action,bool approved)
+{
+	auto &doc=*moduleEditor;
+	const int previous=doc.getCurrentInstrumentIndex();
+	const auto reply=MEDPageState::changeInstrumentCount(doc,action,approved);
+	if (reply.question) {
+		delete dialog;
+		dialog=new RemoveInstrumentDialog(*this,reply.question);
+		dialog->show();
+		return;
+	}
+	if (reply.notice) {
+		showMessageBox(MESSAGEBOX_UNIVERSAL,reply.notice,MessageBox_OK);
+		return;
+	}
+	updateInstrumentsListBox(false);
+	if (previous!=doc.getCurrentInstrumentIndex()) {
+		listBoxInstruments->setSelectedIndex(doc.getCurrentInstrumentIndex(),false);
+		listBoxSamples->setSelectedIndex(0);
+		selectInstrument(doc.getCurrentInstrumentIndex()+1);
+	} else sectionInstruments->update(false);
+	updateWindowTitle();
+	screen->update();
+}
+
 bool Tracker::medAction(Action action,int value)
 {
 	auto &doc=*moduleEditor;
@@ -1590,6 +1634,16 @@ bool Tracker::medAction(Action action,int value)
 			setOrderListIndex(doc.getCurrentOrderIndex());
 		break;
 	}
+	case AddInstrument: case RemoveInstrument: changeInstrumentCount(action); break;
+	case ToggleInstrument: enableInstrument(!grid->isInstrumentEnabled()); break;
+	case ToggleRotation:
+		edit.rotation.toggle(doc.getCurrentInstrumentIndex()+1);
+		updateRoundRobin();
+		screen->update();
+		break;
+	case MoreChannels: case FewerChannels:
+		setModuleNumChannels(channelCount(doc.getNumChannels(),action,TrackerConfig::numPlayerChannels));
+		break;
 	case NextOctave: case PrevOctave:
 		edit.setCurrentOctave(1+adjustOctave(edit.getCurrentOctave()-1,action));
 		updatePatternAddAndOctave();

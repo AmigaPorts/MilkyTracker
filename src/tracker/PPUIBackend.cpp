@@ -202,10 +202,11 @@ class PanelUpdate final : public TrackerUI
 	TrackerPanelState state;
 	PPPoint offset;
 public:
-	PanelUpdate(PPContainer &container,bool expanded,bool flipped) : panel(container)
+	PanelUpdate(PPContainer &container,bool expanded,bool flipped,bool samples=false) : panel(container)
 	{
 		state.extendedOrders=expanded;
 		state.flippedSpeed=flipped;
+		state.samples=samples;
 	}
 	void create(const Item &item) override
 	{
@@ -234,6 +235,14 @@ void Tracker::expandOrderlist(bool expanded)
 	TrackerPanelState::describe(update,panel->getID(),screen->getWidth(),screen->getClassic());
 	static_cast<PPButton *>(panel->getControlByID(BUTTON_ORDERLIST_EXTENT))->setText(
 		expanded ? TrackerConfig::stringButtonExtended : TrackerConfig::stringButtonCollapsed);
+}
+
+void Tracker::flipInstrumentListBoxes()
+{
+	auto *panel=static_cast<PPContainer *>(screen->getControlByID(CONTAINER_INSTRUMENTLIST));
+	PanelUpdate update(*panel,false,false,listBoxSamples->isHidden());
+	TrackerPanelState::describe(update,panel->getID(),screen->getWidth(),screen->getClassic());
+	screen->paintControl(panel);
 }
 
 void Tracker::flipSpeedSection()

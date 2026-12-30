@@ -282,7 +282,7 @@ private:
 	void updateAfterLoad(bool loadResult, bool wasPlaying, bool wasPlayingPattern);
 	void updateAfterTabSwitch();
 
-	void updateRoundRobin(bool buttonPress);
+	void updateRoundRobin();
 
 	// - show hide GUI sections ------------------------------------------------
 	// Show/hide main section (song settings + main menu)
@@ -310,6 +310,8 @@ private:
 	void openBlockMenu(TrackerActions::Action page=TrackerActions::BlockPage);
 	void refreshMEDEdit(TrackerActions::Action action);
 	class InstrumentDialog;
+	class RemoveInstrumentDialog;
+	void changeInstrumentCount(TrackerActions::Action action,bool approved=false);
 	PPDialogBase *createInstrumentFields(TrackerActions::Action key);
 	void openInstrumentFields(TrackerActions::Action key);
 #ifdef SYNTH

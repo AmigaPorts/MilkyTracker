@@ -129,6 +129,7 @@ class Session : private MEDPageState
 		if (track<0 || track>=int(editor->getNumChannels())) return true;
 		int note=MEDMappedCell::pitch(header,*binding,key,pitch);
 		int ins=editor->getCurrentInstrumentIndex()+1;
+		if (note && edit.isInstrumentEnabled()) ins=edit.rotation.next(ins);
 		if (binding->keep[1]!=63) ins=binding->merge(1,ins)&63;
 		if (liveRecording()) {
 			recordNote(source,track,note,ins,volume,binding);
@@ -210,13 +211,14 @@ class Session : private MEDPageState
 		if (mappedInput(key,pitch,volume,source) || pitch<1 || pitch>96) return;
 		int track=edit.getCursor().channel,ins=editor->getCurrentInstrumentIndex()+1;
 		if (track<0 || track>=int(editor->getNumChannels()) || ins<1 || ins>editor->getNumInstruments()) return;
+		if (edit.isInstrumentEnabled()) ins=edit.rotation.next(ins);
 		if (liveRecording()) {
 			recordNote(source,track,pitch,ins,volume,nullptr);
 			return;
 		}
 		auditionMidi(key,track,pitch,ins,volume);
 		if (!entry || player->isPlaying() || !edit.getNumRows()) return;
-		edit.setCurrentInstrument(ins);
+		edit.setCurrentInstrument(editor->getCurrentInstrumentIndex()+1);
 		if (edit.writeNote(pitch,true)) advanceNote(source);
 	}
 #endif
@@ -493,7 +495,13 @@ class Session : private MEDPageState
 
 	void selectInstrument(int i)
 	{
+		// Rebuilding a native list can enqueue an Active notification for
+		// the restored row. Only a different row completes a rotation.
 		if (i<0 || i>=editor->getNumInstruments() || i==editor->getCurrentInstrumentIndex()) return;
+		auto &edit=*editor->getPatternEditor();
+		edit.rotation.select(i+1);
+		edit.setCurrentInstrument(i+1);
+		edit.enableInstrument(true);
 		editor->setCurrentInstrumentIndex(i);
 		editor->setCurrentSampleIndex(0);
 		editor->reloadSample(i,0);
@@ -868,6 +876,10 @@ class Session : private MEDPageState
 				edit.getCursor().row=MEDKeys::destination(action,edit.getNumRows());
 			return;
 		case ToggleEntry: chordEntry.cancel(); entry=!entry; editState.alpha=false; return;
+		case ToggleRotation:
+			edit.rotation.toggle(ins+1);
+			refreshLists(doc);
+			return;
 		case ToggleInstrument: edit.enableInstrument(!edit.isInstrumentEnabled()); return;
 		case ToggleFollow: prefs.follow=!prefs.follow; return;
 		case ToggleWrap: prefs.wrap=!prefs.wrap; return;
@@ -923,16 +935,20 @@ class Session : private MEDPageState
 			if (alt<0 && (action==PreviewNote || action==EnterNote) &&
 			    mappedInput(MEDMappedCell::keyboardKey(doc.getModule()->header,pitch),pitch,-1,source))
 				return;
-			if ((action==EnterNote || action==PreviewNote) && liveRecording()) {
-				if (pitch>0 && pitch<PatternTools::getNoteOffNote())
-					recordNote(source,edit.getCursor().channel,pitch,ins+1,-1,nullptr,alt);
+			const bool pitched=action==EnterNote || action==PreviewNote;
+			const bool live=pitched && liveRecording();
+			if (pitched && (pitch<1 || pitch>=PatternTools::getNoteOffNote() ||
+			    edit.getCursor().channel>=int(doc.getNumChannels()))) return;
+			if (!live && action==EnterNote && (player->isPlaying() || (!entry && !prefs.medKeys))) return;
+			const int instrument=pitched && edit.isInstrumentEnabled() ? edit.rotation.next(ins+1) : ins+1;
+			if (live) {
+				recordNote(source,edit.getCursor().channel,pitch,instrument,-1,nullptr,alt);
 				return;
 			}
-			if (action==EnterNote && player->isPlaying()) return;
 			if (action==PreviewNote || action==NoteOff || (prefs.medKeys && action==EnterNote)) {
 				int key=action==NoteOff ? PatternTools::getNoteOffNote() : pitch;
 				if ((action!=NoteOff && key>=PatternTools::getNoteOffNote()) || edit.getCursor().channel>=int(doc.getNumChannels())) return;
-				playLocal(action==NoteOff ? -1 : source,edit.getCursor().channel,key,ins+1,-1);
+				playLocal(action==NoteOff ? -1 : source,edit.getCursor().channel,key,instrument,-1);
 				if (!entry) return;
 			}
 			if (!entry || player->isPlaying() || !edit.getNumRows()) return;
@@ -943,7 +959,7 @@ class Session : private MEDPageState
 			else if (note>=PatternTools::getNoteOffNote()) return;
 			edit.setCurrentInstrument(ins+1);
 			bool written;
-			if (alt>=0) written=writeModifiedNote(edit,view.tracks,note,ins+1,alt);
+			if (alt>=0) written=writeModifiedNote(edit,view.tracks,note,instrument,alt);
 			else written=edit.writeNote(note,true);
 			if (written) {
 				if ((action==EnterNote || action==PreviewNote) && alt<0) advanceNote(source);
@@ -975,19 +991,13 @@ class Session : private MEDPageState
 			return;
 		}
 		case AddInstrument: case RemoveInstrument: {
-			if (action==AddInstrument) {
-				if (doc.allocateInstrument()<0) { message("Instrument limit reached."); return; }
-			} else {
-				if (doc.getNumInstruments()<=1) { message("Keep at least one instrument."); return; }
-				if (!confirm("Remove the last instrument?")) return;
-				doc.freeInstrument();
+			auto reply=changeInstrumentCount(doc,action);
+			if (reply.question) {
+				if (!confirm(reply.question)) return;
+				reply=changeInstrumentCount(doc,action,true);
 			}
-			if (ins<0 || ins>=doc.getNumInstruments()) {
-				doc.setCurrentInstrumentIndex(doc.getNumInstruments()-1);
-				doc.setCurrentSampleIndex(0);
-				doc.reloadSample(doc.getCurrentInstrumentIndex(),0);
-			}
-			refreshLists(doc);
+			if (reply.notice) message(reply.notice);
+			else refreshLists(doc);
 			return;
 		}
 		case SetInstrument: selectInstrument(inputValue()-1); return;
@@ -1012,7 +1022,7 @@ class Session : private MEDPageState
 				message("SPD needs a tempo from 1 to 240.");
 			return;
 		case MoreChannels: case FewerChannels: {
-			int n=int(doc.getNumChannels())+(action==MoreChannels?1:-1);
+			const int n=channelCount(doc.getNumChannels(),action,TrackerConfig::numPlayerChannels);
 			if (!player->isPlaying() && n>=1 && n<=TrackerConfig::numPlayerChannels) {
 				doc.setNumChannels(n);
 				if (edit.getCursor().channel>=n) edit.getCursor().channel=n-1;

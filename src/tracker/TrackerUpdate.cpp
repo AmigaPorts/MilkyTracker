@@ -515,6 +515,7 @@ void Tracker::updateInstrumentsListBox(bool repaint)
 	fillInstrumentListBox(listBoxInstruments);
 				
 	listBoxInstruments->restoreState();
+	updateRoundRobin();
 
 	// check for visibility of parent container before updating
 	if (!static_cast<PPContainer*>(screen->getControlByID(CONTAINER_INSTRUMENTLIST))->isVisible())
@@ -1206,60 +1207,16 @@ void Tracker::updateAfterTabSwitch()
 	screen->paint(true);
 }
 
-void Tracker::updateRoundRobin( bool buttonPress )
+void Tracker::updateRoundRobin()
 {
-	PatternEditorControl::RoundRobin *rr = getPatternEditorControl()->getRoundRobin();
-	bool reset   = false;
-	bool enabled = rr->ins_size > 0;
-	switch( rr->userOnboarded ){
-		case 0: {
-					if( buttonPress ){
-						showMessageBox(MESSAGEBOX_UNIVERSAL, "roundrobin: select other instrument", MessageBox_OK);
-						rr->userOnboarded++;
-					}
-				}
-				break;
-
-		case 1: PPString msg = PPString("roundrobin: now enabled");
-				showMessageBox(MESSAGEBOX_UNIVERSAL, msg, MessageBox_OK);
-				rr->userOnboarded++;
-				break;
+	auto *panel=static_cast<PPContainer *>(screen->getControlByID(CONTAINER_INSTRUMENTLIST));
+	auto *button=static_cast<PPButton *>(panel->getControlByID(BUTTON_INSTRUMENTS_ROUNDROBIN));
+	const auto &range=moduleEditor->getPatternEditor()->rotation;
+	button->setText(range.label());
+	button->setPressed(range.active() || range.choosing());
+	listBoxInstruments->highlightRange(range.start()-1,(range.choosing() ? range.start() : range.end())-1);
+	if (panel->isVisible()) {
+		if (button->isVisible()) screen->paintControl(button,false);
+		if (listBoxInstruments->isVisible()) screen->paintControl(listBoxInstruments,false);
 	}
-	if( rr->userSelecting ){
-		if( !buttonPress ){
-			// update RR values
-			rr->ins_end  = listBoxInstruments->getSelectedIndex() + 1;
-			if( rr->ins_end < rr->ins_start ){
-				int tmp = rr->ins_start;
-				rr->ins_start = rr->ins_end;
-				rr->ins_end  = tmp;
-			}
-			rr->ins_size  = rr->ins_end - rr->ins_start;
-			if( rr->button ){
-				rr->button->setTextColor( TrackerConfig::colorSampleEditorWaveform );
-				rr->button->setPressed(true);
-			}
-			rr->userSelecting = false;
-			listBoxInstruments->highlightRange( rr->ins_start-1, rr->ins_end-1 );
-		}else reset = true;
-	}else{
-		if( rr->ins_start == 0 && buttonPress ){
-			rr->ins_start = listBoxInstruments->getSelectedIndex() + 1;
-			if( rr->button ){
-				rr->button->setTextColor( PPUIConfig::getInstance()->getColor(PPUIConfig::ColorDefaultButtonText) );
-				rr->button->setPressed(true);
-			}
-			rr->userSelecting = true;
-		}else reset = true;
-	}
-	if( reset ){
-		rr->ins_size = rr->ins_start = rr->ins_end = 0;
-		rr->userSelecting = false;
-		if( rr->button ){
-			rr->button->setTextColor( PPUIConfig::getInstance()->getColor(PPUIConfig::ColorDefaultButtonText) );
-			rr->button->setPressed(false);
-		}
-		listBoxInstruments->highlightRange( -1, -1 );
-	}
-	if( rr->button ) screen->paint(rr->button);
 }

@@ -59,17 +59,6 @@ class PatternEditorControl :
 
 public:
 
-	// roundrobin
-	struct RoundRobin{ 
-		int  userOnboarded   = 0;
-		bool userSelecting   = false;
-		pp_int32 ins_size   = 0;
-		pp_int32 ins_index  = 0;
-		pp_int32 ins_start  = 0;
-		pp_int32 ins_end    = 0;
-		PPButton *button     = NULL;
-	};
-
 	// An alternate editor layout may supply navigation rules without
 	// changing the pattern editor's input bindings or undo transactions.
 	struct Navigation {
@@ -249,7 +238,6 @@ private:
 	EditModes editMode;
 	pp_int32 selectionKeyModifier;
 
-	RoundRobin rr;
 	
 public:
 
@@ -379,8 +367,6 @@ public:
 
 	PatternEditor* getPatternEditor() const { return patternEditor; }
 
-	void roundRobin();
-	RoundRobin * getRoundRobin(){ return &rr; }
 
 	// --- these are defined in PatternEditorControlTransposeHandler.cpp -----
 	void showNoteTransposeWarningMessageBox(pp_int32 fuckups);

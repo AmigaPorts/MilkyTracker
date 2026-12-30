@@ -1188,11 +1188,10 @@ bool PatternEditor::writeNote(pp_int32 note,
 
 	if (note >= 1 && note <= PatternTools::getNoteOffNote())
 	{
-		pp_int32 currentInstrument = getCurrentActiveInstrument();
-		
+		const auto instrument=rotation.current(getCurrentActiveInstrument());
 		patternTools.setNote(note);
-		if (currentInstrument && note != PatternTools::getNoteOffNote())
-			patternTools.setInstrument(currentInstrument);
+		if (instrument>0 && note != PatternTools::getNoteOffNote())
+			patternTools.setInstrument(instrument);
 
 		if (advanceImpl)
 			advanceImpl->advance();
@@ -1208,7 +1207,8 @@ bool PatternEditor::writeNote(pp_int32 note,
 void PatternEditor::writeDirectNote(pp_int32 note,
 									pp_int32 track/* = -1*/,
 									pp_int32 row/* = -1*/,
-									pp_int32 order/* = -1*/)
+									pp_int32 order/* = -1*/,
+									pp_int32 instrument/* = -1*/)
 {
 	TXMPattern* pattern = this->pattern;
 	if (order != -1)
@@ -1231,11 +1231,10 @@ void PatternEditor::writeDirectNote(pp_int32 note,
 
 	if (note >= 1 && note <= PatternTools::getNoteOffNote())
 	{
-		pp_int32 currentInstrument = getCurrentActiveInstrument();
-		
+		if (instrument<0) instrument=getCurrentActiveInstrument();
 		patternTools.setNote(note);
-		if (currentInstrument && note != PatternTools::getNoteOffNote())
-			patternTools.setInstrument(currentInstrument);
+		if (instrumentEnabled && instrument>0 && note != PatternTools::getNoteOffNote())
+			patternTools.setInstrument(instrument);
 	}
 }
 									

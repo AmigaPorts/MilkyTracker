@@ -654,6 +654,7 @@ void ModuleEditor::convertInstrument(mp_sint32 i)
 
 void ModuleEditor::buildInstrumentTable()
 {
+	if (patternEditor) patternEditor->rotation.reset();
 	mp_sint32 i,j;
 
 	for (i = 0; i < MAX_INSTRUMENTS; i++)
@@ -1486,6 +1487,7 @@ void ModuleEditor::freeInstrument()
 	enterCriticalSection();
 
 	TEditorInstrument& removed = instruments[--module->header.insnum];
+	patternEditor->rotation.limit(module->header.insnum);
 	if (module->header.insnum<63) {
 		module->header.med.sampleGate[module->header.insnum]={};
 		module->header.med.midi[module->header.insnum]={};

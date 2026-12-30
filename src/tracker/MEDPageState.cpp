@@ -154,6 +154,25 @@ MEDRangeView MEDPageState::rangeView(PatternEditor &edit,int firstVisible,bool c
 	return v;
 }
 
+MEDPageState::Result MEDPageState::changeInstrumentCount(ModuleEditor &doc,Action action,bool approved)
+{
+	if (action==AddInstrument) {
+		if (doc.allocateInstrument()<0) return {nullptr,"Instrument limit reached."};
+	} else if (action==RemoveInstrument) {
+		if (doc.getNumInstruments()<=1) return {nullptr,"Keep at least one instrument."};
+		if (!approved) return {"Remove the last instrument?",nullptr};
+		doc.freeInstrument();
+	}
+	if (doc.getCurrentInstrumentIndex()<0 || doc.getCurrentInstrumentIndex()>=doc.getNumInstruments()) {
+		const int index=doc.getNumInstruments()-1;
+		doc.setCurrentInstrumentIndex(index);
+		doc.getPatternEditor()->setCurrentInstrument(index+1);
+		doc.setCurrentSampleIndex(0);
+		doc.reloadSample(index,0);
+	}
+	return {};
+}
+
 bool MEDPageState::instrumentCommand(ModuleEditor &doc,Action action,MEDKeySettings *keys,int &target)
 {
 	const int current=doc.getCurrentInstrumentIndex(), count=doc.getNumInstruments();

@@ -91,7 +91,7 @@ void buildTrackerLayout(TrackerUI &ui, int width, int height, bool classic, int 
 
 // Resolve alternate toolbar positions from the original layout each time.
 struct TrackerPanelState {
-	bool extendedOrders=false, flippedSpeed=false;
+	bool extendedOrders=false, flippedSpeed=false, samples=false;
 	TrackerUI::Item resolve(int panel,TrackerUI::Item item) const;
 	// Toolkits without retained layout descriptors can replay a single panel.
 	static void describe(TrackerUI &ui,int panel,int width,bool classic);

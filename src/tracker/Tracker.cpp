@@ -499,42 +499,6 @@ void Tracker::toggleJamMenuPianoSize()
 	screen->paint();
 }
 
-void Tracker::flipInstrumentListBoxes()
-{
-	PPContainer* ctrl = static_cast<PPContainer*>(screen->getControlByID(CONTAINER_INSTRUMENTLIST));
-
-	PPListBox* listBoxIns = static_cast<PPListBox*>(ctrl->getControlByID(LISTBOX_INSTRUMENTS));
-	PPListBox* listBoxSmp = static_cast<PPListBox*>(ctrl->getControlByID(LISTBOX_SAMPLES));
-
-	bool b = listBoxIns->isHidden();
-
-	PPPoint insPos = listBoxIns->getLocation();
-	PPSize insSize = listBoxIns->getSize();
-
-	PPPoint smpPos = listBoxSmp->getLocation();
-	PPSize smpSize = listBoxSmp->getSize();
-
-	listBoxSmp->setLocation(insPos);
-	listBoxSmp->setSize(insSize);
-
-	listBoxIns->setLocation(smpPos);
-	listBoxIns->setSize(smpSize);
-
-	listBoxSmp->hide(b);
-	listBoxIns->hide(!b);
-
-	ctrl->getControlByID(STATICTEXT_INSTRUMENTS_ALTERNATIVEHEADER)->hide(b);
-	ctrl->getControlByID(STATICTEXT_INSTRUMENTS_ALTERNATIVEHEADER2)->hide(b);
-
-	ctrl->getControlByID(BUTTON_INSTRUMENT)->hide(!b);
-	ctrl->getControlByID(STATICTEXT_SAMPLEHEADER)->hide(!b);
-	ctrl->getControlByID(BUTTON_INSTRUMENTS_PLUS)->hide(!b);
-	ctrl->getControlByID(BUTTON_INSTRUMENTS_MINUS)->hide(!b);
-
-	screen->paintControl(ctrl);
-}
-
-
 void Tracker::setModuleNumChannels(pp_uint32 numChannels)
 {
 	moduleEditor->setNumChannels(numChannels);
@@ -639,15 +603,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				eventKeyDownBinding_InvokeSectionHDRecorder();
 				break;
 			}*/
-
-			case BUTTON_INSTRUMENT:
-			{
-				if (event->getID() != eCommand)
-					break;
-
-				enableInstrument(!getPatternEditorControl()->isInstrumentEnabled());
-				break;
-			}
 
 			case STATICTEXT_ABOUT_HEADING:
 			{
@@ -965,24 +920,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 				break;
 
 
-			// go to next order
-			case BUTTON_JAMMENU_NEXTORDERLIST:
-				selectNextOrder();
-				break;
-
-			// go to previous order
-			case BUTTON_JAMMENU_PREVORDERLIST:
-				selectPreviousOrder();
-				break;
-
-			case BUTTON_JAMMENU_NEXTINSTRUMENT:
-				selectNextInstrument();
-				break;
-
-			case BUTTON_JAMMENU_PREVINSTRUMENT:
-				selectPreviousInstrument();
-				break;
-
 			case BUTTON_JAMMENU_TOGGLEPIANOSIZE:
 				if (event->getID() != eCommand)
 					break;
@@ -996,54 +933,6 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 
 				flipInstrumentListBoxes();
 				break;
-
-			// add channels to song (affects pattern editor)
-			case BUTTON_MENU_ITEM_ADDCHANNELS:
-			case BUTTON_MENU_ITEM_SUBCHANNELS:
-			{
-				mp_sint32 numChannels = moduleEditor->getNumChannels() +
-										(reinterpret_cast<PPControl*>(sender)->getID() == BUTTON_MENU_ITEM_ADDCHANNELS ? 2 : -2);
-
-				if (numChannels > TrackerConfig::numPlayerChannels)
-					numChannels = TrackerConfig::numPlayerChannels;
-				if (numChannels < 2)
-					numChannels = 2;
-
-				setModuleNumChannels(numChannels);
-				break;
-			}
-
-			case BUTTON_INSTRUMENTS_PLUS:
-				moduleEditor->allocateInstrument();
-				updateInstrumentsListBox(false);
-				sectionInstruments->update(false);
-				screen->update();
-				break;
-
-			case BUTTON_INSTRUMENTS_MINUS:
-			{
-				pp_uint32 i = listBoxInstruments->getSelectedIndex();
-				moduleEditor->freeInstrument();
-				updateInstrumentsListBox(false);
-
-				if (listBoxInstruments->getSelectedIndex() != i)
-				{
-					getPatternEditorControl()->setCurrentInstrument(listBoxInstruments->getSelectedIndex() + 1);
-					updateSampleEditorAndInstrumentSection(false);
-				}
-				screen->update();
-				break;
-			}
-
-			case BUTTON_INSTRUMENTS_ROUNDROBIN:{
-				PPButton* button = reinterpret_cast<PPButton*>(sender);
-			    PatternEditorControl::RoundRobin *rr = getPatternEditorControl()->getRoundRobin();
-				rr->button = button;
-				updateRoundRobin(true);
-				screen->paintControl(button);
-				screen->update();
-				break;
-		    }
 
 			case BUTTON_TAB_OPEN:
 			{
@@ -1127,10 +1016,8 @@ pp_int32 Tracker::handleEvent(PPObject* sender, PPEvent* event)
 			// new instrument has been selected
 			case LISTBOX_INSTRUMENTS:
 			{
-			    PatternEditorControl::RoundRobin *rr = getPatternEditorControl()->getRoundRobin();
 				pp_int32 index = *((pp_int32*)event->getDataPtr()) + 1;
 				selectInstrument(index);		
-				updateRoundRobin(false);
 				screen->update();
 				break;
 			}
@@ -2000,7 +1887,8 @@ void Tracker::selectInstrument(pp_int32 instrument)
 	// instrument index starts at 0 in the module editor
 	// but from 1 everywhere else
 	moduleEditor->setCurrentInstrumentIndex(instrument-1);
-
+	getPatternEditor()->rotation.select(instrument);
+	updateRoundRobin();
 	getPatternEditorControl()->setCurrentInstrument(instrument);
 
 	sectionTranspose->setCurrentInstrument(instrument, false);

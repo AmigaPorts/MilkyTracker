@@ -119,8 +119,8 @@ bool RecPosProvider::writeNote(const Position &pos,int channel,int note,int inst
 	}
 	if (binding)
 		return MEDMappedCell::write(doc->getModule()->header,*pattern,channel,pos.row,*binding,note,instrument);
-	editor->setCurrentInstrument(instrument);
-	editor->writeDirectNote(note,channel,pos.row,pos.order);
+	// A mapped or rotating take must leave the selected instrument alone.
+	editor->writeDirectNote(note,channel,pos.row,pos.order,instrument);
 	return true;
 }
 

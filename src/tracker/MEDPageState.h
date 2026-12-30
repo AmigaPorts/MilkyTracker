@@ -85,6 +85,7 @@ struct MEDPageState
 		selectedTracks.set();
 	}
 	struct Result { const char *question,*notice; };
+	static Result changeInstrumentCount(ModuleEditor &doc,TrackerActions::Action action,bool approved=false);
 	MEDBlockMenu blockMenu(ModuleEditor &doc,bool range=false,bool chordEnabled=false) const;
 	Result applyBlockMenu(ModuleEditor &doc,PlayerController &player,const MEDBlockMenu &menu,bool approved=false,bool entry=false);
 	Result printScore(ModuleEditor &doc,const std::string &name,bool approved=false) const;

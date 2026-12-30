@@ -363,9 +363,21 @@ estimate duration using the tracker replayer. Peak shows native left and
 right gauges estimated from channel levels and panning, including DMA
 voices. These are activity indicators and cannot measure clipping at the
 physical outputs. Use = to expand the order list. The vertical F beside
-the tempo controls switches to octave, step and main volume. The instrument
-heading toggles writing the instrument number with each note. Use + and −
-to add or remove the last instrument slot. The arrows select an instrument.
+the tempo controls switches to octave, step and main volume.
+
+In standard PPUI and MUI, click the instrument heading to toggle writing
+the instrument number with each note. Use **+** to add an instrument.
+**−** asks before removing the last slot, regardless of which instrument
+is selected. On the small **Ins.** page, **Flip** switches between the
+instrument and sample lists. The adjacent **Add** and **Sub** controls
+change the song channel count in pairs.
+
+To alternate instruments, select the first instrument, press **%**, then
+select the other end of the range. The **?** means the editor is waiting
+for that second selection. The range can be selected in either direction.
+For example, selecting 03 and then 01 plays and records 01, 02, 03, 01
+and so on. Press **%** again to cancel or stop rotation. Each song tab
+has its own range. The song stores the instrument numbers you enter.
 
 In the standard order panel, the wide **Ins.** or **Add** button repeats
 the selected order. Both entries point to the same pattern. The narrow

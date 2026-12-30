@@ -181,7 +181,7 @@ bool Tracker::pressMappedKey(int source,int key,int pitch,int volume)
 			if (volume>=0) recorderLogic->setKeyVolume(-1);
 		}
 		if (write && (binding ? edit.editPattern([&](TXMPattern &p) {
-			return MEDMappedCell::write(h,p,pos.channel,pos.row,*binding,note,edit.getCurrentActiveInstrument());
+			return MEDMappedCell::write(h,p,pos.channel,pos.row,*binding,note,edit.rotation.current(edit.getCurrentActiveInstrument()));
 		}) : edit.writeNote(note,true))) {
 			if (mapChord) control->setChannel(chordTrack(source,true),0);
 			else control->advanceRow(true,false);
