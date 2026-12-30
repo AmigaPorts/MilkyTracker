@@ -73,8 +73,8 @@ mp_sint32 PlayerBase::kick()
 	return MP_OK;
 }
 
-PlayerBase::PlayerBase(mp_uint32 frequency) :
-	ChannelMixer(32, frequency),
+PlayerBase::PlayerBase(mp_uint32 frequency, mp_uint32 channels, mp_uint32 bufferSize) :
+	ChannelMixer(channels, frequency, bufferSize),
 	timeRecord(NULL)
 {
 	module = NULL;

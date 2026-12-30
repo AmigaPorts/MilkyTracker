@@ -609,7 +609,7 @@ void ChannelMixer::clearChannels()
 }
 
 ChannelMixer::ChannelMixer(mp_uint32 numChannels,
-						   mp_uint32 frequency) :
+						   mp_uint32 frequency, mp_uint32 bufferSize) :
 	mixerNumAllocatedChannels(numChannels),
 	mixerNumActiveChannels(numChannels),
 	mixerLastNumAllocatedChannels(0),
@@ -646,7 +646,7 @@ ChannelMixer::ChannelMixer(mp_uint32 numChannels,
 
 	setResamplerType(MIXER_NORMAL);
 
-	setBufferSize(BUFFERSIZE_DEFAULT);
+	setBufferSize(bufferSize);
 
 	// FT2 panning law
 	if (panLUT[1] == 0)

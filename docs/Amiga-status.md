@@ -37,16 +37,18 @@ MilkyTracker toolbar. To use it, turn on Classic UX and leave OctaMED layout off
 ### GadTools on a 68000
 
 The A500 row shows the [GadTools build](Amiga.md#a500-gadtools-editor)
-with a four-channel MOD in Standard, XM in Classic UX and MED in OctaMED.
+with a four-channel MOD in Standard, a four-channel XM in Classic UX and
+an eight-channel MED in OctaMED.
 These captures come from FS-UAE with a cycle-exact 68000, OCS, Kickstart 3.1,
-512 KiB Chip RAM and 2 MiB Fast RAM. Layout selection is independent of
-the module format.
+512 KiB Chip RAM, 512 KiB slow RAM and no Fast RAM. All three played
+through Paula, stopped and returned to the Shell. The MOD also restarted
+from the cursor after Stop. Layout selection is independent of the module format.
 
 | Eight-channel XM | Eight-channel MED |
 | --- | --- |
 | [![XM volume slides on eight voices](screenshots/gadtools-shared-xm8.png)](screenshots/gadtools-shared-xm8.png) | [![MED volume slides on eight voices](screenshots/gadtools-shared-med8.png)](screenshots/gadtools-shared-med8.png) |
 
-Both runs used the expanded 68000 configuration above. The screenshots
+These earlier runs used 512 KiB Chip RAM and 2 MiB Fast RAM. The screenshots
 show the patterns after Stop, following the timed audio captures.
 
 #### Earlier 512 KiB prototype
@@ -137,13 +139,24 @@ MasterMixer sends the output to the same [Paula driver](../src/milkyplay/drivers
 used by the full tracker. The [split mixer](../src/milkyplay/PaulaSplit.h)
 reduces the sample rate on a 68000 while preserving the requested DMA duration.
 
-**Limits.** The executable is about 444 KiB. The 68000 uses a 32.5 KiB gain table.
-The module, instrument, sample
-and pattern tables alone require another 493 KB before song data. The
-1 MiB test machine reported insufficient memory and returned to the Shell.
-Four-channel MOD, XM and MED test tones played with 2 MiB Fast RAM plus
-512 KiB Chip RAM. Those tests establish a working configuration for small
-files. Memory use depends on the song.
+**Memory.** The executable is about 445 KiB. The 68000 uses a 32.5 KiB gain
+table. [MilkyPlay](../src/milkyplay/XModule.cpp) now sizes playback tables
+from MOD, XM and MED headers. The mixer starts with the song's channel count
+and the driver's buffer size. The full editor still has 256 instrument slots
+and 4,096 sample slots.
+
+| 68000 module storage before pattern data and PCM | Bytes |
+| --- | ---: |
+| Previous fixed allocation | 492,936 |
+| One-instrument XM test | 8,452 |
+| 31-instrument MOD and MED tests | 28,252 |
+
+These figures include the module object, pattern headers, instrument and
+sample descriptors and sample pool pointers. They exclude allocator overhead,
+the screen and playback buffers. On the 1 MiB guest the eight-channel MED
+repeated its 16-row cycle in about 1.92 seconds with no silent 10 ms interval
+in a 10-second capture. These small synthetic tests establish no minimum
+for larger songs. MED loading also needs a temporary copy of the file.
 
 **Eight-channel timing.** At 125 BPM and six ticks per row the test
 sequence should repeat every 1.92 seconds. The 16-row cycle measured
@@ -923,5 +936,5 @@ OS3, OS4 and MorphOS use CMakeAmigaCommon. CAMD bindings use SFD.
 5. Preserve more SoundStudio data and complete command-page editing, effects and synth playback.
 6. Finish classic control and font details against the original routines and native screen data.
 7. Measure 68k latency and hybrid balance on physical hardware.
-8. Reduce MilkyPlay memory use, bring eight-channel mixing within the 68000 timing budget and verify on a real A500.
+8. Continue reducing MilkyPlay memory use toward 512 KiB. Check larger songs, sustained eight-channel timing and recovery from low memory on a real A500.
 9. Run OS4 and MorphOS on target systems, validate SDL3 and obtain a WarpOS toolchain.

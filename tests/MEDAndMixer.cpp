@@ -329,6 +329,14 @@ void testMED(unsigned v)
 	reserveOutput(xm);
 	CHECK(m.saveExtendedModule(xm)==MP_OK);
 	CHECK(copy.loadModule(xm)==MP_OK);
+	XModule playback(XModule::Storage::Playback);
+	CHECK(!playback.instrumentCapacity() && !playback.sampleCapacity());
+	CHECK(playback.loadModule(xm)==MP_OK);
+	CHECK(playback.instrumentCapacity()==copy.header.insnum);
+	CHECK(playback.sampleCapacity()==copy.header.insnum*16);
+	CHECK(playback.header.smpnum==copy.header.smpnum);
+	CHECK(playback.smp[0].getSampleValue(0)==copy.smp[0].getSampleValue(0));
+	CHECK(copy.instrumentCapacity()==256 && copy.sampleCapacity()==MP_MAXSAMPLES);
 	std::remove(xm);
 	reserveOutput(output);
 	CHECK(copy.saveMEDModule(output)==MP_OK);
@@ -587,6 +595,35 @@ void testMEDNativeEditor()
 	bank[64+787]=3;
 	bank.dword(876,1230); bank.dword(1230,24); bank.word(1234,3);
 	bank[1236]=12; bank[1244]=34;
+	// Force growth beyond one descriptor per instrument, then promote
+	// the song to full editor storage without relocating the PCM.
+	XModule playback(XModule::Storage::Playback);
+	bank.dword(872,1230);
+	CHECK(bank.load(playback)==MP_OK && playback.header.smpnum==5);
+	CHECK(playback.instrumentCapacity()==3 && playback.sampleCapacity()>=5);
+	CHECK(playback.sampleCapacity()<MP_MAXSAMPLES);
+	const auto *wave=playback.smp[4].sample;
+	CHECK(wave && wave[0]==34 && playback.smp[0].sample[0]==42);
+	{
+		// An instrument-only event and a keyboard preview can both
+		// refer to an unused slot beyond this song's instrument table.
+		playback.phead[0].patternData[0]=0;
+		playback.phead[0].patternData[1]=63;
+		Paula paula;
+		MixerProxyHardwareOut proxy(4,&paula);
+		PlayerSTD player(22050,nullptr,4,512);
+		CHECK(player.getMixBufferSize()==512 && player.getNumAllocatedChannels()==4);
+		CHECK(player.startPlaying(&playback)==MP_OK);
+		CHECK(proxy.lock(512,8));
+		player.mix(&proxy);
+		proxy.unlock(NULL);
+		player.playNote(0,49,63);
+		player.stopPlaying();
+	}
+	CHECK(playback.prepareMEDEditor(32));
+	CHECK(playback.instrumentCapacity()==256 && playback.sampleCapacity()==MP_MAXSAMPLES);
+	CHECK(playback.smp[33].sample==wave && playback.instr[2].snum[0]==33);
+	bank.dword(872,0);
 	CHECK(bank.load(m)==MP_OK && m.header.smpnum==3);
 	const auto *first=m.smp[1].sample, *second=m.smp[2].sample;
 	CHECK(m.prepareMEDEditor(32) && m.header.smpnum==48);

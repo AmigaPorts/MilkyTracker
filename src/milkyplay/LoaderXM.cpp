@@ -71,12 +71,10 @@ mp_sint32 LoaderXM::load(XMFileBase& f, XModule* module)
 
 	// this will make code much easier to read
 	TXMHeader*		header = &module->header;
-	TXMInstrument*	instr  = module->instr;
-	TXMSample*		smp	   = module->smp;
 	TXMPattern*		phead  = module->phead;
 
 	// we're already out of memory here
-	if (!phead || !instr || !smp)
+	if (!phead)
 		return MP_OUT_OF_MEMORY;
 
 	fileSize = f.sizeWithBaseOffset();
@@ -122,10 +120,18 @@ mp_sint32 LoaderXM::load(XMFileBase& f, XModule* module)
 	memcpy(header->ord, hdrBuff+16, 256);
 	if(header->ordnum > MP_MAXORDERS)
 		header->ordnum = MP_MAXORDERS;
+	delete[] hdrBuff;
 	if(header->insnum > MP_MAXINS)
 		return MP_LOADER_FAILED;
 
-	delete[] hdrBuff;
+#ifdef MILKYTRACKER
+	const unsigned slots = header->insnum * 16;
+#else
+	const unsigned slots = MP_MAXSAMPLES;
+#endif
+	if (!module->reserveTables(header->insnum, slots)) return MP_OUT_OF_MEMORY;
+	TXMInstrument *instr = module->instr;
+	TXMSample *smp = module->smp;
 
 	header->mainvol=255;
 	header->flags = XModule::MODULE_XMNOTECLIPPING |
@@ -153,6 +159,8 @@ mp_sint32 LoaderXM::load(XMFileBase& f, XModule* module)
 			if(numSamples > MP_MAXINSSAMPS)
 				return MP_LOADER_FAILED;
 			instr[y].samp = numSamples;
+			if (!module->reserveTables(header->insnum,s+numSamples)) return MP_OUT_OF_MEMORY;
+			smp = module->smp;
 
 			if (instr[y].size == 29)
 			{
@@ -293,7 +301,7 @@ mp_sint32 LoaderXM::load(XMFileBase& f, XModule* module)
 				instr[y].samp = g;
 
 				for (sc = 0; sc < MP_MAXINSSAMPS; sc++) {
-					if (smpReloc[nbu[sc]] == -1)
+					if (nbu[sc] >= numSamples || smpReloc[nbu[sc]] == -1)
 						instr[y].snum[sc] = -1;
 					else
 						instr[y].snum[sc] = smpReloc[nbu[sc]]+s;
@@ -568,6 +576,8 @@ mp_sint32 LoaderXM::load(XMFileBase& f, XModule* module)
 			if(isMagic && instr[y].tmm.type > 0) {
 				instr[y].samp = 1;
 			}
+			if (!module->reserveTables(header->insnum,s+instr[y].samp)) return MP_OUT_OF_MEMORY;
+			smp = module->smp;
 
 			if (instr[y].samp) {
 				mp_ubyte* insDataPtr = insData;
@@ -693,7 +703,7 @@ mp_sint32 LoaderXM::load(XMFileBase& f, XModule* module)
 				instr[y].samp = g;
 
 				for (sc = 0; sc < MP_MAXINSSAMPS; sc++) {
-					if (smpReloc[nbu[sc]] == -1)
+					if (nbu[sc] >= MP_MAXINSSAMPS || smpReloc[nbu[sc]] == -1)
 						instr[y].snum[sc] = -1;
 					else
 						instr[y].snum[sc] = smpReloc[nbu[sc]]+s;

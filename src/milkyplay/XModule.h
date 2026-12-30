@@ -655,6 +655,12 @@ public:
 	///////////////////////////////////////////////////////
 	bool			cleanUp();
 
+	// Loaders request their table sizes after validating the song header.
+	// Sample descriptors may move on growth, the pool owns the PCM.
+	bool reserveTables(unsigned instruments, unsigned samples);
+	unsigned instrumentCapacity() const { return instrumentSlots; }
+	unsigned sampleCapacity() const { return sampleSlots; }
+
 	///////////////////////////////////////////////////////
 	// scan through samples and post process to avoid    //
 	// interpolation clicks                              //
@@ -669,12 +675,16 @@ public:
 private:
 	// Identify module
 	ModuleTypes		type;
+	unsigned instrumentSlots = 0, sampleSlots = 0;
+	void resetInstruments(unsigned first = 0);
 
 	// Indicates whether a file is loaded or if it's just an empty song
 	bool			moduleLoaded;
 
 	// each module comes with it's own sample-memory management (MILKYPLAY_MAXSAMPLES samples max.)
-	SamplePool::Entry* samplePool[MP_MAXSAMPLES];
+	std::unique_ptr<SamplePool::Entry*[]> samplePool;
+	unsigned poolSlots = 0;
+	bool reservePool(unsigned entries);
 	mp_uint32		samplePointerIndex;
 
 	// song message retrieving
@@ -772,8 +782,8 @@ public:
 		if (block<medHighlights.size()) medHighlights[block].clear();
 	}
 	TXMHeader		header;		// module header
-	TXMInstrument*	instr;		// all instruments (256 of them)
-	TXMSample*		smp;		// all samples (256 of them, only 255 can be used)
+	TXMInstrument*	instr;		// loaded instruments
+	TXMSample*		smp;		// loaded sample descriptors
 	TXMPattern*		phead;		// all pattern headers (256 of them)
 
 	mp_uint32		messageBytesAlloc;
@@ -830,6 +840,10 @@ public:
 	// Allocate necessary memory for song structures //
 	///////////////////////////////////////////////////
 					XModule();
+	enum class Storage { Editor, Playback };
+	// Playback defers table allocation until loadModule. Use the default
+	// constructor for an editor that may index unused instrument slots.
+	explicit XModule(Storage storage);
 
 	///////////////////////////////////////////////////
 	// Clean up										//

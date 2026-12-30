@@ -520,7 +520,9 @@ protected:
 
 public:
 					PlayerSTD(mp_uint32 frequency,
-							  StatusEventListener* statusEventListener = NULL);
+							  StatusEventListener* statusEventListener = NULL,
+							  mp_uint32 channels = 32,
+							  mp_uint32 bufferSize = BUFFERSIZE_DEFAULT);
 
 	virtual			~PlayerSTD();
 	void mix(MixerProxy *proxy) override;

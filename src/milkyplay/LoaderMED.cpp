@@ -550,6 +550,10 @@ struct MED
 		static const Byte octaves[] = {1,5,3,2,4,6,7,1};
 		unsigned count = octaves[type&7];
 		if (h.smpnum+count > MP_MAXSAMPLES) return MP_LOADER_FAILED;
+		if (h.smpnum+count > mod.sampleCapacity() &&
+		    !mod.reserveTables(h.insnum,std::min<unsigned>(MP_MAXSAMPLES,
+		        std::max<unsigned>(h.smpnum+count,mod.sampleCapacity()*2))))
+			return MP_OUT_OF_MEMORY;
 		unsigned length = (bytes >> wide) / ((1u<<count)-1);
 		if (!length) return MP_LOADER_FAILED;
 		const Byte *fine = entry(4,index,4);
@@ -643,6 +647,7 @@ struct MED
 		h.insnum = primarySong[787];
 		if (!h.patnum || h.patnum > MP_MAXPATTERNS || h.insnum > 63 || !orders())
 			return MP_LOADER_FAILED;
+		if (!mod.reserveTables(h.insnum,h.insnum)) return MP_OUT_OF_MEMORY;
 		const Byte *blocks = at(dword(header+16),h.patnum*4);
 		// A block can inherit a MIDI instrument from a previous block.
 		for (unsigned i=0;i<h.insnum;++i)
@@ -962,7 +967,7 @@ const char *LoaderMED::identifyModule(const mp_ubyte *bytes)
 mp_sint32 LoaderMED::load(XMFileBase &file, XModule *module)
 {
 	module->cleanUp();
-	if (!module->phead || !module->instr || !module->smp) return MP_OUT_OF_MEMORY;
+	if (!module->phead) return MP_OUT_OF_MEMORY;
 	Byte header[52];
 	file.seekWithBaseOffset(0);
 	if (file.read(header,1,52)!=52 || !identifyModule(header)) return MP_LOADER_FAILED;
@@ -990,7 +995,7 @@ mp_sint32 LoaderMED::load(XMFileBase &file, XModule *module)
 bool XModule::prepareMEDEditor(unsigned channels)
 {
 	if (getType()!=ModuleType_MED || channels<header.channum || channels>64 ||
-	    header.insnum*16>MP_MAXSAMPLES) return false;
+	    header.insnum*16>MP_MAXSAMPLES || !reserveTables(256,MP_MAXSAMPLES)) return false;
 
 	// The MED loader packs each instrument's samples consecutively. Move
 	// descriptors backwards into the editor's 16 slots per instrument. PCM

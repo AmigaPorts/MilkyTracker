@@ -306,8 +306,9 @@ mp_sint32	PlayerSTD::getlogperiod(mp_sint32 note,mp_sint32 relnote,mp_sint32 fin
 
 
 PlayerSTD::PlayerSTD(mp_uint32 frequency,
-					 StatusEventListener* statusEventListener/* = NULL*/) :
-	PlayerBase(frequency),
+					 StatusEventListener* statusEventListener,
+					 mp_uint32 channels, mp_uint32 bufferSize) :
+	PlayerBase(frequency, channels, bufferSize),
 	statusEventListener(statusEventListener),
 	chninfo(NULL),
 	lastNumAllocatedChannels(-1)
@@ -2750,7 +2751,7 @@ void PlayerSTD::progressRow()
 				mp_sint32 n = note;
 				if (!note) n = chnInf->note;
 				// here we have a little problem
-				if (!n)
+				if (!n && i <= module->header.insnum)
 				{
 					for (mp_sint32 j = 0; j < 120; j++)
 					{
@@ -2770,10 +2771,10 @@ void PlayerSTD::progressRow()
 						invalidIns = false;
 				}
 				// invalid sample
-				if (module->instr[i-1].samp && n && n <= 120)
+				if (i <= module->header.insnum && module->instr[i-1].samp && n && n <= 120)
 				{
 					mp_sint32 s = module->instr[i-1].snum[n-1];
-					if (s != -1 && module->smp[s].sample)
+					if (s >= 0 && s < module->header.smpnum && module->smp[s].sample)
 						invalidSmp = false;
 				}
 #else
@@ -2781,7 +2782,7 @@ void PlayerSTD::progressRow()
 				if (i <= module->header.insnum && module->instr[i-1].samp)
 					invalidIns = false;
 				// invalid sample
-				if (module->instr[i-1].samp && module->instr[i-1].snum[0] != -1)
+				if (i <= module->header.insnum && module->instr[i-1].samp && module->instr[i-1].snum[0] != -1)
 					invalidSmp = false;
 #endif
 				if (!invalidIns) // valid sample
@@ -3618,6 +3619,7 @@ void PlayerSTD::playNote(mp_ubyte chn, mp_sint32 note, mp_sint32 i, mp_sint32 vo
 		return;
 	}
 
+	if (i < 1 || i > h.insnum) return;
 	smpoffs[chn] = 0;
 
 	TModuleChannel *chnInf = &chninfo[chn];

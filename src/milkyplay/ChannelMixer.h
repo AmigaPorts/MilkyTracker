@@ -417,7 +417,8 @@ private:
 
 public:
 					ChannelMixer(mp_uint32 numChannels,
-								 mp_uint32 frequency);
+								 mp_uint32 frequency,
+								 mp_uint32 bufferSize = BUFFERSIZE_DEFAULT);
 
 	virtual			~ChannelMixer();
 

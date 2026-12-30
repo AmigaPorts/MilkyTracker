@@ -25,8 +25,9 @@ a screen at run time.
 ### A500 GadTools editor
 
 The experimental 68000 executable uses AmigaOS 3.x. For now, use a PAL
-A500 with extra RAM. Four-channel tests ran with 512 KiB Chip RAM and
-2 MiB Fast RAM. An unexpanded A500 is still a target. The program
+A500 with extra RAM. Small four-channel MOD and XM tests and an eight-channel
+MED test played in FS-UAE with 512 KiB Chip RAM and 512 KiB slow RAM.
+Larger songs can require more memory. An unexpanded A500 is still a target. The program
 uses native GadTools controls on a two-plane
 Intuition screen. Use the **68000-gadtools** package or the `build-000`
 command below. The default layout is Standard. These Shell examples

@@ -139,6 +139,7 @@ mp_sint32 LoaderMOD::load(XMFileBase& f, XModule* module)
 	};
 
 	module->cleanUp();
+	if (!module->reserveTables(31,31)) return MP_OUT_OF_MEMORY;
 
 	// this will make code much easier to read
 	TXMHeader*		header = &module->header;

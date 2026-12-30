@@ -790,8 +790,8 @@ static bool load(const char *path)
 	}
 	if (data) FreeMem(data,length);
 	if (!path) return false;
-	replacement.imported.reset(new XModule);
-	if (replacement.imported->loadModule(path)!=MP_OK) return false;
+	replacement.imported.reset(new(std::nothrow) XModule(XModule::Storage::Playback));
+	if (!replacement.imported || replacement.imported->loadModule(path)!=MP_OK) return false;
 	const auto &h=replacement.imported->header;
 	if (!h.ordnum || h.ordnum>256 || !h.channum || h.channum>64) return false;
 	for (unsigned i=0;i<h.ordnum;++i)
@@ -1183,14 +1183,10 @@ int main2(int argc,char **argv)
 			else if (!stricmp(argv[i],"OCTAMED")) editor.layout=Editor::Octamed;
 			else path=argv[i];
 		}
-		// The no-exceptions build cannot recover from a failed new in
-		// XModule's constructor. Check the fixed tables before loading
-		// a module or starting an empty editor that could never play.
-		const ULONG samples=sizeof(TXMSample)*MP_MAXSAMPLES;
-		const ULONG instruments=sizeof(TXMInstrument)*256;
-		const ULONG fixed=sizeof(XModule)+sizeof(TXMPattern)*256+instruments+samples;
-		if (AvailMem(MEMF_PUBLIC)<fixed || AvailMem(MEMF_PUBLIC|MEMF_LARGEST)<std::max(samples,instruments))
-			puts("Insufficient RAM for MilkyPlay's instrument and sample tables");
+		// The loaders allocate instrument and sample tables from the song header.
+		const ULONG fixed=sizeof(XModule)+sizeof(TXMPattern)*256;
+		if (AvailMem(MEMF_PUBLIC)<fixed || AvailMem(MEMF_PUBLIC|MEMF_LARGEST)<sizeof(XModule))
+			puts("Insufficient RAM for MilkyPlay");
 		else if (!load(path)) puts("Cannot open module with MilkyPlay");
 		else if (!ui.open()) puts("Cannot open GadTools screen");
 		else {

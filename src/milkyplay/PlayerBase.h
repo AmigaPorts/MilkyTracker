@@ -178,7 +178,8 @@ protected:
 	virtual void clearEffectMemory() { }
 
 public:
-	PlayerBase(mp_uint32 frequency);
+	PlayerBase(mp_uint32 frequency, mp_uint32 channels = 32,
+	           mp_uint32 bufferSize = BUFFERSIZE_DEFAULT);
 
 	virtual ~PlayerBase();
 

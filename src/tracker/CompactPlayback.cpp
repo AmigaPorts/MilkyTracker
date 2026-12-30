@@ -55,8 +55,8 @@ bool CompactPlayback::prepare(const CompactTracker &e,bool preview)
 	module=e.imported.get();
 	if (!module) {
 		EditorFile file(e.song);
-		edited.reset(new XModule);
-		if (edited->loadModule(file)!=MP_OK) { edited.reset(); return false; }
+		edited.reset(new(std::nothrow) XModule(XModule::Storage::Playback));
+		if (!edited || edited->loadModule(file)!=MP_OK) { edited.reset(); return false; }
 		module=edited.get();
 		module->header.med.playTranspose=e.transpose.amount;
 		module->header.speed=e.bpm;
@@ -64,13 +64,12 @@ bool CompactPlayback::prepare(const CompactTracker &e,bool preview)
 	}
 	auto &h=module->header;
 	if (unsigned(e.order)>=h.ordnum || mixer.openAudioDevice()<0) return false;
-	player.reset(new PlayerSTD(mixer.getSampleRate()));
+	player.reset(new PlayerSTD(mixer.getSampleRate(),nullptr,h.channum,mixer.getBufferSize()));
 	player->setNoteEvents(&notes);
 	player->setEnvelopeTracking(false);
 	player->setPlayMode((h.flags&XModule::MODULE_MEDTIMING) && h.med.channels ?
 		PlayerBase::PlayMode_OctaMED4 : PlayerBase::PlayMode_FastTracker2);
-	if (player->setBufferSize(mixer.getBufferSize())<0 ||
-	    player->startPlaying(module,true,e.order,e.row,-1,nullptr,preview,
+	if (player->startPlaying(module,true,e.order,e.row,-1,nullptr,preview,
 	                         e.loop ? h.ord[e.order] : -1)<0) return false;
 	if (!preview) {
 		for (int ch=0;ch<e.channels() && ch<16;++ch) { mute(e,ch); volume(e,ch); }
