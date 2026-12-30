@@ -306,18 +306,19 @@ struct MEDLibraryDialog {
 void buildMEDLibraryLayout(TrackerUI &ui,bool scrollGadgets,bool amigaPaths);
 void buildMEDBrowserLayout(TrackerUI &ui,int x,int y,int width,int height);
 void buildMEDPageLayout(TrackerUI &ui,TrackerActions::Action page);
-// Native PAL editors share the v4 header, page selector, status and
-// pattern bounds. Desktop PPUI also uses the toolbar in its taller editor.
+// The PAL toolbar ends where the pattern or lower editor begins.
 struct MEDPALScreen {
 	enum { Head, Toolbar, Body, Info, Meters, Count };
 	static TrackerUI::Item region(int index);
 	static TrackerUI::Item header(int index,const char *title);
 	static TrackerUI::Item footer(int index);
+	static void buildFooter(TrackerUI &ui);
 	static void build(TrackerUI &ui,const char *title,TrackerActions::Action page,
 	                  TrackerActions::Action lower=TrackerActions::PatternPage);
 };
 void buildMEDToolbarLayout(TrackerUI &ui,TrackerActions::Action page);
 void buildMEDEditorLayout(TrackerUI &ui,int width,const char *title);
+void showMEDEditorTools(TrackerUIUpdates &ui,bool tools);
 void buildMEDPlayLayout(TrackerUI &ui);
 void updateMEDPlayLayout(TrackerUIUpdates &ui,const MEDPlayOptions &options,
                          const MEDPlayView &view,const MEDPlayView *previous);

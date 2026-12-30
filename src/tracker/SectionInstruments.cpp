@@ -1326,18 +1326,8 @@ void SectionInstruments::realign()
 		containerEntire->move(PPPoint(0, offset));
 	}
 
-	PatternEditorControl* control = tracker.getPatternEditorControl();
-	PPScreen* screen = tracker.screen;
-
-	if (visible)
-	{
-		control->setSize(PPSize(screen->getWidth(),
-							tracker.MAXEDITORHEIGHT()-tracker.INSTRUMENTSECTIONDEFAULTHEIGHT()-tracker.UPPERSECTIONDEFAULTHEIGHT()));
-	}
-	else
-	{
-		control->setSize(PPSize(screen->getWidth(),tracker.MAXEDITORHEIGHT()-tracker.UPPERSECTIONDEFAULTHEIGHT()));
-	}
+	const int reserved=visible ? tracker.INSTRUMENTSECTIONDEFAULTHEIGHT() : 0;
+	tracker.resizePatternEditor(tracker.MAXEDITORHEIGHT()-tracker.UPPERSECTIONDEFAULTHEIGHT()-reserved);
 }
 
 void SectionInstruments::show(bool bShow)

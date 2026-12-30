@@ -122,7 +122,8 @@ namespace TrackerActions
 		BlockRowsValue, BlockFactorValue, ApplyBlockEdit, SetRangeOptions,
 		ScoreBack, ScoreForward, ScoreEdit, ScorePosition, ScoreStatus, PaletteStatus, SampleTools, PCMStatus, PCMResize, PCMWavePage, SynthTableStatus,
 		SynthWavePage, SynthBankPage, SynthWaveNumber, SynthWaveGraph, SynthBankInfo,
-		SynthSelectWave, SynthSetLength, SynthSetStretch, SynthSetVolume, ToggleRotation, TimerTitle, TimerValue, MemoryValue, StatusText, ModeText, Spectrum, ActionCount
+		SynthSelectWave, SynthSetLength, SynthSetStretch, SynthSetVolume, ToggleRotation, TimerTitle, TimerValue, MemoryValue, StatusText, ModeText, Spectrum,
+		EditorTools, EditorToolsPanel, ActionCount
 	};
 
 	// Standard editor controls, including the small editor pages.

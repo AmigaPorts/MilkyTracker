@@ -8,6 +8,7 @@
 #include "PPUIMEDSynth.h"
 #include "PPUIMEDSample.h"
 #include "PPUIMEDGrid.h"
+#include "PPUIMEDFooter.h"
 #include "Graphics.h"
 #include "Screen.h"
 #include "EditModes.h"
@@ -290,10 +291,26 @@ int main()
 		click(251+7*(i%8),67+6*(i/8));
 		CHECK(commands.action==Mute0+i);
 	}
-	click(550,106);
-	CHECK(commands.action==NextBlock);
-	click(520,106);
-	CHECK(commands.action==PrevBlock);
+	CHECK(screen.getControlByID(commands.base+EditorPanel)->getSize().height==77);
+	CHECK(!full.find(EditorToolsPanel)->isVisible());
+	click(490,6);
+	CHECK(commands.action==EditorTools);
+	showMEDEditorTools(full,true);
+	CHECK(!full.find(ToolbarPanel)->isVisible() && full.find(EditorToolsPanel)->isVisible());
+	CHECK(!std::strcmp(key(commands.base+EditorTools)->getText(),"back"));
+	const struct { int x,y; Action action; } shortcuts[]={
+		{30,25,Open},{90,25,Save},{160,25,Quick},{260,25,Advanced},{360,25,Optimize},
+		{465,25,About},{585,25,Instruments},{433,46,PrevBlock},{504,46,NextBlock},{580,46,EditorHelp}
+	};
+	for (const auto &shortcut:shortcuts) {
+		click(shortcut.x,shortcut.y);
+		CHECK(commands.action==shortcut.action);
+	}
+	click(490,6);
+	CHECK(commands.action==EditorTools);
+	showMEDEditorTools(full,false);
+	CHECK(full.find(ToolbarPanel)->isVisible() && !full.find(EditorToolsPanel)->isVisible());
+	CHECK(!std::strcmp(key(commands.base+EditorTools)->getText(),"tools"));
 	click(580,70);
 	CHECK(commands.action==NextInstrument);
 
@@ -1101,12 +1118,21 @@ int main()
 		CHECK(!stroke.begin(compact,287,0));
 	}
 
-	// The PPUI grid grows in whole rows. Clicks in the header or
-	// history band must never land in a neighbouring row.
-	struct GridCase { int width,height,rows; };
-	for (const auto &test:{GridCase{640,120,15},GridCase{640,168,15},GridCase{640,314,31},
-	                      GridCase{640,362,37},GridCase{975,438,46}}) {
-		const PPSize size(test.width,test.height);
+	// The shared status and history strip stays below the grid and
+	// lower pages. Hide it when the tabs leave less than a full PAL body.
+	ClassicMeters footerLevels;
+	PPUIMEDFooter footer(&screen,0x90000,&theme,footerLevels);
+	struct GridCase { int width,height,body,rows; };
+	for (const auto &test:{GridCase{640,179,120,15},GridCase{640,163,163,18},GridCase{640,179,120,15},
+	                      GridCase{640,403,344,41},GridCase{975,438,379,45}}) {
+		const int body=footer.layout(true,77,test.height);
+		CHECK(body==test.body);
+		CHECK(footer.height()==test.height-body);
+		if (footer.height()) {
+			CHECK(footer.find(MemoryValue)->getLocation().y==77+body);
+			CHECK(footer.find(Spectrum)->getLocation().y==77+body+11);
+		}
+		const PPSize size(test.width,body);
 		const PPUIMEDGrid::Viewport view(size);
 		CHECK(view.rows==test.rows);
 		CHECK(view.line(view.rows)==view.height);
@@ -1123,6 +1149,7 @@ int main()
 			CHECK(PPUIMEDGrid::local(PPPoint(100,view.height),size).y<0);
 		}
 	}
+	CHECK(footer.layout(false,118,362)==362 && !footer.find(Spectrum)->isVisible());
 	// The panel, grid, MISC swatches and history band must all follow
 	// the active PPUI palette. Keep full precision until a MED edit.
 	using Colors=GlobalColorConfig;
@@ -1138,7 +1165,8 @@ int main()
 	CHECK(rgb[MEDPalette::Face]==0x222);
 	// The dash and hold strokes use the full cell, including scanline 7.
 	for (int tracks : {4,12,16}) {
-		PPUIMEDGrid grid(*display.open(),PPPoint(0,0),PPSize(640,168));
+		auto *graphics=display.open();
+		PPUIMEDGrid grid(*graphics,PPPoint(0,0),PPSize(640,120));
 		ClassicGrid layout(tracks);
 		grid.cell(layout,8,0,false,false,"-|- 10000");
 		for (int y=0;y<8;++y) for (int x=0;x<3*layout.cell;++x) {
@@ -1153,7 +1181,8 @@ int main()
 		display.close();
 	}
 	auto checkGrid=[&](PPColor face,PPColor cursor,PPColor line,PPColor instrument) {
-		PPUIMEDGrid grid(*display.open(),PPPoint(0,0),PPSize(640,168));
+		auto *graphics=display.open();
+		PPUIMEDGrid grid(*graphics,PPPoint(0,0),PPSize(640,120));
 		ClassicGrid layout(8);
 		bool muted[8]={};
 		grid.row(layout,7,0,false);
@@ -1163,7 +1192,8 @@ int main()
 		for (int y=0;y<8;++y) for (int x=-8;x<0;++x)
 			if (display.pixel(layout.label(2)+x,y)!=display.pixel(layout.label(1)+x,y)) ++armedPixels;
 		CHECK(armedPixels>0);
-		grid.history(ClassicMeters{});
+		PPUIMEDHistory history(0,&screen,PPPoint(0,120),PPSize(640,48),footerLevels);
+		history.paint(graphics);
 		CHECK(display.pixel(30,124)==face);
 		CHECK(display.pixel(28,60)==line);
 		CHECK(display.pixel(layout.left(0),ClassicGrid::CursorTop)==cursor);
@@ -1215,8 +1245,9 @@ int main()
 		ClassicGrid layout(4);
 		ClassicMeters levels;
 		NoteEvents notes;
-		PPUIMEDGrid initial(*graphics,PPPoint(0,0),PPSize(640,256));
-		initial.history(levels);
+		PPUIMEDGrid initial(*graphics,PPPoint(0,0),PPSize(640,208));
+		PPUIMEDHistory history(0,&screen,PPPoint(0,208),PPSize(640,48),levels);
+		history.paint(graphics);
 		const int bottom=initial.view.height;
 		const int x=layout.meter(0)+10;
 		const auto paper=display.pixel(x,bottom-1), face=display.pixel(19,bottom+39);
@@ -1224,9 +1255,9 @@ int main()
 		CHECK(notes.push({0,1,37,64}));
 		for (unsigned frame=0;frame<=32;++frame) {
 			CHECK(levels.advance(notes,frame*20,last,36,0,false,true,true));
-			PPUIMEDGrid grid(*graphics,PPPoint(0,0),PPSize(640,256));
+			PPUIMEDGrid grid(*graphics,PPPoint(0,0),PPSize(640,208));
 			grid.signal(layout,0,levels.channels[0],nullptr);
-			grid.history(levels);
+			history.paint(graphics);
 			const int height=frame<32 ? 63-2*frame : 0;
 			CHECK(display.pixel(x,bottom-height-1)==paper);
 			if (height) CHECK(display.pixel(x,bottom-height)!=paper);
@@ -1241,7 +1272,6 @@ int main()
 	PPUIMEDGrid displayGrid(*display.open(),PPPoint(0,0),PPSize(640,168));
 	ClassicMeters meters;
 	meters.trigger(1,43,3,64);
-	displayGrid.history(meters);
 	signed char trace[ClassicTrace::Samples]={};
 	trace[0]=-32;
 	trace[47]=31;

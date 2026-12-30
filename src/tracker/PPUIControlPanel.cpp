@@ -47,6 +47,7 @@ void PPUIControlPanel::create(const Item &item)
 		PPContainer *group=item.style&ClassicBevel ? new PPUIClassic::Panel(id,screen,listener,item) :
 			new PPContainer(id,screen,listener,p,size,item.style&RaisedFrame);
 		if (panelColor) group->setColor(*panelColor);
+		if (item.style&Hidden) group->hide(true);
 		if (panel) panel->addControl(group);
 		else root=group;
 		panel=group;
@@ -136,6 +137,20 @@ PPControl *PPUIControlPanel::find(int id) const
 	return root->getControlByID(idBase+id);
 }
 
+void PPUIControlPanel::paintExposed(PPControl *control) const
+{
+	if (!control->isVisible()) return;
+	// PPScreen repaints overlapping dialogs. Keep partially exposed
+	// meters moving while skipping controls that are entirely covered.
+	auto *modal=screen->getModalControl();
+	if (modal && modal->isVisible()) {
+		const auto cover=modal->getBoundingRect(), area=control->getBoundingRect();
+		if (cover.x1<=area.x1 && cover.y1<=area.y1 && cover.x2>=area.x2 && cover.y2>=area.y2)
+			return;
+	}
+	screen->paintControl(control);
+}
+
 void PPUIControlPanel::setLabel(int id,const char *label)
 {
 	static_cast<PPStaticText *>(root->getControlByID(idBase+id))->setText(label);
@@ -154,6 +169,11 @@ void PPUIControlPanel::select(int id,bool on)
 void PPUIControlPanel::setEnabled(int id,bool enabled)
 {
 	find(id)->enable(enabled);
+}
+
+void PPUIControlPanel::setVisible(int id,bool visible)
+{
+	find(id)->show(visible);
 }
 
 void PPUIControlPanel::setValue(int id,int n,int maximum)

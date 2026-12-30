@@ -26,12 +26,14 @@ public:
 	static PPControl *messageButton(PPContainer &dialog,int key);
 	void mount(PPContainer *parent) { host=parent; }
 	PPControl *find(int id) const;
+	void paintExposed(PPControl *control) const;
 	void create(const Item &item) override;
 	void endPanel() override;
 	void setLabel(int id,const char *label) override;
 	void setButtonText(int id,const char *text) override;
 	void select(int id,bool on) override;
 	void setEnabled(int id,bool enabled) override;
+	void setVisible(int id,bool visible) override;
 	void setValue(int id,int value,int maximum) override;
 };
 

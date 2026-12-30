@@ -57,9 +57,11 @@ same development pass before that change.
 All three views show **INSTR** above **SMPED**. After a freehand edit,
 Undo and Redo, point 15 appears at row 12 within the 640×64 waveform on
 each backend. The A500 saved MOD differed by one byte at that point,
-with a signed value of −80. PPUI currently reserves 41 extra pixels above
-the waveform for its shortcut toolbar and title. Its graph begins at
-y=118. MUI and GadTools begin at y=77.
+with a signed value of −80. On all three backends, the graph now spans
+y=77–140. The status strip starts at y=197 and the meters at y=208.
+In PPUI, [**TOOLS**](screenshots/ppui-tools-amiga.png) and **BACK** switch
+between the MilkyTracker shortcuts and the selected page without moving
+the editor.
 
 ### Reproducing the screenshots
 
@@ -124,6 +126,13 @@ signals ran for 32 and 37 seconds respectively with no silent 10 ms
 interval during ordinary playback. Grabbing planar screenshots during a
 separate eight-track run caused gaps of up to 50 ms. Split playback moves
 the row highlight and prepares the next page between audio writes.
+
+The [timer.device change](https://github.com/AmigaPorts/MilkyTracker/commit/fbe572a9e15968741f08573fe36b7e0172a36c7c)
+was tested with four-channel MOD notes spaced five rows apart at
+125 BPM and speed 6. The expected interval is 600 ms. Three starts
+measured 505, 559 and 552 ms before the change and 603, 601 and 600 ms
+after it. The separate eight-track test had signal in all 1,178 successive
+10 ms windows. Screen capture stayed off during these measurements.
 Real hardware timing and sound quality remain unverified.
 
 The [shared layout](../src/tracker/TrackerLayout.cpp) supplies the main
@@ -343,7 +352,9 @@ sampler and direct Paula input monitoring are not implemented.
 
 **Desktop pattern and meters** follow the 640-pixel classic toolbar.
 The OctaMED layout hides the normal scopes and restores their saved
-setting on return. At 640×480 the pattern area is 640×362 with 37 rows.
+setting on return. At 640×480 with one tab, the pattern area is
+640×344 with 41 rows. The [status and history controls](../src/tracker/PPUIMEDFooter.h)
+remain visible when SMPED replaces the grid.
 PPUI advances the meters before scrolling and repaints exposed areas
 while a dialog is open. Linux tests checked both meter banks with
 `raveman_v5.med`, with and without the MIDI dialog, and verified that

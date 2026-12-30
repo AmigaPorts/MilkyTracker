@@ -236,10 +236,16 @@ as the native grid. **MISC → NO16** limits wide blocks to
 eight visible tracks at a time. **MOUSE2** switches between cursor and mute.
 Shift-click selects a range. E1–E3 control the history, meters and traces.
 The OctaMED layout hides the normal scope strip. Switching back restores
-your scope preference. PPUI fits whole eight-pixel rows below the toolbar,
-with 37 rows at 640×480. The history band needs at least 168 pixels of
-pattern height. The two volume digits remain editable and show their
-command in the active cell.
+your scope preference. With one tab, PPUI fits 15 rows at 640×256 and
+41 rows at 640×480. The status strip and history meters stay visible
+across lower pages when the area below the toolbar is at least 179 pixels
+high. The two volume digits remain editable and show their command in
+the active cell.
+
+In PPUI, click **TOOLS** beside **CONFIG** for file shortcuts, playback
+mode, advanced editing, optimization, About, instruments and Help.
+**BACK** restores the previous toolbar. The pattern or waveform stays
+in place while you switch.
 
 In **PLAY**, the left list follows the song sequence. Its centre row is
 the selected position. Moving through it leaves the block in the editor
@@ -251,8 +257,8 @@ the block starting at 0. For example, `0002/0005 000/003` means position
 open in the editor. Both select the new position. **DEL** removes it.
 **+** and **−** change which existing block that position plays. Move one
 step past the last entry to append a zero with **+** or shorten the song
-with **−**. The separate **−** and **+** beside **HELP** in PPUI change the
-edited block. The right end of the status strip shows the current song
+with **−**. In PPUI, **TOOLS → PREV BLOCK** and **NEXT BLOCK** change
+the edited block. The right end of the status strip shows the current song
 and total for a linked MED collection.
 
 The two PLAY sliders use the full checkerboard tracks. Drag a handle
@@ -285,7 +291,7 @@ Two independent choices work in either desktop layout.
   3 → 2 → 1, F2–F4 select 4–6 and F5 steps through 7 → 8 → 9.
   Incoming MIDI notes and on-screen piano keys keep their own pitch.
 * **Quick Options → Playback mode → OctaMED v4** selects the PAL period
-  table. Use **PLAY MODE** on the OctaMED toolbar. Classic MED songs select
+  table. Use **TOOLS → PLAY MODE** in PPUI's OctaMED layout. Classic MED songs select
   this mode automatically unless **Keep settings** is on. The song still
   determines which MED commands, samples and synth programs play.
 

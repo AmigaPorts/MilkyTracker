@@ -513,13 +513,14 @@ public:
 		pattern();
 		transport();
 		lists();
-		if (scopeHeight>0) ui.create({U::Scopes,SCOPES_CONTROL,0,118,width,scopeHeight,"",0});
+		const int header=TrackerPanelState::HeaderHeight;
+		if (scopeHeight>0) ui.create({U::Scopes,SCOPES_CONTROL,0,header,width,scopeHeight,"",0});
 		panel(CONTAINER_OPENREMOVETABS,0,height-16,32,16);
 		key(BUTTON_TAB_OPEN,1,1,14,14,"+",U::Flat);
 		key(BUTTON_TAB_CLOSE,16,1,14,14,"-",U::Flat);
 		ui.endPanel();
 		ui.create({U::Tabs,TABHEADER_CONTROL,32,height-16,width-32,16,"",0});
-		ui.create({U::Pattern,PATTERN_EDITOR,0,118+scopeHeight,width,height-118-scopeHeight,"",0});
+		ui.create({U::Pattern,PATTERN_EDITOR,0,header+scopeHeight,width,height-header-scopeHeight,"",0});
 	}
 };
 }

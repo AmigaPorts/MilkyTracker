@@ -246,37 +246,54 @@ void MEDPALScreen::build(TrackerUI &ui,const char *title,Action page,Action lowe
 	if (page==FilePage) buildMEDBrowserLayout(ui,body.x,body.y,body.width,body.height);
 	else if (lower==SamplePage) buildMEDSampleLayout(ui);
 	else ui.create(body);
+	buildFooter(ui);
+}
+
+void MEDPALScreen::buildFooter(TrackerUI &ui)
+{
 	ui.create(region(Info));
 	for (int i=0;i<4;++i) ui.create(footer(i));
 	ui.endPanel();
 	ui.create(region(Meters));
 }
 
-// The full-size editor keeps the normal tracker grid, scopes and tabs below
-// the 118-pixel control area. Backends receive absolute gadget rectangles.
+// Extra MilkyTracker shortcuts share the toolbar's slot. Switching tools
+// must never shift the lower editor or change its pointer coordinates.
 void buildMEDEditorLayout(TrackerUI &ui,int width,const char *title)
 {
 	using U=TrackerUI;
-	ui.create({U::Panel,EditorPanel,0,0,width,118,"",U::RaisedFrame});
+	const auto toolbar=MEDPALScreen::region(MEDPALScreen::Toolbar);
+	ui.create({U::Panel,EditorPanel,0,0,width,toolbar.y+toolbar.height,"",0});
 	ui.create({U::Label,EditorTempo,6,4,236,9,"",0});
 	ui.create({U::Label,EditorTitle,245,4,190,9,title,0});
+	ui.create({U::Button,EditorTools,462,0,80,13,"TOOLS",U::Compact});
 	ui.create({U::Button,Settings,542,0,98,13,"CONFIG",U::Compact});
 	buildMEDToolbarLayout(ui,PlayPage);
+	ui.create({U::Panel,EditorToolsPanel,toolbar.x,toolbar.y,toolbar.width,toolbar.height,"",U::RaisedFrame|U::Hidden});
 	auto key=[&](Action action,int x,int y,int w,int h,const char *label,unsigned style=U::Compact) {
 		ui.create({U::Button,action,x,y,w,h,label,style});
 	};
-	key(PrevBlock,514,101,24,13,"-");
-	key(NextBlock,538,101,24,13,"+");
-	key(Open,4,84,66,14,"LOAD");
-	key(Save,70,84,66,14,"SAVE");
-	key(Quick,136,84,98,14,"PLAY MODE");
-	key(Advanced,234,84,98,14,"ADV. EDIT");
-	key(Optimize,332,84,98,14,"OPTIMIZE");
-	key(About,430,84,98,14,"ABOUT");
-	key(EditorHelp,566,101,70,13,"HELP");
-	key(Instruments,528,84,108,14,"INSTRUMENTS");
-	ui.create({U::Label,SongTitleValue,6,103,360,8,"",0});
+	key(Open,4,17,66,18,"LOAD");
+	key(Save,70,17,66,18,"SAVE");
+	key(Quick,136,17,98,18,"PLAY MODE");
+	key(Advanced,234,17,98,18,"ADV. EDIT");
+	key(Optimize,332,17,98,18,"OPTIMIZE");
+	key(About,430,17,98,18,"ABOUT");
+	key(Instruments,528,17,108,18,"INSTRUMENTS");
+	key(PrevBlock,410,40,78,16,"PREV BLOCK");
+	key(NextBlock,488,40,78,16,"NEXT BLOCK");
+	key(EditorHelp,566,40,70,16,"HELP");
+	ui.create({U::Label,SongTitleValue,6,44,400,8,"",0});
 	ui.endPanel();
+	ui.endPanel();
+}
+
+void showMEDEditorTools(TrackerUIUpdates &ui,bool tools)
+{
+	ui.setVisible(ToolbarPanel,!tools);
+	ui.setVisible(EditorToolsPanel,tools);
+	ui.select(EditorTools,tools);
+	ui.setButtonText(EditorTools,tools ? "BACK" : "TOOLS");
 }
 
 TrackerUI::Item medToolbarPanel()

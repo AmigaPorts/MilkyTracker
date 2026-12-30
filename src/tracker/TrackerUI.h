@@ -59,6 +59,7 @@ public:
 	virtual void setButtonText(int id,const char *text) { setLabel(id,text); }
 	virtual void select(int id,bool on)=0;
 	virtual void setEnabled(int,bool) {}
+	virtual void setVisible(int,bool) {}
 	virtual void setSwatch(int,unsigned short) {}
 	virtual void setValue(int id,int value,int maximum)=0;
 };
@@ -107,6 +108,7 @@ void buildTrackerLayout(TrackerUI &ui, int width, int height, bool classic, int 
 
 // Resolve alternate toolbar positions from the original layout each time.
 struct TrackerPanelState {
+	enum { HeaderHeight=118 };
 	bool extendedOrders=false, flippedSpeed=false, samples=false;
 	TrackerUI::Item resolve(int panel,TrackerUI::Item item) const;
 	// Toolkits without retained layout descriptors can replay a single panel.

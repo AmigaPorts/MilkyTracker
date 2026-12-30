@@ -110,7 +110,7 @@ private:
 	// I've replaced some constants
 	pp_int32 SCOPESHEIGHT();
 	pp_int32 CURRENTSCOPESHEIGHT();
-	pp_int32 UPPERSECTIONDEFAULTHEIGHTWOINS()	{ return 54+64; }
+	pp_int32 UPPERSECTIONDEFAULTHEIGHTWOINS();
 	pp_int32 UPPERSECTIONDEFAULTHEIGHT()		{ return smallLayout ? 80 : UPPERSECTIONDEFAULTHEIGHTWOINS()+CURRENTSCOPESHEIGHT(); }
 	pp_int32 INSTRUMENTSECTIONDEFAULTHEIGHT()	{ return smallLayout ? 188 : 206; }
 	pp_int32 SAMPLESECTIONDEFAULTHEIGHT();
@@ -336,6 +336,7 @@ private:
 	void editorPreferences(bool save,TrackerActions::MEDKeySettings &keys,bool *effects=nullptr);
 	void showMidiPage(bool instrument);
 	void showMEDPanel(bool show);
+	void resizePatternEditor(int available);
 	void advanceMEDMeters();
 	void updateMEDPanel();
 	void disposeMEDPanel();

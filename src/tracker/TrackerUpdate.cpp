@@ -1174,7 +1174,7 @@ void Tracker::updateAfterTabSwitch()
 		getPatternEditor()->setCursor(moduleEditor->getCurrentCursorPosition());
 	}
 
-	getPatternEditorControl()->setSize(PPSize(screen->getWidth(),MAXEDITORHEIGHT()-UPPERSECTIONDEFAULTHEIGHT()));
+	resizePatternEditor(MAXEDITORHEIGHT()-UPPERSECTIONDEFAULTHEIGHT());
 
 	// let tabs handle their own update
 	for (i = 0; i < sections->size(); i++)

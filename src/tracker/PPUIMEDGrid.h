@@ -26,7 +26,7 @@ public:
 		const int width,height,rows,top;
 		explicit Viewport(PPSize size) :
 			width(std::min<int>(Grid::Width,size.width)),
-			height(size.height>=Grid::Height+48 ? size.height-48 : size.height),
+			height(size.height),
 			rows(std::max(0,(height-(height>=Grid::Height+16 ? 16 : 0))/Grid::RowHeight)),
 			top(height-rows*Grid::RowHeight) {}
 		int center() const { return rows/2; }
@@ -36,7 +36,6 @@ public:
 private:
 	PPGraphicsAbstract &g;
 	PPPoint origin;
-	PPSize size;
 	PPColor pens[8];
 	bool songPalette;
 	const PPFont *font=PPFont::getFont(PPFont::FONT_SYSTEM);
@@ -82,12 +81,12 @@ public:
 		return PPPoint(((p.x+1)*Grid::Width-1)/view.width,p.y-view.top);
 	}
 	PPUIMEDGrid(PPGraphicsAbstract &graphics,PPPoint pos,PPSize bounds)
-		:view(bounds),g(graphics),origin(pos),size(bounds)
+		:view(bounds),g(graphics),origin(pos)
 	{
 		const auto *config=GlobalColorConfig::getInstance();
 		config->getMEDPens(pens);
 		songPalette=config->hasSongPalette();
-		g.setRect(pos.x,pos.y,pos.x+size.width,pos.y+size.height);
+		g.setRect(pos.x,pos.y,pos.x+bounds.width,pos.y+bounds.height);
 		g.setColor(pens[MEDPalette::Background]);
 		g.fill();
 	}
@@ -167,36 +166,6 @@ public:
 		rect(left,bottom,width+1,1);
 		rect(left,top,1,bottom-top);
 		rect(left+width,top,1,bottom-top);
-	}
-	void history(const Meters &meters)
-	{
-		if (view.height==size.height) return;
-		const int top=origin.y+view.height,bottom=top+40;
-		auto fill=[&](int left,int right,int y,int h) { g.fill(PPRect(x(left),y,x(right),y+h)); };
-		g.setColor(pens[MEDPalette::Face]);
-		fill(0,640,top,48);
-		g.setColor(GlobalColorConfig::getInstance()->getColor(GlobalColorConfig::ColorForegroundText));
-		for (int edge:{14,264,278,624}) fill(edge,edge+2,top+8,33);
-		for (int t=top+8;t<bottom;t+=4) {
-			fill(8,14,t,1); fill(264,280,t,1); fill(626,632,t,1);
-		}
-		fill(14,266,bottom,1);
-		fill(278,626,bottom,1);
-		for (int i=16;i<620;i+=8) {
-			if (i==264 || i==272) continue;
-			fill(i,i+1,bottom+1,i>=280 && (i-280)%96==0?5:3);
-			fill(i+7,i+8,bottom+1,3);
-		}
-		auto bank=[&](int left,const unsigned char *levels,int n) {
-			for (int i=0;i<n;++i) if (levels[i]) {
-				for (int j=0;j<8;++j) {
-					g.setColor(pens[4+std::min(j,7-j)]);
-					fill(left+8*i+j,left+8*i+j+1,bottom-levels[i],levels[i]);
-				}
-			}
-		};
-		bank(16,meters.instruments,Meters::Instruments);
-		bank(280,meters.pitches,Meters::Pitches);
 	}
 	void signal(const Grid &grid,int c,int level,const signed char *samples)
 	{

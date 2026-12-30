@@ -34,6 +34,7 @@
 #include "PPUIMEDSynth.h"
 #include "PPUIMEDSample.h"
 #include "PPUIMEDGrid.h"
+#include "PPUIMEDFooter.h"
 #include "PPUIMEDLibrary.h"
 #include "PPUIMEDBrowser.h"
 #include "MessageBoxContainer.h"
@@ -244,6 +245,7 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 	Tracker &tracker;
 	PPUIControlPanel ui;
 	PPControl *root;
+	bool tools=false;
 	static constexpr int welcomeBase=0x60000;
 	std::unique_ptr<PPUIControlPanel> welcomePanel;
 	MEDPlayOptions options={{true,true,true,false}};
@@ -272,8 +274,10 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 	bool refreshSynth=false;
 	MEDPageState &state;
 	ClassicMeters meters;
+	PPUIMEDFooter footer;
+	int elapsed=-1;
 	unsigned lastDecay=0,lastPaint=0;
-	bool metersChanged=false,moving=false;
+	bool metersChanged=false,historyChanged=false,moving=false;
 	int meterBank=-1;
 	ModuleEditor *meterOwner=nullptr;
 	void paintPattern(PPGraphicsAbstract &graphics,PPPoint origin,PPSize size) override
@@ -295,7 +299,6 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 		const bool med=h.flags&XModule::MODULE_MEDTIMING;
 		if (welcome) {
 			display.welcome();
-			display.history(meters);
 			return;
 		}
 		auto &range=edit.getSelection();
@@ -332,7 +335,6 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 			const bool audible=trace && tracker.playerController->getChannelLevel(first+c,samples)>0;
 			display.signal(grid,c,options.effects[Meters-History] ? meters.channels[c] : 0,audible?samples:nullptr);
 		}
-		display.history(meters);
 	}
 	void pointPattern(PPPoint pos,PPSize size,bool extend) override
 	{
@@ -375,17 +377,11 @@ class Tracker::MEDPanel : public EventListenerInterface, private MEDNavigation, 
 	{
 		if (force) advanceMeters();
 		auto *control=tracker.getPatternEditorControl();
-		// A row repaint consumes metersChanged. Otherwise repaint even
-		// the last decay step. PPScreen composites overlapping dialogs.
-		if (!control->isVisible() || !(force || metersChanged ||
-		    (showTrace() && PPGetTickCount()-lastPaint>=16))) return;
-		auto *modal=tracker.screen->getModalControl();
-		if (modal && modal->isVisible()) {
-			const auto cover=modal->getBoundingRect(), grid=control->getBoundingRect();
-			if (cover.x1<=grid.x1 && cover.y1<=grid.y1 && cover.x2>=grid.x2 && cover.y2>=grid.y2)
-				return;
-		}
-		tracker.screen->paintControl(control);
+		if (historyChanged && !force) footer.repaint(false);
+		historyChanged=false;
+		if (force || metersChanged || (showTrace() && PPGetTickCount()-lastPaint>=16))
+			ui.paintExposed(control);
+		metersChanged=false;
 	}
 	void setKeyboardOctave(pp_int32 selected) override
 	{
@@ -791,6 +787,7 @@ public:
 		const int offset=(h.flags&XModule::MODULE_MEDTIMING)?h.med.noteOffset:36;
 		metersChanged|=meters.advance(notes,now,lastDecay,offset+h.med.playTranspose,first,meterBank!=first,
 		                            options.effects[0],options.effects[Meters-History]);
+		historyChanged|=metersChanged;
 		meterBank=first;
 	}
 	void tick()
@@ -930,6 +927,11 @@ public:
 		}
 	}
 
+	void setTools(bool on)
+	{
+		tools=on;
+		showMEDEditorTools(ui,on);
+	}
 	void open(Action next,Action command=None)
 	{
 		// Global shortcuts also reach us while a standard section covers
@@ -939,7 +941,9 @@ public:
 		auto *grid=tracker.getPatternEditorControl();
 		const auto old=active,oldBody=lower;
 		auto *previousPanel=page();
-		const bool changed=navigate(next);
+		const bool restore=tools;
+		if (tools) setTools(false);
+		const bool changed=navigate(next) || restore;
 		if (!changed && command==None) return;
 		if (!shows(SamplePage)) pcm.leave();
 		if (oldBody!=lower) {
@@ -1030,11 +1034,13 @@ public:
 		}
 		update(true);
 	}
-	explicit MEDPanel(Tracker &t):tracker(t),ui(t.screen,this,base,&TrackerConfig::colorThemeMain),state(t.medState()),browser(t.screen,this)
+	explicit MEDPanel(Tracker &t):tracker(t),ui(t.screen,this,base,&TrackerConfig::colorThemeMain),
+		state(t.medState()),footer(t.screen,0x90000,&TrackerConfig::colorThemeMain,meters),browser(t.screen,this)
 	{
 		tracker.editorPreferences(false,advance,options.effects);
 		buildMEDEditorLayout(ui,t.screen->getWidth(),MILKYTRACKER_VERSION_STRING);
 		root=t.screen->getControlByID(base+EditorPanel);
+		root->show(false);
 #ifndef SYNTH
 		ui.find(LiveSynthPage)->enable(false);
 #endif
@@ -1046,9 +1052,33 @@ public:
 		if (width>0 && tracker.getPatternEditor()->getNumChannels()!=width)
 			tracker.getPatternEditorControl()->setNumVisibleChannels(width);
 	}
+	int headerHeight() const
+	{
+		return root->isVisible() ? root->getSize().height : int(TrackerPanelState::HeaderHeight);
+	}
+	void resize(int available)
+	{
+		auto *grid=tracker.getPatternEditorControl();
+		const int h=footer.layout(root->isVisible(),grid->getLocation().y,available);
+		grid->setSize(PPSize(tracker.screen->getWidth(),std::max(1,h)));
+		if (root->isVisible()) showBody(true);
+	}
 	void show(bool on)
 	{
+		auto *grid=tracker.getPatternEditorControl();
+		const int before=headerHeight();
+		root->show(on);
+		const int delta=headerHeight()-before;
+		if (delta) {
+			// Preserve the bottom edge reserved for tabs and standard sections.
+			const int available=grid->getSize().height+footer.height()-delta;
+			auto pos=grid->getLocation();
+			pos.y+=delta;
+			grid->setLocation(pos);
+			resize(available);
+		}
 		if (!on) {
+			if (tools) setTools(false);
 			pcm.leave();
 			meterOwner=nullptr;
 			palette.armed=None;
@@ -1056,11 +1086,10 @@ public:
 			state.afterLast=false;
 			if (tracker.moduleEditor) syncGridWidth(tracker.moduleEditor->getNumChannels());
 		}
-		tracker.getPatternEditorControl()->setNavigation(on ? static_cast<PatternEditorControl::Navigation *>(this) : tracker.editNavigation);
-		tracker.getPatternEditorControl()->setPresentation(on ? this : nullptr);
-		tracker.getPatternEditorControl()->setGridOptions(tracker.medOptions);
+		grid->setNavigation(on ? static_cast<PatternEditorControl::Navigation *>(this) : tracker.editNavigation);
+		grid->setPresentation(on ? this : nullptr);
+		grid->setGridOptions(tracker.medOptions);
 		showBody(on);
-		root->show(on);
 		if (on) update(true);
 	}
 	void update(bool force=false)
@@ -1088,6 +1117,7 @@ public:
 		if (state.afterLast) ++next.order;
 		std::memcpy(next.orders,h.ord,next.orderCount);
 		next.playing=player.isPlaying();
+		const int seconds=next.playing ? int(player.getPlayTime()) : 0;
 		next.patternPlay=player.isPlayingPattern();
 		next.filter=player.getAmigaFilter();
 		next.stSlides=!h.med.slideFirstTick;
@@ -1156,7 +1186,7 @@ public:
 		if (next.playing!=view.playing || next.entry!=view.entry || next.block!=view.block)
 			tracker.mapEntry.cancel();
 		const bool overlayChanged=view.playing!=next.playing || view.soundMode!=next.soundMode;
-		if (!force && !(view.link!=next.link) && view.block==next.block && view.ins==next.ins && !std::strcmp(view.instrument,next.instrument) &&
+		if (!force && seconds==elapsed && !(view.link!=next.link) && view.block==next.block && view.ins==next.ins && !std::strcmp(view.instrument,next.instrument) &&
 		    view.octave==next.octave && view.chord==next.chord && !std::strcmp(title,song) &&
 		    view.entry==next.entry && view.step==next.step && mask==muted && next.order==view.order &&
 		    next.blockCount==view.blockCount && next.songNumber==view.songNumber && next.songCount==view.songCount &&
@@ -1169,17 +1199,19 @@ public:
 			return;
 		}
 		updateMEDPlayLayout(ui,options,next,force ? nullptr : &view);
-		if (force || view.link!=next.link) {
-			next.link.format(text,sizeof(text));
-			ui.setLabel(EditorTempo,text);
-		}
 		updateMEDStatusLayout(ui,next,force ? nullptr : &view);
 		view=next;
 		updateMeters(force || overlayChanged);
 		std::strcpy(title,song);
 		const char *notice=shows(SamplePage) && samples ? samples->notice() : nullptr;
 		if (active==MiscPage && palette.armed!=None) notice=palette.warning();
-		ui.setLabel(SongTitleValue,notice ? notice : title);
+		ui.setLabel(SongTitleValue,title);
+		elapsed=seconds;
+		footer.update(title,notice,view.entry,width);
+		if (next.link.enabled) next.link.format(text,sizeof(text));
+		else if (footer.height()) std::snprintf(text,sizeof(text),"TIMER  %02d:%02d",seconds/60,seconds%60);
+		else std::snprintf(text,sizeof(text),"%.29s",notice ? notice : title);
+		ui.setLabel(EditorTempo,text);
 		for (int i=PlayPage;i<=RangePage;++i) ui.select(i,shows(Action(i)));
 		for (auto key:{SampleList,SamplePage,LiveSynthPage,NotationPage,PatternPage}) ui.select(key,shows(key));
 		muted=mask;
@@ -1268,6 +1300,13 @@ public:
 		const int local=child ? id-pageBase-stride*(active-PlayPage) : id-base;
 		if (local<=None || local>=ActionCount) return 0;
 		auto action=Action(local);
+		if (!child && action==EditorTools) {
+			setTools(!tools);
+			tracker.screen->paintControl(root);
+			return 0;
+		}
+		if (!child && tools && action!=PrevBlock && action!=NextBlock)
+			setTools(false);
 		if (action==SampleFilter && (getKeyModifier()&KeyModifierSHIFT)) action=WriteFilter;
 		std::string text;
 		if (event->getID()==eValueChanged) {
@@ -1371,6 +1410,17 @@ MEDPageState &Tracker::medState()
 {
 	if (!medCommands) medCommands.reset(new MEDPageState);
 	return *medCommands;
+}
+
+pp_int32 Tracker::UPPERSECTIONDEFAULTHEIGHTWOINS()
+{
+	return medPanel ? medPanel->headerHeight() : int(TrackerPanelState::HeaderHeight);
+}
+
+void Tracker::resizePatternEditor(int available)
+{
+	if (medPanel) medPanel->resize(available);
+	else getPatternEditorControl()->setSize(PPSize(screen->getWidth(),available));
 }
 
 void Tracker::showMEDPanel(bool show)
