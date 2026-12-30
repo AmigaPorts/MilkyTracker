@@ -55,6 +55,7 @@ class Paula
 	bool opened;
 	signed char *buffers;
 	Byte *preview;
+	Byte *silence;
 	int banks[4];
 
 	void write(int ch,int bank,Byte *data,unsigned length,unsigned period,unsigned volume,int cycles)
@@ -75,16 +76,24 @@ class Paula
 		slot.pending=true;
 	}
 
+	void oneShot(int ch,Byte *data,unsigned length,unsigned period,unsigned volume)
+	{
+		write(ch,0,data,length,period,volume,1);
+		// Paula holds the last DAC value after DMA stops. Queue silence
+		// through audio.device so even a short preview ends at zero.
+		write(ch,1,silence,4,period,0,1);
+	}
+
 	void direct(int ch)
 	{
 		const auto &v=voice[ch];
 		for (auto &slot:slots[ch]) slot.finish();
 		if (!v.sample) return;
 		const auto &s=*v.sample;
-		const bool loop=s.repeat>1;
-		const unsigned end=loop ? s.loop+s.repeat : s.words;
-		write(ch,0,s.data,2*end,v.period,v.volume,1);
-		if (loop) write(ch,1,s.data+2*s.loop,2*s.repeat,v.period,v.volume,0);
+		if (s.repeat>1) {
+			write(ch,0,s.data,2*(s.loop+s.repeat),v.period,v.volume,1);
+			write(ch,1,s.data+2*s.loop,2*s.repeat,v.period,v.volume,0);
+		} else oneShot(ch,s.data,2*s.words,v.period,v.volume);
 	}
 
 public:
@@ -108,6 +117,10 @@ public:
 			device.ioa_Data=nullptr;
 			opened=true;
 		}
+		if (!silence) {
+			silence=(Byte *)AllocMem(4,MEMF_CHIP|MEMF_CLEAR);
+			if (!silence) return false;
+		}
 		if (pairs && !buffers)
 			buffers=(signed char *)AllocMem(4*Banks*Frames,MEMF_CHIP);
 		return !pairs || buffers;
@@ -129,6 +142,7 @@ public:
 			DeleteMsgPort(port);
 		}
 		if (buffers) FreeMem(buffers,4*Banks*Frames);
+		if (silence) FreeMem(silence,4);
 	}
 
 	bool audition(const Editor &e,bool range)
@@ -148,7 +162,7 @@ public:
 			std::memcpy(preview,data,size);
 			data=preview;
 		}
-		write(0,0,data,bytes,v.pitch,sample.volume,1);
+		oneShot(0,data,bytes,v.pitch,sample.volume);
 		return true;
 	}
 
