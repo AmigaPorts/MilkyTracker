@@ -2,6 +2,25 @@
 #define MILKY_COMPACT_PAULA_H
 
 #include "CompactMOD.h"
+#include "TrackerVibrato.h"
+
+// Sliding eight paired voices can change eight gains every 20 ms. Keep
+// the multiply out of the mixer and the table generation out of each tick.
+struct CompactGains {
+	signed char levels[65][256];
+
+	static void build(signed char *table,int volume)
+	{
+		int gain=-128*volume;
+		for (int i=-128;i<128;i++,gain+=volume)
+			table[static_cast<unsigned char>(i)]=gain>>7;
+	}
+
+	void prepare()
+	{
+		for (int level=0;level<=64;++level) build(levels[level],level);
+	}
+};
 
 // The first N-4 Paula outputs each carry two voices (i and i+4).
 // Keep phase across writes and reserve half the headroom for each voice.
@@ -10,7 +29,7 @@ struct CompactVoice {
 	unsigned instrument=0, volume=0, period=0;
 	unsigned pos=0, fraction=0, step=0;
 	int cachedVolume=-1;
-	signed char levels[256];
+	signed char fallback[256];
 
 	// Trade bandwidth on paired outputs for enough 68000 cycles to run the
 	// editor. Direct DMA on the remaining outputs retains the original rate.
@@ -24,7 +43,17 @@ struct CompactVoice {
 	void tune(const CompactMOD &song,unsigned pitch)
 	{
 		period=clampPeriod(pitch);
+#if defined(__mc68000__) && defined(__GNUC__)
+		// The whole part is at most 681/124 = 5. Reduce it first so
+		// the 16-bit fractional quotient always fits one 68000 DIVU.
+		unsigned remainder=mixPeriod(song.channels),whole=0;
+		while (remainder>=period) { remainder-=period; ++whole; }
+		unsigned fractionStep=remainder<<16;
+		asm("divu.w %1,%0" : "+d"(fractionStep) : "d"(period) : "cc");
+		step=(whole<<16)|(fractionStep&65535);
+#else
 		step=(mixPeriod(song.channels)<<16)/period;
+#endif
 	}
 
 	void trigger(const CompactMOD &song, unsigned pitch)
@@ -34,40 +63,41 @@ struct CompactVoice {
 		sample=instrument && song.sample(instrument).words ? &song.sample(instrument) : nullptr;
 	}
 
-	void add(signed char *dst, unsigned count, bool mute)
+	void add(signed char *dst, unsigned count, bool mute,const CompactGains *gains=nullptr)
 	{
 		if (!sample) return;
 		const unsigned end=2*(sample->repeat>1 ? sample->loop+sample->repeat : sample->words);
 		const unsigned span=sample->repeat>1 ? 2*sample->repeat : 0;
-		if (cachedVolume!=int(volume)) {
+		const signed char *levels=gains ? gains->levels[volume] : fallback;
+		if (!mute && !gains && cachedVolume!=int(volume)) {
 			cachedVolume=volume;
-			int gain=-128*cachedVolume;
-			for (int i=-128;i<128;i++,gain+=cachedVolume)
-				levels[static_cast<unsigned char>(i)]=gain>>7;
+			CompactGains::build(fallback,cachedVolume);
 		}
 #if defined(__mc68000__) && defined(__GNUC__)
-		// Avoid 32-bit divides on each wrap of short synth-like waves.
-		// The sample index must fit the 68000 signed word address mode.
+		// Index backwards from the loop end. Add just the fraction in
+		// the high word, then add the whole step plus carry to the low
+		// word. DBPL counts frames while the sample index is negative.
 		if (!mute && span && end<=32768 && count && pos<end) {
-			unsigned phase=(fraction<<16)|pos, index=0, delta=(step<<16)|(step>>16);
+			unsigned phase=(fraction<<16)|((pos-end)&65535), index=0;
 			--count;
 			asm volatile(
 				"1: move.b (%[src],%[phase].w),%[index]\n\t"
 				"move.b (%[table],%[index].w),%[index]\n\t"
 				"add.b %[index],(%[dst])+\n\t"
 				"add.l %[delta],%[phase]\n\t"
-				"addx.w %[zero],%[phase]\n\t"
-				"2: cmp.w %[end],%[phase]\n\t"
-				"bcs.s 3f\n\t"
-				"sub.w %[span],%[phase]\n\t"
-				"bra.s 2b\n\t"
-				"3: dbra %[n],1b"
+				"addx.w %[whole],%[phase]\n\t"
+				"dbpl %[n],1b\n\t"
+				"bmi.s 3f\n\t"
+				"2: sub.w %[span],%[phase]\n\t"
+				"bpl.s 2b\n\t"
+				"dbra %[n],1b\n\t"
+				"3:"
 				: [phase] "+&d"(phase), [index] "+&d"(index), [dst] "+&a"(dst), [n] "+&d"(count)
-				: [delta] "d"(delta), [zero] "d"(0), [src] "a"(sample->data), [table] "a"(levels),
-				  [end] "d"(end), [span] "d"(span)
+				: [delta] "d"(step<<16), [whole] "d"(step>>16), [src] "a"(sample->data+end),
+				  [table] "a"(levels), [span] "d"(span)
 				: "cc","memory");
 			fraction=phase>>16;
-			pos=phase&65535;
+			pos=(phase+end)&65535;
 			return;
 		}
 #endif
@@ -81,17 +111,19 @@ struct CompactVoice {
 			unsigned n=count;
 			if (end-pos<=((fraction+step*(n-1))>>16))
 				n=(((end-pos)<<16)-fraction-1)/step+1;
-			if (!mute) mix(dst,sample->data+pos,n);
+			if (!mute) mix(dst,sample->data+pos,n,levels);
 			dst+=n;
 			count-=n;
 			fraction+=step*n;
 			pos+=fraction>>16;
 			fraction&=65535;
 		}
+		// Match the assembly loop even when the last frame wraps.
+		if (span) while (pos>=end) pos-=span;
 	}
 
 private:
-	void mix(signed char *dst,const unsigned char *src,unsigned n) const
+	void mix(signed char *dst,const unsigned char *src,unsigned n,const signed char *levels) const
 	{
 #if defined(__mc68000__) && defined(__GNUC__)
 		// Put the fraction in the high word. ADDX carries its overflow
@@ -151,9 +183,10 @@ struct CompactSlide {
 	unsigned row(unsigned pitch,unsigned command,unsigned param)
 	{
 		delta=0;
-		if (command==3) {
+		if (command==3 || command==5) {
 			if (pitch) target=int(pitch)==period ? 0 : pitch;
-			if (param) rate=param;
+			// 5xy uses the previous 3xx rate. Its parameter controls volume.
+			if (command==3 && param) rate=param;
 			if (period && target && target!=period) {
 				limit=target;
 				delta=period<target ? rate : -rate;
@@ -181,28 +214,87 @@ struct CompactSlide {
 	}
 };
 
+struct CompactVibrato {
+	unsigned char phase=0, speed=0, depth=0, waveform=0;
+	bool active=false;
+	int offset=0;
+
+	void row(bool attack,unsigned command,unsigned param)
+	{
+		offset=0;
+		if (attack && !(waveform&4)) phase=0;
+		if (command==14 && (param>>4)==4) waveform=param&7;
+		if (command==4) {
+			if (param>>4) speed=param>>4;
+			if (param&15) depth=param&15;
+		}
+		active=(command==4 || command==6) && depth;
+	}
+
+	void tick()
+	{
+		const int i=phase&31;
+		const bool negative=phase&32;
+		int value;
+		switch (waveform&3) {
+		case 0: value=trackerVibratoSine(i); break;
+		case 1: value=negative ? 255-8*i : 8*i; break;
+		default: value=255; break;
+		}
+		const int amount=(value*depth)>>7;
+		offset=negative ? -amount : amount;
+		phase=(phase+speed)&63;
+	}
+};
+
 // A channel remembers the instrument and unscaled Cxx level even on
 // rows without a trigger. The display follows the live note, never the
 // renderer writing a future buffer.
 struct CompactNote {
 	CompactSlide slide;
+	CompactVibrato vibrato;
+	int volumeStep=0;
 	unsigned instrument=0, level=0, volume=0, remaining=0;
 	const CompactMOD::Sample *sample=nullptr;
+
+	unsigned period() const
+	{
+		if (!slide.period) return 0;
+		const int p=slide.period+vibrato.offset;
+		return p>0 ? p : 1;
+	}
+	bool pitchEffect() const { return slide.delta || vibrato.active; }
+
+	void adjustLevel(int step)
+	{
+		const int next=int(level)+step;
+		level=next<0 ? 0 : next>64 ? 64 : next;
+	}
 
 	template<class Song>
 	unsigned read(const Song &e,int ch,CompactMOD::Cell cell)
 	{
+		const unsigned command=cell.effect(), param=cell.param();
 		if (cell.instrument()) {
 			instrument=cell.instrument();
 			level=e.song.sample(instrument).volume;
 		}
-		if (cell.effect()==12) level=cell.param()>64 ? 64 : cell.param();
+		// In MOD, A00 stops sliding. The upper nibble takes precedence
+		// when both are nonzero. Fine slides apply once on tick zero.
+		volumeStep=0;
+		if (command==10 || command==5 || command==6)
+			volumeStep=param>>4 ? int(param>>4) : -int(param&15);
+		else if (command==12) level=param>64 ? 64 : param;
+		else if (command==14 && (param>>4)==10) adjustLevel(param&15);
+		else if (command==14 && (param>>4)==11) adjustLevel(-int(param&15));
 		volume=e.outputVolume(ch,level);
-		const unsigned pitch=slide.row(e.playPeriod(cell.period()),cell.effect(),cell.param());
+		const unsigned old=period();
+		const unsigned pitch=slide.row(e.playPeriod(cell.period()),command,param);
+		vibrato.row(pitch!=0,command,param);
 		if (pitch) {
 			sample=instrument && e.song.sample(instrument).words ? &e.song.sample(instrument) : nullptr;
 			remaining=sample && sample->repeat<=1 ? 2*sample->words*CompactVoice::clampPeriod(pitch) : 0;
-		}
+		} else if (old!=period()) retime(old,period());
 		return pitch;
 	}
 
@@ -215,16 +307,35 @@ struct CompactNote {
 		else { remaining=0; sample=nullptr; }
 	}
 
-	unsigned tick()
+	void retime(unsigned old,unsigned pitch)
 	{
-		const unsigned old=slide.period;
-		const unsigned pitch=slide.tick();
 		if (pitch && remaining) {
 			// The outstanding one-shot length is in PAL cycles at the old rate.
 			const unsigned period=CompactVoice::clampPeriod(old);
 			remaining=((remaining+period-1)/period)*CompactVoice::clampPeriod(pitch);
 		}
+	}
+
+	unsigned tick()
+	{
+		const unsigned old=period();
+		if (vibrato.active) vibrato.tick();
+		else slide.tick();
+		const unsigned pitch=period();
+		if (old==pitch) return 0;
+		retime(old,pitch);
 		return pitch;
+	}
+
+	template<class Song>
+	bool slideVolume(const Song &e,int ch)
+	{
+		if (!volumeStep) return false;
+		const unsigned previous=level;
+		adjustLevel(volumeStep);
+		if (level==previous) { volumeStep=0; return false; }
+		volume=e.outputVolume(ch,level);
+		return true;
 	}
 };
 
@@ -233,6 +344,7 @@ struct CompactNote {
 // it. Count PAL audio clock cycles so fractional samples carry across
 // both rows and DMA buffers.
 class CompactSplit {
+	const CompactGains *gains=nullptr;
 	CompactSequence cursor;
 	CompactTicks ticks;
 	CompactNote notes[8];
@@ -250,26 +362,36 @@ class CompactSplit {
 			cursor.effect(cell.effect(),cell.param());
 			if (ch>=e.song.channels-4 && ch<4) continue;
 			auto &v=voices[ch];
-			const unsigned pitch=notes[ch].read(e,ch,cell);
-			sliding|=notes[ch].slide.delta!=0;
-			v.instrument=notes[ch].instrument;
-			v.volume=notes[ch].volume;
+			auto &note=notes[ch];
+			const unsigned pitch=note.read(e,ch,cell);
+			sliding|=note.pitchEffect() || note.volumeStep;
+			v.instrument=note.instrument;
+			v.volume=note.volume;
 			if (pitch) v.trigger(e.song,pitch);
+			else if (v.sample && v.period!=CompactVoice::clampPeriod(note.period())) v.tune(e.song,note.period());
 		}
 		cycles+=ticks.start(cursor.rowCycles(),cursor.speed,sliding);
 	}
 
-	void nextTick(const CompactMOD &song,CompactVoice *voices)
+	template<class Song>
+	void nextTick(const Song &e,CompactVoice *voices)
 	{
-		for (int ch=0;ch<song.channels;++ch) {
-			if (const unsigned pitch=notes[ch].slide.tick()) voices[ch].tune(song,pitch);
+		for (int ch=0;ch<e.song.channels;++ch) {
+			if (ch>=e.song.channels-4 && ch<4) continue;
+			auto &note=notes[ch];
+			auto &voice=voices[ch];
+			if (note.slideVolume(e,ch)) voice.volume=note.volume;
+			if (note.pitchEffect()) {
+				if (const unsigned pitch=note.tick()) voice.tune(e.song,pitch);
+			}
 		}
 		cycles+=ticks.next();
 	}
 
 public:
-	void start(const CompactSequence &position)
+	void start(const CompactSequence &position,const CompactGains *tables=nullptr)
 	{
+		gains=tables;
 		cursor=position;
 		ticks=CompactTicks();
 		first=true;
@@ -287,7 +409,7 @@ public:
 		for (int p=0;p<e.song.channels-4;++p) std::memset(outputs[p],0,frames);
 		for (unsigned offset=0;offset<frames && cursor.playing;) {
 			if (cycles<=0) {
-				if (ticks.pending()) nextTick(e.song,voices);
+				if (ticks.pending()) nextTick(e,voices);
 				else nextRow(e,voices);
 				if (!cursor.playing) break;
 			}
@@ -295,8 +417,8 @@ public:
 			if (int(count)*period>cycles) count=(cycles+period-1)/period;
 			for (int ch=0;ch<e.song.channels-4;++ch) {
 				auto *dst=outputs[ch]+offset;
-				voices[ch].add(dst,count,e.muted&(1u<<ch));
-				voices[ch+4].add(dst,count,e.muted&(1u<<(ch+4)));
+				voices[ch].add(dst,count,e.muted&(1u<<ch),gains);
+				voices[ch+4].add(dst,count,e.muted&(1u<<(ch+4)),gains);
 			}
 			offset+=count;
 			cycles-=period*int(count);

@@ -39,7 +39,11 @@ public:
 	MEDVolumeView volume={0,0,64,{64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64}};
 	// v4 hunk 41+$64 applies both gains before truncating to Paula units.
 	unsigned outputVolume(int track,unsigned note) const {
-		return (note*volume.levels[track]*volume.master)>>12;
+		// Avoid long multiplies on the 68000, especially at unity gain.
+		const unsigned short gain=volume.levels[track];
+		if (gain==64 && volume.master==64) return note;
+		const unsigned short scaled=static_cast<unsigned short>(note)*gain;
+		return (scaled*static_cast<unsigned short>(volume.master))>>12;
 	}
 	bool navigate(Action target);
 	bool showingSample() const { return pages.shows(TrackerActions::SamplePage); }

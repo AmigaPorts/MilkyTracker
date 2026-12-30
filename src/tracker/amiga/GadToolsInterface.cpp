@@ -57,8 +57,10 @@ class Paula
 	CompactVoice voice[8];
 	CompactNote live[8];
 	CompactTicks ticks;
+	int pairedTicks=0;
 	unsigned previousCycles;
 	CompactSplit split;
+	CompactGains *gains=nullptr;
 	IOAudio device;
 	MsgPort *port;
 	bool opened, mixing;
@@ -147,6 +149,12 @@ public:
 		}
 		if (pairs && !buffers)
 			buffers=(signed char *)AllocMem(4*Banks*Frames,MEMF_CHIP);
+		// Prefer a shared gain table to the optional pattern bitmap.
+		// Large modules can still play with one cached gain per voice.
+		if (pairs && buffers && !gains) {
+			gains=(CompactGains *)AllocMem(sizeof(CompactGains),MEMF_ANY);
+			if (gains) gains->prepare();
+		}
 		return !pairs || buffers;
 	}
 
@@ -154,10 +162,12 @@ public:
 	{
 		mixing=false;
 		previousCycles=0;
+		pairedTicks=0;
 		ticks=CompactTicks();
 		for (auto &channel:slots) for (auto &slot:channel) slot.finish();
 		for (auto &v:voice) v=CompactVoice();
 		for (auto &note:live) note=CompactNote();
+		if (gains) { FreeMem(gains,sizeof(CompactGains)); gains=nullptr; }
 		if (preview) { FreeVec(preview); preview=nullptr; }
 		meters=ClassicMeters();
 	}
@@ -238,6 +248,11 @@ public:
 			voice[ch].volume=e.outputVolume(ch,split.level(ch));
 			return;
 		}
+		updateDirect(e,ch);
+	}
+
+	void updateDirect(const Editor &e,int ch)
+	{
 		voice[ch].volume=live[ch].volume;
 		if (!opened || !voice[ch].period) return;
 		auto change=device;
@@ -258,10 +273,13 @@ public:
 		for (int ch=0;ch<e.song.channels;++ch) {
 			auto &note=live[ch];
 			note.elapse(previousCycles);
-			const unsigned pitch=note.tick();
-			if (!pitch || ch>=4 || ch<e.song.channels-4) continue;
-			voice[ch].period=CompactVoice::clampPeriod(pitch);
-			volume(e,ch);
+			const bool direct=ch<4 && ch>=e.song.channels-4;
+			if (!direct && !note.remaining) continue;
+			const bool levelChanged=direct && note.slideVolume(e,ch);
+			const unsigned pitch=note.pitchEffect() ? note.tick() : 0;
+			if (!direct || (!pitch && !levelChanged)) continue;
+			if (pitch) voice[ch].period=CompactVoice::clampPeriod(pitch);
+			updateDirect(e,ch);
 		}
 		deadline+=ticks.next();
 		return true;
@@ -270,34 +288,47 @@ public:
 	void row(Editor &e)
 	{
 		const bool prime=!mixing && e.song.channels>4;
-		if (prime) split.start(e);
+		if (prime) split.start(e,gains);
 		unsigned pending=0;
 		bool sliding=false;
 		for (int ch=0;ch<e.song.channels;ch++) {
 			const auto cell=e.song.cell(e.order,e.row,ch);
 			auto &note=live[ch];
 			note.elapse(previousCycles);
+			// Paired audio already has sample-accurate ticks in CompactSplit.
+			// Scopes only read at row boundaries, so apply the last row's
+			// gain change once without waking timer.device on every tick.
+			const bool directChannel=ch<4 && ch>=e.song.channels-4;
+			if (!directChannel && note.volumeStep) note.adjustLevel(note.volumeStep*pairedTicks);
 			const unsigned pitch=note.read(e,ch,cell);
-			// A paired loop needs no live tick. A one-shot still needs
-			// an accurate end time for its scope.
-			if (note.slide.delta && (note.remaining || (ch<4 && ch>=e.song.channels-4)))
+			// Live scopes need volume and one-shot lifetime, but paired
+			// loops only need pitch ticks in the queued renderer.
+			if ((directChannel && note.volumeStep) || (note.pitchEffect() && (note.remaining || directChannel)))
 				sliding=true;
 			e.effect(cell.effect(),cell.param());
 			if (pitch && e.layout==Editor::Octamed && e.options.effects[0] &&
 			    note.sample && !(e.muted&(1<<ch)))
 				meters.trigger(note.instrument,CompactMOD::pitch(pitch)+1,ch,note.volume);
-			if (ch>=4 || ch<e.song.channels-4) continue;
+			if (!directChannel) continue;
 			auto &v=voice[ch];
 			v.instrument=note.instrument;
-			v.volume=note.volume;
-			if (pitch) v.trigger(e.song,pitch);
-			if (e.muted&(1<<ch)) continue;
 			if (pitch) {
+				v.volume=note.volume;
+				v.trigger(e.song,pitch);
+				if (e.muted&(1<<ch)) continue;
 				if (prime) pending|=1u<<ch;
 				else direct(ch);
-			} else if (cell.effect()==12 || cell.instrument()) volume(e,ch);
+			} else if (v.period) {
+				// Return to the unmodulated pitch at the start of a row.
+				const unsigned period=CompactVoice::clampPeriod(note.period());
+				if (period!=v.period || note.volume!=v.volume) {
+					v.period=period;
+					updateDirect(e,ch);
+				}
+			}
 		}
 		if (!e.playing) return;
+		pairedTicks=e.speed-1;
 		previousCycles=e.tickCycles(sliding ? 1 : e.speed);
 		if (e.song.channels>4) fill(e);
 		if (pending) {
@@ -1277,11 +1308,10 @@ static bool dispatch(Action a,int input=0)
 	if (a>=Mute0 && a<=Mute7) audio.volume(e,a-Mute0);
 	else if (a==Play || a==PlayBlock || a==ContinueSong || a==ContinueBlock) {
 		audio.stop();
-		ui.allocateCache();
 		if (!audio.start(e.song.channels-4)) {
 			stopPlayback();
 			request("Paula channels or chip memory unavailable");
-		}
+		} else ui.allocateCache();
 		ui.draw(true);
 		if (e.playing) {
 			ui.time(0);

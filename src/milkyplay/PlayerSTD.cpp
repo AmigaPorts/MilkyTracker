@@ -34,6 +34,7 @@
  *
  */
 #include "PlayerSTD.h"
+#include "TrackerVibrato.h"
 #include "MidiStream.h"
 #include "ProxyProcessor.h"
 #include "MEDEffect.h"
@@ -74,11 +75,6 @@
 		RESETLOOPING \
 	} \
 }
-
-const mp_sint32	PlayerSTD::vibtab[32] = {0,24,49,74,97,120,141,161,
-										 180,197,212,224,235,244,250,253,
-										 255,253,250,244,235,224,212,197,
-									     180,161,141,120,97,74,49,24};
 
 const mp_uword PlayerSTD::lintab[768+1] = {
 		16726,16741,16756,16771,16786,16801,16816,16832,16847,16862,16877,16892,16908,16923,16938,16953,
@@ -850,7 +846,7 @@ mp_sint32 PlayerSTD::getfinalperiod(mp_sint32 c,mp_sint32 p)
 		mp_sint32 vl = 0;
 		switch (chninfo[c].avibused) {
 			// sine (we must invert the phase here)
-			case 1 : vl=~vibtab[vp&31]; break;
+			case 1 : vl=~trackerVibratoSine(vp); break;
 			// square
 			case 2 : vl=255; break;
 			// ramp down (down being the period here - so ramp frequency up ;)
@@ -1148,7 +1144,7 @@ mp_sint32 PlayerSTD::calcVibrato(TModuleChannel* chnInf, mp_sint32 effcnt)
 	mp_sint32 vp = chnInf->vibpos[effcnt];
 	mp_sint32 vd = chnInf->vibdepth[effcnt];
 
-	mp_sint32 vm = ((vibtab[vp&31]*vd)>>(7-2));
+	mp_sint32 vm = ((trackerVibratoSine(vp)*vd)>>(7-2));
 	if ((vp&63)>31) vm=-vm;
 	return vm;
 }
@@ -1369,7 +1365,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 			mp_sint32 vmp = (ticker == 0 ? (chnInf->hasTremolo ? chnInf->finalTremoloVol : chnInf->vol) : chnInf->tremoloVol);
 
 			if (ticker) {
-				vm = ((vibtab[vp&31]*vd)>>(6-2));
+				vm = ((trackerVibratoSine(vp)*vd)>>(6-2));
 				if ((vp&63)>31) vm=-vm;
 				vmp+=vm;
 				if (vmp<0) vmp=0;
@@ -1850,7 +1846,7 @@ void PlayerSTD::doTickEffect(mp_sint32 chn, TModuleChannel* chnInf, mp_sint32 ef
 			vp = chnInf->vibpos[effcnt];
 			vd = chnInf->vibdepth[effcnt];
 
-			vm = ((vibtab[vp&31]*vd)>>7);
+			vm = ((trackerVibratoSine(vp)*vd)>>7);
 			if ((vp&63)>31) vm=-vm;
 			vmp+=vm;
 

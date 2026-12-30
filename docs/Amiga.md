@@ -119,11 +119,25 @@ MilkyTracker OCTAMED Work:Modules/test.mod
   changes that would move the start of sample data in the saved MOD.
   The tempo and speed controls affect playback only.
 
-The 68000 player supports sample triggers, loops, 1xx, 2xx, 3xx, Bxx,
-Cxx, Dxx and Fxx. Slides begin on the second tick. A speed of one
-leaves no slide ticks. 100 and 200 leave the pitch alone. 300 continues
-the glide at the last 3xx speed without restarting the sample. Both
-direct and split outputs retain the minimum playback period of 124.
+The 68000 player supports sample triggers, loops, Bxx, Cxx, Dxx and Fxx.
+Both direct and split outputs retain the minimum playback period of 124.
+
+| MOD effect | What happens during playback |
+| --- | --- |
+| 1xx, 2xx | Slide the pitch up or down. 100 and 200 hold the current pitch. |
+| 3xx | Glide to the note without restarting the sample. 300 continues at the last speed. |
+| 4xy, E4x | Set vibrato speed and depth. Zero nibbles keep their previous values. E4x selects the waveform and whether a new note resets its phase. |
+| Axy | Slide the note volume up by x or down by y. A00 stops the slide. |
+| 5xy, 6xy | Continue the glide or vibrato while sliding the volume as in Axy. |
+| EAx, EBx | Raise or lower the note volume once at the start of the row. |
+
+Regular slides and vibrato begin on the second tick. At speed one only
+the fine volume adjustments take effect. Track and master gains apply
+after adjusting the note level. For five to eight channels the player
+tries to reserve 16,640 bytes for a shared volume table until playback
+stops. If memory is tight it caches one level per voice instead. Many
+simultaneous volume changes can then cause audio gaps on a 68000.
+
 Other effects and sample finetune are preserved on disk but currently
 ignored during replay. This profile does not yet include MED or XM,
 resizing or recording samples, synth editing, MIDI, AHI or a windowed screen. Use the full

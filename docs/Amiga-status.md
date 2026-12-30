@@ -50,9 +50,9 @@ or Fast RAM and Kickstart 3.1 in FS-UAE.
 | **RANGE · echoes pasted to track 2** | **TRANS · replace C-2 with D-2 in one block** |
 | [![RANGE with track 2 selected and four-row echoes](screenshots/gadtools-range.png)](screenshots/gadtools-range.png) | [![TRANS with BLOCK selected and D-2 on track 1](screenshots/gadtools-transpose.png)](screenshots/gadtools-transpose.png) |
 
-| Eight simultaneous pitch slides · 512 KiB A500 |
-| --- |
-| [![Eight MOD channels playing 1xx, 2xx and 3xx through the Paula split mixer](screenshots/gadtools-slides.png)](screenshots/gadtools-slides.png) |
+| Eight pitch slides · 512 KiB A500 | Eight volume slides with vibrato · 512 KiB A500 |
+| --- | --- |
+| [![Eight MOD channels playing 1xx, 2xx and 3xx through the Paula split mixer](screenshots/gadtools-slides.png)](screenshots/gadtools-slides.png) | [![Eight MOD voices playing vibrato and volume slides on the PLAY page](screenshots/gadtools-volume-slides.png)](screenshots/gadtools-volume-slides.png) |
 
 [Build and use the A500 editor](Amiga.md#a500-gadtools-editor) · [Implementation 6d237736](https://github.com/AmigaPorts/MilkyTracker/commit/6d2377364698a9b8d0563fe46dfe30c272016be0)
 
@@ -115,7 +115,7 @@ pattern and signal areas use Amiga graphics primitives. The editor keeps
 a single writable MOD in Chip RAM. **Config** switches layouts without
 reloading the song.
 
-**A500 limits.** The 68000 executable is about 117 KiB. It supports four to
+**A500 limits.** The 68000 executable is about 118 KiB. It supports four to
 eight MOD channels and a subset of replay commands. OctaMED here selects
 the interface. MED and XM loading, the remaining OctaMED pages, sample
 resizing and recording, synths, MIDI and AHI still require the full build.
@@ -150,6 +150,16 @@ voice and a split voice rose from about 259 to 318 Hz, returned to
 at once. A separate direct Paula test confirmed that the transition from
 a long attack to its loop kept the new pitch. The [automated tests](../tests/CompactTracker.cpp)
 check the mixed samples across buffer boundaries and speed changes.
+
+**Volume slides and vibrato.** The five-channel test paired a direct
+voice with a mixed voice playing the same tone. Both rose from level 32
+to about 42, held on A00 and returned to 32. Both also glided from about
+259 to 338 Hz while changing volume. The [mixer test](../tests/CompactMixer.cpp)
+checked each output byte and the loop position on Linux and on an
+emulated 68000. Two eight-channel stress runs of about 14 seconds each
+had no silent 10 ms windows in FS-UAE. These used a small test MOD and
+the shared gain table. If the table cannot fit, rapid volume changes
+on several tracks can still interrupt playback.
 
 **TRANS** opens with Ctrl-F9 in all three layouts. The [compact editor](../src/tracker/CompactTranspose.cpp)
 uses the full tracker's [pitch and instrument transforms](../src/tracker/MEDTransposeOps.h).

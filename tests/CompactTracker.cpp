@@ -424,6 +424,107 @@ static int slidePlayback(int channels)
 	return 0;
 }
 
+static int volumeSlides(int channels)
+{
+	CompactVibrato vib;
+	vib.row(false,14,0x45); // ramp, preserve phase on new notes
+	vib.row(true,4,0x88);
+	vib.tick();
+	CHECK(vib.offset==0);
+	vib.row(true,4,0);
+	vib.tick();
+	CHECK(vib.offset==4);
+	vib.row(false,14,0x42); // square, reset phase on new notes
+	vib.row(true,4,0);
+	for (int i=0;i<5;++i) {
+		vib.tick();
+		CHECK(vib.offset==(i<4 ? 15 : -15));
+	}
+	vib.row(false,0,0);
+	CHECK(!vib.active && vib.offset==0);
+
+	std::vector<unsigned char> data(1084+channels*256+16);
+	data[950]=1;
+	std::memcpy(&data[1080],"4CHN",4);
+	data[1080]='0'+channels;
+	data[43]=data[49]=8;
+	data[45]=32;
+	for (int i=0;i<16;++i) data[data.size()-16+i]=i*16;
+	CompactTracker e;
+	CHECK(e.song.attach(data.data(),data.size()));
+	auto set=[&](int row,int effect,int param,int pitch=0,int instrument=0) {
+		auto cell=e.song.cell(0,row,0);
+		cell.note(pitch,instrument);
+		cell.data[2]=(cell.data[2]&0xf0)|effect;
+		cell.data[3]=param;
+		return cell;
+	};
+	CompactNote n;
+	e.volume.master=48;
+	e.volume.levels[0]=32;
+	n.read(e,0,set(0,10,0xF1,428,1));
+	CHECK(n.level==32 && n.volume==12);
+	CHECK(n.slideVolume(e,0) && n.level==47 && n.volume==17);
+	CHECK(n.slideVolume(e,0) && n.level==62);
+	CHECK(n.slideVolume(e,0) && n.level==64);
+	CHECK(!n.slideVolume(e,0));
+	n.read(e,0,set(0,12,4));
+	n.read(e,0,set(0,10,0x0F));
+	CHECK(n.slideVolume(e,0) && n.level==0);
+	CHECK(!n.slideVolume(e,0));
+	e.volume.master=e.volume.levels[0]=64;
+
+	// Three ticks per row. Combine a remembered glide rate with a
+	// volume slide and continue a vibrato across 6xy without retriggering.
+	set(0,10,0x20,428,1);
+	e.song.cell(0,0,1).data[2]=15;
+	e.song.cell(0,0,1).data[3]=3;
+	set(1,10,0);
+	set(2,14,0xAF);
+	set(3,14,0xB3);
+	set(4,3,8,400);
+	set(5,5,0x03);
+	set(6,4,0x88);
+	set(7,6,0x10);
+	set(8,4,0x04);
+	set(9,4,0x80);
+	set(10,0,0);
+	const unsigned levels[]={32,34,36, 36,36,36, 51,51,51, 48,48,48,
+		48,48,48, 48,45,42, 42,42,42, 42,43,44, 44,44,44, 44,44,44, 44,44,44};
+	const unsigned periods[]={428,428,428, 428,428,428, 428,428,428, 428,428,428,
+		428,420,412, 412,404,400, 400,400,411, 400,415,411, 400,400,395, 400,393,395, 400,400,400};
+	const unsigned total=sizeof(levels)/sizeof(*levels);
+	n=CompactNote();
+	for (unsigned t=0;t<total;++t) {
+		if (t%3==0) n.read(e,0,e.song.cell(0,t/3,0));
+		else { n.tick(); n.slideVolume(e,0); }
+		CHECK(n.volume==levels[t] && n.period()==periods[t]);
+	}
+	if (channels==4) return 0;
+	CHECK(e.action(Play));
+	CompactGains table;
+	table.prepare();
+	for (bool cached:{false,true}) {
+		CompactVoice voices[8];
+		CompactSplit split;
+		split.start(e,cached ? &table : nullptr);
+		signed char pcm[4][312];
+		signed char *dst[]={pcm[0],pcm[1],pcm[2],pcm[3]};
+		const unsigned period=CompactVoice::mixPeriod(channels);
+		unsigned phase=0,cycles=0;
+		while (cycles<total*70938) {
+			split.render(e,voices,dst,312);
+			for (int i=0;i<312 && cycles<total*70938;++i,cycles+=period) {
+				const unsigned tick=cycles/70938;
+				const int source=(int((phase>>16)&15)+8)%16-8;
+				CHECK(pcm[0][i]==(source*int(levels[tick]))>>3);
+				phase+=(period<<16)/periods[tick];
+			}
+		}
+	}
+	return 0;
+}
+
 static int splitTiming(int channels)
 {
 	// A constant loop makes every volume change visible at one exact
@@ -511,8 +612,11 @@ static int splitTiming(int channels)
 	return 0;
 }
 
+int testCompactMixer();
+
 int main()
 {
+	CHECK(testCompactMixer()==0);
 	CHECK(slideTicks()==0);
 	for (int channels=5;channels<=8;++channels) CHECK(splitTiming(channels)==0);
 	CHECK(samples()==0);
@@ -543,6 +647,7 @@ int main()
 		CHECK(ranges(channels)==0);
 		CHECK(transpose(channels)==0);
 		CHECK(slidePlayback(channels)==0);
+		CHECK(volumeSlides(channels)==0);
 		CompactTracker e;
 		std::vector<unsigned char> data(1084+channels*256*2+8);
 		data[950]=2;

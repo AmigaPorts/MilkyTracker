@@ -36,6 +36,7 @@
  *
  */
 #include "PlayerIT.h"
+#include "TrackerVibrato.h"
 
 // if we're in background we work on our own state
 // if not, we're just going to work on the host state
@@ -76,13 +77,6 @@ static inline mp_sint32 myMod(mp_sint32 a, mp_sint32 b)
 	mp_sint32 r = a % b;
 	return r < 0 ? b + r : r;
 }
-
-const mp_sint32	PlayerIT::vibtab[32] = {
-	0,24,49,74,97,120,141,161,
-	180,197,212,224,235,244,250,253,
-	255,253,250,244,235,224,212,197,
-	180,161,141,120,97,74,49,24
-};
 
 const mp_sint32 PlayerIT::finesintab[256] = {
 	0,  2,  3,  5,  6,  8,  9, 11, 12, 14, 16, 17, 19, 20, 22, 23,
@@ -967,7 +961,7 @@ mp_sint32 PlayerIT::getFinalPeriod(TChnState& state, mp_sint32 p)
 		switch (state.avibused & 127)
 		{
 			// sine
-			case 1 : vl=vibtab[vp&31]; break;
+			case 1 : vl=trackerVibratoSine(vp); break;
 			// square
 			case 2 : vl=255; break;
 			// ramp down
@@ -1192,7 +1186,7 @@ mp_sint32 PlayerIT::calcVibrato(TModuleChannel* chnInf, mp_sint32 effcnt, mp_sin
 	mp_sint32 vp = chnInf->vibpos[effcnt];
 	mp_sint32 vd = chnInf->vibdepth[effcnt];
 
-	mp_sint32 vm = (vibtab[vp&31]*vd) >> ((module->header.flags & XModule::MODULE_ITNEWEFFECTS) ? (depthShift+1) : depthShift);
+	mp_sint32 vm = (trackerVibratoSine(vp)*vd) >> ((module->header.flags & XModule::MODULE_ITNEWEFFECTS) ? (depthShift+1) : depthShift);
 	if ((vp&63)>31) vm=-vm;
 	return vm;
 }
@@ -1405,7 +1399,7 @@ void PlayerIT::doTickEffect(TModuleChannel* chnInf, mp_sint32 effcnt)
 			if (ticker || (module->header.flags & XModule::MODULE_ITNEWEFFECTS))
 			{
 				// IT in new effects mode is two times finer
-				vm = (vibtab[vp&31]*vd) >> ((module->header.flags & XModule::MODULE_ITNEWEFFECTS) ? (6-1) : (6-2));
+				vm = (trackerVibratoSine(vp)*vd) >> ((module->header.flags & XModule::MODULE_ITNEWEFFECTS) ? (6-1) : (6-2));
 				if ((vp&63)>31) vm=-vm;
 				vmp+=vm;
 				if (vmp<0) vmp=0;

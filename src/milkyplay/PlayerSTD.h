@@ -261,7 +261,6 @@ private:
 
 private:
 
-	static const mp_sint32	vibtab[32];
 	static const mp_uword	lintab[769];
 	static const mp_uint32	logtab[];
 
