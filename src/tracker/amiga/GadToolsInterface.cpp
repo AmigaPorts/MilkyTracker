@@ -17,6 +17,7 @@
 #include <proto/intuition.h>
 #include <proto/graphics.h>
 #include <proto/gadtools.h>
+#include <proto/timer.h>
 #include <proto/alib.h>
 #include <intuition/intuitionbase.h>
 #include <libraries/gadtools.h>
@@ -26,6 +27,7 @@
 struct IntuitionBase *IntuitionBase;
 struct GfxBase *GfxBase;
 struct Library *GadToolsBase;
+struct Device *TimerBase;
 
 namespace {
 using namespace TrackerActions;
@@ -98,6 +100,7 @@ class Paula
 
 public:
 	ClassicMeters meters;
+	ULONG replyMask() const { return 1ul<<port->mp_SigBit; }
 	const CompactVoice &channel(int ch) const { return voice[ch]; }
 	bool start(int pairs)
 	{
@@ -872,9 +875,11 @@ public:
 static GadToolsUI ui;
 static ULONG now()
 {
-	ULONG seconds,micros;
-	CurrentTime(&seconds,&micros);
-	return seconds*1000000+micros;
+	// Intuition's CurrentTime can still reflect the Play input event
+	// after the initial redraw. Read the device at the actual row start.
+	timeval t;
+	GetSysTime(&t);
+	return ULONG(t.tv_secs)*1000000ul+t.tv_micro;
 }
 
 static void releaseSong()
@@ -1163,7 +1168,26 @@ static bool key(unsigned code)
 	}
 }
 
-static void run()
+static void waitForRow(timerequest &timer)
+{
+	// Wake for input or a free mixer buffer as well as the next row.
+	// Waiting for vertical blank instead can delay a row by 20 ms on PAL.
+	const LONG delay=LONG(deadline-now());
+	if (delay<=0) return;
+	IORequest *io=&timer.tr_node;
+	const ULONG timeout=1ul<<io->io_Message.mn_ReplyPort->mp_SigBit;
+	ULONG signals=timeout | (1ul<<ui.window->UserPort->mp_SigBit);
+	if (editor.song.channels>4) signals|=audio.replyMask();
+	io->io_Command=TR_ADDREQUEST;
+	timer.tr_time.tv_secs=delay/1000000;
+	timer.tr_time.tv_micro=delay%1000000;
+	SendIO(io);
+	Wait(signals);
+	if (!CheckIO(io)) AbortIO(io);
+	WaitIO(io);
+}
+
+static void run(timerequest &timer)
 {
 	for (;;) {
 		while (auto *msg=GT_GetIMsg(ui.window->UserPort)) {
@@ -1201,7 +1225,7 @@ static void run()
 			}
 			if (!editor.playing) continue;
 			if (editor.song.channels>4 && audio.fill(editor)) continue;
-			if (!ui.prepareRow()) WaitTOF();
+			if (!ui.prepareRow()) waitForRow(timer);
 		} else WaitPort(ui.window->UserPort);
 	}
 }
@@ -1212,8 +1236,13 @@ int main(int argc,char **argv)
 	IntuitionBase=(struct IntuitionBase *)OpenLibrary("intuition.library",39);
 	GfxBase=(struct GfxBase *)OpenLibrary("graphics.library",39);
 	GadToolsBase=OpenLibrary("gadtools.library",39);
+	timerequest timer={};
+	timer.tr_node.io_Message.mn_ReplyPort=CreateMsgPort();
+	timer.tr_node.io_Message.mn_Length=sizeof(timer);
+	if (timer.tr_node.io_Message.mn_ReplyPort && !OpenDevice(TIMERNAME,UNIT_MICROHZ,&timer.tr_node,0))
+		TimerBase=timer.tr_node.io_Device;
 	int result=20;
-	if (IntuitionBase && GfxBase && GadToolsBase) {
+	if (IntuitionBase && GfxBase && GadToolsBase && TimerBase) {
 		const char *path=nullptr;
 		for (int i=1;i<argc;++i) {
 			if (!stricmp(argv[i],"CLASSIC")) editor.layout=Editor::Classic;
@@ -1223,13 +1252,15 @@ int main(int argc,char **argv)
 		if (!load(path)) puts("Cannot load 4-8 channel MOD into chip memory");
 		else if (!ui.open()) puts("Cannot open GadTools screen");
 		else {
-			run();
+			run(timer);
 			result=0;
 		}
 		audio.close();
 		ui.close();
 		releaseSong();
 	}
+	if (TimerBase) CloseDevice(&timer.tr_node);
+	if (timer.tr_node.io_Message.mn_ReplyPort) DeleteMsgPort(timer.tr_node.io_Message.mn_ReplyPort);
 	if (GadToolsBase) CloseLibrary(GadToolsBase);
 	if (GfxBase) CloseLibrary((Library *)GfxBase);
 	if (IntuitionBase) CloseLibrary((Library *)IntuitionBase);
