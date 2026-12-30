@@ -54,6 +54,7 @@ class Paula
 	MsgPort *port;
 	bool opened;
 	signed char *buffers;
+	Byte *preview;
 	int banks[4];
 
 	void write(int ch,int bank,Byte *data,unsigned length,unsigned period,unsigned volume,int cycles)
@@ -116,6 +117,7 @@ public:
 	{
 		for (auto &channel:slots) for (auto &slot:channel) slot.finish();
 		for (auto &v:voice) v=CompactVoice();
+		if (preview) { FreeVec(preview); preview=nullptr; }
 		meters=ClassicMeters();
 	}
 
@@ -127,6 +129,27 @@ public:
 			DeleteMsgPort(port);
 		}
 		if (buffers) FreeMem(buffers,4*Banks*Frames);
+	}
+
+	bool audition(const Editor &e,bool range)
+	{
+		const auto &v=e.sample.graph();
+		const int first=range?v.start:v.offset;
+		const int size=range?v.end-v.start+1:v.span;
+		if (!v.length || size<=0 || !start(0)) return false;
+		const auto &sample=e.song.sample(e.instrument);
+		Byte *data=sample.data+first;
+		// Paula DMA needs complete, word-aligned samples. Only copy a
+		// selection if its start or length is odd.
+		unsigned bytes=(size+1)&~1u;
+		if ((first|size)&1) {
+			preview=(Byte *)AllocVec(bytes,MEMF_CHIP|MEMF_CLEAR);
+			if (!preview) return false;
+			std::memcpy(preview,data,size);
+			data=preview;
+		}
+		write(0,0,data,bytes,v.pitch,sample.volume,1);
+		return true;
 	}
 
 	bool fill(const Editor &e)
@@ -187,6 +210,7 @@ public:
 #include "NativeFonts.inc"
 #include "NativeWide.inc"
 #include "NativeSpectrum.inc"
+#include "NativeSamplePlot.inc"
 
 static Editor editor;
 static Paula audio;
@@ -222,7 +246,11 @@ class GadToolsUI : public TrackerUI, public TrackerUIUpdates
 		char text[48];
 		int value;
 	};
-	Field fields[128];
+	enum { MaxFields=180 };
+	Field fields[MaxFields];
+	Item graph;
+	BitMap *wave;
+	MEDSampleStroke stroke;
 	int count,depth,panels[10];
 	NativeList lists[3];
 	char directory[256];
@@ -319,7 +347,13 @@ class GadToolsUI : public TrackerUI, public TrackerUIUpdates
 		}
 		for (auto &list:lists) list.clear();
 		count=depth=0;
-		grid=scopes=Item{};
+		grid=scopes=graph=Item{};
+		stroke.active=false;
+		if (wave) {
+			WaitBlit();
+			FreeBitMap(wave);
+			wave=nullptr;
+		}
 	}
 public:
 	Window *window;
@@ -340,6 +374,11 @@ public:
 		if (item.style&Hidden) return;
 		if (!med && (parent==CONTAINER_OPENREMOVETABS || id==STATICTEXT_ABOUT_TIME ||
 		             id==BUTTON_ABOUT_ESTIMATESONGLENGTH)) return;
+		if (item.kind==Waveform) {
+			graph=item;
+			wave=AllocBitMap(graph.width,graph.height,2,0,nullptr);
+			return;
+		}
 		if (item.kind==Scopes) { scopes=item; return; }
 		if (item.kind==Pattern) {
 			grid=item;
@@ -362,7 +401,7 @@ public:
 		}
 		if (item.kind!=Label && item.kind!=Button && item.kind!=List && item.kind!=Entry &&
 		    item.kind!=Slider) return;
-		if (count==128) { tail=nullptr; return; }
+		if (count==MaxFields) { tail=nullptr; return; }
 		auto &f=fields[count];
 		f.kind=item.kind;
 		f.value=-1;
@@ -398,7 +437,11 @@ public:
 				GTTX_Justification,(item.style&CenterText)?GTJ_CENTER:GTJ_LEFT,TAG_DONE);
 		} else if (item.kind==Entry || id==LISTBOX_SONGTITLE) {
 			f.kind=Entry;
-			int size=id==LISTBOX_SONGTITLE?20:id==InstrumentName?22:editor.page==InstrumentPage?10:255;
+			int size=255;
+			if (id==LISTBOX_SONGTITLE) size=20;
+			else if (id==InstrumentName) size=MEDInstrumentView::NameLength;
+			else if (id>=PCMLength && id<=PCMPhase) size=MEDNumberField(item).digits;
+			else if (editor.pages.active==InstrumentPage) size=MEDInstrumentView::NumericLength;
 			tail=CreateGadget(STRING_KIND,tail,&ng,GTST_MaxChars,size,GA_Disabled,!editor.supports(id),TAG_DONE);
 		} else if (item.kind==Slider) {
 			if (!item.range) return;
@@ -446,6 +489,14 @@ public:
 		if (!tail) {
 			if (head) FreeGadgets(head);
 			head=nullptr;
+			// A second native page may not fit beside a large MOD. Keep
+			// the song and fall back to the pattern instead of exiting.
+			if (editor.showingSample()) {
+				editor.pages.navigate(PatternPage);
+				if (!rebuild()) return false;
+				message("No RAM for SMPED");
+				return true;
+			}
 			return false;
 		}
 		AddGList(window,head,-1,-1,nullptr);
@@ -458,7 +509,7 @@ public:
 		top=grid.y+(med?0:TrackerGrid::Header);
 		rows=med?geometry.rows:(grid.height-TrackerGrid::Header-TrackerGrid::Scroll)/8;
 		first=0;
-		if (editor.page==FilePage) {
+		if (editor.pages.active==FilePage) {
 			setLabel(Directory,directory);
 			setLabel(DiskName,files==128?"First 128 entries. Type any name below.":"Select a module or enter its name");
 		}
@@ -526,7 +577,7 @@ public:
 	void setLabel(int id,const char *s) override
 	{
 		auto *f=find(id);
-		if (!f || (f->kind!=Entry && !std::strcmp(s,f->text))) return;
+		if (!f || !std::strcmp(s,f->kind==Entry ? entry(id) : f->text)) return;
 		std::snprintf(f->text,sizeof(f->text),"%s",s);
 		Gadget *g=f->g;
 		if (f->kind==Label)
@@ -649,7 +700,7 @@ public:
 	}
 	void allocateCache()
 	{
-		if (!paging() || cache.BitMap) return;
+		if (!grid.width || !paging() || cache.BitMap) return;
 		InitRastPort(&cache);
 		cache.BitMap=AllocBitMap(grid.width,rows*8,2,0,nullptr);
 		SetFont(&cache,window->RPort->Font);
@@ -694,8 +745,49 @@ public:
 		std::sprintf(timer,"%02u:%02u",elapsed/60,elapsed%60);
 		setLabel(TimerValue,timer);
 	}
+	void drawWave()
+	{
+		if (!wave) { message("No RAM for waveform"); return; }
+		RastPort rp;
+		InitRastPort(&rp);
+		rp.BitMap=wave;
+		const auto &view=stroke.active?stroke.preview:editor.sample.graph();
+		bool partial=stroke.active && view.freehand;
+		int left=partial?stroke.left:0,right=partial?stroke.right:graph.width;
+		SetAPen(&rp,1);
+		RectFill(&rp,left,0,right-1,graph.height-1);
+		NativeSamplePlot plot={&rp,left,right,0,3,2};
+		view.plot(plot);
+		BltBitMapRastPort(wave,left,0,window->RPort,graph.x+left,graph.y,right-left,graph.height,0xc0);
+	}
+	bool dragging() const { return stroke.active; }
+	void moveStroke(int x,int y)
+	{
+		if (!(window->Flags&WFLG_WINDOWACTIVE)) {
+			stroke.active=false;
+			drawWave();
+		} else if (stroke.move(x-graph.x,y-graph.y)) drawWave();
+	}
+	void sampleCommand(Action key,int value)
+	{
+		const char *error=editor.sample.command(editor.song,key,value,editor.dirty,&stroke);
+		message(error?error:"");
+		editor.sample.update(*this);
+		if (key==PCMLoop || key==PCMLoopRange || (key>=PCMLoopDec && key<=PCMNextZero))
+			editor.update(*this,AvailMem(MEMF_CHIP));
+		drawWave();
+	}
+	void endStroke(int x,int y)
+	{
+		if (stroke.finish(x-graph.x,y-graph.y)) sampleCommand(PCMGraph,0);
+	}
 	Action hit(int x,int y)
 	{
+		if (wave && !editor.playing && stroke.begin(editor.sample.graph(),x-graph.x,y-graph.y)) {
+			audio.stop();
+			drawWave();
+			return None;
+		}
 		if (grid.width && x>=origin && y>=top && y<top+8*rows && (x-origin)/stride<tracks) {
 			if (editor.point(first+(x-origin)/stride,editor.row+(y-top)/8-rows/2)) draw(false);
 		} else if (!med && y>=scopes.y && y<scopes.y+scopes.height && x>=origin) {
@@ -710,7 +802,11 @@ public:
 		auto *rp=window->RPort;
 		if (all || e.order!=oldOrder) e.update(*this,AvailMem(MEMF_CHIP));
 		SetDrMd(rp,JAM2);
-		if (!grid.width) { if (med && all) spectrum(true); return; }
+		if (!grid.width) {
+			if (graph.width && (all || !e.playing)) drawWave();
+			if (med) spectrum(all);
+			return;
+		}
 		int offset=first;
 		if (e.channel>=first+tracks) first=e.channel-tracks+1;
 		if (e.channel<first) first=e.channel;
@@ -795,7 +891,7 @@ static bool load(const char *path)
 	replacement.layout=editor.layout;
 	if (ok && replacement.song.attach(data,length)) {
 		releaseSong();
-		editor=replacement;
+		editor=std::move(replacement);
 		return true;
 	}
 	if (data) FreeMem(data,length);
@@ -872,7 +968,7 @@ static bool acceptFile()
 		ui.setLabel(StatusText,result);
 		return true;
 	}
-	editor.page=PlayPage;
+	editor.pages=MEDNavigation();
 	return ui.rebuild();
 }
 
@@ -884,12 +980,12 @@ static bool dispatch(Action a,int input=0)
 		stopPlayback();
 		e.files.format=FormatMOD;
 		e.files.choose(a==FilePage ? TrackerActions::Open : a);
-		if (e.page==FilePage) {
+		if (e.pages.active==FilePage) {
 			e.files.update(ui);
 			if (a!=FilePage && *ui.entry(AcceptFile)) return acceptFile();
 			return true;
 		}
-		e.page=FilePage;
+		e.navigate(FilePage);
 		return ui.rebuild();
 	}
 	if (a==AcceptFile) return acceptFile();
@@ -912,12 +1008,9 @@ static bool dispatch(Action a,int input=0)
 			int result=request("Editor layout","Standard|Classic UX|OctaMED|Cancel");
 			if (result) {
 				e.layout=Editor::Layout(result-1);
-				e.page=PlayPage;
+				e.pages=MEDNavigation();
 				return ui.rebuild();
 			}
-		} else if (section==TrackerSection::Instrument || section==TrackerSection::Sample) {
-			e.page=InstrumentPage;
-			return ui.rebuild();
 		} else request("MilkyTracker 68000   MOD editor\nReturn  Play    Space  Stop    Help  Edit\nF1/F2  Octave   Del  Clear    Esc  Quit");
 		ui.draw(true);
 		return true;
@@ -926,6 +1019,7 @@ static bool dispatch(Action a,int input=0)
 		const bool ok=e.changeLoop(ui.entry(LoopStart),ui.entry(LoopLength));
 		ui.setLabel(StatusText,ok?"":"Check loop bounds/alignment");
 		e.update(ui,AvailMem(MEMF_CHIP));
+		if (ok && e.showingSample()) ui.drawWave();
 		return true;
 	}
 	if (a==InstrumentName) {
@@ -938,11 +1032,29 @@ static bool dispatch(Action a,int input=0)
 		e.dirty=true;
 		return true;
 	}
-	if (a==PlayPage || a==PatternPage || a==InstrumentPage) {
+	if (a==PlayPage || a==PatternPage || a==InstrumentPage || a==SamplePage) {
+		if (e.pages.shows(a)) return true;
 		stopPlayback();
-		e.page=a==PatternPage?PlayPage:a;
+		e.navigate(a);
 		return ui.rebuild();
 	}
+	if (a>=PCMGraph && a<=PCMFromLoop && e.showingSample()) {
+		const bool playing=e.playing;
+		stopPlayback();
+		if (playing) ui.draw(true);
+		if (a==PCMPlayRange || a==PCMPlayDisplay) {
+			ui.message(audio.audition(e,a==PCMPlayRange) ? "" : "Cannot play selection");
+			return true;
+		}
+		if (a>=PCMLength && a<=PCMPhase && !MEDSampleEditor::number(ui.entry(a),input)) {
+			e.sample.update(ui);
+			ui.message("Enter a number");
+			return true;
+		}
+		ui.sampleCommand(a,input);
+		return true;
+	}
+	const int oldInstrument=e.instrument;
 	if (!e.action(a,input)) {
 		ui.message(e.playing?"Stop playback to edit":"Outside MOD limits");
 		return true;
@@ -967,6 +1079,7 @@ static bool dispatch(Action a,int input=0)
 		a==Longer || a==Shorter || a==IncBlock || a==DecBlock)) return ui.rebuild();
 	if (a<CursorUp || a>CursorRight) e.update(ui,AvailMem(MEMF_CHIP));
 	if (!e.playing || (a>=Mute0 && a<=Mute7)) ui.draw(a==ToggleEntry);
+	else if (e.showingSample() && oldInstrument!=e.instrument) ui.drawWave();
 	return true;
 }
 
@@ -1008,7 +1121,13 @@ static bool gadget(int id,int input,unsigned qualifier)
 static bool key(unsigned code)
 {
 	if (code&128) return true;
-	if (editor.page!=PlayPage) return code==0x45 ? dispatch(PlayPage) : true;
+	if (editor.pages.active!=PlayPage || editor.showingSample()) {
+		if (code==0x40) return dispatch(Stop);
+		if (code!=0x45) return true;
+		stopPlayback();
+		editor.pages=MEDNavigation();
+		return ui.rebuild();
+	}
 	switch (code) {
 	case 0x45: return dispatch(Quit);
 	case 0x40: return dispatch(Stop);
@@ -1042,13 +1161,17 @@ static void run()
 			if (type==IDCMP_RAWKEY && !key(code)) return;
 			if (type==IDCMP_GADGETUP && !gadget(id,code,qualifier)) return;
 			if (type==IDCMP_MOUSEBUTTONS && code==SELECTDOWN) dispatch(ui.hit(x,y));
+			if (type==IDCMP_MOUSEBUTTONS && code==SELECTUP && ui.dragging()) ui.endStroke(x,y);
 			if (type==IDCMP_REFRESHWINDOW) {
 				GT_BeginRefresh(ui.window);
 				ui.draw(true);
 				GT_EndRefresh(ui.window,TRUE);
 			}
 		}
-		if (editor.playing) {
+		if (ui.dragging()) {
+			ui.moveStroke(ui.window->MouseX,ui.window->MouseY);
+			WaitTOF();
+		} else if (editor.playing) {
 			ULONG clock=now();
 			if (LONG(clock-deadline)>=0) {
 				if (editor.layout==Editor::Octamed) {

@@ -52,8 +52,17 @@ MilkyTracker OCTAMED Work:Modules/test.mod
   enter notes, F1 and F2 for octaves and Del to clear a cell.
 - **Instr** opens the shared instrument page. Edit the sample name,
   volume or loop boundaries. Loop start and length use even byte counts.
-  Return commits a field. **PLAY** or Esc closes the instrument or file
-  page. Esc in the editor requests exit.
+  Return commits a field. **PLAY** restores the upper transport controls.
+- **Sample**, **Smp. Ed.** or **SMPED** opens the waveform below the upper
+  page. Drag across the signal to select a range. Use **PLAY RANGE** to
+  audition it on Paula. **FREEHAND** draws into the existing sample.
+  The editor supports zoom, gain ramps, reverse, clear, filter, boost,
+  echo and loop adjustment. **SET** requires an even start and an even
+  byte count of at least four. Undo and redo retain one waveform edit
+  for the selected instrument. Edits that need more undo memory than
+  is available leave the audio unchanged.
+- **====** returns the lower area to the pattern. Esc closes the tools
+  and restores the original editor. Esc in the main editor requests exit.
 - Order edits preserve the allocated pattern count. The editor refuses
   changes that would move the start of sample data in the saved MOD.
   The tempo and speed controls affect playback only.
@@ -61,7 +70,7 @@ MilkyTracker OCTAMED Work:Modules/test.mod
 The 68000 player supports sample triggers, loops, Bxx, Cxx, Dxx and Fxx.
 Other effects and sample finetune are preserved on disk but currently
 ignored during replay. This profile does not yet include MED or XM,
-sample or synth editors, MIDI, AHI or a windowed screen. Use the full
+resizing or recording samples, synth editing, MIDI, AHI or a windowed screen. Use the full
 68020 or 68040 build for those features.
 
 Paula plays four tracks directly through `audio.device`. Extra tracks

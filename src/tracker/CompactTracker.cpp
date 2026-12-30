@@ -24,8 +24,15 @@ int CompactMOD::pitch(unsigned value)
 
 void CompactTracker::build(TrackerUI &ui,const char *title) const
 {
-	if (palPage()) MEDPALScreen::build(ui,title,page);
+	if (palPage()) MEDPALScreen::build(ui,title,pages.active,pages.lower);
 	else buildTrackerLayout(ui,Width,Height,layout==Classic,trackerScopeHeight(Height));
+}
+
+bool CompactTracker::navigate(Action target)
+{
+	if (!pages.navigate(target)) return false;
+	if (showingSample()) sample.refresh(song,instrument);
+	return true;
 }
 
 Action CompactTracker::command(int id,int &input,bool shift)
@@ -36,8 +43,14 @@ Action CompactTracker::command(int id,int &input,bool shift)
 	case LISTBOX_ORDERLIST: return SetOrder;
 	case LISTBOX_SONGTITLE: return SetTitle;
 	case LISTBOX_INSTRUMENTS: case LISTBOX_SAMPLES: ++input; return SetInstrument;
-	default: return standardCommand(id,shift,input);
+	default: break;
 	}
+	Action key=standardCommand(id,shift,input);
+	if (key==OpenSection) {
+		if (input==int(TrackerSection::Sample)) return SamplePage;
+		if (input==int(TrackerSection::Instrument)) return InstrumentPage;
+	}
+	return key;
 }
 
 // Keep unsupported commands in their layout slots. The 68000 profile
@@ -45,10 +58,11 @@ Action CompactTracker::command(int id,int &input,bool shift)
 bool CompactTracker::supports(int id) const
 {
 	if (palPage()) {
+		if (id>=PCMGraph && id<=PCMFromLoop) return showingSample() && CompactSample::supports(id);
 		if (id>=Mute0 && id<=Mute15) return id<Mute0+song.channels;
 		if (id>=OrderAbove2 && id<=OrderBelow2) return true;
 		switch (id) {
-		case SelectEntry: case SelectVolume: case FilePage: case PlayPage: case PatternPage: case InstrumentPage: case Settings:
+		case SelectEntry: case SelectVolume: case FilePage: case PlayPage: case PatternPage: case SamplePage: case InstrumentPage: case Settings:
 		case Open: case Save: case Parent: case Rescan: case Directory: case AcceptFile:
 		case Play: case PlayBlock: case Stop: case ContinueSong: case ContinueBlock:
 		case FirstOrder: case PrevOrder: case NextOrder: case LastOrder:
@@ -94,6 +108,7 @@ bool CompactTracker::changeLoop(const char *start,const char *length)
 	int offset,count;
 	if (instrumentView(name).validateLoop(start,length,offset,count) || ((offset|count)&1)) return false;
 	song.setLoop(instrument,offset/2,count/2);
+	if (showingSample()) sample.refresh(song,instrument);
 	dirty=true;
 	return true;
 }
@@ -106,6 +121,7 @@ void CompactTracker::renameInstrument(const char *text)
 
 bool CompactTracker::action(Action a,int input)
 {
+	const int previousInstrument=instrument;
 	if (a>=Mute0 && a<Mute0+song.channels) {
 		muted ^= 1u<<(a-Mute0);
 		return true;
@@ -179,6 +195,7 @@ bool CompactTracker::action(Action a,int input)
 		default: return false;
 		}
 	}
+	if (instrument!=previousInstrument && showingSample()) sample.refresh(song,instrument);
 	return true;
 }
 
@@ -328,6 +345,7 @@ void CompactTracker::update(TrackerUIUpdates &ui,unsigned long freeChip) const
 	std::sprintf(s,"%.20s",song.bytes);
 	if (palPage()) {
 		auto v=status();
+		const auto page=pages.active;
 		if (page==PlayPage) updateMEDPlayLayout(ui,options,v,nullptr);
 		updateMEDStatusLayout(ui,v,nullptr);
 		if (page==FilePage) files.update(ui);
@@ -338,6 +356,10 @@ void CompactTracker::update(TrackerUIUpdates &ui,unsigned long freeChip) const
 			ui.setEnabled(LoopLength,supports(LoopLength));
 		}
 		ui.select(page,true);
+		if (showingSample()) {
+			ui.select(SamplePage,true);
+			sample.update(ui);
+		}
 		ui.setLabel(SongTitleValue,s);
 		std::sprintf(s,"Mem %lu",freeChip);
 		ui.setLabel(MemoryValue,s);

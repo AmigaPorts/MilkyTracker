@@ -102,28 +102,9 @@ void MEDSampleEditor::refresh(ModuleEditor &doc,MEDSampleView &v,bool waveform)
 	if (!waveform) return;
 	if (recorder.live()) return monitor(v);
 	if (!n) return;
-	// floor(x * span / columns), without a multiply and divide for every
-	// column on 68k. The v4 trace has positive amplitudes below zero.
-	const int step=span/columns,rest=span%columns,shift=s->type&16 ? 10 : 2;
-	int index=offset,error=0;
-	for (int x=0;x<columns;++x) {
-		v.y[x]=32+(s->getSampleValue(index)>>shift);
-		index+=step;
-		error+=rest;
-		if (error>=columns) { ++index; error-=columns; }
-	}
+	v.trace(*s);
 }
 
-bool MEDSampleEditor::number(const char *text,int &value)
-{
-	if (!text || !*text) return false;
-	value=0;
-	while (*text) {
-		if (*text<'0' || *text>'9' || value>999999) return false;
-		value=value*10+(*text++-'0');
-	}
-	return true;
-}
 
 // Hunk 6+$1312 passes the selected keyboard note to hunk 32+$2d8.
 void MEDSampleEditor::pickNote(int note)
@@ -251,16 +232,11 @@ const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,
 	}
 	int first=e.hasValidSelection() ? clamp(e.getLogicalSelectionStart(),0,length-1) : 0;
 	int last=e.hasValidSelection() ? clamp(e.getLogicalSelectionEnd()-1,first,length-1) : first;
+	MEDSampleWindow window={offset,span,dots,freehand};
+	const bool handled=window.navigate(a,value,length,columns,first,last);
 	selectRange(e,first,last);
+	if (handled) return nullptr;
 	switch (a) {
-	case PCMStart:
-		first=clamp(value,0,length-1);
-		selectRange(e,first,last<first ? first : last);
-		break;
-	case PCMEnd:
-		last=clamp(value,0,length-1);
-		selectRange(e,first>last ? last : first,last);
-		break;
 	case PCMGraph: {
 		if (!stroke || stroke->active) break;
 		const auto &v=stroke->preview;
@@ -276,27 +252,6 @@ const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,
 	}
 	case PCMPlayRange: player.playSample(*source,0,first,last+1,pitch); break;
 	case PCMPlayDisplay: player.playSample(*source,0,offset,offset+span,pitch); break;
-	case PCMRangeAll: selectRange(e,offset,offset+span-1); break;
-	case PCMShowRange:
-		offset=first;
-		span=last-first+1;
-		selectRange(e,first,first);
-		freehand=false;
-		break;
-	case PCMShowAll: span=length; offset=0; freehand=false; break;
-	case PCMZoomIn:
-		if (span>1) { span/=2; offset=clamp(offset+span/2,0,length-span); }
-		break;
-	case PCMZoomOut:
-		span=span>length/2 ? length : span*2;
-		offset=clamp(offset-span/4,0,length-span);
-		if (span>columns) freehand=false;
-		break;
-	case PCMDots: dots=!dots; break;
-	case PCMFreehand:
-		freehand=!freehand;
-		if (freehand && span>columns) span=columns;
-		break;
 	case PCMCopy: e.copy(); break;
 	case PCMToSynth:
 		MEDSampleTools::toSynth(*base,first,last+1,doc.workWave);
@@ -343,13 +298,8 @@ const char *MEDSampleEditor::command(ModuleEditor &doc,PlayerController &player,
 				else MEDSampleTools::volume(s,start,limit,gain,gainEnd,split);
 			} else if (a==PCMEcho) MEDSampleTools::echo(s,start,limit,delay,decay,echoCount);
 			else if (a==PCMFilter || a==PCMBoost) MEDSampleTools::filter(s,start,limit,depth,phase,a==PCMBoost);
-			else if (a==PCMReverse) {
-				for (int i=start,j=limit-1;i<j;++i,--j) {
-					const int left=s.getSampleValue(i);
-					s.setSampleValue(i,s.getSampleValue(j));
-					s.setSampleValue(j,left);
-				}
-			} else {
+			else if (a==PCMReverse) MEDSampleTools::reverse(s,start,limit);
+			else {
 				for (int i=start;i<limit;++i) s.setSampleValue(i,0);
 			}
 		});

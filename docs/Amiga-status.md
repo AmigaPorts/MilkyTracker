@@ -5,7 +5,7 @@
 **AmigaOS 3.x is ready for wider testing. The branch still needs work before merge.**
 The 68k builds run in FS-UAE. Full PPUI and MUI builds open MED files
 directly, edit live synth instruments and save linked songs. The separate
-68000 GadTools build currently edits MOD patterns. The main gaps are shared
+68000 GadTools build edits MOD patterns and samples. The main gaps are shared
 UI coverage, MED fidelity and hardware validation.
 
 [Screenshots](#screenshots) · [Platforms](#platforms) · [Interfaces](#interfaces) · [Audio](#audio) · [MED and synths](#med-and-synths) · [MIDI and Link](#midi-and-link) · [Verification](#verification) · [Remaining work](#remaining-work)
@@ -48,6 +48,19 @@ same development pass before that change.
 
 [Build and use the A500 editor](Amiga.md#a500-gadtools-editor) · [Implementation 6d237736](https://github.com/AmigaPorts/MilkyTracker/commit/6d2377364698a9b8d0563fe46dfe30c272016be0)
 
+### The same sample edit on three Amiga backends
+
+| PPUI · 68040 | Native MUI · 68040 | GadTools · 68000 |
+| --- | --- | --- |
+| [![PPUI INSTR and SMPED](screenshots/ppui-smped-amiga.png)](screenshots/ppui-smped-amiga.png) | [![MUI INSTR and SMPED](screenshots/mui-smped.png)](screenshots/mui-smped.png) | [![GadTools INSTR and SMPED](screenshots/gadtools-smped.png)](screenshots/gadtools-smped.png) |
+
+All three views show **INSTR** above **SMPED**. After a freehand edit,
+Undo and Redo, point 15 appears at row 12 within the 640×64 waveform on
+each backend. The A500 saved MOD differed by one byte at that point,
+with a signed value of −80. PPUI currently reserves 41 extra pixels above
+the waveform for its shortcut toolbar and title. Its graph begins at
+y=118. MUI and GadTools begin at y=77.
+
 ### Reproducing the screenshots
 
 The Amiga captures come directly from planar screen memory. The PPUI and
@@ -85,18 +98,24 @@ to flat controls. Both MUI layouts support fullscreen and windowed use.
 
 The [68000 profile](../src/tracker/CompactTracker.cpp) uses the same
 Standard and Classic UX layout builder as PPUI and MUI. OctaMED uses
-the shared PLAY, FILES, INSTR, page selectors and status strip, with
+the shared PLAY, FILES, INSTR and SMPED panels, page selectors and status strip, with
 the PAL screen geometry used by MUI. [GadTools](../src/tracker/amiga/GadToolsInterface.cpp)
 creates native buttons, lists, scrollers, sliders and text fields. The
 pattern and signal areas use Amiga graphics primitives. The editor keeps
 a single writable MOD in Chip RAM. **Config** switches layouts without
 reloading the song.
 
-**A500 limits.** The 68000 executable is about 89 KB. It supports four to
+**A500 limits.** The 68000 executable is about 100 KB. It supports four to
 eight MOD channels and a subset of replay commands. OctaMED here selects
 the interface. MED and XM loading, the remaining OctaMED pages, sample
-waveform editing, synths, MIDI and AHI still require the full build.
+resizing and recording, synths, MIDI and AHI still require the full build.
 Unavailable tools report the limitation in the status area.
+
+The [68000 sample editor](../src/tracker/CompactSample.cpp) works directly
+on the MOD sample bytes. The [selection and zoom commands](../src/tracker/MEDSampleEditor.h),
+[effects](../src/tracker/MEDSampleEffects.h) and waveform mapping are
+shared with the full tracker. The upper and lower pages can be selected
+independently. The 68000 build keeps one level of waveform undo.
 
 **A500 verification.** Saving and reopening a note edit in FS-UAE changed
 only the three expected MOD bytes. A separate volume edit changed only

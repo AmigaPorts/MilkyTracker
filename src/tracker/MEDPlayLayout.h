@@ -313,7 +313,8 @@ struct MEDPALScreen {
 	static TrackerUI::Item region(int index);
 	static TrackerUI::Item header(int index,const char *title);
 	static TrackerUI::Item footer(int index);
-	static void build(TrackerUI &ui,const char *title,TrackerActions::Action page);
+	static void build(TrackerUI &ui,const char *title,TrackerActions::Action page,
+	                  TrackerActions::Action lower=TrackerActions::PatternPage);
 };
 void buildMEDToolbarLayout(TrackerUI &ui,TrackerActions::Action page);
 void buildMEDEditorLayout(TrackerUI &ui,int width,const char *title);

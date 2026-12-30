@@ -13,8 +13,80 @@ struct Layout : TrackerUI {
 	void endPanel() override { items.push_back({Panel,-1,0,0,0,0,"",0}); }
 };
 
+static int samples()
+{
+	std::vector<unsigned char> data(1084+1024+64);
+	data[950]=1;
+	std::memcpy(&data[1080],"M.K.",4);
+	data[43]=32;
+	data[45]=64;
+	for (int i=0;i<64;i++) data[2108+i]=i;
+	const auto original=data;
+	CompactTracker e;
+	CHECK(e.song.attach(data.data(),data.size()));
+	auto &sample=e.sample;
+	const auto &v=sample.graph();
+	auto edit=[&](Action key,int value=0,const MEDSampleStroke *stroke=nullptr) {
+		return sample.command(e.song,key,value,e.dirty,stroke);
+	};
+	int input=0;
+	for (auto mode:{CompactTracker::Standard,CompactTracker::Classic,CompactTracker::Octamed}) {
+		e.layout=mode;
+		Action open=e.command(mode==CompactTracker::Octamed?int(SamplePage):int(MAINMENU_SMPEDIT),input);
+		CHECK(open==SamplePage && e.navigate(open));
+		CHECK(e.pages.shows(PlayPage) && e.showingSample() && !e.pages.shows(InstrumentPage));
+		Layout page;
+		e.build(page,"Test");
+		int graphs=0,patterns=0;
+		for (auto &item:page.items) {
+			if (item.kind==TrackerUI::Waveform && item.id==PCMGraph && item.width==640 && item.height==64) ++graphs;
+			if (item.kind==TrackerUI::Pattern) ++patterns;
+		}
+		CHECK(graphs==1 && patterns==0 && e.supports(PCMFreehand));
+		CHECK(e.navigate(InstrumentPage) && e.showingSample());
+		CHECK(e.navigate(FilePage) && !e.showingSample());
+		CHECK(e.navigate(SamplePage) && e.pages.shows(InstrumentPage));
+		CHECK(e.navigate(PatternPage) && e.pages.shows(InstrumentPage));
+		CHECK(e.navigate(PlayPage));
+		CHECK(e.command(mode==CompactTracker::Octamed?int(InstrumentPage):int(MAINMENU_INSEDIT),input)==InstrumentPage);
+	}
+	CHECK(e.navigate(SamplePage));
+	CHECK(v.length==64 && v.span==64 && v.y[639]==47);
+	MEDSampleStroke stroke;
+	CHECK(stroke.begin(v,309,63) && stroke.finish(140,32));
+	CHECK(!edit(PCMGraph,0,&stroke) && v.start==14 && v.end==30);
+	CHECK(!edit(PCMShowRange) && v.span==17 && v.offset==14 && v.start==v.end);
+	CHECK(!edit(PCMRangeAll) && v.start==14 && v.end==30);
+	CHECK(!e.dirty && edit(PCMLoopRange) && data==original);
+	CHECK(!edit(PCMEnd,31) && !edit(PCMLoopRange));
+	CHECK(v.loop && v.loopStart==14 && v.loopEnd==32 && e.song.sample(1).repeat==9);
+	CHECK(!edit(PCMLoopEnd) && !edit(PCMLoopDec) && v.loopEnd==30);
+	CHECK(!edit(PCMFromLoop) && v.start==14 && v.end==29);
+	CHECK(!edit(PCMReverse) && v.undo && data[2108+14]==29 && data[2108+29]==14);
+	CHECK(data[2108+13]==13 && data[2108+30]==30);
+	CHECK(!edit(PCMUndo) && v.redo && data[2108+14]==14);
+	CHECK(!edit(PCMRedo) && v.undo && data[2108+14]==29);
+	CHECK(!edit(PCMUndo) && !edit(PCMShowAll) && !edit(PCMFreehand));
+	CHECK(stroke.begin(v,152,12) && stroke.finish(152,12));
+	CHECK(!edit(PCMGraph,0,&stroke));
+	for (int i=0;i<64;++i) CHECK(data[2108+i]==(i==15 ? 176 : i));
+	CHECK(!edit(PCMUndo) && data[2108+15]==15);
+	CHECK(!edit(PCMStart,10) && !edit(PCMEnd,13));
+	CHECK(!edit(PCMGain,200) && !edit(PCMGainEnd,200) && !edit(PCMVolume));
+	CHECK(data[2118]==20 && data[2121]==26 && data[2122]==14);
+	CHECK(!edit(PCMUndo) && !edit(PCMClear) && !v.redo && data[2118]==0);
+	CHECK(!edit(PCMUndo) && !edit(PCMFilter) && !edit(PCMUndo));
+	CHECK(edit(PCMEcho) && !edit(PCMDelay,1) && !edit(PCMEcho) && !edit(PCMUndo));
+	CHECK(!edit(PCMZoomIn) && v.span==32 && edit(PCMGraph,0,&stroke));
+	CHECK(e.action(NextInstrument) && !v.length && !v.undo && !v.redo && edit(PCMReverse));
+	CHECK(e.action(PrevInstrument) && v.length==64 && !v.redo);
+	CHECK(!std::memcmp(data.data()+2108,original.data()+2108,64));
+	return 0;
+}
+
 int main()
 {
+	CHECK(samples()==0);
 	CompactTracker tracker;
 	for (auto mode:{CompactTracker::Standard,CompactTracker::Classic,CompactTracker::Octamed}) {
 		Layout expected,actual;
@@ -59,9 +131,9 @@ int main()
 		CHECK(e.song.channels==channels && e.song.sample(1).data==data.data()+data.size()-8);
 		CHECK(e.supports(MAINMENU_CONFIG) && e.supports(LISTBOX_ORDERLIST));
 		CHECK(!e.supports(BUTTON_MIDI_PAGE));
-		e.page=FilePage;
+		CHECK(e.navigate(FilePage));
 		CHECK(e.palPage() && e.supports(SelectEntry) && !e.supports(FormatXM));
-		e.page=InstrumentPage;
+		CHECK(e.navigate(InstrumentPage));
 		CHECK(e.supports(SampleLevel) && !e.supports(MEDHybrid));
 		CHECK(!e.changeLoop("1","4") && !e.changeLoop("4","6"));
 		CHECK(e.changeLoop("2","6") && data[47]==1 && data[49]==3);
@@ -73,7 +145,7 @@ int main()
 		auto view=e.instrumentView(name);
 		CHECK(std::strlen(view.name)==22 && view.details.length==8 && view.details.level==64);
 		CHECK(view.details.start==4 && view.details.repeat==4 && data[42]==0);
-		e.page=PlayPage;
+		CHECK(e.navigate(PlayPage));
 		CHECK(e.action(NextOrder) && e.order==1);
 		CHECK(e.action(CursorUp) && e.row==63);
 		CHECK(!e.point(channels,63) && !e.point(1,64));

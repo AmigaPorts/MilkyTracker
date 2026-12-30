@@ -236,7 +236,7 @@ void buildMEDToolbarLayout(TrackerUI &ui,Action page)
 	ui.endPanel();
 }
 
-void MEDPALScreen::build(TrackerUI &ui,const char *title,Action page)
+void MEDPALScreen::build(TrackerUI &ui,const char *title,Action page,Action lower)
 {
 	ui.create(region(Head));
 	for (int i=0;i<5;++i) ui.create(header(i,title));
@@ -244,6 +244,7 @@ void MEDPALScreen::build(TrackerUI &ui,const char *title,Action page)
 	buildMEDToolbarLayout(ui,page);
 	const auto body=region(Body);
 	if (page==FilePage) buildMEDBrowserLayout(ui,body.x,body.y,body.width,body.height);
+	else if (lower==SamplePage) buildMEDSampleLayout(ui);
 	else ui.create(body);
 	ui.create(region(Info));
 	for (int i=0;i<4;++i) ui.create(footer(i));

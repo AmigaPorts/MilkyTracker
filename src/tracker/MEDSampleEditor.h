@@ -4,10 +4,59 @@
 #include "TrackerActions.h"
 #include "MEDPlayLayout.h"
 #include "MEDRecorder.h"
+#include "MEDSampleEffects.h"
+#include <cstdio>
 
 class ModuleEditor;
 class PlayerController;
 struct TXMSample;
+
+// The classic and compact sample editors both use inclusive endpoints.
+// Neither the editor nor the view needs to own the other's selection.
+struct MEDSampleWindow {
+	int &offset,&span;
+	bool &dots,&freehand;
+
+	bool navigate(TrackerActions::Action a,int value,int length,int columns,int &first,int &last)
+	{
+		using namespace TrackerActions;
+		using MEDSampleTools::clamp;
+		if (length<=0) return false;
+		switch (a) {
+		case PCMStart:
+			first=clamp(value,0,length-1);
+			if (last<first) last=first;
+			break;
+		case PCMEnd:
+			last=clamp(value,0,length-1);
+			if (first>last) first=last;
+			break;
+		case PCMRangeAll: first=offset; last=offset+span-1; break;
+		case PCMShowRange:
+			offset=first;
+			span=last-first+1;
+			last=first;
+			freehand=false;
+			break;
+		case PCMShowAll: span=length; offset=0; freehand=false; break;
+		case PCMZoomIn:
+			if (span>1) { span/=2; offset=clamp(offset+span/2,0,length-span); }
+			break;
+		case PCMZoomOut:
+			span=span>length/2 ? length : span*2;
+			offset=clamp(offset-span/4,0,length-span);
+			if (span>columns) freehand=false;
+			break;
+		case PCMDots: dots=!dots; break;
+		case PCMFreehand:
+			freehand=!freehand;
+			if (freehand && span>columns) span=columns;
+			break;
+		default: return false;
+		}
+		return true;
+	}
+};
 
 // The UI never retains the sample's PCM buffer. The original waveform
 // uses one signed byte per column and y=109 as its zero line.
@@ -33,6 +82,45 @@ struct MEDSampleView {
 		if (pos>=offset+span) return columns;
 		if (span==columns) return pos-offset;
 		return int((static_cast<long long>(pos-offset)*columns+span-1)/span);
+	}
+	template<class Sample> void trace(Sample &s)
+	{
+		// floor(x * span / columns), without a multiply and divide for every
+		// column on 68k. The v4 trace has positive amplitudes below zero.
+		const int step=span/columns,rest=span%columns,shift=s.type&16 ? 10 : 2;
+		int index=offset,error=0;
+		for (int x=0;x<columns;++x) {
+			y[x]=32+(s.getSampleValue(index)>>shift);
+			index+=step;
+			error+=rest;
+			if (error>=columns) { ++index; error-=columns; }
+		}
+	}
+	void updateFields(TrackerUIUpdates &ui) const
+	{
+		using namespace TrackerActions;
+		auto field=[&](Action id,int value) {
+			char text[16];
+			std::snprintf(text,sizeof(text),"%d",value);
+			ui.setLabel(id,text);
+		};
+		field(PCMStart,start);
+		field(PCMEnd,end);
+		field(PCMGain,gain);
+		field(PCMGainEnd,gainEnd);
+		field(PCMDelay,delay);
+		field(PCMDecay,decay);
+		field(PCMEchoCount,echoCount);
+		field(PCMNoiseLevel,noiseLevel);
+		field(PCMDepth,depth);
+		field(PCMPhase,phase);
+		ui.select(PCMDots,dots);
+		ui.select(PCMFreehand,freehand);
+		ui.select(PCMMonitor,mode==MEDRecorder::Monitor);
+		ui.select(PCMRecord,mode==MEDRecorder::Armed || mode==MEDRecorder::Recording);
+		ui.select(PCMLoop,loop);
+		ui.select(PCMLoopStart,!editEnd);
+		ui.select(PCMLoopEnd,editEnd);
 	}
 	const char *rangeError(TrackerActions::Action action) const;
 	void update(TrackerUIUpdates &ui,bool tools=false) const;
@@ -145,7 +233,16 @@ public:
 	void pickNote(int note);
 	static bool editsSample(Action a);
 	bool changesAudio(Action a) const { return (a==TrackerActions::PCMGraph && freehand) || editsSample(a); }
-	static bool number(const char *text,int &value);
+	static bool number(const char *text,int &value)
+	{
+		if (!text || !*text) return false;
+		value=0;
+		while (*text) {
+			if (*text<'0' || *text>'9' || value>999999) return false;
+			value=value*10+(*text++-'0');
+		}
+		return true;
+	}
 	void refresh(ModuleEditor &doc,MEDSampleView &v,bool waveform=true);
 	const char *command(ModuleEditor &doc,PlayerController &player,Action a,int value,
 	                    const MEDSampleStroke *stroke=nullptr);

@@ -2,7 +2,8 @@
 #define MILKY_COMPACT_TRACKER_H
 
 #include "MEDPlayLayout.h"
-#include "CompactMOD.h"
+#include "MEDNavigation.h"
+#include "CompactSample.h"
 
 // The 68000 profile keeps a writable module in chip memory. It consumes the
 // same control descriptions and actions as the full tracker.
@@ -10,10 +11,13 @@ struct CompactTracker {
 	using Action=TrackerActions::Action;
 	enum { Width=640, Height=256 };
 	enum Layout { Standard, Classic, Octamed } layout=Standard;
-	Action page=TrackerActions::PlayPage;
+	MEDNavigation pages;
+	CompactSample sample;
+	bool navigate(Action target);
+	bool showingSample() const { return pages.shows(TrackerActions::SamplePage); }
 	MEDPlayOptions options={{true,false,false,false}};
 	MEDFileView files;
-	bool palPage() const { return layout==Octamed || page!=TrackerActions::PlayPage; }
+	bool palPage() const { return layout==Octamed || pages.active!=TrackerActions::PlayPage || showingSample(); }
 	TrackerPanelState panels;
 	void build(TrackerUI &ui,const char *title) const;
 	Action command(int id,int &input,bool shift=false);

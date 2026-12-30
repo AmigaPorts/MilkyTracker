@@ -50,14 +50,7 @@ void MEDSampleView::update(TrackerUIUpdates &ui,bool tools) const
 		ui.setEnabled(PCMGraph,length>0 || mode>=MEDRecorder::Monitor);
 	} else if (synth) ui.setLabel(PCMLength,"SYNTH");
 	else field(PCMLength,length);
-	field(PCMStart,start);
-	field(PCMEnd,end);
-	field(PCMGain,gain);
-	field(PCMGainEnd,gainEnd);
-	field(PCMDelay,delay);
-	field(PCMDecay,decay);
-	field(PCMEchoCount,echoCount);
-	field(PCMNoiseLevel,noiseLevel);
+	updateFields(ui);
 	auto period=[&](Action entry,Action key,int value) {
 		field(entry,value);
 		char label[4]="---";
@@ -72,15 +65,6 @@ void MEDSampleView::update(TrackerUIUpdates &ui,bool tools) const
 	};
 	period(PCMPitch,PCMPickPitch,pitch);
 	period(PCMDestination,PCMPickDestination,destination);
-	field(PCMDepth,depth);
-	field(PCMPhase,phase);
-	ui.select(PCMDots,dots);
-	ui.select(PCMFreehand,freehand);
-	ui.select(PCMMonitor,mode==MEDRecorder::Monitor);
-	ui.select(PCMRecord,mode==MEDRecorder::Armed || mode==MEDRecorder::Recording);
-	ui.select(PCMLoop,loop);
-	ui.select(PCMLoopStart,!editEnd);
-	ui.select(PCMLoopEnd,editEnd);
 	for (int a=PCMLength;a<=PCMFromLoop;++a) {
 		if (tools && !MEDSampleDialog::includes(a)) continue;
 		bool enabled=length>0;
