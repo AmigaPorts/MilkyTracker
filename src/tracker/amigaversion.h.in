@@ -1,6 +1,9 @@
 static const char __attribute((used)) *amiga_ver = "${AMIGA_VERSTRING} MilkyTracker v${VER_X}.${VER_YY}.${VER_ZZ} ported by AmigaDev.com Team\0";
 #ifdef MILKY_AMIGA_PPC
 static const char __attribute((used)) *min_stack = "$STACK:300000";
+#elif defined(MILKY_GADTOOLS)
+static const char __attribute((used)) *min_stack = "$STACK:16384\n\0";
+unsigned long __stack = 16384;
 #else
 static const char __attribute((used)) *min_stack = "$STACK:80000\n\0";
 unsigned long __stack = 80000;

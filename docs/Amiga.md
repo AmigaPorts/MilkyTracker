@@ -17,9 +17,50 @@ a screen at run time.
 | AMIGA_FRONTEND | Display and input | Runtime |
 | --- | --- | --- |
 | NATIVE (default) | 640×256 planar by default, 320×240 or 640×480 interlaced, 16 colors on OCS/ECS/AGA or 256 on AGA. Window or fullscreen on RTG | OS 3.x, optional Picasso96 or CyberGraphX |
+| GADTOOLS | Compact 68000 editor, 640×256 PAL, four colours, Paula | AmigaOS 3.x, no accelerator or MUI required |
 | MUI | Native build with standard MUI selected by default | MUI 3.8 |
 | SDL12 | SDL 1.2 RTG window or fullscreen, RGB565 software surface | CGX or Picasso96 with CGX support |
 | SDL2 | SDL2 RTG window or fullscreen, RGB565 software surface | Matching sdl2.library v33 in LIBS: for the shared build |
+
+### A500 GadTools editor
+
+This experimental build targets 512 KiB of Chip RAM on a PAL 68000.
+It uses the shared tracker item and command interfaces, native GadTools
+controls and a two-plane Intuition screen. The small memory budget requires
+a separate executable. Use the **68000-gadtools** package or the
+`build-000` command below. Start it from the Shell with a four- to
+eight-channel MOD, or omit the filename for an empty four-channel pattern.
+
+```text
+Stack 16384
+MilkyTracker Work:Modules/test.mod
+```
+
+- Type a path in **File** and click **Load** or **Save as**. Save as
+  requires a new filename. Loading keeps the current module until the
+  replacement has been read and validated, so both files must fit in RAM.
+- **Play song** restarts at order zero. **Play block** loops the current
+  pattern. Return continues from the cursor. Space stops playback.
+  Uncheck a channel to mute it.
+- Stop and click **Edit** or press Help. Click a pattern cell or use the
+  arrow keys, then use the Z and Q rows to enter notes. F1 and F2 select
+  the octave pair. Del clears the cell. Esc requests exit.
+- The editor stores MOD cells and samples in a single allocation. Editing
+  a note keeps its effect and parameter. **Save as** preserves the rest
+  of the original file. The runtime tempo and speed controls are temporary.
+
+The 68000 player supports sample triggers, loops, Bxx, Cxx, Dxx and Fxx.
+Other effects and sample finetune are preserved on disk but currently
+ignored during replay. This profile does not yet include MED or XM,
+sample or synth editors, MIDI, AHI or a windowed screen. Use the full
+68020 or 68040 build for those features.
+
+Paula plays four tracks directly through `audio.device`. Extra tracks
+share outputs in pairs (1+5, 2+6, 3+7, 4+8). Only paired outputs are
+resampled. Their PAL rates are about 15.6 kHz for five tracks, 7.8 kHz
+for six, and 5.2 kHz for seven or eight. Each mixed voice gets half
+the available amplitude. The editor prepares the next 16 rows between
+audio writes and uses a blit at page changes when enough RAM is available.
 
 ### OctaMED controls in desktop PPUI
 
@@ -1522,7 +1563,7 @@ either architecture.
 
 | Target | Docker tag | Configuration |
 | --- | --- | --- |
-| AmigaOS 3.x | m68k-amigaos | 68020 soft-float or 68040 hard-float, native |
+| AmigaOS 3.x | m68k-amigaos | 68000 GadTools, 68020 soft-float or 68040 hard-float native |
 | AmigaOS 4.x | ppc-amigaos | PPC newlib, SDL2 |
 | MorphOS | ppc-morphos | PPC, SDL2 |
 | Linux | x86_64-linux | SDL2 |
@@ -1580,6 +1621,7 @@ build_amiga68k() {
     -DM68K_CPU=68040 -DM68K_FPU=hard -DM68K_CRT=newlib \
     -DAMIGA_FRONTEND="$frontend" "$@" && cmake --build "$dir"
 }
+build_amiga68k build-000 GADTOOLS -DM68K_CPU=68000 -DM68K_FPU=soft -DM68K_CRT=nix20
 build_amiga68k build-020 NATIVE -DM68K_CPU=68020 -DM68K_FPU=soft
 build_amiga68k build-040 NATIVE
 build_amiga68k build-mui MUI

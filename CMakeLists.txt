@@ -110,7 +110,7 @@ if(AMIGAOS3 OR AMIGAOS4 OR MORPHOS)
 
     # The static zlib in some SDKs was built for a different C runtime.
     option(AMIGA_BUILD_ZLIB "Build static zlib with the tracker toolchain" OFF)
-    if(AMIGA_BUILD_ZLIB)
+    if(AMIGA_BUILD_ZLIB AND NOT AMIGA_FRONTEND STREQUAL "GADTOOLS")
         CPMGetPackage(AmigaZlib)
         if(AMIGAOS3 AND M68K_CRT STREQUAL "newlib")
             target_compile_options(zlibstatic PRIVATE
@@ -143,6 +143,30 @@ configure_file(
     ${PROJECT_SOURCE_DIR}/src/tracker/amigaversion.h.in
     ${PROJECT_BINARY_DIR}/src/tracker/amigaversion.h
 )
+
+# A 512 KiB machine cannot load the desktop mixer or GUI libraries. Select
+# this profile before probing dependencies for the full tracker.
+if(AMIGAOS3 AND AMIGA_FRONTEND STREQUAL "GADTOOLS")
+    if(NOT M68K_CPU STREQUAL "68000" OR NOT M68K_FPU STREQUAL "soft")
+        message(FATAL_ERROR "Use -DM68K_CPU=68000 -DM68K_FPU=soft for the A500 profile")
+    endif()
+    add_executable(tracker src/tracker/amiga/GadToolsInterface.cpp
+        src/tracker/CompactTracker.cpp src/tracker/TrackerLayout.cpp)
+    target_include_directories(tracker PRIVATE src/tracker src/milkyplay
+        ${PROJECT_BINARY_DIR}/src/tracker)
+    target_compile_definitions(tracker PRIVATE MILKY_GADTOOLS)
+    target_compile_options(tracker PRIVATE -Os -fno-exceptions -fno-rtti)
+    set_target_properties(tracker PROPERTIES OUTPUT_NAME milkytracker
+        RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/src/tracker"
+        LINK_FLAGS "-s")
+    install(TARGETS tracker RUNTIME DESTINATION .)
+    install(FILES resources/packaging/amigaos/milkytracker.info DESTINATION .)
+    set(CPACK_GENERATOR ZIP)
+    set(CPACK_PACKAGE_NAME ${PROJECT_NAME_LOWER})
+    set(CPACK_PACKAGE_VERSION ${VER_FULL})
+    include(CPack)
+    return()
+endif()
 
 # Packaging
 option(BUILD_DMG "Build DMG package on macOS" ON)
@@ -266,7 +290,7 @@ elseif(AMIGA OR AROS)
             set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -noixemul")
         endif()
         if(AMIGAOS3)
-            set(_frontends NATIVE MUI SDL12 SDL2)
+            set(_frontends NATIVE MUI SDL12 SDL2 GADTOOLS)
         elseif(WARPOS)
             set(_frontends SDL2)
         else()
@@ -429,6 +453,9 @@ if(MILKYPLAY_TESTS)
     add_executable(tracker_layout_tests tests/TrackerLayout.cpp src/tracker/TrackerLayout.cpp src/tracker/MEDPlayLayout.cpp src/tracker/MEDPageLayout.cpp)
     target_include_directories(tracker_layout_tests PRIVATE src/tracker)
     add_test(NAME tracker_layout COMMAND tracker_layout_tests)
+    add_executable(compact_tracker_tests tests/CompactTracker.cpp src/tracker/CompactTracker.cpp src/tracker/TrackerLayout.cpp)
+    target_include_directories(compact_tracker_tests PRIVATE src/tracker src/milkyplay)
+    add_test(NAME compact_tracker COMMAND compact_tracker_tests)
     add_executable(ppui_play_tests tests/PPUIPlay.cpp src/tracker/MEDPlayLayout.cpp src/tracker/MEDPageLayout.cpp
         src/tracker/PPUIControlPanel.cpp src/tracker/MEDSynthView.cpp src/tracker/TrackerSettingsDatabase.cpp
         src/tracker/MEDSampleView.cpp src/tracker/PatternTools.cpp

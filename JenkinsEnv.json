@@ -2,6 +2,11 @@
     "builds": [
         {
             "DockerTag": "m68k-amigaos",
+            "ReleaseSuffix": "-68000-gadtools",
+            "BuildParam": "-DM68K_CRT=nix20 -DM68K_CPU=68000 -DM68K_FPU=soft -DAMIGA_FRONTEND=GADTOOLS"
+        },
+        {
+            "DockerTag": "m68k-amigaos",
             "ReleaseSuffix": "-68020",
             "BuildParam": "-DM68K_CRT=newlib -DM68K_CPU=68020 -DM68K_FPU=soft"
         },

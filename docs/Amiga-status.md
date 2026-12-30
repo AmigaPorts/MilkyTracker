@@ -3,8 +3,9 @@
 **30 December 2026** · [Feature branch](https://github.com/AmigaPorts/MilkyTracker/tree/feature/amiga-integration) · [PR #57](https://github.com/AmigaPorts/MilkyTracker/pull/57) · [Baseline 7315306](https://github.com/AmigaPorts/MilkyTracker/commit/73153069a3d9881717e63524fa0927078b4fdc11)
 
 **AmigaOS 3.x is ready for wider testing. The branch still needs work before merge.**
-The 68k builds run in FS-UAE. All three interfaces open MED files directly,
-edit live synth instruments and save linked songs. The main gaps are shared
+The 68k builds run in FS-UAE. Full PPUI and MUI builds open MED files
+directly, edit live synth instruments and save linked songs. The separate
+68000 GadTools build currently edits MOD patterns. The main gaps are shared
 UI coverage, MED fidelity and hardware validation.
 
 [Screenshots](#screenshots) · [Platforms](#platforms) · [Interfaces](#interfaces) · [Audio](#audio) · [MED and synths](#med-and-synths) · [MIDI and Link](#midi-and-link) · [Verification](#verification) · [Remaining work](#remaining-work)
@@ -20,9 +21,16 @@ UI coverage, MED fidelity and hardware validation.
 | **Native MUI on AmigaOS 3.x** | **Native MUI on AmigaOS 3.x** · 640×256 |
 | [![Standard MUI with native instrument and sample lists](screenshots/mui.png)](screenshots/mui.png) | [![MUI with the OctaMED PLAY panel on a non-interlaced screen](screenshots/mui-octamed.png)](screenshots/mui-octamed.png) |
 
+### Classic PPUI
+
+**Classic UX** keeps the original MilkyTracker toolbar. To reproduce this
+Linux capture, enable **Classic UX** and leave **OctaMED layout** off.
+
+[![Classic PPUI at 640×480 with the original text-button toolbar](screenshots/ppui-classic.png)](screenshots/ppui-classic.png)
+
 ### Default planar screens
 
-The standard Amiga editors now use 640×256 non-interlaced by default.
+[Build c8efa7d4](https://github.com/AmigaPorts/MilkyTracker/commit/c8efa7d426746db8f968af9c7841e8e4a256d3f8) makes 640×256 non-interlaced the default for standard planar editors.
 These captures show the new PAL layout in FS-UAE on 30 December 2026.
 
 | PPUI · 640×256 | Native MUI · 640×256 |
@@ -36,18 +44,34 @@ These captures show the new PAL layout in FS-UAE on 30 December 2026.
 | [![PPUI Main page](screenshots/ppui-small.png)](screenshots/ppui-small.png) | [![MUI Main page](screenshots/mui-small.png)](screenshots/mui-small.png) |
 | [![PPUI Scopes page](screenshots/ppui-scopes.png)](screenshots/ppui-scopes.png) | [![MUI Scopes page](screenshots/mui-scopes.png)](screenshots/mui-scopes.png) |
 
-The Amiga captures come directly from planar screen memory in FS-UAE
-on an emulated 68040 with AHI. The 640×256 image retains the original
+### GadTools on an unexpanded A500
+
+| Four tracks · direct Paula | Eight tracks · four mixed pairs |
+| --- | --- |
+| [![A500 GadTools editor playing a reloaded MOD with an edited note on track three](screenshots/gadtools.png)](screenshots/gadtools.png) | [![A500 GadTools editor playing eight tracks through Paula](screenshots/gadtools-split.png)](screenshots/gadtools-split.png) |
+
+These captures use a cycle-exact 68000, OCS, 512 KiB of Chip RAM, no slow
+or Fast RAM and Kickstart 3.1 in FS-UAE. The four-track view shows the
+edited file after saving and reloading. The eight-track view shows the
+same test signals repeated on tracks five through eight.
+[Build and use the A500 editor](Amiga.md#a500-gadtools-editor)
+
+### Reproducing the screenshots
+
+The Amiga captures come directly from planar screen memory. The PPUI and
+MUI Amiga captures use an emulated 68040 with AHI. The 640×256 image retains the original
 pixel grid, so it looks shorter on a square-pixel display. Each view shows
 the same [scope test](screenshots/scope-test.py) at a different instant.
 To reproduce it, run the script in an empty directory and load `scope.mod`
-with the output muted. Refresh the affected PNGs and build reference when
+with the output muted. Add `--channels 8` for the split test.
+Refresh the affected PNGs and build reference when
 a layout changes. Keep the native dimensions and omit desktop chrome.
 
 ## Platforms
 
 | Target | Build and runtime status | Display and audio |
 | --- | --- | --- |
+| AmigaOS 3.x, 68000 soft-float | Experimental GadTools editor tested on a 512 KiB A500 in FS-UAE | 640×256 OCS, four colours. Direct Paula and split mixing |
 | AmigaOS 3.x, 68020 soft-float | Built and run in FS-UAE on OCS and ECS | Direct planar, Paula |
 | AmigaOS 3.x, 68040 hard-float | Built and run in FS-UAE on AGA and Picasso96 | Direct planar, RTG, SDL 1.2 and SDL2. Paula, AHI and hybrid tested |
 | AmigaOS 4.x PPC | Cross-built and packaged. Runtime untested | SDL2 with AHI through SDL |
@@ -55,7 +79,7 @@ a layout changes. Keep the native dimensions and omit desktop chrome.
 | WarpOS PPC | Experimental build configuration only | Needs a C++11 toolchain and a target SDL2 build with AHI |
 
 Both MUI layouts are independent build options. Both were enabled in the
-four Amiga packages. The [SDL3 path on OS4 and MorphOS](Amiga.md#powerpc-targets)
+four full Amiga packages. The [SDL3 path on OS4 and MorphOS](Amiga.md#powerpc-targets)
 uses SDL2 compatibility libraries and remains unbuilt and untested.
 
 On 68k, native, SDL 1.2 and SDL2 displays are separate builds. The original
@@ -66,6 +90,18 @@ to flat controls. Both MUI layouts support fullscreen and windowed use.
 [Display and audio options](Amiga.md#display-and-audio-selection)
 
 ## Interfaces
+
+The [68000 profile](../src/tracker/CompactTracker.cpp) sends its compact
+layout through TrackerUI to [native GadTools](../src/tracker/amiga/GadToolsInterface.cpp).
+It shares the instrument, order, tempo and transport command mappings.
+The entire module lives in Chip RAM. The executable is about 49 KB.
+In FS-UAE, an edited MOD differed by exactly the three expected note
+bytes. A second save to the same name was refused. Captures of the
+five- and eight-channel scope test ran for 24 and 29 seconds respectively
+without a silent 10 ms interval. This checks for dropouts on a continuous
+signal. Timing and sound quality on real hardware remain unverified.
+The compact player currently handles sample triggers, loops and a subset
+of MOD commands. Its paired outputs trade sample rate for CPU time.
 
 The [shared layout](../src/tracker/TrackerLayout.cpp) supplies the main
 editor's geometry and control IDs through [TrackerUI](../src/tracker/TrackerUI.h).
@@ -794,4 +830,5 @@ OS3, OS4 and MorphOS use CMakeAmigaCommon. CAMD bindings use SFD.
 5. Preserve more SoundStudio data and complete command-page editing, effects and synth playback.
 6. Finish classic control and font details against the original routines and native screen data.
 7. Measure 68k latency and hybrid balance on physical hardware.
-8. Run OS4 and MorphOS on target systems, validate SDL3 and obtain a WarpOS toolchain.
+8. Extend the 68000 profile beyond MOD, verify more replay effects and check mixer quality and memory limits on a real A500.
+9. Run OS4 and MorphOS on target systems, validate SDL3 and obtain a WarpOS toolchain.
