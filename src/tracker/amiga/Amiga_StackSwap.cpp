@@ -6,7 +6,13 @@
 
 #include <inline/exec.h>
 
+#ifdef MILKY_GADTOOLS
+// Leave space for the loader's largest frame (8 KiB), nested file
+// identification, the editor call chain and the system libraries.
+#define STACKSIZE 32768
+#else
 #define STACKSIZE 80000
+#endif
 
 extern struct ExecBase * SysBase;
 

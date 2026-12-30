@@ -157,10 +157,14 @@ if(APPLE)
 elseif(AROS OR AMIGA)
 	if(AMIGAOS3)
 		if(M68K_CPU STREQUAL "68000")
-			# Optimize interrupt hot paths for throughput, keeping the loaders
-			# and the rest of the GadTools executable optimized for size.
+			set(playback_optimization "-O3")
+			if(AMIGA_FRONTEND STREQUAL "GADTOOLS")
+				# -Os loses a DMA block per cycle in the eight-channel XM
+				# slide test. -O2 keeps its timing and saves about 44 KiB.
+				set(playback_optimization "-O2")
+			endif()
 			set_source_files_properties(PlayerSTD.cpp ChannelMixer.cpp
-				drivers/amiga/AudioDriver_Paula.cpp PROPERTIES COMPILE_OPTIONS "-O3")
+				drivers/amiga/AudioDriver_Paula.cpp PROPERTIES COMPILE_OPTIONS "${playback_optimization}")
 		endif()
     	enable_language(ASM_VASM)
 

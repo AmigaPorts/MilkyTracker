@@ -48,8 +48,8 @@ from the cursor after Stop. Layout selection is independent of the module format
 | --- | --- |
 | [![XM volume slides on eight voices](screenshots/gadtools-shared-xm8.png)](screenshots/gadtools-shared-xm8.png) | [![MED volume slides on eight voices](screenshots/gadtools-shared-med8.png)](screenshots/gadtools-shared-med8.png) |
 
-These earlier runs used 512 KiB Chip RAM and 2 MiB Fast RAM. The screenshots
-show the patterns after Stop, following the timed audio captures.
+Both eight-channel runs used 512 KiB Chip RAM and 512 KiB slow RAM.
+The screenshots show the patterns after Stop, following the timed audio captures.
 
 #### Earlier 512 KiB prototype
 
@@ -139,8 +139,18 @@ MasterMixer sends the output to the same [Paula driver](../src/milkyplay/drivers
 used by the full tracker. The [split mixer](../src/milkyplay/PaulaSplit.h)
 reduces the sample rate on a 68000 while preserving the requested DMA duration.
 
-**Memory.** The executable is about 445 KiB. The 68000 uses a 32.5 KiB gain
-table. [MilkyPlay](../src/milkyplay/XModule.cpp) now sizes playback tables
+**Memory.** The 68000 executable is about 401 KiB on disk. Its code, data
+and BSS occupy about 392 KiB in RAM. The GadTools build reserves a 32 KiB
+stack when the caller provides less. The stack and loaded segments together
+use about 89 KiB less than in the previous build with an 80,000-byte stack.
+The 68000 mixer uses a 32.5 KiB gain table.
+
+On an unexpanded 512 KiB FS-UAE guest with Kickstart 3.1 and a 16 KiB Shell
+stack, a small memory probe reported 397,864 bytes free before launch.
+The executable alone required 401,428 bytes in that build. The editor
+could not start. No screenshot task was running during this measurement.
+
+[MilkyPlay](../src/milkyplay/XModule.cpp) sizes playback tables
 from MOD, XM and MED headers. The mixer starts with the song's channel count
 and the driver's buffer size. The full editor still has 256 instrument slots
 and 4,096 sample slots.
@@ -153,16 +163,15 @@ and 4,096 sample slots.
 
 These figures include the module object, pattern headers, instrument and
 sample descriptors and sample pool pointers. They exclude allocator overhead,
-the screen and playback buffers. On the 1 MiB guest the eight-channel MED
-repeated its 16-row cycle in about 1.92 seconds with no silent 10 ms interval
-in a 10-second capture. These small synthetic tests establish no minimum
-for larger songs. MED loading also needs a temporary copy of the file.
+the screen and playback buffers. A four-channel MOD with 24 KiB of PCM
+also played in the 1 MiB guest. Larger songs may require more memory.
+MED loading also needs a temporary copy of the file.
 
 **Eight-channel timing.** At 125 BPM and six ticks per row the test
 sequence should repeat every 1.92 seconds. The 16-row cycle measured
 about 1.92 seconds for both XM and MED in captured FS-UAE audio. Eight
 looping test tones changed volume together, with vibrato later in the
-pattern. Neither the 10-second XM capture nor the 12-second MED capture
+pattern. Neither the 21-second XM capture nor the 18-second MED capture
 had a silent 10 ms interval. Stop worked in both tests.
 
 The [loop test](../tests/PaulaSplitLoop.cpp) compares output bytes and
