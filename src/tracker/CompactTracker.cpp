@@ -333,18 +333,6 @@ void CompactTracker::input(int note)
 	row=(row+step)%64;
 }
 
-void CompactTracker::advance()
-{
-	if (nextOrder>=0 || nextRow>=0 || row==63) {
-		if (!loop) {
-			order=nextOrder>=0 && unsigned(nextOrder)<song.orders() ? nextOrder : order+1;
-			if (unsigned(order)>=song.orders()) order=song.bytes[951]<song.orders() ? song.bytes[951] : 0;
-		}
-		row=nextRow>=0 && nextRow<64 ? nextRow : 0;
-	} else ++row;
-	nextOrder=nextRow=-1;
-}
-
 void CompactTracker::format(int index,char *line,int first,int position) const
 {
 	static const char hex[]="0123456789ABCDEF";
@@ -376,19 +364,6 @@ void CompactTracker::format(int index,char *line,int first,int position) const
 		p[5]=hex[cell.effect()];
 		p[6]=hex[cell.param()>>4];
 		p[7]=hex[cell.param()&15];
-	}
-}
-
-void CompactTracker::effect(unsigned command,unsigned value)
-{
-	switch (command) {
-	case 11: nextOrder=value; break;
-	case 13: nextRow=(value>>4)*10+(value&15); break;
-	case 15:
-		if (!value) playing=false;
-		else if (value<32) speed=value;
-		else bpm=value;
-		break;
 	}
 }
 

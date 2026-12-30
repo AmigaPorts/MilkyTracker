@@ -154,8 +154,96 @@ static int mixerAndBlocks(int channels)
 	return 0;
 }
 
+static int splitTiming(int channels)
+{
+	// A constant loop makes every volume change visible at one exact
+	// output sample, independent of the waveform's phase.
+	std::vector<unsigned char> data(1084+channels*256*2+8);
+	data[950]=2;
+	data[953]=1;
+	std::memcpy(&data[1080],"5CHN",4);
+	data[1080]='0'+channels;
+	data[43]=data[49]=4;
+	data[45]=64;
+	std::memset(data.data()+data.size()-8,64,8);
+	CompactTracker e;
+	CHECK(e.song.attach(data.data(),data.size()));
+	const int pairs=channels-4;
+	auto command=[&](int order,int row,int ch,int fx,int value) {
+		auto cell=e.song.cell(order,row,ch);
+		cell.data[2]=(cell.data[2]&0xf0)|fx;
+		cell.data[3]=value;
+	};
+	for (int p=0;p<pairs;++p) {
+		e.song.cell(0,0,p+4).note(428,1);
+		command(0,1,p+4,12,32);
+		command(1,9,p+4,12,16);
+		command(1,10,p+4,12,48);
+	}
+	command(0,0,0,15,1);
+	command(0,1,0,11,1);
+	command(0,1,1,13,9);
+	command(1,9,0,15,250);
+	command(1,11,0,15,0);
+	CHECK(e.action(Play));
+	CompactVoice voices[8];
+	CompactSplit split;
+	split.start(e);
+	signed char pcm[4][312];
+	signed char *dst[]={pcm[0],pcm[1],pcm[2],pcm[3]};
+	const unsigned period=CompactVoice::mixPeriod(channels);
+	unsigned pos=0;
+	for (unsigned size:{93u,312u,207u,312u,312u}) {
+		split.render(e,voices,dst,size);
+		for (unsigned n=0;n<size;++n,++pos) {
+			// Two rows at 20 ms, two at 10 ms and then F00.
+			const unsigned elapsed=pos*period*1000;
+			const int expected=elapsed<3546895u*20 ? 32 : elapsed<3546895u*40 ? 16 :
+			                   elapsed<3546895u*50 ? 8 : elapsed<3546895u*60 ? 24 : 0;
+			for (int p=0;p<pairs;++p) CHECK(pcm[p][n]==expected);
+		}
+	}
+	CHECK(e.order==0 && e.row==0 && e.playing && e.speed==6 && e.bpm==125);
+
+	// Restart after F00 on the last row of a looping block. Its B01
+	// must stay in order zero, while D09 still selects the new row.
+	e.row=63;
+	e.speed=1;
+	CHECK(e.action(ContinueBlock));
+	for (int p=0;p<pairs;++p) {
+		e.song.cell(0,63,p+4).note(428,1);
+		command(0,63,p+4,12,16);
+		command(0,9,p+4,12,8);
+	}
+	command(0,10,0,15,0);
+	split.start(e);
+	pos=0;
+	for (unsigned b=0;b<5;++b) {
+		split.render(e,voices,dst,312);
+		for (unsigned n=0;n<312;++n,++pos) {
+			const unsigned elapsed=pos*period*1000;
+			const int expected=elapsed<3546895u*20 ? 8 : elapsed<3546895u*40 ? 32 :
+			                   elapsed<3546895u*60 ? 16 : elapsed<3546895u*80 ? 4 : 0;
+			for (int p=0;p<pairs;++p) CHECK(pcm[p][n]==expected);
+		}
+	}
+	CHECK(e.row==63 && e.order==0 && e.loop && e.playing);
+	CompactNote note;
+	note.read(e,4,e.song.cell(0,0,4));
+	note.elapse(e.rowCycles());
+	CHECK(note.sample); // the full sample loops
+	e.song.setLoop(1,0,1);
+	note.read(e,4,e.song.cell(0,0,4));
+	note.elapse(8*428-1);
+	CHECK(note.sample);
+	note.elapse(1);
+	CHECK(!note.sample && note.instrument==1 && note.volume==64);
+	return 0;
+}
+
 int main()
 {
+	for (int channels=5;channels<=8;++channels) CHECK(splitTiming(channels)==0);
 	CHECK(samples()==0);
 	CompactTracker tracker;
 	for (auto mode:{CompactTracker::Standard,CompactTracker::Classic,CompactTracker::Octamed}) {

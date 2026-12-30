@@ -98,7 +98,11 @@ Paula plays four tracks directly through `audio.device`. Extra tracks
 share outputs in pairs (1+5, 2+6, 3+7, 4+8). Only paired outputs are
 resampled. Their PAL rates are about 15.6 kHz for five tracks, 7.8 kHz
 for six, and 5.2 kHz for seven or eight. Each mixed voice gets half
-the available amplitude. Four-channel playback scrolls the grid.
+the available amplitude. The split mixer follows the same order jumps,
+pattern breaks and tempo commands as the editor. It places each trigger
+at the corresponding sample in the queued audio. Live level changes
+affect the next buffer that the mixer prepares. Four-channel playback
+scrolls the grid.
 During split playback the highlight advances through the visible rows.
 When memory permits, the editor prepares the next page between audio writes
 and copies it into the display with one blit.

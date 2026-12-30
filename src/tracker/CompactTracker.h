@@ -7,7 +7,7 @@
 
 // The 68000 profile keeps a writable module in chip memory. It consumes the
 // same control descriptions and actions as the full tracker.
-struct CompactTracker {
+struct CompactTracker : CompactSequence {
 	using Action=TrackerActions::Action;
 	enum { Width=640, Height=256 };
 	enum Layout { Standard, Classic, Octamed } layout=Standard;
@@ -36,14 +36,12 @@ public:
 	void build(TrackerUI &ui,const char *title) const;
 	Action command(int id,int &input,bool shift=false);
 	CompactMOD song;
-	int order=0, row=0, channel=0, instrument=1, octave=0, speed=6, bpm=125, step=1;
+	int channel=0, instrument=1, octave=0, step=1;
 	unsigned muted=0;
-	bool editing=false, playing=false, loop=false, dirty=false, decimal=false;
-	int nextOrder=-1, nextRow=-1;
+	bool editing=false, dirty=false, decimal=false;
 	MEDStatusView status() const;
 	void updateTempo(TrackerUIUpdates &ui,int previousBPM,int previousSpeed) const;
 	void update(TrackerUIUpdates &ui,unsigned long freeChip) const;
-	void effect(unsigned command,unsigned value);
 	bool action(Action a,int input=0);
 	bool editOrder(Action a);
 	bool supports(int id) const;
@@ -52,7 +50,7 @@ public:
 	void renameInstrument(const char *name);
 	bool point(int track,int line);
 	void input(int note);
-	void advance();
+	void advance() { CompactSequence::advance(song); }
 	void format(int index,char *line,int first=0,int position=-1) const;
 };
 #endif

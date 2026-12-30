@@ -34,6 +34,9 @@ using namespace TrackerActions;
 using Byte=CompactMOD::Byte;
 using Editor=CompactTracker;
 
+static ULONG now();
+static ULONG deadline,started,lastDecay;
+
 class Paula
 {
 	// audio.device owns DMA and schedules loop reloads. Keep each request
@@ -52,14 +55,16 @@ class Paula
 	enum { Frames=312, Banks=3 };
 	WriteSlot slots[4][Banks];
 	CompactVoice voice[8];
-	unsigned noteVolume[8];
+	CompactNote live[8];
+	unsigned previousCycles;
+	CompactSplit split;
 	IOAudio device;
 	MsgPort *port;
 	bool opened, mixing;
 	signed char *buffers;
 	Byte *preview;
 	Byte *silence;
-	int banks[4];
+	int bank,spare[4];
 
 	void write(int ch,int bank,Byte *data,unsigned length,unsigned period,unsigned volume,int cycles)
 	{
@@ -90,19 +95,30 @@ class Paula
 	void direct(int ch)
 	{
 		const auto &v=voice[ch];
-		for (auto &slot:slots[ch]) slot.finish();
-		if (!v.sample) return;
+		if (!v.sample) {
+			for (auto &slot:slots[ch]) slot.finish();
+			return;
+		}
 		const auto &s=*v.sample;
-		if (s.repeat>1) {
-			write(ch,0,s.data,2*(s.loop+s.repeat),v.period,v.volume,1);
-			write(ch,1,s.data+2*s.loop,2*s.repeat,v.period,v.volume,0);
-		} else oneShot(ch,s.data,2*s.words,v.period,v.volume);
+		const bool loop=s.repeat>1;
+		// Queue the new attack in the spare request *before* retiring
+		// the previous loop. Paula can switch to it even if the task is
+		// preempted while waiting for the old requests to return.
+		const int attack=spare[ch], tail=(attack+1)%Banks, next=(attack+2)%Banks;
+		const unsigned words=loop ? s.loop+s.repeat : s.words;
+		write(ch,attack,s.data,2*words,v.period,v.volume,loop && !s.loop ? 0 : 1);
+		slots[ch][next].finish();
+		slots[ch][tail].finish();
+		if (!loop) write(ch,tail,silence,4,v.period,0,1);
+		else if (s.loop) write(ch,tail,s.data+2*s.loop,2*s.repeat,v.period,v.volume,0);
+		spare[ch]=next;
 	}
 
 public:
 	ClassicMeters meters;
 	ULONG replyMask() const { return 1ul<<port->mp_SigBit; }
-	const CompactVoice &channel(int ch) const { return voice[ch]; }
+	const CompactNote &channel(int ch) const { return live[ch]; }
+	void tempo(const Editor &e) { split.tempo(e.bpm,e.speed); }
 	bool start(int pairs)
 	{
 		if (!opened) {
@@ -133,9 +149,10 @@ public:
 	void stop()
 	{
 		mixing=false;
+		previousCycles=0;
 		for (auto &channel:slots) for (auto &slot:channel) slot.finish();
 		for (auto &v:voice) v=CompactVoice();
-		for (auto &level:noteVolume) level=0;
+		for (auto &note:live) note=CompactNote();
 		if (preview) { FreeVec(preview); preview=nullptr; }
 		meters=ClassicMeters();
 	}
@@ -180,42 +197,38 @@ public:
 		if (mixing) fill(e);
 	}
 
-	void submitPair(int ch,int tracks)
-	{
-		int &bank=banks[ch];
-		auto *data=buffers+(ch*Banks+bank)*Frames;
-		write(ch,bank,(Byte *)data,Frames,CompactVoice::mixPeriod(tracks),64,1);
-		bank=(bank+1)%Banks;
-	}
-
 	bool fill(const Editor &e)
 	{
-		bool queued=false;
-		for (int ch=0;ch<e.song.channels-4;ch++) {
-			int &bank=banks[ch];
+		// All pairs share one sample clock. Reuse a bank only when
+		// audio.device has finished reading every output in that bank.
+		const int pairs=e.song.channels-4;
+		signed char *outputs[4];
+		for (int ch=0;ch<pairs;++ch) {
 			auto &slot=slots[ch][bank];
-			if (slot.pending && !CheckIO(&slot.io.ioa_Request)) continue;
+			if (slot.pending && !CheckIO(&slot.io.ioa_Request)) return false;
 			slot.finish();
-			auto *dst=buffers+(ch*Banks+bank)*Frames;
-			std::memset(dst,0,Frames);
-			for (int i=ch;i<8;i+=4) voice[i].add(dst,Frames,e.muted&(1<<i));
-			if (mixing) submitPair(ch,e.song.channels);
-			queued=true;
+			outputs[ch]=buffers+(ch*Banks+bank)*Frames;
 		}
-		// After stop() all slots are free. Prepare every first buffer
-		// before starting any DMA, then refill each output independently.
-		if (!mixing && queued) {
-			for (int ch=0;ch<e.song.channels-4;++ch) submitPair(ch,e.song.channels);
-			mixing=true;
-		}
-		return queued;
+		split.render(e,voice,outputs,Frames);
+		// The DMA timeline starts on submission, after the initial mix.
+		if (!mixing) started=lastDecay=deadline=now();
+		for (int ch=0;ch<pairs;++ch)
+			write(ch,bank,(Byte *)outputs[ch],Frames,CompactVoice::mixPeriod(e.song.channels),64,1);
+		bank=(bank+1)%Banks;
+		mixing=true;
+		return true;
 	}
 
 	void volume(const Editor &e,int ch)
 	{
 		// Split pairs read the scaled level on their next buffer fill.
-		voice[ch].volume=e.outputVolume(ch,noteVolume[ch]);
-		if (!opened || ch>=4 || ch<e.song.channels-4 || !voice[ch].period) return;
+		live[ch].volume=e.outputVolume(ch,live[ch].level);
+		if (ch>=4 || ch<e.song.channels-4) {
+			voice[ch].volume=e.outputVolume(ch,split.level(ch));
+			return;
+		}
+		voice[ch].volume=live[ch].volume;
+		if (!opened || !voice[ch].period) return;
 		auto change=device;
 		change.ioa_Request.io_Unit=(Unit *)(1ul<<ch);
 		change.ioa_Request.io_Command=ADCMD_PERVOL;
@@ -228,31 +241,30 @@ public:
 	void row(Editor &e)
 	{
 		const bool prime=!mixing && e.song.channels>4;
+		if (prime) split.start(e);
 		unsigned pending=0;
 		for (int ch=0;ch<e.song.channels;ch++) {
 			const auto cell=e.song.cell(e.order,e.row,ch);
+			auto &note=live[ch];
+			note.elapse(previousCycles);
+			note.read(e,ch,cell);
+			e.effect(cell.effect(),cell.param());
+			if (cell.period() && e.layout==Editor::Octamed && e.options.effects[0] &&
+			    note.sample && !(e.muted&(1<<ch)))
+				meters.trigger(note.instrument,CompactMOD::pitch(cell.period())+1,ch,note.volume);
+			if (ch>=4 || ch<e.song.channels-4) continue;
 			auto &v=voice[ch];
-			if (cell.instrument()) {
-				v.instrument=cell.instrument();
-				noteVolume[ch]=e.song.sample(v.instrument).volume;
-			}
-			const int value=cell.param();
-			if (cell.effect()==12) noteVolume[ch]=value>64 ? 64 : value;
-			else e.effect(cell.effect(),value);
-			v.volume=e.outputVolume(ch,noteVolume[ch]);
-			if (cell.period()) {
-				v.trigger(e.song,cell.period());
-				if (e.layout==Editor::Octamed && e.options.effects[0] &&
-				    v.sample && !(e.muted&(1<<ch)))
-					meters.trigger(v.instrument,CompactMOD::pitch(cell.period())+1,ch,v.volume);
-			}
-			if (ch>=4 || ch<e.song.channels-4 || (e.muted&(1<<ch))) continue;
+			v.instrument=note.instrument;
+			v.volume=note.volume;
+			if (cell.period()) v.trigger(e.song,cell.period());
+			if (e.muted&(1<<ch)) continue;
 			if (cell.period()) {
 				if (prime) pending|=1u<<ch;
 				else direct(ch);
 			} else if (cell.effect()==12 || cell.instrument()) volume(e,ch);
 		}
 		if (!e.playing) return;
+		previousCycles=e.rowCycles();
 		if (e.song.channels>4) fill(e);
 		if (pending) {
 			for (int ch=0;ch<4;++ch)
@@ -268,7 +280,6 @@ public:
 
 static Editor editor;
 static Paula audio;
-static ULONG deadline,started,lastDecay;
 
 // GadTools keeps pointers to list labels and gadget text until FreeGadgets.
 struct NativeList {
@@ -1175,6 +1186,8 @@ static bool dispatch(Action a,int input=0)
 		ui.message(e.playing?"Stop playback to edit":"Outside MOD limits");
 		return true;
 	}
+	if (a==SetBPM || a==SetTicks || a==Slower || a==Faster || a==FewerTicks || a==MoreTicks)
+		audio.tempo(e);
 	if (a>=Mute0 && a<=Mute7) audio.volume(e,a-Mute0);
 	else if (a==Play || a==PlayBlock || a==ContinueSong || a==ContinueBlock) {
 		audio.stop();
@@ -1186,7 +1199,7 @@ static bool dispatch(Action a,int input=0)
 		ui.draw(true);
 		if (e.playing) {
 			ui.time(0);
-			started=lastDecay=deadline=now();
+			if (e.song.channels==4) started=lastDecay=deadline=now();
 			playRow();
 		}
 		return true;
@@ -1322,10 +1335,10 @@ static void run(timerequest &timer)
 					unsigned frames=(clock-lastDecay)/20000;
 					audio.meters.decay(frames);
 					lastDecay+=frames*20000;
-					ui.time((clock-started)/1000000);
 				}
 				editor.advance();
 				playRow();
+				if (editor.layout==Editor::Octamed) ui.time((clock-started)/1000000);
 				ui.draw(false);
 			}
 			if (!editor.playing) continue;

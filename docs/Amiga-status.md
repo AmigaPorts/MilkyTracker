@@ -151,8 +151,24 @@ panel before filling the mixer. Updating just the tempo controls and
 preparing all first buffers before starting DMA reduced the separation
 to 0.75 ms in FS-UAE. Both signals stayed present through 32 seconds of
 level changes, measured in 10 ms windows. Shorter timing variations
-remain during gadget input. We still need to check alignment at
-every retrigger. Real hardware timing and sound quality remain unverified.
+remain during gadget input. Real hardware timing and sound quality
+remain unverified.
+
+**Repeated triggers.** The [68000 mixer](../src/milkyplay/CompactPaula.h)
+now follows the [MOD sequence](../src/milkyplay/CompactMOD.h) while filling
+DMA buffers. This lets a note start inside a buffer. The editor and meters
+keep their own position on the audible row. Direct Paula voices queue a
+replacement attack before releasing the previous loop.
+
+In FS-UAE a short test pulse played on both a mixed and a direct output
+every four rows at 125 BPM and speed 6. The first pulse was excluded
+from each median. On five tracks the mixed pulses went from 44 ms late
+to about 4 ms early. The largest separation in the 46-pulse repeat was
+24 ms. On six tracks the median was also about 4 ms early. A separate
+eight-track loop restarted all voices every two rows and had signal in
+all 1,677 consecutive 10 ms windows. These tests ran on the 512 KiB
+profile with screen capture off. They do not establish sample-accurate
+alignment between hardware outputs.
 
 The [shared layout](../src/tracker/TrackerLayout.cpp) supplies the main
 editor's geometry and control IDs through [TrackerUI](../src/tracker/TrackerUI.h).

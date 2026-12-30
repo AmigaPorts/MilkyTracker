@@ -19,9 +19,11 @@ struct CompactVoice {
 		return tracks<=5 ? 227 : tracks==6 ? 454 : 681;
 	}
 
+	static unsigned clampPeriod(unsigned pitch) { return pitch<124 ? 124 : pitch; }
+
 	void trigger(const CompactMOD &song, unsigned pitch)
 	{
-		period=pitch<124 ? 124 : pitch;
+		period=clampPeriod(pitch);
 		pos=fraction=0;
 		step=(mixPeriod(song.channels)<<16)/period;
 		sample=instrument && song.sample(instrument).words ? &song.sample(instrument) : nullptr;
@@ -106,6 +108,101 @@ private:
 		for (unsigned i=0;i<n;i++,phase+=step)
 			dst[i]+=levels[src[phase>>16]];
 #endif
+	}
+};
+
+// A channel remembers the instrument and unscaled Cxx level even on
+// rows without a trigger. The display follows the live note, never the
+// renderer writing a future buffer.
+struct CompactNote {
+	unsigned instrument=0, level=0, volume=0, remaining=0;
+	const CompactMOD::Sample *sample=nullptr;
+
+	template<class Song>
+	void read(const Song &e,int ch,CompactMOD::Cell cell)
+	{
+		if (cell.instrument()) {
+			instrument=cell.instrument();
+			level=e.song.sample(instrument).volume;
+		}
+		if (cell.effect()==12) level=cell.param()>64 ? 64 : cell.param();
+		volume=e.outputVolume(ch,level);
+		if (cell.period()) {
+			sample=instrument && e.song.sample(instrument).words ? &e.song.sample(instrument) : nullptr;
+			remaining=sample && sample->repeat<=1 ? 2*sample->words*CompactVoice::clampPeriod(cell.period()) : 0;
+		}
+	}
+
+	// Scopes follow audible row time, even if a one-shot has already
+	// ended in a queued buffer or is followed by empty rows.
+	void elapse(unsigned cycles)
+	{
+		if (!remaining) return;
+		if (remaining>cycles) remaining-=cycles;
+		else { remaining=0; sample=nullptr; }
+	}
+};
+
+// Queued DMA may reach the next row before the editor does. Render up
+// to each boundary and apply that row's cells at the first sample after
+// it. Count PAL audio clock cycles so fractional samples carry across
+// both rows and DMA buffers.
+class CompactSplit {
+	CompactSequence cursor;
+	CompactNote notes[8];
+	int cycles=0;
+	bool first=true;
+
+	template<class Song>
+	void nextRow(const Song &e,CompactVoice *voices)
+	{
+		if (!first) cursor.advance(e.song);
+		first=false;
+		for (int ch=0;ch<e.song.channels;++ch) {
+			const auto cell=e.song.cell(cursor.order,cursor.row,ch);
+			cursor.effect(cell.effect(),cell.param());
+			if (ch>=e.song.channels-4 && ch<4) continue;
+			auto &v=voices[ch];
+			notes[ch].read(e,ch,cell);
+			v.instrument=notes[ch].instrument;
+			v.volume=notes[ch].volume;
+			if (cell.period()) v.trigger(e.song,cell.period());
+		}
+		cycles+=cursor.rowCycles();
+	}
+
+public:
+	void start(const CompactSequence &position)
+	{
+		cursor=position;
+		first=true;
+		cycles=0;
+		for (auto &note:notes) note=CompactNote();
+	}
+
+	void tempo(int bpm,int speed) { cursor.bpm=bpm; cursor.speed=speed; }
+	unsigned level(int ch) const { return notes[ch].level; }
+
+	template<class Song>
+	void render(const Song &e,CompactVoice *voices,signed char **outputs,unsigned frames)
+	{
+		const int period=CompactVoice::mixPeriod(e.song.channels);
+		for (int p=0;p<e.song.channels-4;++p) std::memset(outputs[p],0,frames);
+		for (unsigned offset=0;offset<frames && cursor.playing;) {
+			if (cycles<=0) {
+				nextRow(e,voices);
+				if (!cursor.playing) break;
+			}
+			unsigned count=frames-offset;
+			if (int(count)*period>cycles) count=(cycles+period-1)/period;
+			for (int ch=0;ch<e.song.channels-4;++ch) {
+				auto *dst=outputs[ch]+offset;
+				voices[ch].add(dst,count,e.muted&(1u<<ch));
+				voices[ch+4].add(dst,count,e.muted&(1u<<(ch+4)));
+			}
+			offset+=count;
+			cycles-=period*int(count);
+		}
 	}
 };
 #endif

@@ -97,4 +97,40 @@ public:
 private:
 	Sample samples[31];
 };
+
+// The editor and the split DMA renderer can be on opposite sides of a
+// row boundary. Both follow the same order, break and tempo commands.
+struct CompactSequence {
+	int order=0, row=0, speed=6, bpm=125;
+	int nextOrder=-1, nextRow=-1;
+	bool playing=false, loop=false;
+
+	void effect(unsigned command,unsigned value)
+	{
+		switch (command) {
+		case 11: nextOrder=value; break;
+		case 13: nextRow=(value>>4)*10+(value&15); break;
+		case 15:
+			if (!value) playing=false;
+			else if (value<32) speed=value;
+			else bpm=value;
+			break;
+		}
+	}
+
+	// PAL audio cycles at 2.5 seconds per tick at BPM 1, up to 31 ticks.
+	int rowCycles() const { return (3546895*5*speed+bpm)/(2*bpm); }
+
+	void advance(const CompactMOD &song)
+	{
+		if (nextOrder>=0 || nextRow>=0 || row==63) {
+			if (!loop) {
+				order=nextOrder>=0 && unsigned(nextOrder)<song.orders() ? nextOrder : order+1;
+				if (unsigned(order)>=song.orders()) order=song.bytes[951]<song.orders() ? song.bytes[951] : 0;
+			}
+			row=nextRow>=0 && nextRow<64 ? nextRow : 0;
+		} else ++row;
+		nextOrder=nextRow=-1;
+	}
+};
 #endif
