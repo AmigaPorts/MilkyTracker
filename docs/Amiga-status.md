@@ -7,7 +7,33 @@ The 68k builds run in FS-UAE. All three interfaces open MED files directly,
 edit live synth instruments and save linked songs. The main gaps are shared
 UI coverage, MED fidelity and hardware validation.
 
-[Platforms](#platforms) · [Interfaces](#interfaces) · [Audio](#audio) · [MED and synths](#med-and-synths) · [MIDI and Link](#midi-and-link) · [Verification](#verification) · [Remaining work](#remaining-work)
+[Screenshots](#screenshots) · [Platforms](#platforms) · [Interfaces](#interfaces) · [Audio](#audio) · [MED and synths](#med-and-synths) · [MIDI and Link](#midi-and-link) · [Verification](#verification) · [Remaining work](#remaining-work)
+
+## Screenshots
+
+[Build ff6f4ea9](https://github.com/AmigaPorts/MilkyTracker/commit/ff6f4ea98f43150e55b19fc499572bb841958ec8) · 30 December 2026 · Open any image for the original pixels.
+
+| Standard layout · 640×480 | OctaMED layout |
+| --- | --- |
+| **PPUI on Linux** | **PPUI on Linux** · 640×480 |
+| [![Standard PPUI with the pattern editor and four scopes](screenshots/ppui.png)](screenshots/ppui.png) | [![PPUI with the OctaMED PLAY panel and spectrum](screenshots/ppui-octamed.png)](screenshots/ppui-octamed.png) |
+| **Native MUI on AmigaOS 3.x** | **Native MUI on AmigaOS 3.x** · 640×256 |
+| [![Standard MUI with native instrument and sample lists](screenshots/mui.png)](screenshots/mui.png) | [![MUI with the OctaMED PLAY panel on a non-interlaced screen](screenshots/mui-octamed.png)](screenshots/mui-octamed.png) |
+
+### Compact planar screens
+
+| PPUI · 320×240 | Native MUI · 320×240 |
+| --- | --- |
+| [![PPUI Main page](screenshots/ppui-small.png)](screenshots/ppui-small.png) | [![MUI Main page](screenshots/mui-small.png)](screenshots/mui-small.png) |
+| [![PPUI Scopes page](screenshots/ppui-scopes.png)](screenshots/ppui-scopes.png) | [![MUI Scopes page](screenshots/mui-scopes.png)](screenshots/mui-scopes.png) |
+
+The Amiga captures come directly from planar screen memory in FS-UAE
+on an emulated 68040 with AHI. The 640×256 image retains the original
+pixel grid, so it looks shorter on a square-pixel display. Each view shows
+the same [scope test](screenshots/scope-test.py) at a different instant.
+To reproduce it, run the script in an empty directory and load `scope.mod`
+with the output muted. Refresh the affected PNGs and build reference when
+a layout changes. Keep the native dimensions and omit desktop chrome.
 
 ## Platforms
 
