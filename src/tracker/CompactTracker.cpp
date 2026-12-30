@@ -32,6 +32,7 @@ void CompactTracker::build(TrackerUI &ui,const char *title) const
 bool CompactTracker::navigate(Action target)
 {
 	if (!pages.navigate(target)) return false;
+	cancelChord();
 	if (showingSample()) sample.refresh(song,instrument);
 	return true;
 }
@@ -61,7 +62,7 @@ bool CompactTracker::supports(int id) const
 {
 	if (palPage()) {
 		if (id>=VolumeTrack0 && id<=MasterUp10) return true;
-		if (blockCommand(id)) return true;
+		if (blockCommand(id) || rangeCommand(id) || id==RangePage) return true;
 		if (id>=PCMGraph && id<=PCMFromLoop) return showingSample() && CompactSample::supports(id);
 		if (id>=Mute0 && id<=Mute15) return id<Mute0+song.channels;
 		if (id>=OrderAbove2 && id<=OrderBelow2) return true;
@@ -140,7 +141,7 @@ bool CompactTracker::editBlock(Action a)
 	using Mode=BlockEditor::TransferMode;
 	if (a==FreeBuffer) {
 		clipboard.reset();
-		clipWidth=0;
+		clipWidth=clipRows=0;
 		return true;
 	}
 	const bool copy=a==CopyTrack || a==CopyBlock;
@@ -169,16 +170,10 @@ bool CompactTracker::editBlock(Action a)
 	else {
 		const bool cut=a==CutTrack || a==CutBlock;
 		if (copy || cut) {
-			// Preserve the previous clipboard and the block if RAM runs out.
-			if (width!=clipWidth) {
-				auto *buffer=static_cast<unsigned char *>(std::malloc(width*64));
-				if (!buffer) return false;
-				clipboard.reset(buffer);
-				clipWidth=width;
-			}
+			if (!allocateClip(width,64)) return false;
 		} else if (!clipboard) return false;
 		const bool swap=a==SwapTrack || a==SwapBlock;
-		region.transfer({clipboard.get(),64,clipWidth,clipWidth},
+		region.transfer({clipboard.get(),clipRows,clipWidth,clipWidth},
 		                copy ? Mode::Copy : cut ? Mode::Cut : swap ? Mode::Swap : Mode::Paste);
 	}
 	if (!copy) dirty=true;
@@ -188,6 +183,7 @@ bool CompactTracker::editBlock(Action a)
 bool CompactTracker::action(Action a,int input)
 {
 	if (blockCommand(a)) return editBlock(a);
+	if (rangeCommand(a)) return !editRange(a,input);
 	if (a>=VolumeTrack0 && a<=MasterUp10) {
 		if (a<=VolumeTrack15) volume.selected=a-VolumeTrack0;
 		else if (a>=MasterDown10) volume.master=MEDVolumeView::adjusted(volume.master,a,input);
@@ -204,6 +200,8 @@ bool CompactTracker::action(Action a,int input)
 	}
 	switch (a) {
 	case Play: case PlayBlock: case ContinueSong: case ContinueBlock:
+		cancelChord();
+		clearSelection();
 		playing=true;
 		loop=a==PlayBlock || a==ContinueBlock;
 		if (a==Play) order=0;
@@ -233,7 +231,7 @@ bool CompactTracker::action(Action a,int input)
 	case MoreStep: case LessStep: step=adjustStep(step,a); break;
 	case AutoSpace: step=step?0:1; break;
 	case Stop: playing=false; break;
-	case ToggleEntry: editing=!editing; break;
+	case ToggleEntry: cancelChord(); editing=!editing; break;
 	case Faster: if (bpm<255) ++bpm; break;
 	case Slower: if (bpm>32) --bpm; break;
 	case PrevOctave: octave=0; break;
@@ -246,6 +244,8 @@ bool CompactTracker::action(Action a,int input)
 	case Octave23: octave=1; break;
 	default:
 		if (playing) return false;
+		const int before=order;
+		const unsigned block=song.block(order);
 		switch (a) {
 		case FirstOrder: order=row=0; break;
 		case LastOrder: order=song.orders()-1; row=0; break;
@@ -269,6 +269,10 @@ bool CompactTracker::action(Action a,int input)
 		case CursorRight: channel=(channel+1)%song.channels; break;
 		case DeleteCell: std::memset(song.cell(order,row,channel).data,0,4); dirty=true; break;
 		default: return false;
+		}
+		if (order!=before || block!=song.block(order)) {
+			cancelChord();
+			clearSelection();
 		}
 	}
 	if (instrument!=previousInstrument && showingSample()) sample.refresh(song,instrument);
@@ -317,20 +321,11 @@ bool CompactTracker::editOrder(Action a)
 	return true;
 }
 
-bool CompactTracker::point(int track,int line)
+void CompactTracker::advance()
 {
-	if (playing || track<0 || track>=song.channels || line<0 || line>=64) return false;
-	channel=track;
-	row=line;
-	return true;
-}
-
-void CompactTracker::input(int note)
-{
-	if (!editing || playing || note<0 || note>=24) return;
-	song.cell(order,row,channel).note(song.period(note+12*octave),instrument);
-	dirty=true;
-	row=(row+step)%64;
+	const int before=order;
+	CompactSequence::advance(song);
+	if (before!=order) clearSelection();
 }
 
 void CompactTracker::format(int index,char *line,int first,int position) const
@@ -380,6 +375,7 @@ MEDStatusView CompactTracker::status() const
 	v.octave=octave+1;
 	v.step=step;
 	v.entry=editing;
+	v.chord=range.chord;
 	v.songNumber=v.songCount=1;
 	v.soundMode=song.channels;
 	v.bpm=bpm;
@@ -421,6 +417,7 @@ void CompactTracker::update(TrackerUIUpdates &ui,unsigned long freeChip) const
 		const auto page=pages.active;
 		if (page==PlayPage) updateMEDPlayLayout(ui,options,v,nullptr);
 		updateMEDStatusLayout(ui,v,nullptr);
+		if (page==RangePage) range.update(ui);
 		if (page==VolumePage) volume.update(ui);
 		if (page==BlockPage) {
 			ui.setLabel(SetBlockRows,"64");

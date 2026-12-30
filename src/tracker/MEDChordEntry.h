@@ -19,7 +19,9 @@ public:
 			first=track;
 			tracks.reset();
 		}
-		if (unsigned(track)<tracks.size()) tracks.set(track);
+		// The guarded subscript avoids linking the exception machinery
+		// of bitset::set(pos) into the 512 KiB build.
+		if (unsigned(track)<tracks.size()) tracks[track]=true;
 		keys[source]=true;
 		return first;
 	}

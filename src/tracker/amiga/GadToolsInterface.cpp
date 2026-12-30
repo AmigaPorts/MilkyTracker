@@ -433,7 +433,8 @@ public:
 			panels[depth++]=id;
 			if (!(item.style&Flat) && (med ? (item.style&(InsetFrame|RaisedFrame)) : id!=CONTAINER_OPENREMOVETABS))
 				bevel(item.x,item.y,item.width,item.height,item.style&InsetFrame);
-			if (med && (id==SaveFormatGroup || id==FileToolGroup || id==PitchGroup || id==FineGroup)) buildMEDPageLayout(*this,Action(id));
+			if (med && (id==SaveFormatGroup || id==FileToolGroup || id==PitchGroup || id==FineGroup || id==ChordPanel))
+				buildMEDPageLayout(*this,Action(id));
 			return;
 		}
 		if (item.style&Hidden) return;
@@ -518,7 +519,8 @@ public:
 			f.kind=Entry;
 			int size=255;
 			if (id==LISTBOX_SONGTITLE) size=20;
-			else if (id==SetTrackVolume || id==SetMasterVolume) size=2;
+			else if (id==EchoDistance) size=3;
+			else if (id==SetTrackVolume || id==SetMasterVolume || id==EchoMinimum) size=2;
 			else if (id==InstrumentName) size=MEDInstrumentView::NameLength;
 			else if (id>=PCMLength && id<=PCMPhase) size=MEDNumberField(item).digits;
 			else if (editor.pages.active==InstrumentPage) size=MEDInstrumentView::NumericLength;
@@ -548,7 +550,7 @@ public:
 			WA_Width,Editor::Width,WA_Height,Editor::Height,WA_Borderless,TRUE,
 			WA_Backdrop,TRUE,WA_Activate,TRUE,WA_SimpleRefresh,TRUE,
 			WA_IDCMP,BUTTONIDCMP|SCROLLERIDCMP|SLIDERIDCMP|LISTVIEWIDCMP|STRINGIDCMP|IDCMP_RAWKEY|
-				IDCMP_MOUSEBUTTONS|IDCMP_REFRESHWINDOW,TAG_DONE);
+				IDCMP_MOUSEBUTTONS|IDCMP_REFRESHWINDOW|IDCMP_INACTIVEWINDOW,TAG_DONE);
 		if (!window) return false;
 		prepareTinyFont(tiny,window->RPort->Font);
 		prepareWideFont(wide,window->RPort->Font,nullptr,nullptr);
@@ -714,6 +716,15 @@ private:
 			SetDrMd(rp,JAM2);
 			if (count<length) Text(rp,text+count,length-count);
 		} else Text(rp,text,length);
+		const unsigned selected=editor.range.visibleMask(first,tracks,index);
+		if (selected) {
+			SetDrMd(rp,COMPLEMENT);
+			for (int c=0;c<tracks;++c) if (selected&(1u<<c)) {
+				const int x=origin+c*stride;
+				RectFill(rp,x,y,x+stride-2,y+7);
+			}
+			SetDrMd(rp,JAM2);
+		}
 		SetAPen(rp,3);
 	}
 	void dividers()
@@ -880,7 +891,7 @@ public:
 	{
 		if (stroke.finish(x-graph.x,y-graph.y)) sampleCommand(PCMGraph,0);
 	}
-	Action hit(int x,int y)
+	Action hit(int x,int y,unsigned qualifier)
 	{
 		if (wave && !editor.playing && stroke.begin(editor.sample.graph(),x-graph.x,y-graph.y)) {
 			audio.stop();
@@ -888,7 +899,8 @@ public:
 			return None;
 		}
 		if (grid.width && x>=origin && y>=top && y<top+8*rows && (x-origin)/stride<tracks) {
-			if (editor.point(first+(x-origin)/stride,editor.row+(y-top)/8-rows/2)) draw(false);
+			const bool extend=qualifier&(IEQUALIFIER_LSHIFT|IEQUALIFIER_RSHIFT);
+			if (editor.point(first+(x-origin)/stride,editor.row+(y-top)/8-rows/2,extend)) draw(extend);
 		} else if (!med && y>=scopes.y && y<scopes.y+scopes.height && x>=origin) {
 			int c=(x-origin)/stride;
 			if (c<tracks && first+c<editor.song.channels) return Action(Mute0+first+c);
@@ -1133,7 +1145,7 @@ static bool dispatch(Action a,int input=0)
 		e.dirty=true;
 		return true;
 	}
-	if (a==PlayPage || a==BlockPage || a==VolumePage || a==PatternPage || a==InstrumentPage || a==SamplePage) {
+	if (a==PlayPage || a==RangePage || a==BlockPage || a==VolumePage || a==PatternPage || a==InstrumentPage || a==SamplePage) {
 		if (e.pages.shows(a)) return true;
 		stopPlayback();
 		e.navigate(a);
@@ -1153,6 +1165,23 @@ static bool dispatch(Action a,int input=0)
 			return true;
 		}
 		ui.sampleCommand(a,input);
+		return true;
+	}
+	if (Editor::rangeCommand(a)) {
+		const bool entry=a==EchoDistance || a==EchoMinimum;
+		const auto before=e.range;
+		const char *error=entry && !MEDSampleEditor::number(ui.entry(a),input)
+			? "Enter a number" : e.editRange(a,input);
+		if (entry) {
+			ui.setValue(a,a==EchoDistance ? e.range.distance : e.range.minimum,MEDRangeView::echoLimit(a));
+		} else if (!error && !e.playing && a>=RangeSelectTrack && a<=RangeEcho) {
+			ui.draw(true);
+		} else {
+			e.range.update(ui,&before);
+			if (before.chord!=e.range.chord) ui.select(ToggleChord,e.range.chord);
+		}
+		if (error || (a>=RangeSelectTrack && a<=RangeEcho) || entry)
+			ui.message(error ? error : a==RangeCopy ? "Copied" : "");
 		return true;
 	}
 	if (a>=VolumeTrack0 && a<=MasterUp10) {
@@ -1249,12 +1278,17 @@ static bool gadget(int id,int input,unsigned qualifier)
 
 static bool key(unsigned code,unsigned qualifier)
 {
-	if (code&128) return true;
+	if (code&128) {
+		if (editor.release(code&127)) ui.draw(true);
+		return true;
+	}
 	const auto shortcut=MEDKeys::lookup(code,qualifier,true);
-	if (shortcut==BlockPage || shortcut==VolumePage || shortcut==PlayPage) return dispatch(shortcut);
+	if (shortcut==BlockPage || shortcut==VolumePage || shortcut==RangePage || shortcut==PlayPage)
+		return dispatch(shortcut);
 	if (shortcut==MarkRow && !editor.showingSample() &&
 	    (editor.pages.active==PlayPage || editor.pages.active==BlockPage)) return dispatch(shortcut);
-	if (editor.pages.active!=PlayPage || editor.showingSample()) {
+	const bool range=editor.pages.active==RangePage;
+	if (editor.showingSample() || (editor.pages.active!=PlayPage && (!range || code==0x45))) {
 		if (code==0x40) return dispatch(Stop);
 		if (!editor.showingSample() && (editor.pages.active==BlockPage || editor.pages.active==VolumePage)) {
 			if (code==0x44) return dispatch(ContinueSong);
@@ -1262,9 +1296,11 @@ static bool key(unsigned code,unsigned qualifier)
 		}
 		if (code!=0x45) return true;
 		stopPlayback();
+		editor.cancelChord();
 		editor.pages=MEDNavigation();
 		return ui.rebuild();
 	}
+	if (shortcut>=RangeSlide1 && shortcut<=RangeSlideVolume) return dispatch(shortcut);
 	switch (code) {
 	case 0x45: return dispatch(Quit);
 	case 0x40: return dispatch(Stop);
@@ -1279,7 +1315,8 @@ static bool key(unsigned code,unsigned qualifier)
 	case 0x5f: return dispatch(ToggleEntry);
 	default:
 		if (editor.editing && !editor.playing && MEDKeys::noteOffset(code)>=0) {
-			editor.input(MEDKeys::noteOffset(code));
+			if (editor.range.chord && (qualifier&IEQUALIFIER_REPEAT)) return true;
+			editor.input(MEDKeys::noteOffset(code),code);
 			ui.draw(true);
 		}
 		return true;
@@ -1315,9 +1352,10 @@ static void run(timerequest &timer)
 			const int id=type==IDCMP_GADGETUP ? ((Gadget *)msg->IAddress)->GadgetID : 0;
 			GT_ReplyIMsg(msg);
 			audio.service(editor);
+			if (type==IDCMP_INACTIVEWINDOW) editor.cancelChord();
 			if (type==IDCMP_RAWKEY && !key(code,qualifier)) return;
 			if (type==IDCMP_GADGETUP && !gadget(id,code,qualifier)) return;
-			if (type==IDCMP_MOUSEBUTTONS && code==SELECTDOWN) dispatch(ui.hit(x,y));
+			if (type==IDCMP_MOUSEBUTTONS && code==SELECTDOWN) dispatch(ui.hit(x,y,qualifier));
 			if (type==IDCMP_MOUSEBUTTONS && code==SELECTUP && ui.dragging()) ui.endStroke(x,y);
 			if (type==IDCMP_REFRESHWINDOW) {
 				GT_BeginRefresh(ui.window);

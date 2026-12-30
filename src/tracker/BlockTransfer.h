@@ -45,6 +45,27 @@ struct BlockTransfer {
 		}
 	}
 
+	void clear() const
+	{
+		for (unsigned r=0;r<rows;++r) std::memset(start+r*stride,0,width);
+	}
+
+	// Selective paste consumes one source column per enabled destination.
+	template<class Mask>
+	bool pasteSelected(const unsigned char *source,unsigned sourceRows,unsigned sourceWidth,
+	                   unsigned size,unsigned first,const Mask &selected) const
+	{
+		unsigned offset=0;
+		for (unsigned i=0;i<width && offset<sourceWidth;i+=size) {
+			const unsigned track=first+i/size;
+			if (track>=selected.size() || !selected[track]) continue;
+			for (unsigned r=0;r<rows && r<sourceRows;++r)
+				std::memcpy(start+r*stride+i,source+r*sourceWidth+offset,size);
+			offset+=size;
+		}
+		return offset!=0;
+	}
+
 	void shiftTrack(unsigned size,bool insert) const
 	{
 		const unsigned tail=width-size;

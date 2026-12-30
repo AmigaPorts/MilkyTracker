@@ -64,6 +64,22 @@ MilkyTracker OCTAMED Work:Modules/test.mod
 - The numbered **BLOCK** buttons toggle marks every 1, 2, 3, 4, 8 or
   16 rows from row zero. **0** clears the pattern marks. Tab toggles
   the current row on the main editor and BLOCK pages.
+- **RANGE** or Ctrl-F10 opens the range editor from any layout. Click
+  the first cell and Shift-click the opposite corner, or use **SELECT
+  TRACK** or **SELECT BLOCK**. **COPY** and **CUT** share the BLOCK
+  buffer. **PASTE** starts at the cursor. **PASTE SELECT** skips tracks
+  disabled in the top row without consuming a column from the buffer.
+  **SPREAD** distributes successive rows of the leftmost selected track
+  over two, three or four tracks, replacing the destination cells.
+- Enable editing with Help for **NOTE ECHO** and **SLIDE**. Echo halves
+  the volume every **DIST** rows until it reaches an occupied cell, falls
+  below **MIN** or runs out of selected rows. **SLIDE VOL** fills in Cxx
+  values between two volume commands. **SLIDE 1** and **2** write MOD
+  pitch effects (3xx and 1xx/2xx). The 68000 player currently ignores
+  those pitch effects. A MOD cell has room for only one effect.
+- **CHORD** or **CHRD** lets you hold several keys to enter notes on one
+  row, skipping disabled tracks. Releasing the first participating key
+  advances by the edit step. **RST** returns to the starting track.
 - **VOL** or Ctrl-F7 opens the mixer. Select a track, then adjust its
   level or the master level from 1 to 64. Use the buttons or type a
   value and press Return. Opening a page stops playback. With the

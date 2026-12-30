@@ -67,15 +67,16 @@ public:
 	{
 		if (empty() || !p.patternData || slotSize(p)!=bytes || channel>=width || width>p.channum ||
 		    row>=p.rows) return false;
+		if (selected) {
+			BlockTransfer region={p.patternData+row*stride(p)+channel*bytes,p.rows-row,
+			                      (width-channel)*bytes,stride(p)};
+			return region.pasteSelected(data.data(),rows,channels*bytes,bytes,channel,*selected);
+		}
 		unsigned span=std::min(width-channel,channels);
 		for (unsigned r=0;r<rows && r+row<p.rows;++r) {
 			auto dest=p.patternData+(row+r)*stride(p)+channel*bytes;
 			auto src=data.data()+r*channels*bytes;
-			if (selected) {
-				unsigned c=0;
-				for (unsigned i=channel;i<width && i<selected->size() && c<span;++i)
-					if ((*selected)[i]) memcpy(dest+(i-channel)*bytes,src+c++*bytes,bytes);
-			} else if (effectsOnly) {
+			if (effectsOnly) {
 				for (unsigned c=0;c<span;++c)
 					memcpy(dest+c*bytes+2,src+c*bytes+2,bytes-2);
 			} else memcpy(dest,src,bytes*span);

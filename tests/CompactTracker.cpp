@@ -154,6 +154,78 @@ static int mixerAndBlocks(int channels)
 	return 0;
 }
 
+static int ranges(int channels)
+{
+	std::vector<unsigned char> data(1084+channels*256);
+	data[950]=1;
+	std::memcpy(&data[1080],"4CHN",4);
+	data[1080]='0'+channels;
+	data[45+16*30]=64;
+	CompactTracker e;
+	CHECK(e.song.attach(data.data(),data.size()));
+	for (auto mode:{CompactTracker::Standard,CompactTracker::Classic,CompactTracker::Octamed}) {
+		e.layout=mode;
+		CHECK(e.navigate(RangePage) && e.palPage());
+		Layout page;
+		e.build(page,"Test");
+		int tracks=0,panels=0,fields=0;
+		for (auto &item:page.items) {
+			if (item.id>=RangeTrack0 && item.id<=RangeTrack15) ++tracks;
+			if (item.id==ChordPanel) ++panels;
+			if (item.id==EchoDistance || item.id==EchoMinimum) ++fields;
+		}
+		CHECK(tracks==16 && panels==1 && fields==2 && e.supports(ChordMode) && e.supports(RangeEcho));
+		CHECK(e.navigate(PlayPage));
+	}
+	auto cell=[&](int x,int y){ return e.song.cell(0,y,x); };
+	cell(1,2).note(428,17);
+	cell(2,2).note(381,31);
+	cell(1,3).note(339,17);
+	CHECK(e.point(2,3) && e.point(1,2,true));
+	CHECK(e.range.visibleMask(0,channels,2)==6 && e.range.visibleMask(0,channels,4)==0);
+	CHECK(e.action(RangeCopy) && !e.dirty && e.range.firstTrack==-1);
+	CHECK(e.point(0,63) && e.action(RangeClearTracks) && !e.action(RangePasteSelected));
+	CHECK(e.action(RangeTrack0) && e.action(Action(RangeTrack0+2)) && e.action(RangePasteSelected));
+	CHECK(cell(0,63).instrument()==17 && cell(2,63).instrument()==31 && !cell(1,63).period());
+	CHECK(e.action(PasteBlock) && cell(1,0).period()==381 && cell(0,1).period()==339);
+	CHECK(e.action(CopyTrack) && e.point(channels-1,62) && e.action(RangePaste));
+	CHECK(cell(channels-1,63).period()==339);
+	CHECK(e.action(RangeSelectTrack) && !e.action(RangeSpread2) && e.action(RangeCut));
+	CHECK(!cell(channels-1,63).period() && e.action(RangeSelectBlock) && e.action(RangeClear));
+	CHECK(e.point(0,0) && e.action(RangeSelectTrack));
+	for (int r=0;r<4;++r) cell(0,r).note(428,17);
+	CHECK(e.action(RangeSpread3));
+	for (int r=0;r<4;++r) CHECK(cell(r%3,r).instrument()==17);
+	CHECK(e.action(RangeSelectBlock) && e.action(RangeClear));
+	cell(0,0).note(428,17);
+	cell(0,12).data[2]=15;
+	CHECK(e.action(RangeSelectTrack) && !e.action(RangeEcho) && e.action(ToggleEntry));
+	CHECK(e.action(EchoDistance,1000) && e.range.distance==999 && !e.action(RangeEcho));
+	CHECK(e.action(EchoDistance,4) && e.action(EchoMinimum,0) && e.range.minimum==1);
+	CHECK(e.action(RangeEcho) && cell(0,4).instrument()==17 && cell(0,4).param()==32);
+	CHECK(cell(0,8).param()==16 && cell(0,12).effect()==15 && !cell(0,16).period());
+	CHECK(e.point(0,5) && e.action(RangeSlideVolume) && cell(0,5).param()==28);
+	CHECK(e.action(RangeCancel));
+	cell(1,0).note(428,17);
+	cell(1,4).note(328,31);
+	CHECK(e.point(1,0) && e.action(RangeSlide2));
+	CHECK(cell(1,0).instrument()==17 && cell(1,0).effect()==1 && cell(1,0).param()==5);
+	CHECK(e.point(1,1) && e.action(RangeSlide1));
+	CHECK(cell(1,1).instrument()==31 && cell(1,1).effect()==3 && !cell(1,4).period());
+	CHECK(e.point(0,20) && e.action(ToggleChord) && e.status().chord);
+	e.input(0,0x31);
+	CHECK(e.row==20 && e.channel==2 && !e.release(0x33));
+	e.input(2,0x32);
+	CHECK(cell(0,20).period()==856 && cell(2,20).period()==762);
+	CHECK(e.release(0x31) && e.row==21 && e.channel==0);
+	CHECK(e.action(ChordReset));
+	e.input(4,0x33);
+	CHECK(!e.release(0x32) && e.release(0x33) && e.row==22 && e.channel==2);
+	e.input(5,0x34);
+	CHECK(e.action(Play) && !e.release(0x34) && !e.action(RangeSelectBlock) && !e.action(RangePaste));
+	return 0;
+}
+
 static int splitTiming(int channels)
 {
 	// A constant loop makes every volume change visible at one exact
@@ -269,6 +341,7 @@ int main()
 	for (int n=0;n<36;n++) CHECK(CompactMOD::pitch(CompactMOD::period(n))==n);
 	for (int channels=4;channels<=8;channels++) {
 		CHECK(mixerAndBlocks(channels)==0);
+		CHECK(ranges(channels)==0);
 		CompactTracker e;
 		std::vector<unsigned char> data(1084+channels*256*2+8);
 		data[950]=2;

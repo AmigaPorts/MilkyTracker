@@ -4,6 +4,7 @@
 #include "MEDPlayLayout.h"
 #include "MEDNavigation.h"
 #include "CompactSample.h"
+#include "MEDChordEntry.h"
 
 // The 68000 profile keeps a writable module in chip memory. It consumes the
 // same control descriptions and actions as the full tracker.
@@ -17,10 +18,17 @@ private:
 	struct Free { void operator()(void *p) const { std::free(p); } };
 	std::unique_ptr<unsigned char,Free> clipboard;
 	std::unique_ptr<unsigned,Free> marks;
-	unsigned clipWidth=0;
+	unsigned clipWidth=0,clipRows=0;
+	bool allocateClip(unsigned width,unsigned rows);
+	MEDChordEntry chordKeys;
+	int anchorTrack=-1,anchorRow=-1;
+	void clearSelection();
 	bool editBlock(Action action);
 public:
 	static bool blockCommand(int id);
+	static bool rangeCommand(int id);
+	const char *editRange(Action action,int value=0);
+	MEDRangeView range={0,-1,-1,-1,-1,0xffff,false,true,4,1};
 	bool highlighted(int position,int line) const;
 	MEDVolumeView volume={0,0,64,{64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64}};
 	// v4 hunk 41+$64 applies both gains before truncating to Paula units.
@@ -48,9 +56,11 @@ public:
 	MEDInstrumentView instrumentView(char (&name)[23]) const;
 	bool changeLoop(const char *start,const char *length);
 	void renameInstrument(const char *name);
-	bool point(int track,int line);
-	void input(int note);
-	void advance() { CompactSequence::advance(song); }
+	bool point(int track,int line,bool extend=false);
+	void input(int note,int source=-1);
+	bool release(int source);
+	void cancelChord() { chordKeys.cancel(); }
+	void advance();
 	void format(int index,char *line,int first=0,int position=-1) const;
 };
 #endif

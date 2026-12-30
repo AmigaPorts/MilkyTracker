@@ -44,9 +44,9 @@ or Fast RAM and Kickstart 3.1 in FS-UAE.
 | --- | --- | --- |
 | [![Instrument volume adjusted to 29](screenshots/gadtools-instrument.png)](screenshots/gadtools-instrument.png) | [![Native file lists and filename entry](screenshots/gadtools-files.png)](screenshots/gadtools-files.png) | [![Eight tracks playing in the shared OctaMED layout](screenshots/gadtools-split.png)](screenshots/gadtools-split.png) |
 
-| BLOCK · every fourth row marked | VOL · track 04 and master set to 54 |
-| --- | --- |
-| [![Eight tracks with rows 0, 4, 8 and 12 highlighted](screenshots/gadtools-block.png)](screenshots/gadtools-block.png) | [![Track 04 selected in the native volume panel](screenshots/gadtools-vol.png)](screenshots/gadtools-vol.png) |
+| BLOCK · every fourth row marked | VOL · track 04 and master set to 54 | RANGE · echoes pasted to track 2 |
+| --- | --- | --- |
+| [![Eight tracks with rows 0, 4, 8 and 12 highlighted](screenshots/gadtools-block.png)](screenshots/gadtools-block.png) | [![Track 04 selected in the native volume panel](screenshots/gadtools-vol.png)](screenshots/gadtools-vol.png) | [![RANGE with track 2 selected and four-row echoes](screenshots/gadtools-range.png)](screenshots/gadtools-range.png) |
 
 [Build and use the A500 editor](Amiga.md#a500-gadtools-editor) · [Implementation 6d237736](https://github.com/AmigaPorts/MilkyTracker/commit/6d2377364698a9b8d0563fe46dfe30c272016be0)
 
@@ -102,14 +102,14 @@ to flat controls. Both MUI layouts support fullscreen and windowed use.
 
 The [68000 profile](../src/tracker/CompactTracker.cpp) uses the same
 Standard and Classic UX layout builder as PPUI and MUI. OctaMED uses
-the shared PLAY, FILES, INSTR, SMPED, BLOCK and VOL panels, page selectors and status strip, with
+the shared PLAY, FILES, INSTR, SMPED, BLOCK, RANGE and VOL panels, page selectors and status strip, with
 the PAL screen geometry used by MUI. [GadTools](../src/tracker/amiga/GadToolsInterface.cpp)
 creates native buttons, lists, scrollers, sliders and text fields. The
 pattern and signal areas use Amiga graphics primitives. The editor keeps
 a single writable MOD in Chip RAM. **Config** switches layouts without
 reloading the song.
 
-**A500 limits.** The 68000 executable is about 100 KB. It supports four to
+**A500 limits.** The 68000 executable is about 112 KiB. It supports four to
 eight MOD channels and a subset of replay commands. OctaMED here selects
 the interface. MED and XM loading, the remaining OctaMED pages, sample
 resizing and recording, synths, MIDI and AHI still require the full build.
@@ -129,6 +129,14 @@ both levels to 54 produced the expected 45/64 gain on a sustained
 full-volume note. Direct Paula and the eight-track split mixer both
 returned to full level when reset to 64, with no silent 10 ms interval
 during either test.
+
+**RANGE** opens with Ctrl-F10 in all three layouts. The [compact MOD editor](../src/tracker/CompactRange.cpp)
+shares its clipboard with BLOCK and its [spread, echo and slide logic](../src/tracker/MEDRangeOps.h)
+with the full tracker. It saves pitch slides, though the 68000 player
+currently plays only the volume changes among these effects. In FS-UAE,
+NOTE ECHO halved the volume every four rows on track 0. PASTE SELECT
+skipped track 1 and copied the result to track 2 starting at row 8.
+All 3,388 bytes of the saved eight-channel MOD matched the expected file.
 
 **A500 verification.** Saving and reopening a note edit in FS-UAE changed
 only the three expected MOD bytes. A separate volume edit changed only
