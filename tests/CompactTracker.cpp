@@ -1,5 +1,6 @@
 #include "CompactTracker.h"
-#include "CompactPaula.h"
+#include "CompactPlayback.h"
+#include "AudioDriver_NULL.h"
 #include "ControlIDs.h"
 #include <cstdio>
 #include <vector>
@@ -127,10 +128,10 @@ static int mixerAndBlocks(int channels)
 	CHECK(e.action(ClearMarks) && !e.highlighted(0,63) && !e.dirty);
 	CHECK(e.action(Play) && !e.action(Mark8) && e.action(Action(VolumeTrack0+channels-1)));
 	CHECK(e.action(TrackDown10) && e.action(MasterDown10));
-	CHECK(e.outputVolume(0,64)==54 && e.outputVolume(channels-1,64)==45);
-	CHECK(e.action(SetTrackVolume,0) && e.outputVolume(channels-1,64)==0);
+	CHECK(e.volume.master==54 && e.volume.levels[channels-1]==54);
+	CHECK(e.action(SetTrackVolume,0) && e.volume.levels[channels-1]==1);
 	CHECK(e.action(SetTrackVolume,99) && e.action(MasterUp10));
-	CHECK(e.outputVolume(channels-1,28)==28 && !e.dirty);
+	CHECK(e.volume.levels[channels-1]==64 && !e.dirty);
 	CHECK(e.action(Stop));
 	for (int c=0;c<channels;++c)
 		for (int r=0;r<64;++r) e.song.cell(0,r,c).data[3]=r+c+1;
@@ -266,10 +267,10 @@ static int transpose(int channels)
 	}
 	const auto initial=data;
 	CHECK(e.editTranspose(TransposeUp,0,nullptr,[](){return false;})==nullptr);
-	CHECK(e.action(PlayTransposeDown) && e.playPeriod(428)==453);
-	CHECK(e.action(SetPlayTranspose,-50) && e.transpose.amount==-12 && e.playPeriod(428)==856);
-	CHECK(e.action(SetPlayTranspose,50) && e.transpose.amount==12 && e.playPeriod(856)==428);
-	CHECK(e.playPeriod(0)==0 && e.playPeriod(600)==300 && e.playPeriod(214)==107);
+	CHECK(e.action(PlayTransposeDown) && e.transpose.amount==-1);
+	CHECK(e.action(SetPlayTranspose,-50) && e.transpose.amount==-12);
+	CHECK(e.action(SetPlayTranspose,50) && e.transpose.amount==12);
+
 	CHECK(!e.editTranspose(SetAnnotation,0,"Session note"));
 	CHECK(!std::strcmp(e.transposeView().annotation,"Session note"));
 	CHECK(!e.dirty && data==initial);
@@ -301,324 +302,96 @@ static int transpose(int channels)
 	CHECK(cell(0,0,0).effect()==12 && cell(0,0,0).param()==43 && cell(0,2,2).instrument()==17);
 	cell(0,0,0).note(428,1);
 	CHECK(e.action(Play) && !e.action(TransposeUp));
-	CompactNote direct;
-	CHECK(direct.read(e,0,cell(0,0,0))==214);
-	if (channels>4) {
-		CompactVoice voices[8];
-		CompactSplit split;
-		split.start(e);
-		signed char pcm[4]={};
-		signed char *dst[]={pcm,pcm+1,pcm+2,pcm+3};
-		split.render(e,voices,dst,1);
-		CHECK(voices[0].period==214);
-	}
 	return 0;
 }
 
-static int slideTicks()
+static int sharedPlayback(int channels)
 {
-	CompactTicks ticks;
-	for (int bpm:{32,125,137,255}) for (int speed=1;speed<=31;++speed) {
-		const int duration=2500000*speed/bpm;
-		CHECK(ticks.start(duration,speed,false)==duration && !ticks.pending());
-		int elapsed=ticks.start(duration,speed,true);
-		for (int i=1;i<speed;++i) {
-			CHECK(ticks.pending() && elapsed==(i*duration+speed/2)/speed);
-			elapsed+=ticks.next();
+	struct Output : AudioDriver_NULL {
+		bool audible() {
+			advance();
+			for (unsigned i=0;i<bufferSize;++i)
+				if (compensateBuffer[i]) return true;
+			return false;
 		}
-		CHECK(!ticks.pending() && elapsed==duration);
-	}
-	CompactSlide s;
-	CHECK(!s.row(428,3,7) && !s.tick()); // no attack to glide from
-	CHECK(s.row(428,1,16)==428 && s.period==428);
-	CHECK(s.tick()==412 && s.tick()==396);
-	CHECK(!s.row(0,1,0) && !s.tick() && s.period==396);
-	CHECK(!s.row(0,2,16) && s.tick()==412);
-	CHECK(!s.row(0,2,0) && !s.tick() && s.period==412);
-	CHECK(!s.row(400,3,0) && s.tick()==405 && s.tick()==400 && !s.tick());
-	CHECK(!s.row(420,3,8) && s.tick()==408);
-	CHECK(!s.row(0,3,0) && s.tick()==416 && s.tick()==420 && !s.tick());
-	CHECK(s.row(124,1,255)==124 && s.tick()==113 && !s.tick());
-	CHECK(s.row(728,2,255)==728 && s.tick()==856 && !s.tick());
-	CHECK(!s.row(0,3,0) && !s.tick()); // completed target stays cleared
-	CompactNote shot;
-	shot.slide.row(428,1,16);
-	shot.remaining=428*20;
-	shot.elapse(428*8);
-	CHECK(shot.tick()==412 && shot.remaining==412*12);
-	shot.elapse(412*12);
-	CHECK(!shot.remaining && shot.tick()==396 && !shot.remaining);
-	return 0;
-}
-
-static int slidePlayback(int channels)
-{
-	std::vector<unsigned char> data(1084+channels*256+16);
+	} output;
+	CompactTracker e;
+	CompactPlayback transport(&output);
+	std::vector<unsigned char> data(1084+channels*256+32);
 	data[950]=1;
 	std::memcpy(&data[1080],"4CHN",4);
 	data[1080]='0'+channels;
-	data[43]=data[49]=8;
+	data[43]=data[49]=16;
 	data[45]=64;
-	for (int i=0;i<16;++i) data[data.size()-16+i]=i*8;
-	CompactTracker e;
+	for (int i=0;i<32;++i) data[data.size()-32+i]=i<16 ? 60 : 196;
 	CHECK(e.song.attach(data.data(),data.size()));
-	auto cell=[&](int row){return e.song.cell(0,row,0);};
-	cell(0).note(428,1);
-	cell(4).note(328,1);
-	CHECK(e.action(ToggleEntry));
-	for (auto effect:{RangeSlide2,RangeSlide1}) {
-		CHECK(e.point(0,effect==RangeSlide1 ? 1 : 0));
-		CHECK(e.action(effect));
-		CompactNote n;
-		for (int row=0;row<5;++row) {
-			const unsigned attack=n.read(e,0,cell(row));
-			if (row==0) CHECK(attack==428);
-			else if (row==4 && effect==RangeSlide2) CHECK(attack==328);
-			else CHECK(!attack);
-			for (int t=1;t<e.speed;++t) n.tick();
-			if (row==3 && effect==RangeSlide2) CHECK(n.slide.period==328);
+	auto cell=e.song.cell(0,0,0);
+	cell.note(428,1);
+	cell.data[2]|=15;
+	cell.data[3]=3;
+	auto render=[&]() {
+		bool audible=false;
+		for (int i=0;i<16;++i) {
+			audible|=output.audible();
+			transport.update(e,23*i);
 		}
-		CHECK(n.slide.period==328);
-	}
-	if (channels==4) return 0;
-
-	// Each byte of the ramp identifies the sample's position. Check the
-	// entire PCM stream across DMA writes, including the absence of a
-	// phase reset at the 3xx target note and the F01 single-tick row.
-	std::memset(cell(0).data,0,channels*256);
-	auto set=[&](int row,int track,int effect,int param) {
-		auto p=e.song.cell(0,row,track).data;
-		p[2]=(p[2]&0xf0)|effect;
-		p[3]=param;
+		return audible;
 	};
-	cell(0).note(428,1);
-	set(0,0,1,10);
-	set(0,1,15,3);
-	set(1,0,2,5);
-	cell(2).note(438,1);
-	set(2,0,3,6);
-	set(3,0,3,0);
-	set(4,0,1,20);
-	set(4,1,15,1);
-	set(5,1,15,0);
-	CHECK(e.action(Play));
-	const unsigned periods[]={428,418,408,408,413,418,418,424,430,430,436,438,438};
-	const unsigned outputPeriod=CompactVoice::mixPeriod(channels);
-	for (unsigned size:{93u,312u}) {
-		CompactVoice voices[8];
-		CompactSplit split;
-		split.start(e);
-		signed char pcm[4][312];
-		signed char *dst[]={pcm[0],pcm[1],pcm[2],pcm[3]};
-		unsigned phase=0,cycles=0;
-		while (cycles<14*70938) {
-			split.render(e,voices,dst,size);
-			for (unsigned i=0;i<size;++i,cycles+=outputPeriod) {
-				const unsigned tick=cycles/70938;
-				if (tick>=13) { CHECK(!pcm[0][i]); continue; }
-				CHECK(pcm[0][i]==int(4*((phase>>16)&15)));
-				phase+=(outputPeriod<<16)/periods[tick];
-			}
-		}
-	}
+	CHECK(e.action(Play) && transport.start(e));
+	CHECK(render() && e.speed==3 && e.row>0);
+	transport.stop();
+	CHECK(e.action(Stop));
+	// Unsaved pattern edits must be heard after a restart.
+	cell.note(0,0);
+	CHECK(e.action(PlayBlock) && transport.start(e));
+	CHECK(!render() && e.row>0);
+	transport.stop();
+	CHECK(e.action(Stop));
+	CHECK(e.navigate(SamplePage));
+	CHECK(transport.audition(e,false));
+	CHECK(output.audible());
+	transport.stop();
 	return 0;
 }
 
-static int volumeSlides(int channels)
+static int importedPlayback()
 {
-	CompactVibrato vib;
-	vib.row(false,14,0x45); // ramp, preserve phase on new notes
-	vib.row(true,4,0x88);
-	vib.tick();
-	CHECK(vib.offset==0);
-	vib.row(true,4,0);
-	vib.tick();
-	CHECK(vib.offset==4);
-	vib.row(false,14,0x42); // square, reset phase on new notes
-	vib.row(true,4,0);
-	for (int i=0;i<5;++i) {
-		vib.tick();
-		CHECK(vib.offset==(i<4 ? 15 : -15));
-	}
-	vib.row(false,0,0);
-	CHECK(!vib.active && vib.offset==0);
-
-	std::vector<unsigned char> data(1084+channels*256+16);
-	data[950]=1;
-	std::memcpy(&data[1080],"4CHN",4);
-	data[1080]='0'+channels;
-	data[43]=data[49]=8;
-	data[45]=32;
-	for (int i=0;i<16;++i) data[data.size()-16+i]=i*16;
+	AudioDriver_NULL output;
 	CompactTracker e;
-	CHECK(e.song.attach(data.data(),data.size()));
-	auto set=[&](int row,int effect,int param,int pitch=0,int instrument=0) {
-		auto cell=e.song.cell(0,row,0);
-		cell.note(pitch,instrument);
-		cell.data[2]=(cell.data[2]&0xf0)|effect;
-		cell.data[3]=param;
-		return cell;
-	};
-	CompactNote n;
-	e.volume.master=48;
-	e.volume.levels[0]=32;
-	n.read(e,0,set(0,10,0xF1,428,1));
-	CHECK(n.level==32 && n.volume==12);
-	CHECK(n.slideVolume(e,0) && n.level==47 && n.volume==17);
-	CHECK(n.slideVolume(e,0) && n.level==62);
-	CHECK(n.slideVolume(e,0) && n.level==64);
-	CHECK(!n.slideVolume(e,0));
-	n.read(e,0,set(0,12,4));
-	n.read(e,0,set(0,10,0x0F));
-	CHECK(n.slideVolume(e,0) && n.level==0);
-	CHECK(!n.slideVolume(e,0));
-	e.volume.master=e.volume.levels[0]=64;
-
-	// Three ticks per row. Combine a remembered glide rate with a
-	// volume slide and continue a vibrato across 6xy without retriggering.
-	set(0,10,0x20,428,1);
-	e.song.cell(0,0,1).data[2]=15;
-	e.song.cell(0,0,1).data[3]=3;
-	set(1,10,0);
-	set(2,14,0xAF);
-	set(3,14,0xB3);
-	set(4,3,8,400);
-	set(5,5,0x03);
-	set(6,4,0x88);
-	set(7,6,0x10);
-	set(8,4,0x04);
-	set(9,4,0x80);
-	set(10,0,0);
-	const unsigned levels[]={32,34,36, 36,36,36, 51,51,51, 48,48,48,
-		48,48,48, 48,45,42, 42,42,42, 42,43,44, 44,44,44, 44,44,44, 44,44,44};
-	const unsigned periods[]={428,428,428, 428,428,428, 428,428,428, 428,428,428,
-		428,420,412, 412,404,400, 400,400,411, 400,415,411, 400,400,395, 400,393,395, 400,400,400};
-	const unsigned total=sizeof(levels)/sizeof(*levels);
-	n=CompactNote();
-	for (unsigned t=0;t<total;++t) {
-		if (t%3==0) n.read(e,0,e.song.cell(0,t/3,0));
-		else { n.tick(); n.slideVolume(e,0); }
-		CHECK(n.volume==levels[t] && n.period()==periods[t]);
+	e.imported.reset(new XModule);
+	auto &m=*e.imported;
+	m.createEmptySong(true,true,12);
+	m.header.patnum=1;
+	m.header.speed=e.bpm;
+	m.header.tempo=e.speed;
+	auto &pattern=m.phead[0];
+	pattern.channum=12;
+	pattern.rows=24;
+	pattern.effnum=2;
+	pattern.patternData=new mp_ubyte[12*24*6]();
+	pattern.patternData[11*6]=49;
+	for (auto mode:{CompactTracker::Standard,CompactTracker::Classic,CompactTracker::Octamed}) {
+		e.layout=mode;
+		CHECK(e.action(SetRow,23) && e.action(CursorDown) && e.row==0);
+		CHECK(!e.action(DeleteCell) && !e.action(ToggleEntry) && !e.navigate(SamplePage));
+		CHECK(!e.allows(Save) && !e.dirty);
+		char text[81];
+		e.format(0,text,5);
+		CHECK(std::strstr(text,"C-4"));
 	}
-	if (channels==4) return 0;
-	CHECK(e.action(Play));
-	CompactGains table;
-	table.prepare();
-	for (bool cached:{false,true}) {
-		CompactVoice voices[8];
-		CompactSplit split;
-		split.start(e,cached ? &table : nullptr);
-		signed char pcm[4][312];
-		signed char *dst[]={pcm[0],pcm[1],pcm[2],pcm[3]};
-		const unsigned period=CompactVoice::mixPeriod(channels);
-		unsigned phase=0,cycles=0;
-		while (cycles<total*70938) {
-			split.render(e,voices,dst,312);
-			for (int i=0;i<312 && cycles<total*70938;++i,cycles+=period) {
-				const unsigned tick=cycles/70938;
-				const int source=(int((phase>>16)&15)+8)%16-8;
-				CHECK(pcm[0][i]==(source*int(levels[tick]))>>3);
-				phase+=(period<<16)/periods[tick];
-			}
-		}
-	}
+	CompactPlayback transport(&output);
+	CHECK(e.action(ContinueSong) && transport.start(e));
+	for (int i=0;i<16;++i) output.advance();
+	transport.update(e,368);
+	CHECK(e.row>0 && e.row<24);
+	transport.stop();
+	CHECK(e.action(Stop) && pattern.patternData[11*6]==49);
 	return 0;
 }
-
-static int splitTiming(int channels)
-{
-	// A constant loop makes every volume change visible at one exact
-	// output sample, independent of the waveform's phase.
-	std::vector<unsigned char> data(1084+channels*256*2+8);
-	data[950]=2;
-	data[953]=1;
-	std::memcpy(&data[1080],"5CHN",4);
-	data[1080]='0'+channels;
-	data[43]=data[49]=4;
-	data[45]=64;
-	std::memset(data.data()+data.size()-8,64,8);
-	CompactTracker e;
-	CHECK(e.song.attach(data.data(),data.size()));
-	const int pairs=channels-4;
-	auto command=[&](int order,int row,int ch,int fx,int value) {
-		auto cell=e.song.cell(order,row,ch);
-		cell.data[2]=(cell.data[2]&0xf0)|fx;
-		cell.data[3]=value;
-	};
-	for (int p=0;p<pairs;++p) {
-		e.song.cell(0,0,p+4).note(428,1);
-		command(0,1,p+4,12,32);
-		command(1,9,p+4,12,16);
-		command(1,10,p+4,12,48);
-	}
-	command(0,0,0,15,1);
-	command(0,1,0,11,1);
-	command(0,1,1,13,9);
-	command(1,9,0,15,250);
-	command(1,11,0,15,0);
-	CHECK(e.action(Play));
-	CompactVoice voices[8];
-	CompactSplit split;
-	split.start(e);
-	signed char pcm[4][312];
-	signed char *dst[]={pcm[0],pcm[1],pcm[2],pcm[3]};
-	const unsigned period=CompactVoice::mixPeriod(channels);
-	unsigned pos=0;
-	for (unsigned size:{93u,312u,207u,312u,312u}) {
-		split.render(e,voices,dst,size);
-		for (unsigned n=0;n<size;++n,++pos) {
-			// Two rows at 20 ms, two at 10 ms and then F00.
-			const unsigned elapsed=pos*period*1000;
-			const int expected=elapsed<3546895u*20 ? 32 : elapsed<3546895u*40 ? 16 :
-			                   elapsed<3546895u*50 ? 8 : elapsed<3546895u*60 ? 24 : 0;
-			for (int p=0;p<pairs;++p) CHECK(pcm[p][n]==expected);
-		}
-	}
-	CHECK(e.order==0 && e.row==0 && e.playing && e.speed==6 && e.bpm==125);
-
-	// Restart after F00 on the last row of a looping block. Its B01
-	// must stay in order zero, while D09 still selects the new row.
-	e.row=63;
-	e.speed=1;
-	CHECK(e.action(ContinueBlock));
-	for (int p=0;p<pairs;++p) {
-		e.song.cell(0,63,p+4).note(428,1);
-		command(0,63,p+4,12,16);
-		command(0,9,p+4,12,8);
-	}
-	command(0,10,0,15,0);
-	split.start(e);
-	pos=0;
-	for (unsigned b=0;b<5;++b) {
-		split.render(e,voices,dst,312);
-		for (unsigned n=0;n<312;++n,++pos) {
-			const unsigned elapsed=pos*period*1000;
-			const int expected=elapsed<3546895u*20 ? 8 : elapsed<3546895u*40 ? 32 :
-			                   elapsed<3546895u*60 ? 16 : elapsed<3546895u*80 ? 4 : 0;
-			for (int p=0;p<pairs;++p) CHECK(pcm[p][n]==expected);
-		}
-	}
-	CHECK(e.row==63 && e.order==0 && e.loop && e.playing);
-	CompactNote note;
-	note.read(e,4,e.song.cell(0,0,4));
-	note.elapse(e.rowCycles());
-	CHECK(note.sample); // the full sample loops
-	e.song.setLoop(1,0,1);
-	note.read(e,4,e.song.cell(0,0,4));
-	note.elapse(8*428-1);
-	CHECK(note.sample);
-	note.elapse(1);
-	CHECK(!note.sample && note.instrument==1 && note.volume==64);
-	return 0;
-}
-
-int testCompactMixer();
 
 int main()
 {
-	CHECK(testCompactMixer()==0);
-	CHECK(slideTicks()==0);
-	for (int channels=5;channels<=8;++channels) CHECK(splitTiming(channels)==0);
+	CHECK(importedPlayback()==0);
 	CHECK(samples()==0);
 	CompactTracker tracker;
 	for (auto mode:{CompactTracker::Standard,CompactTracker::Classic,CompactTracker::Octamed}) {
@@ -643,11 +416,10 @@ int main()
 	CHECK(tracker.command(LISTBOX_INSTRUMENTS,input)==SetInstrument && input==1);
 	for (int n=0;n<36;n++) CHECK(CompactMOD::pitch(CompactMOD::period(n))==n);
 	for (int channels=4;channels<=8;channels++) {
+		CHECK(sharedPlayback(channels)==0);
 		CHECK(mixerAndBlocks(channels)==0);
 		CHECK(ranges(channels)==0);
 		CHECK(transpose(channels)==0);
-		CHECK(slidePlayback(channels)==0);
-		CHECK(volumeSlides(channels)==0);
 		CompactTracker e;
 		std::vector<unsigned char> data(1084+channels*256*2+8);
 		data[950]=2;
@@ -711,46 +483,13 @@ int main()
 		e.format(63,line);
 		CHECK(!std::memcmp(line+4+9*e.channel,"C-1 VC20",8));
 		e.action(PlayBlock);
-		e.row=63;
-		e.advance();
-		CHECK(e.row==0 && e.order==1 && !e.action(DeleteCell));
+		CHECK(e.loop && e.playing && !e.action(DeleteCell));
 		e.action(Play);
-		CHECK(e.order==0 && e.row==0);
-		e.effect(15,150);
-		e.effect(15,5);
-		CHECK(e.speed==5 && e.bpm==150);
-		e.effect(13,0x10);
-		e.advance();
-		CHECK(e.row==10 && e.order==1);
-		e.effect(11,0);
-		e.advance();
-		CHECK(e.order==0 && e.row==0);
-		e.effect(15,0);
+		CHECK(e.order==0 && e.row==0 && !e.loop);
+		e.action(Stop);
 		CHECK(!e.playing);
 		e.action(Mute0);
 		CHECK(e.muted==1);
 		CHECK(e.action(Mute7)==(channels==8));
-		auto *pcm=e.song.sample(1).data;
-		for (int i=0;i<8;i++) pcm[i]=i%2 ? 127 : 128;
-		CompactVoice voice;
-		voice.instrument=1;
-		voice.volume=64;
-		voice.trigger(e.song,124);
-		CHECK(CompactVoice::mixPeriod(channels)==(channels<=5 ? 227u : channels==6 ? 454u : 681u));
-		signed char dst[312]={};
-		voice.add(dst,312,false);
-		unsigned step=(CompactVoice::mixPeriod(channels)<<16)/124;
-		for (unsigned i=0;i<312;i++) CHECK(dst[i]==(((step*i)>>16)&1 ? 63 : -64));
-		voice.add(dst,312,true);
-		voice.add(dst,312,false);
-		for (unsigned i=0;i<312;i++) {
-			int expected=(((step*i)>>16)&1 ? 63 : -64)+(((step*(i+624))>>16)&1 ? 63 : -64);
-			CHECK(dst[i]==expected);
-		}
-		data[49]=1;
-		CHECK(e.song.attach(data.data(),data.size()));
-		voice.trigger(e.song,214);
-		voice.add(dst,312,false);
-		CHECK(!voice.sample);
 	}
 }

@@ -135,7 +135,11 @@ class AudioDriver_Paula_Split : public AudioDriver_Paula_ResampleHW
 		void setChannelVolume(Voice *v) override;
 		void tickDone(Voice *v,mp_uint32 count,bool filterOn) override;
 	} route;
+#if defined(AMIGA_ARCH) && AMIGA_ARCH == 68000
+	PaulaSplit split{PaulaSplit::Rate::M68000};
+#else
 	PaulaSplit split;
+#endif
 	struct Interrupt reload;
 	mp_sbyte *pcm=NULL;
 	unsigned half=0, starts=0, stops=0, revision=0;

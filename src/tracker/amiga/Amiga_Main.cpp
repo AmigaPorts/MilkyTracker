@@ -179,16 +179,6 @@ SamplePool::Target sampleTarget()
 	return SamplePool::Software;
 }
 
-APTR AllocSample(ULONG size)
-{
-	return AllocVec(size,(sampleTarget()==SamplePool::Paula ? MEMF_CHIP : MEMF_PUBLIC) | MEMF_CLEAR);
-}
-
-void FreeSample(APTR mem)
-{
-	FreeVec(mem);
-}
-
 bool ForceLogPeriod() {
 	if(!app)
 		return false;

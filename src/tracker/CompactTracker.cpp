@@ -1,9 +1,42 @@
 #include "CompactTracker.h"
 #include "ControlIDs.h"
 #include "BlockTransfer.h"
+#include "PatternCellDisplay.h"
 #include <cstdio>
 
 using namespace TrackerActions;
+
+unsigned CompactTracker::orders() const { return imported ? imported->header.ordnum : song.orders(); }
+unsigned CompactTracker::block(int position) const { return imported ? imported->header.ord[position] : song.block(position); }
+int CompactTracker::rows(int position) const { return imported ? imported->phead[block(position)].rows : 64; }
+int CompactTracker::channels() const { return imported ? imported->header.channum : song.channels; }
+int CompactTracker::instruments() const { return imported ? std::max(1,int(imported->header.insnum)) : 31; }
+const char *CompactTracker::instrumentName(int i) const
+{
+	if (!imported) return reinterpret_cast<const char *>(song.name(i));
+	return i>0 && i<=imported->header.insnum ? imported->instr[i-1].name : "";
+}
+
+// The byte editor only writes MOD. Other modules use their native
+// MilkyPlay data for playback and display and must never be saved as MOD.
+bool CompactTracker::allows(Action a) const
+{
+	if (!imported) return true;
+	if (a>=Mute0 && a<=Mute15) return a-Mute0<channels();
+	if (a>=VolumeTrack0 && a<=MasterUp10) return true;
+	switch (a) {
+	case Open: case FilePage: case SelectEntry: case SelectVolume: case Directory:
+	case Parent: case Rescan: case AcceptFile: case Settings: case OpenSection:
+	case ClearSong: case About: case Quit: case Play: case PlayBlock: case Stop:
+	case ContinueSong: case ContinueBlock: case PlayPage: case VolumePage:
+	case FirstOrder: case PrevOrder: case NextOrder: case LastOrder: case SetOrder:
+	case SetRow: case CursorUp: case CursorDown: case CursorLeft: case CursorRight:
+	case FirstInstrument: case LastInstrument: case PrevInstrument: case NextInstrument:
+	case SetInstrument: case Decimal: case Hex: case SetBPM: case SetTicks:
+	case Faster: case Slower: case FewerTicks: case MoreTicks: return true;
+	default: return false;
+	}
+}
 
 unsigned CompactMOD::period(int note)
 {
@@ -31,7 +64,7 @@ void CompactTracker::build(TrackerUI &ui,const char *title) const
 
 bool CompactTracker::navigate(Action target)
 {
-	if (!pages.navigate(target)) return false;
+	if (!allows(target) || !pages.navigate(target)) return false;
 	if (pages.active!=TransposePage) transpose.picking=0;
 	cancelChord();
 	if (showingSample()) sample.refresh(song,instrument);
@@ -67,7 +100,7 @@ bool CompactTracker::supports(int id) const
 		if (blockCommand(id) || rangeCommand(id) || id==RangePage) return true;
 		if (id==TransposePage || (id>=AffectSong && id<=CancelNotePick)) return true;
 		if (id>=PCMGraph && id<=PCMFromLoop) return showingSample() && CompactSample::supports(id);
-		if (id>=Mute0 && id<=Mute15) return id<Mute0+song.channels;
+		if (id>=Mute0 && id<=Mute15) return id<Mute0+channels();
 		if (id>=OrderAbove2 && id<=OrderBelow2) return true;
 		switch (id) {
 		case BlockPage: case VolumePage: case SelectEntry: case SelectVolume: case FilePage: case PlayPage: case PatternPage: case SamplePage: case InstrumentPage: case Settings:
@@ -186,6 +219,7 @@ bool CompactTracker::editBlock(Action a)
 
 bool CompactTracker::action(Action a,int input)
 {
+	if (!allows(a)) return false;
 	if (blockCommand(a)) return editBlock(a);
 	if (rangeCommand(a)) return !editRange(a,input);
 	if (a>=AffectSong && a<=CancelNotePick) return !editTranspose(a,input);
@@ -199,7 +233,7 @@ bool CompactTracker::action(Action a,int input)
 		return true;
 	}
 	const int previousInstrument=instrument;
-	if (a>=Mute0 && a<Mute0+song.channels) {
+	if (a>=Mute0 && a<=Mute15 && a<Mute0+channels()) {
 		muted ^= 1u<<(a-Mute0);
 		return true;
 	}
@@ -211,12 +245,11 @@ bool CompactTracker::action(Action a,int input)
 		loop=a==PlayBlock || a==ContinueBlock;
 		if (a==Play) order=0;
 		if (a==Play || a==PlayBlock) row=0;
-		nextOrder=nextRow=-1;
 		break;
 	case SetBPM: bpm=input<32?32:input>255?255:input; break;
 	case SetTicks: speed=input<1?1:input>31?31:input; break;
 	case FirstInstrument: instrument=1; break;
-	case LastInstrument: instrument=31; break;
+	case LastInstrument: instrument=instruments(); break;
 	case LastUsedInstrument:
 		instrument=31;
 		while (instrument>1 && !song.sample(instrument).words) --instrument;
@@ -228,7 +261,7 @@ bool CompactTracker::action(Action a,int input)
 		dirty=true;
 		break;
 	case SetInstrument:
-		if (input<1 || input>31) return false;
+		if (input<1 || input>instruments()) return false;
 		instrument=input;
 		break;
 	case CycleOctave: octave^=1; break;
@@ -243,23 +276,23 @@ bool CompactTracker::action(Action a,int input)
 	case NextOctave: octave=1; break;
 	case MoreTicks: if (speed<31) ++speed; break;
 	case FewerTicks: if (speed>1) --speed; break;
-	case NextInstrument: instrument=instrument==31 ? 1 : instrument+1; break;
-	case PrevInstrument: instrument=instrument==1 ? 31 : instrument-1; break;
+	case NextInstrument: instrument=instrument==instruments() ? 1 : instrument+1; break;
+	case PrevInstrument: instrument=instrument==1 ? instruments() : instrument-1; break;
 	case Octave12: octave=0; break;
 	case Octave23: octave=1; break;
 	default:
 		if (playing) return false;
 		const int before=order;
-		const unsigned block=song.block(order);
+		const unsigned previousBlock=block(order);
 		switch (a) {
 		case FirstOrder: order=row=0; break;
-		case LastOrder: order=song.orders()-1; row=0; break;
+		case LastOrder: order=orders()-1; row=0; break;
 		case SetOrder:
-			if (input<0 || unsigned(input)>=song.orders()) return false;
+			if (input<0 || unsigned(input)>=orders()) return false;
 			order=input;
 			row=0;
 			break;
-		case SetRow: if (input<0 || input>=64) return false; row=input; break;
+		case SetRow: if (input<0 || input>=rows(order)) return false; row=input; break;
 		case InsertAdvance: case InsertOrder: case DuplicateOrder: case Longer:
 		case Shorter: case DeleteOrder: case IncBlock: case DecBlock:
 		case IncRepeat: case DecRepeat:
@@ -267,15 +300,15 @@ bool CompactTracker::action(Action a,int input)
 			dirty=true;
 			break;
 		case PrevOrder: if (order) --order; row=0; break;
-		case NextOrder: if (unsigned(order+1)<song.orders()) ++order; row=0; break;
-		case CursorUp: row=(row+63)%64; break;
-		case CursorDown: row=(row+1)%64; break;
-		case CursorLeft: channel=(channel+song.channels-1)%song.channels; break;
-		case CursorRight: channel=(channel+1)%song.channels; break;
+		case NextOrder: if (unsigned(order+1)<orders()) ++order; row=0; break;
+		case CursorUp: row=(row+rows(order)-1)%rows(order); break;
+		case CursorDown: row=(row+1)%rows(order); break;
+		case CursorLeft: channel=(channel+channels()-1)%channels(); break;
+		case CursorRight: channel=(channel+1)%channels(); break;
 		case DeleteCell: std::memset(song.cell(order,row,channel).data,0,4); dirty=true; break;
 		default: return false;
 		}
-		if (order!=before || block!=song.block(order)) {
+		if (order!=before || previousBlock!=block(order)) {
 			cancelChord();
 			clearSelection();
 		}
@@ -326,13 +359,6 @@ bool CompactTracker::editOrder(Action a)
 	return true;
 }
 
-void CompactTracker::advance()
-{
-	const int before=order;
-	CompactSequence::advance(song);
-	if (before!=order) clearSelection();
-}
-
 void CompactTracker::noteName(char *p,int n)
 {
 	static const char names[]="C-C#D-D#E-F-F#G-G#A-A#B-";
@@ -349,7 +375,22 @@ void CompactTracker::format(int index,char *line,int first,int position) const
 	std::memset(line,' ',80);
 	line[80]=0;
 	if (position<0) position=order;
-	if (index<0 || index>=64) return;
+	if (index<0 || unsigned(position)>=orders() || index>=rows(position)) return;
+	if (imported) {
+		const auto &pattern=imported->phead[block(position)];
+		line[0]='0'+index/100%10;
+		line[1]='0'+index/10%10;
+		line[2]='0'+index%10;
+		if (!pattern.patternData) return;
+		const unsigned size=2+2*pattern.effnum;
+		for (int c=first;c<pattern.channum && c-first<(med?8:TrackerGrid::Tracks);++c) {
+			char text[10];
+			PatternCellDisplay::cell(text,pattern.patternData+(index*pattern.channum+c)*size,
+			                         pattern.effnum,med,imported->header.flags&XModule::MODULE_MEDTIMING,decimal);
+			std::memcpy(line+start+(c-first)*stride+(med?0:1),text,med?9:10);
+		}
+		return;
+	}
 	line[0]='0';
 	line[1]='0'+index/10;
 	line[2]='0'+index%10;
@@ -376,18 +417,18 @@ MEDStatusView CompactTracker::status() const
 {
 	MEDStatusView v={};
 	v.order=order;
-	v.orderCount=song.orders();
-	std::memcpy(v.orders,song.bytes+952,v.orderCount);
-	v.block=song.block(order);
-	v.blockCount=song.highest()+1;
+	v.orderCount=orders();
+	std::memcpy(v.orders,imported ? imported->header.ord : song.bytes+952,v.orderCount);
+	v.block=block(order);
+	v.blockCount=imported ? imported->header.patnum : song.highest()+1;
 	v.ins=instrument;
-	std::memcpy(v.instrument,song.name(instrument),22);
+	std::strncpy(v.instrument,instrumentName(instrument),22);
 	v.octave=octave+1;
 	v.step=step;
 	v.entry=editing;
 	v.chord=range.chord;
 	v.songNumber=v.songCount=1;
-	v.soundMode=song.channels;
+	v.soundMode=channels();
 	v.bpm=bpm;
 	v.ticks=speed;
 	v.playing=playing;
@@ -421,7 +462,7 @@ void CompactTracker::updateTempo(TrackerUIUpdates &ui,int previousBPM,int previo
 void CompactTracker::update(TrackerUIUpdates &ui,unsigned long freeChip) const
 {
 	char s[32];
-	std::sprintf(s,"%.20s",song.bytes);
+	std::sprintf(s,"%.20s",imported ? imported->header.name : reinterpret_cast<const char *>(song.bytes));
 	if (palPage()) {
 		auto v=status();
 		const auto page=pages.active;
@@ -432,8 +473,8 @@ void CompactTracker::update(TrackerUIUpdates &ui,unsigned long freeChip) const
 		if (page==VolumePage) volume.update(ui);
 		if (page==BlockPage) {
 			ui.setLabel(SetBlockRows,"64");
-			ui.select(Width4,song.channels==4);
-			ui.select(Width8,song.channels==8);
+			ui.select(Width4,channels()==4);
+			ui.select(Width8,channels()==8);
 		}
 		if (page==FilePage) files.update(ui);
 		if (page==InstrumentPage) {
@@ -452,8 +493,8 @@ void CompactTracker::update(TrackerUIUpdates &ui,unsigned long freeChip) const
 		ui.setLabel(MemoryValue,s);
 		ui.setLabel(ModeText,editing?"EDT":"NRM");
 		for (int i=0;i<16;++i) {
-			ui.setEnabled(Mute0+i,i<song.channels);
-			ui.select(Mute0+i,i<song.channels && !(muted&(1<<i)));
+			ui.setEnabled(Mute0+i,i<channels());
+			ui.select(Mute0+i,i<channels() && !(muted&(1<<i)));
 		}
 		return;
 	}
@@ -462,15 +503,15 @@ void CompactTracker::update(TrackerUIUpdates &ui,unsigned long freeChip) const
 		std::sprintf(s,"%02d",n);
 		ui.setLabel(id,s);
 	};
-	number(STATICTEXT_ORDERLIST_SONGLENGTH,song.orders());
-	number(STATICTEXT_ORDERLIST_REPEAT,song.bytes[951]<song.orders()?song.bytes[951]:0);
+	number(STATICTEXT_ORDERLIST_SONGLENGTH,orders());
+	number(STATICTEXT_ORDERLIST_REPEAT,imported ? imported->header.restart : song.bytes[951]<orders()?song.bytes[951]:0);
 	updateTempo(ui,-1,-1);
 	number(STATICTEXT_SPEED_OCTAVE,octave+1);
 	number(STATICTEXT_SPEED_PATTERNADD,step);
-	number(STATICTEXT_PATTERN_INDEX,song.block(order));
-	number(STATICTEXT_PATTERN_LENGTH,64);
+	number(STATICTEXT_PATTERN_INDEX,block(order));
+	number(STATICTEXT_PATTERN_LENGTH,rows(order));
 	ui.select(MAINMENU_EDIT,editing);
-	ui.setValue(LISTBOX_ORDERLIST,order,song.orders());
-	ui.setValue(LISTBOX_INSTRUMENTS,instrument-1,31);
-	ui.setValue(LISTBOX_SAMPLES,instrument-1,31);
+	ui.setValue(LISTBOX_ORDERLIST,order,orders());
+	ui.setValue(LISTBOX_INSTRUMENTS,instrument-1,instruments());
+	ui.setValue(LISTBOX_SAMPLES,instrument-1,instruments());
 }

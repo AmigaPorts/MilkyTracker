@@ -24,8 +24,10 @@ a screen at run time.
 
 ### A500 GadTools editor
 
-The experimental 68000 executable runs on a PAL A500 with 512 KiB of
-Chip RAM and AmigaOS 3.x. It uses native GadTools controls on a two-plane
+The experimental 68000 executable uses AmigaOS 3.x. For now, use a PAL
+A500 with extra RAM. Four-channel tests ran with 512 KiB Chip RAM and
+2 MiB Fast RAM. An unexpanded A500 is still a target. The program
+uses native GadTools controls on a two-plane
 Intuition screen. Use the **68000-gadtools** package or the `build-000`
 command below. The default layout is Standard. These Shell examples
 show the three choices. Omit the filename for an empty four-channel pattern.
@@ -33,8 +35,8 @@ show the three choices. Omit the filename for an empty four-channel pattern.
 ```text
 Stack 16384
 MilkyTracker Work:Modules/test.mod
-MilkyTracker CLASSIC Work:Modules/test.mod
-MilkyTracker OCTAMED Work:Modules/test.mod
+MilkyTracker CLASSIC Work:Modules/test.xm
+MilkyTracker OCTAMED Work:Modules/test.med
 ```
 
 - **Config** switches between Standard, Classic UX and OctaMED for this
@@ -119,42 +121,26 @@ MilkyTracker OCTAMED Work:Modules/test.mod
   changes that would move the start of sample data in the saved MOD.
   The tempo and speed controls affect playback only.
 
-The 68000 player supports sample triggers, loops, Bxx, Cxx, Dxx and Fxx.
-Both direct and split outputs retain the minimum playback period of 124.
+### Playback on the 68000
 
-| MOD effect | What happens during playback |
-| --- | --- |
-| 1xx, 2xx | Slide the pitch up or down. 100 and 200 hold the current pitch. |
-| 3xx | Glide to the note without restarting the sample. 300 continues at the last speed. |
-| 4xy, E4x | Set vibrato speed and depth. Zero nibbles keep their previous values. E4x selects the waveform and whether a new note resets its phase. |
-| Axy | Slide the note volume up by x or down by y. A00 stops the slide. |
-| 5xy, 6xy | Continue the glide or vibrato while sliding the volume as in Axy. |
-| EAx, EBx | Raise or lower the note volume once at the start of the row. |
+All three layouts use [MilkyPlay](../src/tracker/CompactPlayback.cpp).
+For a four- to eight-channel MOD, Play and sample preview read the
+current edits from memory. You can listen before saving. XM and MED
+open as read-only modules. You can navigate, play, mute and adjust
+levels. Editing and saving these formats require the full tracker.
 
-Regular slides and vibrato begin on the second tick. At speed one only
-the fine volume adjustments take effect. Track and master gains apply
-after adjusting the note level. For five to eight channels the player
-tries to reserve 16,640 bytes for a shared volume table until playback
-stops. If memory is tight it caches one level per voice instead. Many
-simultaneous volume changes can then cause audio gaps on a 68000.
+[PlayerSTD](../src/milkyplay/PlayerSTD.cpp) handles notes, effects and
+song timing. [The Paula driver](../src/milkyplay/drivers/amiga/AudioDriver_Paula.cpp)
+plays four channels directly. Additional tracks share outputs in pairs
+(1+5, 2+6, 3+7, 4+8). Only shared outputs are resampled. The 68000
+uses a lower mixing rate to reduce the CPU time per buffer. The editor
+advances the row highlight and prepares the next page between updates.
 
-Other effects and sample finetune are preserved on disk but currently
-ignored during replay. This profile does not yet include MED or XM,
-resizing or recording samples, synth editing, MIDI, AHI or a windowed screen. Use the full
-68020 or 68040 build for those features.
-
-Paula plays four tracks directly through `audio.device`. Extra tracks
-share outputs in pairs (1+5, 2+6, 3+7, 4+8). Only paired outputs are
-resampled. Their PAL rates are about 15.6 kHz for five tracks, 7.8 kHz
-for six, and 5.2 kHz for seven or eight. Each mixed voice gets half
-the available amplitude. The split mixer follows the same order jumps,
-pattern breaks and tempo commands as the editor. It places each trigger
-at the corresponding sample in the queued audio. Live level changes
-affect the next buffer that the mixer prepares. Four-channel playback
-scrolls the grid.
-During split playback the highlight advances through the visible rows.
-When memory permits, the editor prepares the next page between audio writes
-and copies it into the display with one blit.
+**Timing limit.** On a cycle-exact PAL 68000, eight simultaneous XM
+voices can take longer to mix than a DMA period. Paula repeats audio
+and song playback slows down. The editor can still stop the song.
+Use the accelerated build for heavier songs, sample resizing or
+recording, synth editing, MIDI, AHI and windowed operation.
 
 ### OctaMED controls in desktop PPUI
 

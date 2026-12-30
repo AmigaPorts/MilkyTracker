@@ -57,7 +57,7 @@ void CompactTracker::clearSelection()
 
 bool CompactTracker::point(int track,int line,bool extend)
 {
-	if (playing || track<0 || track>=song.channels || line<0 || line>=64) return false;
+	if (playing || track<0 || track>=channels() || line<0 || line>=rows(order)) return false;
 	cancelChord();
 	if (extend) {
 		if (anchorTrack<0) { anchorTrack=channel; anchorRow=row; }
@@ -73,7 +73,7 @@ bool CompactTracker::point(int track,int line,bool extend)
 
 void CompactTracker::input(int note,int source)
 {
-	if (!editing || playing || note<0 || note>=24) return;
+	if (imported || !editing || playing || note<0 || note>=24) return;
 	song.cell(order,row,channel).note(song.period(note+12*octave),instrument);
 	dirty=true;
 	if (range.chord && source>=0) {

@@ -161,6 +161,7 @@ elseif(AROS OR AMIGA)
     	target_sources(milkyplay
         	PRIVATE
             	# Sources
+                drivers/amiga/AmigaSample.cpp
             	drivers/amiga/AudioDriver_Amiga.cpp
                 drivers/amiga/AudioDriver_AHI.cpp
             	drivers/amiga/AudioDriver_Arne.cpp

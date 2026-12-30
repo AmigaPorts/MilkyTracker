@@ -6,9 +6,21 @@
 #include "CompactSample.h"
 #include "MEDChordEntry.h"
 
-// The 68000 profile keeps a writable module in chip memory. It consumes the
+// The 68000 profile keeps an editable MOD in memory. It consumes the
 // same control descriptions and actions as the full tracker.
-struct CompactTracker : CompactSequence {
+#include "XModule.h"
+struct CompactTracker {
+	// Transport fields mirror MilkyPlay. Only the player advances a song.
+	int order=0,row=0,speed=6,bpm=125;
+	bool playing=false,loop=false;
+	std::unique_ptr<XModule> imported;
+	int rows(int position) const;
+	const char *instrumentName(int i) const;
+	unsigned orders() const;
+	unsigned block(int position) const;
+	int channels() const;
+	int instruments() const;
+	bool allows(TrackerActions::Action a) const;
 	using Action=TrackerActions::Action;
 	enum { Width=640, Height=256 };
 	enum Layout { Standard, Classic, Octamed } layout=Standard;
@@ -30,21 +42,12 @@ public:
 	MEDTransposeView transposeView() const;
 	bool pickTransposeNote(int note);
 	const char *editTranspose(Action action,int value=0,const char *text=nullptr,bool (*confirmSong)()=nullptr);
-	unsigned playPeriod(unsigned period) const;
 	static bool blockCommand(int id);
 	static bool rangeCommand(int id);
 	const char *editRange(Action action,int value=0);
 	MEDRangeView range={0,-1,-1,-1,-1,0xffff,false,true,4,1};
 	bool highlighted(int position,int line) const;
 	MEDVolumeView volume={0,0,64,{64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64}};
-	// v4 hunk 41+$64 applies both gains before truncating to Paula units.
-	unsigned outputVolume(int track,unsigned note) const {
-		// Avoid long multiplies on the 68000, especially at unity gain.
-		const unsigned short gain=volume.levels[track];
-		if (gain==64 && volume.master==64) return note;
-		const unsigned short scaled=static_cast<unsigned short>(note)*gain;
-		return (scaled*static_cast<unsigned short>(volume.master))>>12;
-	}
 	bool navigate(Action target);
 	bool showingSample() const { return pages.shows(TrackerActions::SamplePage); }
 	MEDPlayOptions options={{true,false,false,false}};
@@ -70,7 +73,6 @@ public:
 	void input(int note,int source=-1);
 	bool release(int source);
 	void cancelChord() { chordKeys.cancel(); }
-	void advance();
 	void format(int index,char *line,int first=0,int position=-1) const;
 };
 #endif

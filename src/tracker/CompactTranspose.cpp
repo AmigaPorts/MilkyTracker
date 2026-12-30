@@ -16,19 +16,6 @@ bool CompactTracker::pickTransposeNote(int note)
 	return MEDTransposeOps::pick(transpose,1+note+12*octave,36);
 }
 
-unsigned CompactTracker::playPeriod(unsigned period) const
-{
-	const int shift=transpose.amount;
-	if (!period || !shift) return period;
-	// Exact MOD table periods inside the three octaves. Preserve detuning
-	// on non-table periods and allow the player to go beyond the editor.
-	const int pitch=song.pitch(period);
-	const unsigned target=song.period(pitch+shift);
-	if (target && song.period(pitch)==period) return target;
-	const unsigned ratio=song.period(12+shift);
-	return std::max(1u,(period*ratio+214)/428);
-}
-
 const char *CompactTracker::editTranspose(Action a,int value,const char *text,bool (*confirmSong)())
 {
 	if (MEDTransposeOps::select(transpose,a,instrument,31)) return nullptr;

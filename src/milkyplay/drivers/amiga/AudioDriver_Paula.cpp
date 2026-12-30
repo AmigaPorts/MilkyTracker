@@ -646,6 +646,12 @@ mp_sint32 AudioDriver_Paula_Split::reloadService(register AudioDriver_Paula_Spli
 {
     custom.intreq=INTF_AUD0;
     driver->onReload();
+#if defined(AMIGA_ARCH) && AMIGA_ARCH == 68000
+    // When mixing took longer than a DMA period, Paula repeated the
+    // last buffer. Coalesce missed reloads so the interrupt can yield
+    // to the editor even on a saturated 68000.
+    custom.intreq=INTF_AUD0;
+#endif
     return 0;
 }
 
@@ -783,9 +789,13 @@ void AudioDriver_Paula_Split::Route::tickDone(Voice *voices,mp_uint32 count,bool
     }
     d.blockClocks=d.split.frames*d.split.period;
     d.revision=SamplePool::revision;
+    // Finish the entire bank before publishing any pointers. A reload
+    // during mixing must not put one output ahead of the others.
+    mp_sbyte *bank=d.pcm+d.half*PaulaSplit::Capacity;
+    for (unsigned i=0;i<d.firstDirect;++i)
+        d.split.render(i,voices,count,bank+2*i*PaulaSplit::Capacity);
     for (unsigned i=0;i<d.firstDirect;++i) {
-        mp_sbyte *out=d.pcm+(2*i+d.half)*PaulaSplit::Capacity;
-        d.split.render(i,voices,count,out);
+        mp_sbyte *out=bank+2*i*PaulaSplit::Capacity;
         *((volatile mp_uint32 *)AUDIO_LOCHI(i))=(mp_uint32)out;
         *((volatile mp_uword *)AUDIO_LENGTH(i))=d.split.frames/2;
         *((volatile mp_uword *)AUDIO_PERIOD(i))=d.split.period;

@@ -1803,6 +1803,30 @@ void testPaulaSplit()
 		ticks+=block.packets;
 	}
 	CHECK(ticks==unsigned(572ULL*124*250*1000/3546895));
+
+	for (unsigned n=5;n<=8;++n) for (bool hq : {false,true}) {
+		PaulaSplit normal, slow(PaulaSplit::Rate::M68000);
+		TXMHeader song={};
+		song.med.highQuality=hq;
+		song.channum=n;
+		for (unsigned speed=0;speed<=10;++speed) {
+			song.med.channels=speed ? n : 0;
+			const auto tempo=speed ? MEDSettings::bpm(speed) : 125;
+			mp_uint32 voices=n;
+			const auto a=normal.configure(&song,tempo,voices);
+			const auto b=slow.configure(&song,tempo,voices);
+			CHECK(a.packets==b.packets && a.songTick==b.songTick);
+			CHECK(normal.frames*normal.period==slow.frames*slow.period);
+			CHECK(slow.frames && !(slow.frames&1) && slow.frames<normal.frames);
+			v[0].flags=ChannelMixer::MP_SAMPLE_PLAY|1;
+			v[0].smppos=v[0].smpposfrac=0;
+			v[0].period=428<<10;
+			slow.render(0,v,voices,out);
+			const unsigned step=unsigned((mp_int64(slow.period)<<24)/v[0].period)<<2;
+			CHECK(v[0].smpposfrac==int((slow.frames*step)&65535));
+			CHECK((v[0].smppos&3)==int(((slow.frames*step)>>16)&3));
+		}
+	}
 }
 
 void testMidiBytes()

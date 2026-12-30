@@ -1,7 +1,8 @@
 // The 68000 profile uses a single two-plane PAL display and native gadgets.
 // No PPUI display, MUI classes, SDL, RTG or floating-point mixer.
 #include "CompactTracker.h"
-#include "CompactPaula.h"
+#include "CompactPlayback.h"
+#include "drivers/amiga/AudioDriver_Paula.h"
 #include "ControlIDs.h"
 #include "ClassicGrid.h"
 #include "ClassicMeters.h"
@@ -21,7 +22,7 @@
 #include <proto/alib.h>
 #include <intuition/intuitionbase.h>
 #include <libraries/gadtools.h>
-#include <devices/audio.h>
+
 #include <graphics/modeid.h>
 
 struct IntuitionBase *IntuitionBase;
@@ -29,315 +30,18 @@ struct GfxBase *GfxBase;
 struct Library *GadToolsBase;
 struct Device *TimerBase;
 
+// The GadTools build selects the same standalone driver as AmigaApplication.
+AudioDriverInterface *CreateAudioDriver() { return new AudioDriver_Paula_Split; }
+SamplePool::Target sampleTarget() { return SamplePool::Paula; }
+bool ForceLogPeriod() { return true; }
+
 namespace {
 using namespace TrackerActions;
 using Byte=CompactMOD::Byte;
 using Editor=CompactTracker;
 
 static ULONG now();
-static ULONG deadline,started,lastDecay;
-
-class Paula
-{
-	// audio.device owns DMA and schedules loop reloads. Keep each request
-	// and its sample data alive until the driver replies.
-	struct WriteSlot {
-		IOAudio io;
-		bool pending;
-		void finish()
-		{
-			if (!pending) return;
-			if (!CheckIO(&io.ioa_Request)) AbortIO(&io.ioa_Request);
-			WaitIO(&io.ioa_Request);
-			pending=false;
-		}
-	};
-	enum { Frames=312, Banks=3 };
-	WriteSlot slots[4][Banks];
-	CompactVoice voice[8];
-	CompactNote live[8];
-	CompactTicks ticks;
-	int pairedTicks=0;
-	unsigned previousCycles;
-	CompactSplit split;
-	CompactGains *gains=nullptr;
-	IOAudio device;
-	MsgPort *port;
-	bool opened, mixing;
-	signed char *buffers;
-	Byte *preview;
-	Byte *silence;
-	int bank,spare[4];
-
-	void write(int ch,int bank,Byte *data,unsigned length,unsigned period,unsigned volume,int cycles,
-	           unsigned flags=ADIOF_PERVOL)
-	{
-		auto &slot=slots[ch][bank];
-		slot.finish();
-		auto &io=slot.io;
-		io=device;
-		io.ioa_Request.io_Unit=(Unit *)(1ul<<ch);
-		io.ioa_Request.io_Command=CMD_WRITE;
-		io.ioa_Request.io_Flags=flags;
-		io.ioa_Data=data;
-		io.ioa_Length=length;
-		io.ioa_Period=period;
-		io.ioa_Volume=volume;
-		io.ioa_Cycles=cycles;
-		BeginIO(&io.ioa_Request);
-		slot.pending=true;
-	}
-
-	void oneShot(int ch,Byte *data,unsigned length,unsigned period,unsigned volume)
-	{
-		write(ch,0,data,length,period,volume,1);
-		// Paula holds the last DAC value after DMA stops. Queue silence
-		// through audio.device so even a short preview ends at zero.
-		write(ch,1,silence,4,period,0,1);
-	}
-
-	void direct(int ch)
-	{
-		const auto &v=voice[ch];
-		if (!v.sample) {
-			for (auto &slot:slots[ch]) slot.finish();
-			return;
-		}
-		const auto &s=*v.sample;
-		const bool loop=s.repeat>1;
-		// Queue the new attack in the spare request *before* retiring
-		// the previous loop. Paula can switch to it even if the task is
-		// preempted while waiting for the old requests to return.
-		const int attack=spare[ch], tail=(attack+1)%Banks, next=(attack+2)%Banks;
-		const unsigned words=loop ? s.loop+s.repeat : s.words;
-		write(ch,attack,s.data,2*words,v.period,v.volume,loop && !s.loop ? 0 : 1);
-		slots[ch][next].finish();
-		slots[ch][tail].finish();
-		if (!loop) write(ch,tail,silence,4,v.period,0,1);
-		// Inherit the live period and level when the attack hands off to
-		// the loop. A queued ADIOF_PERVOL would undo slides and Cxx.
-		else if (s.loop) write(ch,tail,s.data+2*s.loop,2*s.repeat,0,0,0,0);
-		spare[ch]=next;
-	}
-
-public:
-	ClassicMeters meters;
-	ULONG replyMask() const { return 1ul<<port->mp_SigBit; }
-	const CompactNote &channel(int ch) const { return live[ch]; }
-	void tempo(const Editor &e) { split.tempo(e.bpm,e.speed); }
-	bool start(int pairs)
-	{
-		if (!opened) {
-			Byte mask=15;
-			port=CreateMsgPort();
-			if (!port) return false;
-			device.ioa_Request.io_Message.mn_ReplyPort=port;
-			device.ioa_Request.io_Message.mn_Length=sizeof(device);
-			device.ioa_Request.io_Flags=ADIOF_NOWAIT;
-			device.ioa_Data=&mask;
-			device.ioa_Length=1;
-			if (OpenDevice(AUDIONAME,0,&device.ioa_Request,0)) {
-				DeleteMsgPort(port);
-				return false;
-			}
-			device.ioa_Data=nullptr;
-			opened=true;
-		}
-		if (!silence) {
-			silence=(Byte *)AllocMem(4,MEMF_CHIP|MEMF_CLEAR);
-			if (!silence) return false;
-		}
-		if (pairs && !buffers)
-			buffers=(signed char *)AllocMem(4*Banks*Frames,MEMF_CHIP);
-		// Prefer a shared gain table to the optional pattern bitmap.
-		// Large modules can still play with one cached gain per voice.
-		if (pairs && buffers && !gains) {
-			gains=(CompactGains *)AllocMem(sizeof(CompactGains),MEMF_ANY);
-			if (gains) gains->prepare();
-		}
-		return !pairs || buffers;
-	}
-
-	void stop()
-	{
-		mixing=false;
-		previousCycles=0;
-		pairedTicks=0;
-		ticks=CompactTicks();
-		for (auto &channel:slots) for (auto &slot:channel) slot.finish();
-		for (auto &v:voice) v=CompactVoice();
-		for (auto &note:live) note=CompactNote();
-		if (gains) { FreeMem(gains,sizeof(CompactGains)); gains=nullptr; }
-		if (preview) { FreeVec(preview); preview=nullptr; }
-		meters=ClassicMeters();
-	}
-
-	void close()
-	{
-		stop();
-		if (opened) {
-			CloseDevice(&device.ioa_Request);
-			DeleteMsgPort(port);
-		}
-		if (buffers) FreeMem(buffers,4*Banks*Frames);
-		if (silence) FreeMem(silence,4);
-	}
-
-	bool audition(const Editor &e,bool range)
-	{
-		const auto &v=e.sample.graph();
-		const int first=range?v.start:v.offset;
-		const int size=range?v.end-v.start+1:v.span;
-		if (!v.length || size<=0 || !start(0)) return false;
-		const auto &sample=e.song.sample(e.instrument);
-		Byte *data=sample.data+first;
-		// Paula DMA needs complete, word-aligned samples. Only copy a
-		// selection if its start or length is odd.
-		unsigned bytes=(size+1)&~1u;
-		if ((first|size)&1) {
-			preview=(Byte *)AllocVec(bytes,MEMF_CHIP|MEMF_CLEAR);
-			if (!preview) return false;
-			std::memcpy(preview,data,size);
-			data=preview;
-		}
-		oneShot(0,data,bytes,v.pitch,sample.volume);
-		return true;
-	}
-
-	// UI changes can redraw several native gadgets in one input event.
-	// Service completed buffers between them, but never prime a new
-	// transport with silence while the initial screen is being drawn.
-	void service(const Editor &e)
-	{
-		serviceTicks(e);
-		if (mixing) fill(e);
-	}
-
-	void serviceTicks(const Editor &e)
-	{
-		while (ticks.pending() && LONG(now()-deadline)>=0) tick(e);
-	}
-
-	bool fill(const Editor &e)
-	{
-		// All pairs share one sample clock. Reuse a bank only when
-		// audio.device has finished reading every output in that bank.
-		const int pairs=e.song.channels-4;
-		signed char *outputs[4];
-		for (int ch=0;ch<pairs;++ch) {
-			auto &slot=slots[ch][bank];
-			if (slot.pending && !CheckIO(&slot.io.ioa_Request)) return false;
-			slot.finish();
-			outputs[ch]=buffers+(ch*Banks+bank)*Frames;
-		}
-		split.render(e,voice,outputs,Frames);
-		// The DMA timeline starts on submission, after the initial mix.
-		if (!mixing) started=lastDecay=deadline=now();
-		for (int ch=0;ch<pairs;++ch)
-			write(ch,bank,(Byte *)outputs[ch],Frames,CompactVoice::mixPeriod(e.song.channels),64,1);
-		bank=(bank+1)%Banks;
-		mixing=true;
-		return true;
-	}
-
-	void volume(const Editor &e,int ch)
-	{
-		// Split pairs read the scaled level on their next buffer fill.
-		live[ch].volume=e.outputVolume(ch,live[ch].level);
-		if (ch>=4 || ch<e.song.channels-4) {
-			voice[ch].volume=e.outputVolume(ch,split.level(ch));
-			return;
-		}
-		updateDirect(e,ch);
-	}
-
-	void updateDirect(const Editor &e,int ch)
-	{
-		voice[ch].volume=live[ch].volume;
-		if (!opened || !voice[ch].period) return;
-		auto change=device;
-		change.ioa_Request.io_Unit=(Unit *)(1ul<<ch);
-		change.ioa_Request.io_Command=ADCMD_PERVOL;
-		change.ioa_Request.io_Flags=IOF_QUICK;
-		change.ioa_Volume=(e.muted&(1<<ch)) ? 0 : voice[ch].volume;
-		change.ioa_Period=voice[ch].period;
-		DoIO(&change.ioa_Request);
-	}
-
-	// Each direct channel keeps its original DMA request and loop. Only
-	// ADCMD_PERVOL changes on a slide tick. Paired channels are already
-	// rendered ahead of the live cursor by CompactSplit.
-	bool tick(const Editor &e)
-	{
-		if (!ticks.pending()) return false;
-		for (int ch=0;ch<e.song.channels;++ch) {
-			auto &note=live[ch];
-			note.elapse(previousCycles);
-			const bool direct=ch<4 && ch>=e.song.channels-4;
-			if (!direct && !note.remaining) continue;
-			const bool levelChanged=direct && note.slideVolume(e,ch);
-			const unsigned pitch=note.pitchEffect() ? note.tick() : 0;
-			if (!direct || (!pitch && !levelChanged)) continue;
-			if (pitch) voice[ch].period=CompactVoice::clampPeriod(pitch);
-			updateDirect(e,ch);
-		}
-		deadline+=ticks.next();
-		return true;
-	}
-
-	void row(Editor &e)
-	{
-		const bool prime=!mixing && e.song.channels>4;
-		if (prime) split.start(e,gains);
-		unsigned pending=0;
-		bool sliding=false;
-		for (int ch=0;ch<e.song.channels;ch++) {
-			const auto cell=e.song.cell(e.order,e.row,ch);
-			auto &note=live[ch];
-			note.elapse(previousCycles);
-			// Paired audio already has sample-accurate ticks in CompactSplit.
-			// Scopes only read at row boundaries, so apply the last row's
-			// gain change once without waking timer.device on every tick.
-			const bool directChannel=ch<4 && ch>=e.song.channels-4;
-			if (!directChannel && note.volumeStep) note.adjustLevel(note.volumeStep*pairedTicks);
-			const unsigned pitch=note.read(e,ch,cell);
-			// Live scopes need volume and one-shot lifetime, but paired
-			// loops only need pitch ticks in the queued renderer.
-			if ((directChannel && note.volumeStep) || (note.pitchEffect() && (note.remaining || directChannel)))
-				sliding=true;
-			e.effect(cell.effect(),cell.param());
-			if (pitch && e.layout==Editor::Octamed && e.options.effects[0] &&
-			    note.sample && !(e.muted&(1<<ch)))
-				meters.trigger(note.instrument,CompactMOD::pitch(pitch)+1,ch,note.volume);
-			if (!directChannel) continue;
-			auto &v=voice[ch];
-			v.instrument=note.instrument;
-			if (pitch) {
-				v.volume=note.volume;
-				v.trigger(e.song,pitch);
-				if (e.muted&(1<<ch)) continue;
-				if (prime) pending|=1u<<ch;
-				else direct(ch);
-			} else if (v.period) {
-				// Return to the unmodulated pitch at the start of a row.
-				const unsigned period=CompactVoice::clampPeriod(note.period());
-				if (period!=v.period || note.volume!=v.volume) {
-					v.period=period;
-					updateDirect(e,ch);
-				}
-			}
-		}
-		if (!e.playing) return;
-		pairedTicks=e.speed-1;
-		previousCycles=e.tickCycles(sliding ? 1 : e.speed);
-		if (e.song.channels>4) fill(e);
-		if (pending) {
-			for (int ch=0;ch<4;++ch)
-				if (pending&(1u<<ch)) direct(ch);
-		}
-		deadline+=ticks.start(2500000ul*e.speed/e.bpm,e.speed,sliding);
-	}
-};
+static ULONG started;
 
 #include "NativeFonts.inc"
 #include "NativeWide.inc"
@@ -345,7 +49,7 @@ public:
 #include "NativeSamplePlot.inc"
 
 static Editor editor;
-static Paula audio;
+static CompactPlayback audio;
 
 // GadTools keeps pointers to list labels and gadget text until FreeGadgets.
 struct NativeList {
@@ -399,10 +103,10 @@ class GadToolsUI : public TrackerUI, public TrackerUIUpdates
 	unsigned seconds;
 	// During split playback, keep DMA ahead by moving the highlight
 	// instead of scrolling two planes on every note. Rasterize the next
-	// page a line at a time whenever audio.device has no buffer due.
+	// page a line at a time between UI events.
 	RastPort cache;
 	int cachedOrder,cachedPage,cachedRows,oldHighlight;
-	bool paging() const { return editor.playing && editor.song.channels>4; }
+	bool paging() const { return editor.playing && editor.channels()>4; }
 	Field *find(int id) {
 		for (int i=0;i<count;++i) if (fields[i].g->GadgetID==id) return fields+i;
 		return nullptr;
@@ -455,14 +159,14 @@ class GadToolsUI : public TrackerUI, public TrackerUIUpdates
 				GTLV_ScrollWidth,20,GTLV_ShowSelected,0,TAG_DONE);
 			return;
 		}
-		const auto &song=editor.song;
+		const auto &song=editor;
 		bool order=id==LISTBOX_ORDERLIST;
 		auto &data=lists[order?0:id==LISTBOX_INSTRUMENTS?1:2];
-		if (!data.init(order?song.orders():31)) { tail=nullptr; return; }
+		if (!data.init(order?song.orders():song.instruments())) { tail=nullptr; return; }
 		for (int i=0;i<data.size;++i) {
 			auto *text=data.rows[i].text;
 			if (order) std::sprintf(text,"%02X %02X",i,song.block(i));
-			else std::sprintf(text,"%02X %.22s",i+1,song.name(i+1));
+			else std::sprintf(text,"%02X %.22s",i+1,song.instrumentName(i+1));
 			data.append(i);
 		}
 		ng.ng_TextAttr=&small;
@@ -539,7 +243,7 @@ public:
 				ng.ng_VisualInfo=visual;
 				ng.ng_TextAttr=&font;
 				int shown=TrackerGrid::Tracks;
-				int total=editor.song.channels;
+				int total=editor.channels();
 				tail=scroll=CreateGadget(SCROLLER_KIND,tail,&ng,GTSC_Top,0,GTSC_Total,total>shown?total:shown,
 					GTSC_Visible,shown,GTSC_Arrows,16,PGA_Freedom,FREEHORIZ,TAG_DONE);
 			}
@@ -566,8 +270,8 @@ public:
 		if (item.kind==Button) {
 			if (med && id>=OrderAbove2 && id<=OrderBelow2) {
 				int index=editor.order+id-OrderCenter;
-				if (index>=0 && unsigned(index)<editor.song.orders())
-					std::sprintf(f.text,"%02d",editor.song.block(index));
+				if (index>=0 && unsigned(index)<editor.orders())
+					std::sprintf(f.text,"%02d",editor.block(index));
 				else std::strcpy(f.text,"  ");
 			}
 			ng.ng_GadgetText=f.text;
@@ -655,7 +359,7 @@ public:
 		AddGList(window,head,-1,-1,nullptr);
 		RefreshGList(head,window,nullptr,-1);
 		GT_RefreshWindow(window,nullptr);
-		ClassicGrid geometry(editor.song.channels);
+		ClassicGrid geometry(editor.channels(),true);
 		tracks=med?geometry.columns:TrackerGrid::Tracks;
 		origin=med?geometry.origin:TrackerGrid::edge(0);
 		stride=med?geometry.stride:TrackerGrid::Stride*8;
@@ -708,7 +412,6 @@ public:
 	{
 		auto *f=find(id);
 		if (!f || f->kind!=Button || f->value==int(on)) return;
-		audio.service(editor);
 		f->value=on;
 		if (on) f->g->Flags|=GFLG_SELECTED;
 		else f->g->Flags&=~GFLG_SELECTED;
@@ -739,7 +442,6 @@ public:
 	{
 		auto *f=find(id);
 		if (!f || !std::strcmp(s,f->kind==Entry ? entry(id) : f->text)) return;
-		audio.service(editor);
 		std::snprintf(f->text,sizeof(f->text),"%s",s);
 		Gadget *g=f->g;
 		if (f->kind==Label)
@@ -839,32 +541,35 @@ private:
 			int x=origin+c*stride, ch=c+first;
 			if (all) {
 				bevel(x,y,stride,h,true);
-				if (ch<editor.song.channels) {
-					char digit='1'+ch;
+				if (ch<editor.channels()) {
+					char label[4];
+					std::snprintf(label,sizeof(label),"%d",ch+1);
 					SetAPen(rp,1);
 					SetBPen(rp,0);
 					Move(rp,x+5,y+9);
-					Text(rp,&digit,1);
+					Text(rp,label,std::strlen(label));
 				}
 			}
-			if (ch>=editor.song.channels) continue;
-			const auto &voice=audio.channel(ch);
-			bool muted=editor.muted&(1<<ch);
-			bool active=editor.playing && voice.sample && !muted;
+			if (ch>=editor.channels()) continue;
+			TPlayerChannelInfo voice={};
+			const auto *sample=audio.scope(ch,voice);
+			bool muted=ch<16 && (editor.muted&(1u<<ch));
+			bool active=editor.playing && sample && sample->sample && sample->samplen && !muted;
 			unsigned state=muted ? 1 : active ? (voice.instrument<<8)|voice.volume : 0;
 			if (!all && state==scopeState[c]) continue;
 			scopeState[c]=state;
-			int left=x+14, base=y+h/2;
+			int left=x+(ch<9?14:22), base=y+h/2;
 			SetAPen(rp,0);
 			RectFill(rp,left,y+2,x+stride-3,y+h-3);
 			SetAPen(rp,muted?3:1);
 			if (!active) RectFill(rp,left,base,x+stride-4,base);
 			else {
-				int size=voice.sample->words*2;
+				const bool wide=sample->type&16;
 				Move(rp,left,base);
 				for (int k=0;k<32;++k) {
-					int sample=(signed char)voice.sample->data[k%size];
-					Draw(rp,left+2*k,base+sample*int(voice.volume)/1024);
+					const int i=k%sample->samplen;
+					const int value=wide ? reinterpret_cast<const short *>(sample->sample)[i]>>8 : sample->sample[i];
+					Draw(rp,left+2*k,base+value*int(voice.volume)*(h/2-2)/32768);
 				}
 			}
 		}
@@ -892,9 +597,9 @@ public:
 		if (!cache.BitMap || !paging()) return false;
 		int page=(editor.row/rows+1)*rows;
 		int order=editor.order;
-		if (page>=64) {
+		if (page>=editor.rows(order)) {
 			page=0;
-			if (!editor.loop && ++order>=int(editor.song.orders())) order=0;
+			if (!editor.loop && ++order>=int(editor.orders())) order=0;
 		}
 		if (page!=cachedPage || order!=cachedOrder) {
 			cachedPage=page;
@@ -974,9 +679,15 @@ public:
 			if (editor.point(first+(x-origin)/stride,editor.row+(y-top)/8-rows/2,extend)) draw(extend);
 		} else if (!med && y>=scopes.y && y<scopes.y+scopes.height && x>=origin) {
 			int c=(x-origin)/stride;
-			if (c<tracks && first+c<editor.song.channels) return Action(Mute0+first+c);
+			if (c<tracks && first+c<16 && first+c<editor.channels()) return Action(Mute0+first+c);
 		}
 		return None;
+	}
+	void scrollTo(int track)
+	{
+		if (track<0 || track+tracks>editor.channels() || first==track) return;
+		editor.channel=track>first ? track+tracks-1 : track;
+		draw(false);
 	}
 	void draw(bool all)
 	{
@@ -1011,7 +722,6 @@ public:
 			}
 			for (int i=rendered;i<rows;++i) {
 				line(rp,top+8*i,base+i,e.order);
-				audio.service(e);
 			}
 			cachedRows=0;
 			dividers();
@@ -1020,18 +730,14 @@ public:
 			if (!samePage) {
 				if (delta) {
 					ClipBlit(rp,0,top+(delta>0?8:0),rp,0,top+(delta<0?8:0),grid.width,8*(rows-1),0xc0);
-					audio.serviceTicks(e);
 					int i=delta>0?rows-1:0;
 					line(rp,top+i*8,base+i,e.order);
-					audio.serviceTicks(e);
 				}
 				if (!e.playing) line(rp,top+highlight*8,e.row,e.order);
 				dividers();
-				audio.serviceTicks(e);
 			}
 		}
 		mark(e.channel,highlight);
-		audio.serviceTicks(e);
 		oldHighlight=highlight;
 		SetFont(rp,saved);
 		drawScopes(all);
@@ -1066,7 +772,7 @@ static bool load(const char *path)
 		Seek(file,0,OFFSET_END);
 		length=Seek(file,0,OFFSET_BEGINNING);
 	}
-	Byte *data=length>=LONG(empty) ? (Byte *)AllocMem(length,MEMF_CHIP|MEMF_CLEAR) : nullptr;
+	Byte *data=length>=LONG(empty) ? (Byte *)AllocMem(length,MEMF_CLEAR) : nullptr;
 	bool ok=data!=nullptr;
 	if (ok && file) ok=Read(file,data,length)==length;
 	if (file) Close(file);
@@ -1083,7 +789,20 @@ static bool load(const char *path)
 		return true;
 	}
 	if (data) FreeMem(data,length);
-	return false;
+	if (!path) return false;
+	replacement.imported.reset(new XModule);
+	if (replacement.imported->loadModule(path)!=MP_OK) return false;
+	const auto &h=replacement.imported->header;
+	if (!h.ordnum || h.ordnum>256 || !h.channum || h.channum>64) return false;
+	for (unsigned i=0;i<h.ordnum;++i)
+		if (h.ord[i]>=h.patnum || !replacement.rows(i)) return false;
+	replacement.bpm=h.speed;
+	replacement.speed=h.tempo;
+	replacement.volume.master=XModule::vol255to64(h.mainvol);
+	for (int c=0;c<16;++c) replacement.volume.levels[c]=h.trackVolume(c);
+	releaseSong();
+	editor=std::move(replacement);
+	return true;
 }
 
 static bool confirm(const char *message)
@@ -1095,9 +814,10 @@ static bool confirm(const char *message)
 static const char *requestFile(bool save,const char *path)
 {
 	if (!path[0]) {
-		return "Enter a MOD path in the File field";
+		return "Enter a module path in the File field";
 	}
-	if (!save) return load(path) ? "Loaded" : "Cannot load MOD. Check format and RAM.";
+	if (save && editor.imported) return "Read-only module";
+	if (!save) return load(path) ? "Loaded" : "Cannot load module. Check format and RAM.";
 	BPTR lock=Lock(path,ACCESS_READ);
 	if (lock) {
 		UnLock(lock);
@@ -1120,19 +840,6 @@ static void stopPlayback()
 	audio.stop();
 	ui.releaseCache();
 	editor.action(Stop);
-}
-
-static void playRow()
-{
-	const int bpm=editor.bpm,speed=editor.speed;
-	audio.row(editor);
-	if (!editor.playing) {
-		stopPlayback();
-		editor.update(ui,AvailMem(MEMF_CHIP));
-		return;
-	}
-	if (editor.bpm!=bpm || editor.speed!=speed)
-		editor.updateTempo(ui,bpm,speed);
 }
 
 static int request(const char *text,const char *buttons="OK")
@@ -1163,6 +870,7 @@ static bool dispatch(Action a,int input=0)
 {
 	auto &e=editor;
 	if (a==None) return true;
+	if (!e.allows(a)) { ui.message("Read-only module. Editing requires MOD."); return true; }
 	if (a==TrackerActions::Open || a==Save || a==FilePage) {
 		stopPlayback();
 		e.files.format=FormatMOD;
@@ -1278,7 +986,7 @@ static bool dispatch(Action a,int input=0)
 		if (!entry || MEDVolumeView::parse(ui.entry(a),input)) e.action(a,input);
 		const int track=e.volume.selected;
 		if (e.playing) {
-			for (int i=0;i<e.song.channels;++i)
+			for (int i=0;i<e.channels() && i<16;++i)
 				if (before.master!=e.volume.master || before.levels[i]!=e.volume.levels[i])
 					audio.volume(e,i);
 		}
@@ -1305,25 +1013,25 @@ static bool dispatch(Action a,int input=0)
 	}
 	if (a==SetBPM || a==SetTicks || a==Slower || a==Faster || a==FewerTicks || a==MoreTicks)
 		audio.tempo(e);
-	if (a>=Mute0 && a<=Mute7) audio.volume(e,a-Mute0);
+	if (a>=Mute0 && a<=Mute15) audio.mute(e,a-Mute0);
 	else if (a==Play || a==PlayBlock || a==ContinueSong || a==ContinueBlock) {
 		audio.stop();
-		if (!audio.start(e.song.channels-4)) {
-			stopPlayback();
-			request("Paula channels or chip memory unavailable");
-		} else ui.allocateCache();
+		ui.allocateCache();
 		ui.draw(true);
-		if (e.playing) {
+		if (!audio.start(e)) {
+			stopPlayback();
+			ui.draw(true);
+			request("MilkyPlay could not start Paula playback");
+		} else {
+			started=now();
 			ui.time(0);
-			if (e.song.channels==4) started=lastDecay=deadline=now();
-			playRow();
 		}
 		return true;
 	}
 	if (!e.playing && e.layout!=Editor::Octamed && (a==DuplicateOrder || a==InsertOrder || a==InsertAdvance || a==DeleteOrder ||
 		a==Longer || a==Shorter || a==IncBlock || a==DecBlock)) return ui.rebuild();
 	if (a<CursorUp || a>CursorRight) e.update(ui,AvailMem(MEMF_CHIP));
-	if (!e.playing || (a>=Mute0 && a<=Mute7)) ui.draw(a==ToggleEntry);
+	if (!e.playing || (a>=Mute0 && a<=Mute15)) ui.draw(a==ToggleEntry);
 	else if (e.showingSample() && oldInstrument!=e.instrument) ui.drawWave();
 	return true;
 }
@@ -1334,10 +1042,7 @@ static bool gadget(int id,int input,unsigned qualifier)
 	if (id==SetPlayTranspose && editor.palPage()) input=WORD(input);
 	if (!editor.palPage()) {
 		if (id==SetFirstTrack) {
-			if (input>=0 && input+TrackerGrid::Tracks<=editor.song.channels) {
-				editor.channel=input ? editor.song.channels-1 : 0;
-				ui.draw(false);
-			}
+			ui.scrollTo(input);
 			return true;
 		}
 		if (id==BUTTON_ORDERLIST_EXTENT || id==BUTTON_SPEEDCONTAINERFLIP) {
@@ -1349,7 +1054,7 @@ static bool gadget(int id,int input,unsigned qualifier)
 		}
 	}
 	if (!editor.supports(id)) {
-		ui.message("Not in the 68000 MOD build");
+		ui.message("Unavailable in the 68000 editor");
 		return true;
 	}
 	if (editor.palPage() && id>=History && id<=FromRow) {
@@ -1422,26 +1127,7 @@ static bool key(unsigned code,unsigned qualifier)
 	}
 }
 
-static void waitForPlayback(timerequest &timer)
-{
-	// Wake for input or a free mixer buffer as well as the next row.
-	// Waiting for vertical blank instead can delay a row by 20 ms on PAL.
-	const LONG delay=LONG(deadline-now());
-	if (delay<=0) return;
-	IORequest *io=&timer.tr_node;
-	const ULONG timeout=1ul<<io->io_Message.mn_ReplyPort->mp_SigBit;
-	ULONG signals=timeout | (1ul<<ui.window->UserPort->mp_SigBit);
-	if (editor.song.channels>4) signals|=audio.replyMask();
-	io->io_Command=TR_ADDREQUEST;
-	timer.tr_time.tv_secs=delay/1000000;
-	timer.tr_time.tv_micro=delay%1000000;
-	SendIO(io);
-	Wait(signals);
-	if (!CheckIO(io)) AbortIO(io);
-	WaitIO(io);
-}
-
-static void run(timerequest &timer)
+static void run()
 {
 	for (;;) {
 		while (auto *msg=GT_GetIMsg(ui.window->UserPort)) {
@@ -1450,7 +1136,6 @@ static void run(timerequest &timer)
 			const int x=msg->MouseX,y=msg->MouseY;
 			const int id=type==IDCMP_GADGETUP ? ((Gadget *)msg->IAddress)->GadgetID : 0;
 			GT_ReplyIMsg(msg);
-			audio.service(editor);
 			if (type==IDCMP_INACTIVEWINDOW) editor.cancelChord();
 			if (type==IDCMP_RAWKEY && !key(code,qualifier)) return;
 			if (type==IDCMP_GADGETUP && !gadget(id,code,qualifier)) return;
@@ -1466,27 +1151,21 @@ static void run(timerequest &timer)
 			ui.moveStroke(ui.window->MouseX,ui.window->MouseY);
 			WaitTOF();
 		} else if (editor.playing) {
-			ULONG clock=now();
-			if (LONG(clock-deadline)>=0 && !audio.tick(editor)) {
-				if (editor.layout==Editor::Octamed) {
-					unsigned frames=(clock-lastDecay)/20000;
-					audio.meters.decay(frames);
-					lastDecay+=frames*20000;
-				}
-				editor.advance();
-				playRow();
-				if (editor.layout==Editor::Octamed) ui.time((clock-started)/1000000);
+			const unsigned elapsed=(now()-started)/1000;
+			const int bpm=editor.bpm,speed=editor.speed;
+			if (audio.update(editor,elapsed)) {
+				if (!editor.playing) stopPlayback();
+				if (editor.bpm!=bpm || editor.speed!=speed) editor.updateTempo(ui,bpm,speed);
+				if (editor.layout==Editor::Octamed) ui.time(elapsed/1000);
 				ui.draw(false);
 			}
-			if (!editor.playing) continue;
-			if (editor.song.channels>4 && audio.fill(editor)) continue;
-			if (!ui.prepareRow()) waitForPlayback(timer);
+			if (!ui.prepareRow()) WaitTOF();
 		} else WaitPort(ui.window->UserPort);
 	}
 }
 }
 
-int main(int argc,char **argv)
+int main2(int argc,char **argv)
 {
 	IntuitionBase=(struct IntuitionBase *)OpenLibrary("intuition.library",39);
 	GfxBase=(struct GfxBase *)OpenLibrary("graphics.library",39);
@@ -1504,13 +1183,21 @@ int main(int argc,char **argv)
 			else if (!stricmp(argv[i],"OCTAMED")) editor.layout=Editor::Octamed;
 			else path=argv[i];
 		}
-		if (!load(path)) puts("Cannot load 4-8 channel MOD into chip memory");
+		// The no-exceptions build cannot recover from a failed new in
+		// XModule's constructor. Check the fixed tables before loading
+		// a module or starting an empty editor that could never play.
+		const ULONG samples=sizeof(TXMSample)*MP_MAXSAMPLES;
+		const ULONG instruments=sizeof(TXMInstrument)*256;
+		const ULONG fixed=sizeof(XModule)+sizeof(TXMPattern)*256+instruments+samples;
+		if (AvailMem(MEMF_PUBLIC)<fixed || AvailMem(MEMF_PUBLIC|MEMF_LARGEST)<std::max(samples,instruments))
+			puts("Insufficient RAM for MilkyPlay's instrument and sample tables");
+		else if (!load(path)) puts("Cannot open module with MilkyPlay");
 		else if (!ui.open()) puts("Cannot open GadTools screen");
 		else {
-			run(timer);
+			run();
 			result=0;
 		}
-		audio.close();
+		audio.stop();
 		ui.close();
 		releaseSong();
 	}

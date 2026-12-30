@@ -11,6 +11,8 @@ class PaulaSplit
 	typedef ChannelMixer::TMixerChannel Voice;
 public:
 	enum { Capacity=800, MaxVoices=64 };
+	enum class Rate { Normal, M68000 };
+	explicit PaulaSplit(Rate rate=Rate::Normal) : rate(rate) {}
 
 	static unsigned voiceCount(const TXMHeader &song)
 	{
@@ -18,6 +20,7 @@ public:
 		return n<4 ? 4 : n>MaxVoices ? unsigned(MaxVoices) : n;
 	}
 private:
+	Rate rate;
 	mp_sint32 sum[Capacity];
 	unsigned remainder=0;
 	unsigned lastTempo=0, lastSpeed=0;
@@ -29,13 +32,19 @@ private:
 		if (!pcm || v.smplen<=0 || v.loopend<=0 || v.loopend>v.smplen || v.loopstart<0) return;
 		// 16.16 source frames per DMA byte. Periods in MilkyPlay have
 		// ten fractional bits. Only divide once per voice, outside the loop.
-		const unsigned step=((period<<24)/unsigned(v.period<1024 ? 1024 : v.period))<<2;
+		const unsigned pitch=v.period<1024 ? 1024 : v.period;
+		// Lower rates need more than eight integer bits. Most tracker
+		// pitches are integral periods, so cancel common factors first.
+		const unsigned step=(period<256 ? (period<<24)/pitch :
+			!(pitch&255) ? (period<<16)/(pitch>>8) :
+			unsigned((mp_int64(period)<<24)/pitch))<<2;
 		const int gain=volume(v);
 		int pos=v.smppos, frac=v.smpposfrac&65535;
 		bool reverse=(v.flags&ChannelMixer::MP_SAMPLE_BACKWARD)!=0;
 		if (reverse && pos==v.smplen) --pos;
 		if (pos<0 && !reverse) return;
-		for (unsigned j=0;j<frames;++j) {
+		unsigned j=0;
+		while (j<frames) {
 			if (reverse ? pos<v.loopstart : pos>=v.loopend) {
 				if (v.flags&ChannelMixer::MP_SAMPLE_ONESHOT) {
 					v.flags=(v.flags&~ChannelMixer::MP_SAMPLE_ONESHOT)|1;
@@ -58,15 +67,40 @@ private:
 				pos=reverse ? v.loopend-1-over : v.loopstart+over;
 			}
 			if (unsigned(pos)>=unsigned(v.smplen)) break;
-			dst[j]+=pcm[pos]*gain;
-			frac+=reverse ? -int(step) : int(step);
-			pos+=frac>>16;
-			frac&=65535;
+			// A forward run has no direction changes before its loop
+			// boundary. Keep the 16.16 phase in a register for the run.
+			if (!reverse && v.loopend<=32768 && step<0x80000000u) {
+				unsigned phase=(unsigned(pos)<<16)|unsigned(frac);
+				const unsigned end=unsigned(v.loopend)<<16;
+				do {
+					dst[j++]+=mp_sword(pcm[phase>>16])*mp_sword(gain);
+					phase+=step;
+				} while (phase<end && j<frames);
+				pos=phase>>16;
+				frac=phase&65535;
+			} else {
+				dst[j++]+=mp_sword(pcm[pos])*mp_sword(gain);
+				frac+=reverse ? -int(step) : int(step);
+				pos+=frac>>16;
+				frac&=65535;
+			}
 		}
 		v.smppos=pos;
 		v.smpposfrac=frac;
 		if (reverse) v.flags|=ChannelMixer::MP_SAMPLE_BACKWARD;
 		else v.flags&=~ChannelMixer::MP_SAMPLE_BACKWARD;
+	}
+
+	// Keep the exact DMA duration and tracker clock. On the 68000 there
+	// are fewer CPU cycles per voice, so mix fewer bytes per interrupt.
+	// A Paula length is in words. The divisor must leave an even frame
+	// count for both the regular packet and every supported MED speed.
+	void limitRate(bool medTick,bool hq)
+	{
+		if (rate!=Rate::M68000) return;
+		const unsigned divisor=medTick ? (hq ? 20 : 10) : (hq ? 11 : pairs==1 ? 2 : pairs==2 ? 4 : 6);
+		frames/=divisor;
+		period*=divisor;
 	}
 public:
 	unsigned period=227, frames=312, pairs=0;
@@ -99,16 +133,18 @@ public:
 			}
 			if (lastSpeed) {
 				frames=MEDSettings::frames(lastSpeed,hq);
+				limitRate(true,hq);
 				remainder=0;
 				return {1,true};
 			}
 		}
 		// XM and other songs with independent BPM keep the 250 Hz clock.
 		// Carry partial packets across reloads to avoid tempo drift.
+		limitRate(false,hq);
 		remainder+=frames*period*250;
 		unsigned ticks=remainder/3546895;
 		remainder-=ticks*3546895;
-		return {ticks,false};
+		return {ticks,false,rate==Rate::M68000};
 	}
 
 	void render(unsigned output, Voice *voices, unsigned count, mp_sbyte *dst)

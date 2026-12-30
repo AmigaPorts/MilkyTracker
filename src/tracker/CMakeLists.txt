@@ -421,11 +421,11 @@ elseif(AROS OR AMIGA)
 		elseif(AMIGA_FRONTEND STREQUAL "MUI")
 			target_compile_definitions(tracker PRIVATE MILKY_MUI_DEFAULT)
 		endif()
+		add_amiga_stack_swap(tracker)
 		target_sources(tracker PRIVATE
 			# Sources
 			amiga/Amiga_KeyTranslation.cpp
 			amiga/Amiga_Main.cpp
-			amiga/Amiga_StackSwap.cpp
 			amiga/AmigaApplication.cpp
 	
 			# Headers

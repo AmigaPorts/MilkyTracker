@@ -1105,6 +1105,12 @@ void ChannelMixer::hardwareOut(MixerProxy * mixerProxy)
 		else timer(nb);
 
 		for(c = 0; c < nChannels; c++) {
+			// A split DMA block latches one gain and pitch per voice.
+			// Process every trigger and stop, but skip intermediate pan
+			// conversions that would be overwritten before the reload.
+			if (timing.latchAtReload && nb+1<timing.packets &&
+			    !(channel[c].flags&(MP_SAMPLE_FADEIN|MP_SAMPLE_FADEOUT|MP_SAMPLE_FADEOFF)))
+				continue;
 			hardwareOutChannel(mixerProxy, c);
 		}
 	}

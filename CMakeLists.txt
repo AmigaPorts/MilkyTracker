@@ -144,7 +144,17 @@ configure_file(
     ${PROJECT_BINARY_DIR}/src/tracker/amigaversion.h
 )
 
+function(add_amiga_stack_swap target)
+    set(source "${PROJECT_SOURCE_DIR}/src/tracker/amiga/Amiga_StackSwap.cpp")
+    target_sources(${target} PRIVATE "${source}")
+    # Pop main2 arguments before Exec restores the caller stack. Deferred
+    # cleanup would discard two longwords from the wrong stack on exit.
+    set_source_files_properties("${source}" PROPERTIES COMPILE_FLAGS "-fno-lto -fno-defer-pop")
+endfunction()
+
 set(COMPACT_TRACKER_SOURCES
+    src/tracker/PatternTools.cpp
+    src/tracker/CompactPlayback.cpp
     src/tracker/CompactTracker.cpp
     src/tracker/CompactRange.cpp
     src/tracker/CompactTranspose.cpp
@@ -153,17 +163,30 @@ set(COMPACT_TRACKER_SOURCES
     src/tracker/MEDPlayLayout.cpp
     src/tracker/MEDPageLayout.cpp)
 
-# A 512 KiB machine cannot load the desktop mixer or GUI libraries. Select
-# this profile before probing dependencies for the full tracker.
+# Use the same MilkyPlay library as the other frontends without pulling
+# the desktop windowing and compression dependencies into GadTools.
 if(AMIGAOS3 AND AMIGA_FRONTEND STREQUAL "GADTOOLS")
     if(NOT M68K_CPU STREQUAL "68000" OR NOT M68K_FPU STREQUAL "soft")
         message(FATAL_ERROR "Use -DM68K_CPU=68000 -DM68K_FPU=soft for the A500 profile")
     endif()
+    add_definitions(-DAMIGA_ARCH=${M68K_CPU})
+    add_subdirectory(src/tmm)
+    add_subdirectory(src/milkyplay)
     add_executable(tracker src/tracker/amiga/GadToolsInterface.cpp ${COMPACT_TRACKER_SOURCES})
-    target_include_directories(tracker PRIVATE src/tracker src/milkyplay
+    add_amiga_stack_swap(tracker)
+    target_link_libraries(tracker PRIVATE milkyplay)
+    set(no_unwind_script "${PROJECT_SOURCE_DIR}/cmake/Platform/Amiga-68000.ld")
+    target_link_options(tracker PRIVATE "-Wl,-T,${no_unwind_script}")
+    set_property(TARGET tracker APPEND PROPERTY LINK_DEPENDS "${no_unwind_script}")
+    target_include_directories(tracker PRIVATE src/tracker src/milkyplay src/ppui src/ppui/osinterface src/ppui/osinterface/posix
         ${PROJECT_BINARY_DIR}/src/tracker)
     target_compile_definitions(tracker PRIVATE MILKY_GADTOOLS)
-    target_compile_options(tracker PRIVATE -Os -flto -fno-exceptions -fno-rtti)
+    # 68000 LoadSeg cannot relocate unaligned pointers in unwind records.
+    foreach(component IN ITEMS tracker milkyplay tmm)
+        target_compile_options(${component} PRIVATE -Os -flto -fno-unwind-tables
+            -fno-asynchronous-unwind-tables
+            $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions;-fno-rtti>)
+    endforeach()
     set_target_properties(tracker PROPERTIES OUTPUT_NAME milkytracker
         RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/src/tracker"
         LINK_FLAGS "-s -flto -Os")
@@ -461,8 +484,9 @@ if(MILKYPLAY_TESTS)
     add_executable(tracker_layout_tests tests/TrackerLayout.cpp src/tracker/TrackerLayout.cpp src/tracker/MEDPlayLayout.cpp src/tracker/MEDPageLayout.cpp)
     target_include_directories(tracker_layout_tests PRIVATE src/tracker)
     add_test(NAME tracker_layout COMMAND tracker_layout_tests)
-    add_executable(compact_tracker_tests tests/CompactTracker.cpp tests/CompactMixer.cpp ${COMPACT_TRACKER_SOURCES})
-    target_include_directories(compact_tracker_tests PRIVATE src/tracker src/milkyplay)
+    add_executable(compact_tracker_tests tests/CompactTracker.cpp ${COMPACT_TRACKER_SOURCES})
+    target_include_directories(compact_tracker_tests PRIVATE src/tracker src/milkyplay src/ppui src/ppui/osinterface src/ppui/osinterface/posix src/ppui/osinterface/win32)
+    target_link_libraries(compact_tracker_tests PRIVATE milkyplay)
     add_test(NAME compact_tracker COMMAND compact_tracker_tests)
     add_executable(ppui_play_tests tests/PPUIPlay.cpp src/tracker/MEDPlayLayout.cpp src/tracker/MEDPageLayout.cpp
         src/tracker/PPUIControlPanel.cpp src/tracker/MEDSynthView.cpp src/tracker/TrackerSettingsDatabase.cpp

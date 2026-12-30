@@ -1,3 +1,4 @@
+#include "PatternCellDisplay.h"
 #include "MEDPageState.h"
 #include "MEDEditView.h"
 #include "MEDScoreEditor.h"
@@ -281,68 +282,9 @@ MEDPageState::SequenceResult MEDPageState::sequenceCommand(ModuleEditor &doc,Pla
 	return result;
 }
 
-// A SoundStudio cell may have several command pages. Always write to
-// the last populated one that the grid shows. An empty XM cell starts
-// in the effect column, leaving the volume column available.
-static int effectOffset(const mp_ubyte *slot,unsigned effects)
-{
-	for (unsigned j=effects;j>0;--j)
-		if (slot[j*2] || slot[j*2+1]) return j*2;
-	return effects>1 ? 4 : 2;
-}
-
-static void displayEffect(const mp_ubyte *fx,bool classic,bool med,bool decimal,int &command,int &param)
-{
-	int e=fx[0], v=fx[1];
-	mp_ubyte raw[2];
-	// A break at row zero is the MED F00 command. Preserve that
-	// spelling while the user is still typing its tempo operand.
-	if (classic && med && e==13 && !v) { command=15; param=0; }
-	else if (classic && med && MEDPatternEffect::encode(raw,e,v)) {
-		command=raw[0];
-		param=raw[1];
-	} else if (e==XModule::MEDSynthJump) { command=classic?14:32; param=v; }
-	else if (classic && e==MEDEffect::Dump) { command=0x10; param=v; }
-	else if (classic && e==0x30 && v<=1) { command=15; param=0xf9-v; }
-	else if (e==0x1c) { command=9; param=v; }
-	else if (e==0x0c) { command=12; param=(v*64+127)/255; }
-	else {
-		PatternTools::convertEffectsToFT2(e,v);
-		command=e;
-		param=v;
-	}
-	if (decimal && command==12) param=(param/10)*16+param%10;
-}
-
 void MEDPageState::cell(char *out, const mp_ubyte *slot, unsigned effects, bool classic, bool med, bool decimal)
 {
-	char note[4]="---";
-	if (slot[0] && slot[0]<PatternTools::getNoteOffNote())
-		PatternTools::getNoteName(note,med && slot[0]>24 ? slot[0]-24 : slot[0]);
-	else if (slot[0]) strcpy(note,"OFF");
-	int command=0, param=0;
-	if (effects) displayEffect(slot+effectOffset(slot,effects),classic,med,decimal,command,param);
-	const int number=slot[1];
-	if (!classic) {
-		// The standard editor uses hexadecimal instrument numbers and a
-		// one-character effect column. The classic editor uses MED notation.
-		static const char digits[]="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-		memcpy(out,slot[0]?note:"...",3);
-		out[3]=' ';
-		out[4]=number?digits[number>>4]:'.';
-		out[5]=number?digits[number&15]:'.';
-		out[6]=' ';
-		out[7]=command || param ? digits[command>=0 && command<36 ? command : 0] : '.';
-		out[8]=command || param ? digits[(param>>4)&15] : '.';
-		out[9]=command || param ? digits[param&15] : '.';
-		return;
-	}
-	// MED uses a five-bit digit and a leading 1 for instruments 32–63.
-	// Use the last blank in the same field for larger tracker numbers.
-
-	if (!slot[0] && number) note[1]='|';
-	snprintf(out,10,"%.3s%c%c%02X%02X",note,number<32?' ':instrumentDigit(number>>5),
-	         instrumentDigit(number),command&255,param&255);
+	PatternCellDisplay::cell(out,slot,effects,classic,med,decimal);
 }
 
 bool MEDPageState::resizePattern(PatternEditor &edit,Action action)
@@ -433,9 +375,9 @@ bool MEDPageState::writeField(ModuleEditor &doc,Action action,int column,int tra
 		if (!p.effnum) return false;
 		const auto &h=doc.getModule()->header;
 		const bool med=h.flags&XModule::MODULE_MEDTIMING;
-		auto *fx=slot+effectOffset(slot,p.effnum);
+		auto *fx=slot+PatternCellDisplay::effectOffset(slot,p.effnum);
 		int cmd,arg;
-		displayEffect(fx,true,med,h.med.decimalVolume,cmd,arg);
+		PatternCellDisplay::displayEffect(fx,true,med,h.med.decimalVolume,cmd,arg);
 		int &byte=field<MEDFields::ParamHigh ? cmd : arg;
 		byte=(field&1) ? (byte&15)+digit*16 : (byte&240)+digit;
 		if (alt && field==MEDFields::CommandLow) cmd=0x10+digit;
@@ -650,7 +592,7 @@ struct Command
 			auto *slot=MEDMappedCell::slotAt(p,pos.channel,pos.row);
 			if (!slot || !p.effnum || unsigned(pos.channel)>=BlockEditor::trackCount(p,h.channum)) return false;
 			// Write the displayed command page, preserving a separate volume.
-			int offset=effectOffset(slot,p.effnum);
+			int offset=PatternCellDisplay::effectOffset(slot,p.effnum);
 			if (offset==2 && p.effnum>1 && slot[2]==12) offset=4;
 			MEDPatternEffect::decode(slot,slot+offset,15,h.med.filterOn ? 0xf9 : 0xf8,h,true,false,0);
 			return true;

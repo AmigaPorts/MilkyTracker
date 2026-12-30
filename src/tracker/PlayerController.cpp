@@ -133,7 +133,7 @@ public:
 					const TXMSample* smp = command->smp;
 					if (smp)
 					{
-						playSampleInternal(player, command->channel, smp, command->currentSamplePlayNote,
+						player.previewSample(command->channel, smp, command->currentSamplePlayNote,
 										   command->rangeStart, command->rangeEnd, command->paulaPeriod);
 						command->smp = NULL;
 					}
@@ -220,45 +220,6 @@ private:
 			playerController.patternIndex = playerController.nextPatternIndexToPlay;
 			// the queued one becomes invalid
 			playerController.nextPatternIndexToPlay = -1;
-		}
-	}
-
-	void playSampleInternal(PlayerSTD& player, mp_ubyte chn, const TXMSample* smp, mp_sint32 currentSamplePlayNote,
-							mp_sint32 rangeStart, mp_sint32 rangeEnd, mp_uint32 paulaPeriod)
-	{
-		// A period audition uses the same fixed-point PAL clock as MED
-		// playback, independently of the song mode and sample tuning.
-		if (paulaPeriod)
-			player.setPALPeriod(chn, paulaPeriod << 10);
-		else {
-			const pp_int32 period = player.getlogperiod(currentSamplePlayNote+1, smp->relnote, smp->finetune) << 8;
-			player.setFreq(chn, player.getlogfreq(period), period);
-		}
-		player.setVol(chn, (smp->vol*512)/255);
-		player.setPan(chn, 128);
-
-		player.chninfo[chn].flags |= 0x100; // CHANNEL_FLAGS_UPDATE_IGNORE
-
-		pp_int32 flags = (smp->type >> 2) & 4;
-
-		if (rangeStart == -1 && rangeEnd == -1)
-		{
-			flags |= smp->type & 3;
-
-			if (flags & 3)
-				player.playSample(chn, smp->handle(), smp->samplen, 0, 0, false, smp->loopstart, smp->loopstart+smp->looplen, flags);
-			else
-				player.playSample(chn, smp->handle(), smp->samplen, 0, 0, false, 0, smp->samplen, flags);
-		}
-		else
-		{
-			if (rangeStart == -1 || rangeEnd == -1)
-				return;
-
-			if (rangeEnd > (signed)smp->samplen)
-				rangeEnd = smp->samplen;
-
-			player.playSample(chn, smp->handle(), smp->samplen, rangeStart, 0, false, 0, rangeEnd, flags);
 		}
 	}
 

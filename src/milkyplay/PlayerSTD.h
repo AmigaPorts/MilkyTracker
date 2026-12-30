@@ -543,6 +543,8 @@ public:
 	virtual bool	grabChannelInfo(mp_sint32 chn, TPlayerChannelInfo& channelInfo) const;
 
 	// milkytracker
+	void previewSample(mp_ubyte chn, const TXMSample *smp, mp_sint32 currentSamplePlayNote,
+	                   mp_sint32 rangeStart, mp_sint32 rangeEnd, mp_uint32 paulaPeriod);
 	virtual void	playNote(mp_ubyte chn, mp_sint32 note, mp_sint32 ins, mp_sint32 vol = -1);
 
 	virtual void	setPanning(mp_ubyte chn, mp_ubyte pan) { chninfo[chn].pan = pan; }

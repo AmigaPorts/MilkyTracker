@@ -3542,6 +3542,45 @@ void PlayerSTD::halt()
 		resetChannelsWithoutMuting();
 }
 
+void PlayerSTD::previewSample(mp_ubyte chn, const TXMSample *smp, mp_sint32 currentSamplePlayNote,
+	                   mp_sint32 rangeStart, mp_sint32 rangeEnd, mp_uint32 paulaPeriod)
+{
+	// A period audition uses the same fixed-point PAL clock as MED
+	// playback, independently of the song mode and sample tuning.
+	if (paulaPeriod)
+		setPALPeriod(chn, paulaPeriod << 10);
+	else {
+		const mp_sint32 period = getlogperiod(currentSamplePlayNote+1, smp->relnote, smp->finetune) << 8;
+		setFreq(chn, getlogfreq(period), period);
+	}
+	setVol(chn, (smp->vol*512)/255);
+	setPan(chn, 128);
+
+	chninfo[chn].flags |= CHANNEL_FLAGS_UPDATE_IGNORE;
+
+	mp_sint32 flags = (smp->type >> 2) & 4;
+
+	if (rangeStart == -1 && rangeEnd == -1)
+	{
+		flags |= smp->type & 3;
+
+		if (flags & 3)
+			playSample(chn, smp->handle(), smp->samplen, 0, 0, false, smp->loopstart, smp->loopstart+smp->looplen, flags);
+		else
+			playSample(chn, smp->handle(), smp->samplen, 0, 0, false, 0, smp->samplen, flags);
+	}
+	else
+	{
+		if (rangeStart == -1 || rangeEnd == -1)
+			return;
+
+		if (rangeEnd > (signed)smp->samplen)
+			rangeEnd = smp->samplen;
+
+		playSample(chn, smp->handle(), smp->samplen, rangeStart, 0, false, 0, rangeEnd, flags);
+	}
+}
+
 bool PlayerSTD::grabChannelInfo(mp_sint32 chn, TPlayerChannelInfo& channelInfo) const
 {
 	channelInfo.note = chninfo[chn].currentnote;

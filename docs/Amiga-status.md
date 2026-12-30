@@ -4,8 +4,9 @@
 
 **AmigaOS 3.x is ready for wider testing. The branch still needs work before merge.**
 The 68k builds run in FS-UAE. Full PPUI and MUI builds open MED files
-directly, edit live synth instruments and save linked songs. The separate
-68000 GadTools build edits MOD patterns and samples. The main gaps are shared
+directly, edit live synth instruments and save linked songs. The 68000
+GadTools build uses the same MilkyPlay engine for MOD, XM and MED. It
+edits MOD patterns and samples. The main gaps are shared
 UI coverage, MED fidelity and hardware validation.
 
 [Screenshots](#screenshots) · [Platforms](#platforms) · [Interfaces](#interfaces) · [Audio](#audio) · [MED and synths](#med-and-synths) · [MIDI and Link](#midi-and-link) · [Verification](#verification) · [Remaining work](#remaining-work)
@@ -33,12 +34,22 @@ MilkyTracker toolbar. To use it, turn on Classic UX and leave OctaMED layout off
 | [![PPUI Main page](screenshots/ppui-small.png)](screenshots/ppui-small.png) | [![MUI Main page](screenshots/mui-small.png)](screenshots/mui-small.png) |
 | [![PPUI Scopes page](screenshots/ppui-scopes.png)](screenshots/ppui-scopes.png) | [![MUI Scopes page](screenshots/mui-scopes.png)](screenshots/mui-scopes.png) |
 
-### GadTools on an unexpanded A500
+### GadTools on a 68000
 
-The A500 row above shows the three editor layouts. The following views
-show the shared instrument, file, mixer and pattern editing controls.
-The captures use a cycle-exact 68000, OCS, 512 KiB of Chip RAM, no slow
-or Fast RAM and Kickstart 3.1 in FS-UAE.
+The A500 row shows the [GadTools build](Amiga.md#a500-gadtools-editor)
+with a four-channel MOD in Standard, XM in Classic UX and MED in OctaMED.
+These captures come from FS-UAE with a cycle-exact 68000, OCS, Kickstart 3.1,
+512 KiB Chip RAM and 2 MiB Fast RAM. Layout selection is independent of
+the module format.
+
+[Eight XM channels on the shared Paula driver](screenshots/gadtools-shared-xm8.png)
+ran with 4 MiB Fast RAM. Playback slowed down under load. Stop worked.
+
+#### Earlier 512 KiB prototype
+
+The following gallery records the editing controls and tests from the
+retired MOD player. Its memory and timing results apply only to that
+prototype.
 
 | INSTR · sample loop and volume | FILES · save a MOD | OctaMED · eight tracks on four Paula outputs |
 | --- | --- | --- |
@@ -86,7 +97,7 @@ a layout changes. Keep the native dimensions and omit desktop chrome.
 
 | Target | Build and runtime status | Display and audio |
 | --- | --- | --- |
-| AmigaOS 3.x, 68000 soft-float | Experimental GadTools editor tested on a 512 KiB A500 in FS-UAE | 640×256 OCS, four colours. Direct Paula and split mixing |
+| AmigaOS 3.x, 68000 soft-float | GadTools with shared MilkyPlay tested in FS-UAE with extra RAM | 640×256 OCS, four colours. Direct Paula and split mixing |
 | AmigaOS 3.x, 68020 soft-float | Built and run in FS-UAE on OCS and ECS | Direct planar, Paula |
 | AmigaOS 3.x, 68040 hard-float | Built and run in FS-UAE on AGA and Picasso96 | Direct planar, RTG, SDL 1.2 and SDL2. Paula, AHI and hybrid tested |
 | AmigaOS 4.x PPC | Cross-built and packaged. Runtime untested | SDL2 with AHI through SDL |
@@ -111,15 +122,30 @@ Standard and Classic UX layout builder as PPUI and MUI. OctaMED uses
 the shared PLAY, FILES, INSTR, SMPED, BLOCK, RANGE, TRANS and VOL panels, page selectors and status strip, with
 the PAL screen geometry used by MUI. [GadTools](../src/tracker/amiga/GadToolsInterface.cpp)
 creates native buttons, lists, scrollers, sliders and text fields. The
-pattern and signal areas use Amiga graphics primitives. The editor keeps
-a single writable MOD in Chip RAM. **Config** switches layouts without
-reloading the song.
+pattern and signal areas use Amiga graphics primitives. **Config** switches
+layouts without reloading the song.
 
-**A500 limits.** The 68000 executable is about 118 KiB. It supports four to
-eight MOD channels and a subset of replay commands. OctaMED here selects
-the interface. MED and XM loading, the remaining OctaMED pages, sample
-resizing and recording, synths, MIDI and AHI still require the full build.
-Unavailable tools report the limitation in the status area.
+**68000 playback.** [The GadTools controller](../src/tracker/CompactPlayback.cpp)
+passes editable MOD bytes through the regular loader, including unsaved edits.
+XM and MED open read-only. [PlayerSTD](../src/milkyplay/PlayerSTD.cpp)
+supplies playback position and note events, and handles sample previews.
+MasterMixer sends the output to the same [Paula driver](../src/milkyplay/drivers/amiga/AudioDriver_Paula.cpp)
+used by the full tracker. The [split mixer](../src/milkyplay/PaulaSplit.h)
+reduces the sample rate on a 68000 while preserving the requested DMA duration.
+
+**Limits.** The executable is about 372 KiB. The module, instrument, sample
+and pattern tables alone require another 493 KB before song data. The
+1 MiB test machine reported insufficient memory and returned to the Shell.
+Four-channel MOD, XM and MED test tones played with 2 MiB Fast RAM plus
+512 KiB Chip RAM. Those tests establish a working configuration for small
+files. Memory use depends on the song.
+
+Eight active XM voices exceeded the 68000 interrupt budget. The driver
+finishes the output bank together and skips missed reloads so the editor
+can process Stop. Sustained overload repeats audio and slows song playback.
+Real hardware timing, uninterrupted mixing and a 512 KiB working set
+remain open. Sample resizing, recording, synth editing, MIDI and AHI
+still require the full build.
 
 The [68000 sample editor](../src/tracker/CompactSample.cpp) works directly
 on the MOD sample bytes. The [selection and zoom commands](../src/tracker/MEDSampleEditor.h),
@@ -130,11 +156,7 @@ independently. The 68000 build keeps one level of waveform undo.
 The [block editor](../src/tracker/BlockTransfer.h) shares track and
 block transfers, track shifts and row marking with the full tracker.
 The A500 keeps the MOD channel count and 64-row length fixed. Track
-and master levels and marks are session settings. In FS-UAE, setting
-both levels to 54 produced the expected 45/64 gain on a sustained
-full-volume note. Direct Paula and the eight-track split mixer both
-returned to full level when reset to 64, with no silent 10 ms interval
-during either test.
+and master levels and marks are session settings.
 
 **RANGE** opens with Ctrl-F10 in all three layouts. The [compact MOD editor](../src/tracker/CompactRange.cpp)
 shares its clipboard with BLOCK and its [spread, echo and slide logic](../src/tracker/MEDRangeOps.h)
@@ -143,71 +165,17 @@ NOTE ECHO halved the volume every four rows on track 0. PASTE SELECT
 skipped track 1 and copied the result to track 2 starting at row 8.
 All 3,388 bytes of the saved eight-channel MOD matched the expected file.
 
-**Pitch slides.** The [68000 player](../src/milkyplay/CompactPaula.h)
-plays both RANGE slide types. In a five-channel FS-UAE test, a direct
-voice and a split voice rose from about 259 to 318 Hz, returned to
-259 Hz and then glided to 346 Hz. The same test ran on all eight voices
-at once. A separate direct Paula test confirmed that the transition from
-a long attack to its loop kept the new pitch. The [automated tests](../tests/CompactTracker.cpp)
-check the mixed samples across buffer boundaries and speed changes.
-
-**Volume slides and vibrato.** The five-channel test paired a direct
-voice with a mixed voice playing the same tone. Both rose from level 32
-to about 42, held on A00 and returned to 32. Both also glided from about
-259 to 338 Hz while changing volume. The [mixer test](../tests/CompactMixer.cpp)
-checked each output byte and the loop position on Linux and on an
-emulated 68000. Two eight-channel stress runs of about 14 seconds each
-had no silent 10 ms windows in FS-UAE. These used a small test MOD and
-the shared gain table. If the table cannot fit, rapid volume changes
-on several tracks can still interrupt playback.
-
 **TRANS** opens with Ctrl-F9 in all three layouts. The [compact editor](../src/tracker/CompactTranspose.cpp)
 uses the full tracker's [pitch and instrument transforms](../src/tracker/MEDTransposeOps.h).
 In a five-channel FS-UAE test, changing 16 pitches and 16 instrument IDs
 produced the expected 2,492-byte MOD. PLAY TRANSPOSE and TEXT stay in
-memory for the current song. Moving playback down two semitones changed
-a direct Paula test tone from 129.4 to 115.7 Hz and a split-mixed tone
-from 97.2 to 86.8 Hz. Neither change altered the saved patterns.
+memory for the current song.
 
-**A500 verification.** Saving and reopening a note edit in FS-UAE changed
+**A500 editing checks.** Saving and reopening a note edit in FS-UAE changed
 only the three expected MOD bytes. A separate volume edit changed only
-the sample volume byte. The five-track and eight-track continuous test
-signals ran for 32 and 37 seconds respectively with no silent 10 ms
-interval during ordinary playback. Grabbing planar screenshots during a
-separate eight-track run caused gaps of up to 50 ms. Split playback moves
-the row highlight and prepares the next page between audio writes.
-
-The [timer.device change](https://github.com/AmigaPorts/MilkyTracker/commit/fbe572a9e15968741f08573fe36b7e0172a36c7c)
-was tested with four-channel MOD notes spaced five rows apart at
-125 BPM and speed 6. The expected interval is 600 ms. Three starts
-measured 505, 559 and 552 ms before the change and 603, 601 and 600 ms
-after it. The separate eight-track test had signal in all 1,178 successive
-10 ms windows. Screen capture stayed off during these measurements.
-A five-track test played the same sustained tone on a direct output
-and a split output, with an F1F speed command on the first row. The
-first onsets were 113 ms apart when the editor refreshed the entire
-panel before filling the mixer. Updating just the tempo controls and
-preparing all first buffers before starting DMA reduced the separation
-to 0.75 ms in FS-UAE. Both signals stayed present through 32 seconds of
-level changes, measured in 10 ms windows. Shorter timing variations
-remain during gadget input. Real hardware timing and sound quality
-remain unverified.
-
-**Repeated triggers.** The [68000 mixer](../src/milkyplay/CompactPaula.h)
-now follows the [MOD sequence](../src/milkyplay/CompactMOD.h) while filling
-DMA buffers. This lets a note start inside a buffer. The editor and meters
-keep their own position on the audible row. Direct Paula voices queue a
-replacement attack before releasing the previous loop.
-
-In FS-UAE a short test pulse played on both a mixed and a direct output
-every four rows at 125 BPM and speed 6. The first pulse was excluded
-from each median. On five tracks the mixed pulses went from 44 ms late
-to about 4 ms early. The largest separation in the 46-pulse repeat was
-24 ms. On six tracks the median was also about 4 ms early. A separate
-eight-track loop restarted all voices every two rows and had signal in
-all 1,677 consecutive 10 ms windows. These tests ran on the 512 KiB
-profile with screen capture off. They do not establish sample-accurate
-alignment between hardware outputs.
+the sample volume byte. The [host tests](../tests/CompactTracker.cpp)
+also exercise unsaved changes, sample audition, playback restart and
+read-only module navigation in all three layouts.
 
 The [shared layout](../src/tracker/TrackerLayout.cpp) supplies the main
 editor's geometry and control IDs through [TrackerUI](../src/tracker/TrackerUI.h).
@@ -938,5 +906,5 @@ OS3, OS4 and MorphOS use CMakeAmigaCommon. CAMD bindings use SFD.
 5. Preserve more SoundStudio data and complete command-page editing, effects and synth playback.
 6. Finish classic control and font details against the original routines and native screen data.
 7. Measure 68k latency and hybrid balance on physical hardware.
-8. Extend the 68000 profile beyond MOD, verify more replay effects and check mixer quality and memory limits on a real A500.
+8. Reduce MilkyPlay memory use, bring eight-channel mixing within the 68000 timing budget and verify on a real A500.
 9. Run OS4 and MorphOS on target systems, validate SDL3 and obtain a WarpOS toolchain.
