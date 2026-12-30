@@ -46,7 +46,10 @@ MilkyTracker OCTAMED Work:Modules/test.mod
   also type a directory and filename. Loading requires room for both modules.
 - **Play song** restarts at order zero. **Play block** loops the current
   pattern. Return continues from the cursor. Space stops playback.
-  Click a scope or an OctaMED track switch to mute.
+  Click a scope or an OctaMED track switch to mute. The OctaMED PLAY
+  sliders set MOD tempo (32–255 BPM) and speed (1–31 ticks per row).
+  Release the slider to apply the new value. Fxx commands in the
+  pattern can change either value during playback.
 - To enter notes, stop and press Help or click **R**, **Rec** or **E**.
   Select a cell with the mouse or arrow keys. Use the Z and Q rows to
   enter notes, F1 and F2 for octaves and Del to clear a cell.

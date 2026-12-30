@@ -144,7 +144,15 @@ was tested with four-channel MOD notes spaced five rows apart at
 measured 505, 559 and 552 ms before the change and 603, 601 and 600 ms
 after it. The separate eight-track test had signal in all 1,178 successive
 10 ms windows. Screen capture stayed off during these measurements.
-Real hardware timing and sound quality remain unverified.
+A five-track test played the same sustained tone on a direct output
+and a split output, with an F1F speed command on the first row. The
+first onsets were 113 ms apart when the editor refreshed the entire
+panel before filling the mixer. Updating just the tempo controls and
+preparing all first buffers before starting DMA reduced the separation
+to 0.75 ms in FS-UAE. Both signals stayed present through 32 seconds of
+level changes, measured in 10 ms windows. Shorter timing variations
+remain during gadget input. We still need to check alignment at
+every retrigger. Real hardware timing and sound quality remain unverified.
 
 The [shared layout](../src/tracker/TrackerLayout.cpp) supplies the main
 editor's geometry and control IDs through [TrackerUI](../src/tracker/TrackerUI.h).

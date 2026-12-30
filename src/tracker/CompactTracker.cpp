@@ -71,7 +71,7 @@ bool CompactTracker::supports(int id) const
 		case Play: case PlayBlock: case Stop: case ContinueSong: case ContinueBlock:
 		case FirstOrder: case PrevOrder: case NextOrder: case LastOrder:
 		case InsertAdvance: case InsertOrder: case DeleteOrder: case IncBlock: case DecBlock:
-		case Slower: case Faster: case FewerTicks: case MoreTicks: case History: case FromRow:
+		case SetBPM: case SetTicks: case Slower: case Faster: case FewerTicks: case MoreTicks: case History: case FromRow:
 		case CycleOctave: case ToggleEntry: case AutoSpace: case PrevInstrument: case NextInstrument:
 		case FirstInstrument: case LastInstrument: case LastUsedInstrument: case InstrumentName:
 		case SampleLevel: case LevelDown: case LevelUp: return true;
@@ -415,6 +415,28 @@ MEDStatusView CompactTracker::status() const
 	return v;
 }
 
+void CompactTracker::updateTempo(TrackerUIUpdates &ui,int previousBPM,int previousSpeed) const
+{
+	if (palPage()) {
+		if (pages.active!=PlayPage) return;
+		const auto view=status();
+		MEDPlayView old=view;
+		old.bpm=previousBPM;
+		old.ticks=previousSpeed;
+		updateMEDPlayLayout(ui,options,view,&old);
+		return;
+	}
+	char text[16];
+	if (previousSpeed!=speed) {
+		std::sprintf(text,"%02d",speed);
+		ui.setLabel(STATICTEXT_SPEED_SPEED,text);
+	}
+	if (previousBPM!=bpm) {
+		std::sprintf(text,"%02d",bpm);
+		ui.setLabel(STATICTEXT_SPEED_BPM,text);
+	}
+}
+
 void CompactTracker::update(TrackerUIUpdates &ui,unsigned long freeChip) const
 {
 	char s[32];
@@ -459,8 +481,7 @@ void CompactTracker::update(TrackerUIUpdates &ui,unsigned long freeChip) const
 	};
 	number(STATICTEXT_ORDERLIST_SONGLENGTH,song.orders());
 	number(STATICTEXT_ORDERLIST_REPEAT,song.bytes[951]<song.orders()?song.bytes[951]:0);
-	number(STATICTEXT_SPEED_SPEED,speed);
-	number(STATICTEXT_SPEED_BPM,bpm);
+	updateTempo(ui,-1,-1);
 	number(STATICTEXT_SPEED_OCTAVE,octave+1);
 	number(STATICTEXT_SPEED_PATTERNADD,step);
 	number(STATICTEXT_PATTERN_INDEX,song.block(order));

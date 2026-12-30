@@ -41,6 +41,7 @@ public:
 	bool editing=false, playing=false, loop=false, dirty=false, decimal=false;
 	int nextOrder=-1, nextRow=-1;
 	MEDStatusView status() const;
+	void updateTempo(TrackerUIUpdates &ui,int previousBPM,int previousSpeed) const;
 	void update(TrackerUIUpdates &ui,unsigned long freeChip) const;
 	void effect(unsigned command,unsigned value);
 	bool action(Action a,int input=0);

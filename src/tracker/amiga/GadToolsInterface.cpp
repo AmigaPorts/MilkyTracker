@@ -55,7 +55,7 @@ class Paula
 	unsigned noteVolume[8];
 	IOAudio device;
 	MsgPort *port;
-	bool opened;
+	bool opened, mixing;
 	signed char *buffers;
 	Byte *preview;
 	Byte *silence;
@@ -132,6 +132,7 @@ public:
 
 	void stop()
 	{
+		mixing=false;
 		for (auto &channel:slots) for (auto &slot:channel) slot.finish();
 		for (auto &v:voice) v=CompactVoice();
 		for (auto &level:noteVolume) level=0;
@@ -171,6 +172,22 @@ public:
 		return true;
 	}
 
+	// UI changes can redraw several native gadgets in one input event.
+	// Service completed buffers between them, but never prime a new
+	// transport with silence while the initial screen is being drawn.
+	void service(const Editor &e)
+	{
+		if (mixing) fill(e);
+	}
+
+	void submitPair(int ch,int tracks)
+	{
+		int &bank=banks[ch];
+		auto *data=buffers+(ch*Banks+bank)*Frames;
+		write(ch,bank,(Byte *)data,Frames,CompactVoice::mixPeriod(tracks),64,1);
+		bank=(bank+1)%Banks;
+	}
+
 	bool fill(const Editor &e)
 	{
 		bool queued=false;
@@ -182,9 +199,14 @@ public:
 			auto *dst=buffers+(ch*Banks+bank)*Frames;
 			std::memset(dst,0,Frames);
 			for (int i=ch;i<8;i+=4) voice[i].add(dst,Frames,e.muted&(1<<i));
-			write(ch,bank,(Byte *)dst,Frames,CompactVoice::mixPeriod(e.song.channels),64,1);
-			bank=(bank+1)%Banks;
+			if (mixing) submitPair(ch,e.song.channels);
 			queued=true;
+		}
+		// After stop() all slots are free. Prepare every first buffer
+		// before starting any DMA, then refill each output independently.
+		if (!mixing && queued) {
+			for (int ch=0;ch<e.song.channels-4;++ch) submitPair(ch,e.song.channels);
+			mixing=true;
 		}
 		return queued;
 	}
@@ -205,6 +227,8 @@ public:
 
 	void row(Editor &e)
 	{
+		const bool prime=!mixing && e.song.channels>4;
+		unsigned pending=0;
 		for (int ch=0;ch<e.song.channels;ch++) {
 			const auto cell=e.song.cell(e.order,e.row,ch);
 			auto &v=voice[ch];
@@ -223,8 +247,16 @@ public:
 					meters.trigger(v.instrument,CompactMOD::pitch(cell.period())+1,ch,v.volume);
 			}
 			if (ch>=4 || ch<e.song.channels-4 || (e.muted&(1<<ch))) continue;
-			if (cell.period()) direct(ch);
-			else if (cell.effect()==12 || cell.instrument()) volume(e,ch);
+			if (cell.period()) {
+				if (prime) pending|=1u<<ch;
+				else direct(ch);
+			} else if (cell.effect()==12 || cell.instrument()) volume(e,ch);
+		}
+		if (!e.playing) return;
+		if (e.song.channels>4) fill(e);
+		if (pending) {
+			for (int ch=0;ch<4;++ch)
+				if (pending&(1u<<ch)) direct(ch);
 		}
 	}
 };
@@ -482,8 +514,11 @@ public:
 			tail=CreateGadget(STRING_KIND,tail,&ng,GTST_MaxChars,size,GA_Disabled,!editor.supports(id),TAG_DONE);
 		} else if (item.kind==Slider) {
 			if (!item.range) return;
-			tail=CreateGadget(SLIDER_KIND,tail,&ng,GTSL_Min,item.range->min,GTSL_Max,item.range->max,
-				GTSL_Level,item.range->initial,TAG_DONE);
+			// MOD Fxx uses 01..1F for ticks and 20..FF for BPM.
+			const int minimum=id==SetBPM ? 32 : item.range->min;
+			const int maximum=id==SetBPM ? 255 : id==SetTicks ? 31 : item.range->max;
+			tail=CreateGadget(SLIDER_KIND,tail,&ng,GTSL_Min,minimum,GTSL_Max,maximum,
+				GTSL_Level,item.range->initial,GA_RelVerify,TRUE,TAG_DONE);
 		} else makeList(ng,id);
 		if (tail) { f.g=tail; ++count; }
 	}
@@ -592,12 +627,13 @@ public:
 	{
 		auto *f=find(id);
 		if (!f || f->kind!=Button || f->value==int(on)) return;
+		audio.service(editor);
 		f->value=on;
 		if (on) f->g->Flags|=GFLG_SELECTED;
 		else f->g->Flags&=~GFLG_SELECTED;
 		RefreshGList(f->g,window,nullptr,1);
 	}
-	void setValue(int id,int n,int maximum) override
+	void setValue(int id,int n,int) override
 	{
 		auto *f=find(id);
 		if (!f) return;
@@ -612,7 +648,7 @@ public:
 		if (f->kind==List)
 			GT_SetGadgetAttrs(f->g,window,nullptr,GTLV_Selected,n,GTLV_MakeVisible,n,TAG_DONE);
 		else if (f->kind==Slider)
-			GT_SetGadgetAttrs(f->g,window,nullptr,GTSL_Max,maximum,GTSL_Level,n,TAG_DONE);
+			GT_SetGadgetAttrs(f->g,window,nullptr,GTSL_Level,n,TAG_DONE);
 	}
 	const char *entry(int id) {
 		auto *f=find(id);
@@ -622,6 +658,7 @@ public:
 	{
 		auto *f=find(id);
 		if (!f || !std::strcmp(s,f->kind==Entry ? entry(id) : f->text)) return;
+		audio.service(editor);
 		std::snprintf(f->text,sizeof(f->text),"%s",s);
 		Gadget *g=f->g;
 		if (f->kind==Label)
@@ -998,7 +1035,7 @@ static void playRow()
 	}
 	deadline+=2500000ul*editor.speed/editor.bpm;
 	if (editor.bpm!=bpm || editor.speed!=speed)
-		editor.update(ui,AvailMem(MEMF_CHIP));
+		editor.updateTempo(ui,bpm,speed);
 }
 
 static int request(const char *text,const char *buttons="OK")
@@ -1264,6 +1301,7 @@ static void run(timerequest &timer)
 			const int x=msg->MouseX,y=msg->MouseY;
 			const int id=type==IDCMP_GADGETUP ? ((Gadget *)msg->IAddress)->GadgetID : 0;
 			GT_ReplyIMsg(msg);
+			audio.service(editor);
 			if (type==IDCMP_RAWKEY && !key(code,qualifier)) return;
 			if (type==IDCMP_GADGETUP && !gadget(id,code,qualifier)) return;
 			if (type==IDCMP_MOUSEBUTTONS && code==SELECTDOWN) dispatch(ui.hit(x,y));
@@ -1288,7 +1326,6 @@ static void run(timerequest &timer)
 				}
 				editor.advance();
 				playRow();
-				if (editor.playing && editor.song.channels>4) audio.fill(editor);
 				ui.draw(false);
 			}
 			if (!editor.playing) continue;

@@ -84,6 +84,13 @@ static int samples()
 	return 0;
 }
 
+struct TempoUpdates : TrackerUIUpdates {
+	std::vector<int> labels,sliders;
+	void setLabel(int id,const char *) override { labels.push_back(id); }
+	void select(int id,bool) override { labels.push_back(id); }
+	void setValue(int id,int,int) override { sliders.push_back(id); }
+};
+
 static int mixerAndBlocks(int channels)
 {
 	std::vector<unsigned char> data(1084+channels*256*2);
@@ -100,7 +107,18 @@ static int mixerAndBlocks(int channels)
 		CHECK(e.supports(id) && e.command(id,input)==BlockPage);
 		CHECK(e.navigate(BlockPage) && e.supports(InsertTrack) && e.supports(CopyBlock));
 		CHECK(e.supports(VolumePage) && e.navigate(VolumePage) && e.supports(SetMasterVolume));
+		TempoUpdates changes;
+		e.updateTempo(changes,e.bpm,1);
+		CHECK(changes.labels.empty() && changes.sliders.empty());
 		CHECK(e.navigate(PlayPage));
+		e.updateTempo(changes,e.bpm,1);
+		CHECK(changes.labels.size()==1);
+		if (mode==CompactTracker::Octamed) {
+			CHECK(e.supports(SetTicks) && e.supports(SetBPM));
+			CHECK(changes.labels[0]==LengthValue && changes.sliders.size()==1 && changes.sliders[0]==SetTicks);
+			CHECK(e.action(SetTicks,31) && e.action(SetBPM,255));
+			CHECK(e.speed==31 && e.bpm==255);
+		} else CHECK(changes.labels[0]==STATICTEXT_SPEED_SPEED && changes.sliders.empty());
 	}
 	CHECK(e.action(Mark3) && e.highlighted(0,0) && e.highlighted(0,63));
 	CHECK(!e.highlighted(0,1) && !e.highlighted(1,63) && !e.highlighted(0,-1) && !e.highlighted(0,64));
