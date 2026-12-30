@@ -156,6 +156,12 @@ if(APPLE)
     message(STATUS "Enabled Core Audio support")
 elseif(AROS OR AMIGA)
 	if(AMIGAOS3)
+		if(M68K_CPU STREQUAL "68000")
+			# Optimize interrupt hot paths for throughput, keeping the loaders
+			# and the rest of the GadTools executable optimized for size.
+			set_source_files_properties(PlayerSTD.cpp ChannelMixer.cpp
+				drivers/amiga/AudioDriver_Paula.cpp PROPERTIES COMPILE_OPTIONS "-O3")
+		endif()
     	enable_language(ASM_VASM)
 
     	target_sources(milkyplay

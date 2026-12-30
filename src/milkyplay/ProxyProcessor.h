@@ -37,9 +37,9 @@ public:
     struct BlockTiming {
         unsigned packets; // Normally the number of 250 Hz timer events
         bool songTick;    // One whole tracker tick per hardware reload
-        bool latchAtReload; // Level and pitch are only read at tickDone
-        BlockTiming(unsigned n,bool tick,bool latch=false)
-            : packets(n),songTick(tick),latchAtReload(latch) {}
+        bool periodsAtReload; // Reads period and gain at tickDone, never software steps
+        BlockTiming(unsigned n,bool tick,bool periods=false)
+            : packets(n),songTick(tick),periodsAtReload(periods) {}
     };
     virtual BlockTiming beginBlock(const TXMHeader *, unsigned tempo, mp_uint32 &channels) {
         return {250u / getOperationFrequency(), false};

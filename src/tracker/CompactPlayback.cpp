@@ -66,6 +66,7 @@ bool CompactPlayback::prepare(const CompactTracker &e,bool preview)
 	if (unsigned(e.order)>=h.ordnum || mixer.openAudioDevice()<0) return false;
 	player.reset(new PlayerSTD(mixer.getSampleRate()));
 	player->setNoteEvents(&notes);
+	player->setEnvelopeTracking(false);
 	player->setPlayMode((h.flags&XModule::MODULE_MEDTIMING) && h.med.channels ?
 		PlayerBase::PlayMode_OctaMED4 : PlayerBase::PlayMode_FastTracker2);
 	if (player->setBufferSize(mixer.getBufferSize())<0 ||

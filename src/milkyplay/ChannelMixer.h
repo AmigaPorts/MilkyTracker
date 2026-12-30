@@ -493,6 +493,9 @@ public:
 	ResamplerBase*  getCurrentResampler() const { return resamplerTable[resamplerType]; }
 
 protected:
+	// A DMA block can consume raw periods without any software sample steps.
+	bool periodsAtReload=false;
+	void setHardwarePeriod(mp_sint32 c, mp_sint32 per) { channel[c].period=per; }
 	bool			amigaFilter=false; // live hardware filter state, separate from the song default
 	bool			initialized;
 	bool			startPlay;

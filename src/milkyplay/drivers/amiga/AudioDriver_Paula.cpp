@@ -645,12 +645,18 @@ void AudioDriver_Paula_Split::deallocResources()
 mp_sint32 AudioDriver_Paula_Split::reloadService(register AudioDriver_Paula_Split *driver __asm("a1"))
 {
     custom.intreq=INTF_AUD0;
+#if defined(AMIGA_ARCH) && AMIGA_ARCH == 68000
+    const unsigned playingClocks=driver->blockClocks;
+#endif
     driver->onReload();
 #if defined(AMIGA_ARCH) && AMIGA_ARCH == 68000
-    // When mixing took longer than a DMA period, Paula repeated the
-    // last buffer. Coalesce missed reloads so the interrupt can yield
-    // to the editor even on a saturated 68000.
-    custom.intreq=INTF_AUD0;
+    // A pending reload means Paula repeated the playing buffer while
+    // we were filling the next one. Charge its time to the next service
+    // instead of recursing into the mixer. AUD0 only reports one repeat.
+    if (custom.intreqr&INTF_AUD0) {
+        custom.intreq=INTF_AUD0;
+        if (driver->queued) driver->repeatedClocks=playingClocks;
+    }
 #endif
     return 0;
 }
@@ -681,6 +687,7 @@ void AudioDriver_Paula_Split::resetOutput()
     custom.dmacon=DMAF_AUDIO;
     ciab.ciacrb=CIACRBF_LOAD;
     firstDirect=starts=stops=half=0;
+    repeatedClocks=0;
     blockClocks=PAULA_CLK/REFRESHRATE;
     queued=false;
     initHardware();
@@ -710,7 +717,8 @@ ProxyProcessor::BlockTiming AudioDriver_Paula_Split::Route::beginBlock(const TXM
 {
     auto &d=driver;
     unsigned previous=d.split.period;
-    const BlockTiming timing=d.split.configure(song,tempo,count);
+    const BlockTiming timing=d.split.configure(song,tempo,count,d.repeatedClocks);
+    d.repeatedClocks=0;
     if (d.firstDirect!=d.split.pairs || (d.firstDirect && previous!=d.split.period)) {
         d.resetOutput();
         if (d.split.pairs) {

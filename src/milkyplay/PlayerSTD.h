@@ -266,6 +266,8 @@ private:
 
 	StatusEventListener* statusEventListener;
 	NoteEvents *noteEvents = nullptr;
+	bool trackEnvelopes=true;
+	void recordEnvelopePositions(mp_sint32 currentBeatPacket);
 	MidiStream *midi = nullptr;
 	// An external transport loop spans rows, even across orders. All
 	// counters are owned by the mixer and reset on every restart.
@@ -385,6 +387,15 @@ private:
 	mp_sint32		getvolume(mp_sint32 c,mp_sint32 nv)
 	{
 		const TModuleChannel &ch = chninfo[c];
+#if defined(AMIGA_ARCH) && AMIGA_ARCH == 68000
+		// Without a volume envelope or fade the first two factors reduce
+		// to a doubling. Keep both truncations of the original formula.
+		if (!ch.med.instrument && !(ch.venv.envstruc && (ch.venv.envstruc->type&1)) &&
+		    ch.fadevolstart==65536 && unsigned(nv)<=255) {
+			const mp_sword scaled=(mp_sword(nv*2)*mp_sword(ch.masterVol))>>8;
+			return (scaled*mp_sword(mainVolume))>>8;
+		}
+#endif
 		mp_sint32 level = ch.med.instrument ? (classicMED() ? 256 : ch.med.volume)
 		                                    : getenvval(c,&chninfo[c].venv,256);
 		mp_sint32 vol = (nv*level)>>7;
@@ -396,6 +407,8 @@ private:
 
 	mp_sint32		getpanning(mp_sint32 c,mp_sint32 np)
 	{
+		const auto *env=chninfo[c].penv.envstruc;
+		if ((!env || !(env->type&1)) && unsigned(np)<256) return np;
 		mp_sint32 envpan = getenvval(c,&chninfo[c].penv,128);
 		//if (envpan!=256) cprintf("%i\r\n",envpan);
 		mp_sint32 finalpan = np+(envpan-128)*(128-abs(np-128))/128;
@@ -406,6 +419,10 @@ private:
 
 	void applyPeriod(mp_sint32 c, mp_sint32 per, mp_sword freqadjust)
 	{
+		if (periodsAtReload) {
+			setHardwarePeriod(c,per);
+			return;
+		}
 		if (per<1)
 		{
 			setFreq(c,0,per);
@@ -520,6 +537,8 @@ public:
 	unsigned seekMidiRow(unsigned ticks,unsigned quarter=0);
 	void setMidiStream(MidiStream *stream) { midi=stream; }
 	void setNoteEvents(NoteEvents *events) { noteEvents=events; }
+	// A frontend with no envelope editor only needs the song position.
+	void setEnvelopeTracking(bool track) { trackEnvelopes=track; }
 	static mp_uint32 referenceFrequency(const TXMSample &sample,const MEDVoice &voice,bool linear);
 
 	virtual PlayerTypes getType() const { return PlayerType_Generic; }

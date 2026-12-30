@@ -136,9 +136,10 @@ plays four channels directly. Additional tracks share outputs in pairs
 uses a lower mixing rate to reduce the CPU time per buffer. The editor
 advances the row highlight and prepares the next page between updates.
 
-**Timing limit.** On a cycle-exact PAL 68000, eight simultaneous XM
-voices can take longer to mix than a DMA period. Paula repeats audio
-and song playback slows down. The editor can still stop the song.
+**Timing limit.** Eight simultaneous note starts can overrun a DMA
+period on a 68000. Paula then repeats audio. The shared player counts
+one missed reload toward the song clock. More than one missed reload
+in the same interrupt can still slow playback. See the [timing tests](Amiga-status.md#interfaces).
 Use the accelerated build for heavier songs, sample resizing or
 recording, synth editing, MIDI, AHI and windowed operation.
 

@@ -301,7 +301,7 @@ mp_sint32	PlayerSTD::getlogperiod(mp_sint32 note,mp_sint32 relnote,mp_sint32 fin
 	mp_sint32 v2 = logtab[pi+1];
 	mp_sint32 t = (ft>>4)-8;
 	//mp_sint32 t = (ft>>4);
-	return interpolate(t,0,15,v1,v2)>>octave;
+	return (t ? interpolate(t,0,15,v1,v2) : v1)>>octave;
 }
 
 
@@ -571,6 +571,16 @@ void PlayerSTD::processTimer(mp_sint32 currentBeatPacket, TickSource source, uns
 		updateBPMIndependent();
 
 #ifdef MILKYTRACKER
+	if (trackEnvelopes) recordEnvelopePositions(currentBeatPacket);
+#endif
+
+	if (statusEventListener)
+		statusEventListener->timerTickStarted(*this, *module);
+}
+
+#ifdef MILKYTRACKER
+void PlayerSTD::recordEnvelopePositions(mp_sint32 currentBeatPacket)
+{
 	TModuleChannel* chnInf = chninfo;
 	for (mp_sint32 i = 0; i < initialNumChannels; i++)
 	{
@@ -603,11 +613,8 @@ void PlayerSTD::processTimer(mp_sint32 currentBeatPacket, TickSource source, uns
 
 		chnInf++;
 	}
-#endif
-
-	if (statusEventListener)
-		statusEventListener->timerTickStarted(*this, *module);
 }
+#endif
 
 void PlayerSTD::restart(mp_uint32 startPosition/* = 0*/, mp_uint32 startRow/* = 0*/, bool resetMixer/* = true*/, const mp_ubyte* customPanningTable/* = NULL*/, bool playOneRowOnly/* = false*/)
 {
@@ -2567,7 +2574,7 @@ void PlayerSTD::doTickeffects()
 		TModuleChannel *chnInf = &chninfo[chn];
 
 		for (mp_sint32 effcnt=0;effcnt<numEffects;effcnt++) {
-			doTickEffect(chn, chnInf, effcnt);
+			if (chnInf->eff[effcnt]) doTickEffect(chn, chnInf, effcnt);
 		}
 
 	}
@@ -2684,6 +2691,7 @@ void PlayerSTD::progressRow()
 			for (effcnt = 0; effcnt < numEffects; effcnt++) {
 				chnInf->eff[effcnt] = row[(pp+2)+(effcnt*2)];
 				chnInf->eop[effcnt] = row[(pp+2)+(effcnt*2+1)];
+				if (!chnInf->eff[effcnt]) continue;
 				if (chnInf->eff[effcnt]==MEDEffect::Preset && midi && !isChannelMuted(chn))
 					midi->changePreset(chn,i,chnInf->eop[effcnt]);
 				MEDEffect::sample(chnInf->eff[effcnt],chnInf->eop[effcnt]);
@@ -3006,7 +3014,7 @@ void PlayerSTD::progressRow()
 				{
 					chnInf->eop[effcnt] = 0;
 				}
-				doEffect(chn, chnInf, effcnt);
+				if (chnInf->eff[effcnt]) doEffect(chn, chnInf, effcnt);
 			} // for
 
 			// MED 03 and 05 are pitch bend and controller selection on MIDI.
@@ -3073,7 +3081,9 @@ void PlayerSTD::update()
 		mp_sint32 dfs = chnInf->flags & CHANNEL_FLAGS_DFS, dvs = chnInf->flags & CHANNEL_FLAGS_DVS;
 
 		if ((chnInf->per)&&(!dfs)) {
-			mp_sint32 finalper = getfinalperiod(c,chnInf->hasVibrato ? chnInf->finalVibratoPer : chnInf->per);
+			const mp_sint32 pitch=chnInf->hasVibrato ? chnInf->finalVibratoPer : chnInf->per;
+			const mp_sint32 finalper=(!chnInf->med.instrument && !chnInf->avibused && !chnInf->vibenv.envstruc)
+				? pitch<<8 : getfinalperiod(c,pitch);
 			applyPeriod(c,finalper,chnInf->freqadjust);
 		}
 
@@ -3337,33 +3347,27 @@ void PlayerSTD::tickhandler()
 				{
 					chninfo[c].eff[effcnt] = 0;
 					chninfo[c].eop[effcnt] = 0;
-
-					if (slot[2+(effcnt*2)] == 0x04 || slot[2+(effcnt*2)] == MEDEffect::Base+4) chninfo[c].flags |= CHANNEL_FLAGS_DFS;
-					else if (slot[2+(effcnt*2)] == 0x4A) chninfo[c].flags |= CHANNEL_FLAGS_DFS;
-					else if (slot[2+(effcnt*2)] == 0x06) chninfo[c].flags |= CHANNEL_FLAGS_DFS;
-					else if (slot[2+(effcnt*2)] == 0x20 || slot[2+(effcnt*2)] == MEDEffect::Base) chninfo[c].flags |= CHANNEL_FLAGS_DFS; // normal arpeggio
-					else if (slot[2+(effcnt*2)] == 0x56) chninfo[c].flags |= CHANNEL_FLAGS_DFS; // oktalyzer arpeggio I
-					else if (slot[2+(effcnt*2)] == 0x57) chninfo[c].flags |= CHANNEL_FLAGS_DFS; // oktalyzer arpeggio II
-					else if (slot[2+(effcnt*2)] == 0x58) chninfo[c].flags |= CHANNEL_FLAGS_DFS; // oktalyzer arpeggio III
-					else if (slot[2+(effcnt*2)] == 0x07) chninfo[c].flags |= CHANNEL_FLAGS_DVS; // Tremolo
-					else if (slot[2+(effcnt*2)] == 0x1D) chninfo[c].flags |= CHANNEL_FLAGS_DVS; // Tremor
-
-					else if (slot[2+(effcnt*2)] == 0x3D)
-					{
-						// found note delay: noteslot will be processed at a later tick
-						attick[c] = slot[2+(effcnt*2)+1];
+					const auto *fx=slot+2+2*effcnt;
+					switch (fx[0]) {
+					case 0x04: case MEDEffect::Base+4: case 0x4a: case 0x06:
+					case 0x20: case MEDEffect::Base: // arpeggio
+					case 0x56: case 0x57: case 0x58: // Oktalyzer arpeggios
+						chninfo[c].flags|=CHANNEL_FLAGS_DFS;
+						break;
+					case 0x07: case 0x1d: // tremolo and tremor
+						chninfo[c].flags|=CHANNEL_FLAGS_DVS;
+						break;
+					case 0x3d:
+						attick[c]=fx[1];
+						break;
+					// Set speed before dispatching delayed notes.
+					case 0x0f:
+						if (fx[1] && fx[1]<32) tickSpeed=fx[1];
+						break;
+					case 0x1c:
+						if (fx[1]) tickSpeed=fx[1];
+						break;
 					}
-					// set speed in advance also,
-					// in order to correctly implement note delay
-					else if (slot[2+(effcnt*2)] == 0xf &&		// protracker set speed/bpm
-						slot[2+(effcnt*2)+1] &&
-						slot[2+(effcnt*2)+1] < 32)		// set tickspeed not BPM
-					{
-						tickSpeed = slot[2+(effcnt*2)+1];
-					}
-					else if (slot[2+(effcnt*2)] == 0x1c &&	//  S3M/MDL/... set speed
-						slot[2+(effcnt*2)+1])			// valid set speed?
-						tickSpeed = slot[2+(effcnt*2)+1];
 				}
 
 				slot+=slotsize;

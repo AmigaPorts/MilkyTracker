@@ -66,6 +66,15 @@ static inline mp_sint32 myMod(mp_sint32 a, mp_sint32 b)
 mp_sint32 ChannelMixer::panLUT[257];
 void ChannelMixer::panToVol(ChannelMixer::TMixerChannel *chn, mp_sint32 &volL, mp_sint32 &volR)
 {
+#if defined(AMIGA_ARCH) && AMIGA_ARCH == 68000
+	// At unity gain and full separation two 16-bit multiplies suffice.
+	if (masterVolume==256 && panningSeparation==256 && unsigned(chn->pan)<256 && unsigned(chn->vol)<=512) {
+		const mp_sword level=(chn->flags&MP_SAMPLE_MUTE) ? 0 : chn->vol;
+		volL=(level*mp_sword(panLUT[256-chn->pan]))<<8;
+		volR=(level*mp_sword(panLUT[chn->pan]))<<8;
+		return;
+	}
+#endif
 	mp_sint32 pan = (((chn->pan - 128)*panningSeparation) >> 8) + 128;
 	if (pan < 0) pan = 0;
 	if (pan > 255) pan = 255;
@@ -1080,14 +1089,16 @@ void ChannelMixer::hardwareOutChannel(MixerProxy * mixerProxy, mp_uint32 c)
 			default:
 				panToVol(chn, chn->finalvoll, chn->finalvolr);
 
-				processor->setChannelVolume(chn);
-				processor->setChannelFrequency(chn);
+				if (!periodsAtReload) {
+					processor->setChannelVolume(chn);
+					processor->setChannelFrequency(chn);
+				}
 
 				break;
 		}
 	} else {
 		// "Mute" channel
-		processor->setChannelVolume(chn);
+		if (!periodsAtReload) processor->setChannelVolume(chn);
 	}
 }
 
@@ -1100,21 +1111,29 @@ void ChannelMixer::hardwareOut(MixerProxy * mixerProxy)
 	// Hardware that times each tracker tick with a DMA reload must not
 	// quantise it a second time through the 250 Hz software timer.
 	const auto timing = mixerProxy->getProcessor()->beginBlock(hardwareSong(), hardwareTempo(), nChannels);
+	periodsAtReload=timing.periodsAtReload;
+	const mp_uint32 lastPacket=getNumBeatPackets();
 	for(nb = 0; nb < timing.packets; nb++) {
 		if (timing.songTick) hardwareTick();
-		else timer(nb);
+		else timerHandler(nb<lastPacket ? nb : lastPacket);
 
-		for(c = 0; c < nChannels; c++) {
-			// A split DMA block latches one gain and pitch per voice.
-			// Process every trigger and stop, but skip intermediate pan
-			// conversions that would be overwritten before the reload.
-			if (timing.latchAtReload && nb+1<timing.packets &&
-			    !(channel[c].flags&(MP_SAMPLE_FADEIN|MP_SAMPLE_FADEOUT|MP_SAMPLE_FADEOFF)))
-				continue;
-			hardwareOutChannel(mixerProxy, c);
+		if (timing.periodsAtReload) {
+			// Latch level and pitch once per DMA block. Still process
+			// intermediate triggers and stops in their original order.
+			const bool last=nb+1==timing.packets;
+			TMixerChannel *voice=channel;
+			for (c=0;c<nChannels;++c,++voice) {
+				if (voice->flags&(MP_SAMPLE_FADEIN|MP_SAMPLE_FADEOUT|MP_SAMPLE_FADEOFF))
+					hardwareOutChannel(mixerProxy,c);
+				else if (last && (voice->flags&MP_SAMPLE_PLAY))
+					panToVol(voice,voice->finalvoll,voice->finalvolr);
+			}
+		} else {
+			for (c=0;c<nChannels;++c) hardwareOutChannel(mixerProxy,c);
 		}
 	}
 
+	periodsAtReload=false;
 	mixerProxy->getProcessor()->tickDone(channel, nChannels, amigaFilter);
 }
 

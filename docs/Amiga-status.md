@@ -42,8 +42,12 @@ These captures come from FS-UAE with a cycle-exact 68000, OCS, Kickstart 3.1,
 512 KiB Chip RAM and 2 MiB Fast RAM. Layout selection is independent of
 the module format.
 
-[Eight XM channels on the shared Paula driver](screenshots/gadtools-shared-xm8.png)
-ran with 4 MiB Fast RAM. Playback slowed down under load. Stop worked.
+| Eight-channel XM | Eight-channel MED |
+| --- | --- |
+| [![XM volume slides on eight voices](screenshots/gadtools-shared-xm8.png)](screenshots/gadtools-shared-xm8.png) | [![MED volume slides on eight voices](screenshots/gadtools-shared-med8.png)](screenshots/gadtools-shared-med8.png) |
+
+Both runs used the expanded 68000 configuration above. The screenshots
+show the patterns after Stop, following the timed audio captures.
 
 #### Earlier 512 KiB prototype
 
@@ -133,19 +137,32 @@ MasterMixer sends the output to the same [Paula driver](../src/milkyplay/drivers
 used by the full tracker. The [split mixer](../src/milkyplay/PaulaSplit.h)
 reduces the sample rate on a 68000 while preserving the requested DMA duration.
 
-**Limits.** The executable is about 372 KiB. The module, instrument, sample
+**Limits.** The executable is about 444 KiB. The 68000 uses a 32.5 KiB gain table.
+The module, instrument, sample
 and pattern tables alone require another 493 KB before song data. The
 1 MiB test machine reported insufficient memory and returned to the Shell.
 Four-channel MOD, XM and MED test tones played with 2 MiB Fast RAM plus
 512 KiB Chip RAM. Those tests establish a working configuration for small
 files. Memory use depends on the song.
 
-Eight active XM voices exceeded the 68000 interrupt budget. The driver
-finishes the output bank together and skips missed reloads so the editor
-can process Stop. Sustained overload repeats audio and slows song playback.
-Real hardware timing, uninterrupted mixing and a 512 KiB working set
-remain open. Sample resizing, recording, synth editing, MIDI and AHI
-still require the full build.
+**Eight-channel timing.** At 125 BPM and six ticks per row the test
+sequence should repeat every 1.92 seconds. The 16-row cycle measured
+about 1.92 seconds for both XM and MED in captured FS-UAE audio. Eight
+looping test tones changed volume together, with vibrato later in the
+pattern. Neither the 10-second XM capture nor the 12-second MED capture
+had a silent 10 ms interval. Stop worked in both tests.
+
+The [loop test](../tests/PaulaSplitLoop.cpp) compares output bytes and
+sample positions with a scalar reference. It passed on the host and the
+emulated 68000, including loop wraps and full-scale negative inputs.
+The [clock tests](../tests/MEDAndMixer.cpp) cover a repeated DMA buffer
+in both SPD and independent tempo modes.
+
+A simultaneous restart can still make Paula repeat a buffer. The song
+clock now counts one pending reload. Longer overruns can still slow
+playback. Real hardware timing, uninterrupted mixing and a 512 KiB
+working set remain open. Sample resizing, recording, synth editing,
+MIDI and AHI still require the full build.
 
 The [68000 sample editor](../src/tracker/CompactSample.cpp) works directly
 on the MOD sample bytes. The [selection and zoom commands](../src/tracker/MEDSampleEditor.h),

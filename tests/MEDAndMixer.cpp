@@ -44,6 +44,8 @@
 #include <vector>
 #include <algorithm>
 
+int testPaulaSplitLoop();
+
 #define CHECK(e) do { if (!(e)) { std::fprintf(stderr, "%d: %s\n", __LINE__, #e); std::exit(1); } } while (0)
 
 namespace {
@@ -1804,6 +1806,29 @@ void testPaulaSplit()
 	}
 	CHECK(ticks==unsigned(572ULL*124*250*1000/3546895));
 
+	// A coalesced AUD0 interrupt covers two DMA periods. Charge the
+	// repeated period once, including fractional 250 Hz timer packets.
+	for (bool spd:{false,true}) {
+		TXMHeader song={};
+		song.channum=8;
+		song.med.channels=spd ? 8 : 0;
+		song.med.rawSpeed=6;
+		mp_uint32 voices=8;
+		PaulaSplit reference(PaulaSplit::Rate::M68000), delayed(PaulaSplit::Rate::M68000);
+		const auto tempo=spd ? MEDSettings::bpm(6) : 125;
+		for (unsigned i=0;i<200;++i) {
+			unsigned expected=0,repeat=0;
+			if (i%7==1) {
+				expected=reference.configure(&song,tempo,voices).packets;
+				repeat=reference.frames*reference.period;
+			}
+			expected+=reference.configure(&song,tempo,voices).packets;
+			auto actual=delayed.configure(&song,tempo,voices,repeat);
+			CHECK(actual.songTick==spd && actual.packets==expected);
+			CHECK(delayed.frames==reference.frames && delayed.period==reference.period);
+		}
+	}
+
 	for (unsigned n=5;n<=8;++n) for (bool hq : {false,true}) {
 		PaulaSplit normal, slow(PaulaSplit::Rate::M68000);
 		TXMHeader song={};
@@ -3432,7 +3457,7 @@ void testClassicSynthRetrigger()
 	player.stopPlaying();
 }
 
-void testSplitClock(bool hq)
+void testSplitClock(bool hq,PaulaSplit::Rate rate)
 {
 	// SPD 6, five ticks per row. F01 on the second row must change
 	// the next DMA length without skipping or duplicating a song tick.
@@ -3447,11 +3472,19 @@ void testSplitClock(bool hq)
 	m.header.med.highQuality=hq;
 	struct Output : Paula {
 		PaulaSplit mix;
+		explicit Output(PaulaSplit::Rate rate) : mix(rate) {}
+		int step=0,period=0;
+		void tickDone(ChannelMixer::TMixerChannel *v,mp_uint32 count,bool filter) override
+		{
+			Paula::tickDone(v,count,filter);
+			period=v[0].period;
+			step=v[0].smpadd;
+		}
 		BlockTiming beginBlock(const TXMHeader *song, unsigned tempo, mp_uint32 &count) override
 		{
 			return mix.configure(song,tempo,count);
 		}
-	} output;
+	} output(rate);
 	struct Listener : PlayerSTD::StatusEventListener {
 		unsigned ticks=0;
 		void playerTickStarted(PlayerSTD &, XModule &) override { ++ticks; }
@@ -3466,7 +3499,9 @@ void testSplitClock(bool hq)
 		proxy.unlock(NULL);
 		CHECK(output.count==8 && output.frames==i+1 && listener.ticks==i+1);
 		CHECK(player.getRow()==int(i/5));
-		CHECK(output.mix.frames==(i<6 ? 320u : 220u)*(hq ? 2 : 1));
+		CHECK(output.mix.frames*output.mix.period==(i<6 ? 320u : 220u)*(hq ? 248 : 227));
+		CHECK(output.period>0);
+		CHECK((output.step==0)==(rate==PaulaSplit::Rate::M68000));
 	}
 	player.stopPlaying();
 }
@@ -4394,10 +4429,13 @@ int main(int argc, char **argv)
 	testRecordingPosition();
 	testAuditionChannels();
 	testPaulaSplit();
+	CHECK(testPaulaSplitLoop()==0);
 	testClassicSampleClock();
 	testClassicSynthRetrigger();
-	testSplitClock(false);
-	testSplitClock(true);
+	for (auto rate:{PaulaSplit::Rate::Normal,PaulaSplit::Rate::M68000}) {
+		testSplitClock(false,rate);
+		testSplitClock(true,rate);
+	}
 	testSynthEditor();
 	testScore();
 	testScoreWindow();

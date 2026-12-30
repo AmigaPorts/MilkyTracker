@@ -143,6 +143,7 @@ class AudioDriver_Paula_Split : public AudioDriver_Paula_ResampleHW
 	struct Interrupt reload;
 	mp_sbyte *pcm=NULL;
 	unsigned half=0, starts=0, stops=0, revision=0;
+	unsigned repeatedClocks=0;
 	bool filled=false, queued=false, pendingFilter=false;
 	Voice pending[4];
 	void applyDirect();
