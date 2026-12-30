@@ -20,6 +20,7 @@ MilkyTracker toolbar. To use it, turn on Classic UX and leave OctaMED layout off
 | **Linux PPUI · 640×480** | [![Linux PPUI · 640×480 Standard](screenshots/ppui.png)](screenshots/ppui.png) | [![Linux PPUI · 640×480 Classic UX](screenshots/ppui-classic.png)](screenshots/ppui-classic.png) | [![Linux PPUI · 640×480 OctaMED](screenshots/ppui-octamed.png)](screenshots/ppui-octamed.png) |
 | **AmigaOS 3.x PPUI · 640×256** | [![AmigaOS 3.x PPUI · 640×256 Standard](screenshots/ppui-planar.png)](screenshots/ppui-planar.png) | [![AmigaOS 3.x PPUI · 640×256 Classic UX](screenshots/ppui-classic-amiga.png)](screenshots/ppui-classic-amiga.png) | [![AmigaOS 3.x PPUI · 640×256 OctaMED](screenshots/ppui-octamed-amiga.png)](screenshots/ppui-octamed-amiga.png) |
 | **AmigaOS 3.x MUI · 640×256** | [![AmigaOS 3.x MUI · 640×256 Standard](screenshots/mui-planar.png)](screenshots/mui-planar.png) | [![AmigaOS 3.x MUI · 640×256 Classic UX](screenshots/mui-classic.png)](screenshots/mui-classic.png) | [![AmigaOS 3.x MUI · 640×256 OctaMED](screenshots/mui-octamed.png)](screenshots/mui-octamed.png) |
+| **AmigaOS 3.x GadTools · A500 · 640×256** | [![AmigaOS 3.x GadTools · A500 · 640×256 Standard](screenshots/gadtools.png)](screenshots/gadtools.png) | [![AmigaOS 3.x GadTools · A500 · 640×256 Classic UX](screenshots/gadtools-classic.png)](screenshots/gadtools-classic.png) | [![AmigaOS 3.x GadTools · A500 · 640×256 OctaMED](screenshots/gadtools-octamed.png)](screenshots/gadtools-octamed.png) |
 | **AmigaOS 3.x PPUI · 640×480 interlaced** | [![AmigaOS 3.x PPUI · 640×480 interlaced Standard](screenshots/ppui-lace.png)](screenshots/ppui-lace.png) | [![AmigaOS 3.x PPUI · 640×480 interlaced Classic UX](screenshots/ppui-classic-lace.png)](screenshots/ppui-classic-lace.png) | [![AmigaOS 3.x PPUI · 640×480 interlaced OctaMED](screenshots/ppui-octamed-lace.png)](screenshots/ppui-octamed-lace.png) |
 | **AmigaOS 3.x MUI · 640×480 interlaced** | [![AmigaOS 3.x MUI · 640×480 interlaced Standard](screenshots/mui.png)](screenshots/mui.png) | [![AmigaOS 3.x MUI · 640×480 interlaced Classic UX](screenshots/mui-classic-lace.png)](screenshots/mui-classic-lace.png) | [Uses the 640×256 screen above](screenshots/mui-octamed.png) |
 
@@ -34,15 +35,18 @@ MilkyTracker toolbar. To use it, turn on Classic UX and leave OctaMED layout off
 
 ### GadTools on an unexpanded A500
 
-| Four tracks · direct Paula | Eight tracks · four mixed pairs |
-| --- | --- |
-| [![A500 GadTools editor playing a reloaded MOD with an edited note on track three](screenshots/gadtools.png)](screenshots/gadtools.png) | [![A500 GadTools editor playing eight tracks through Paula](screenshots/gadtools-split.png)](screenshots/gadtools-split.png) |
+The A500 row above shows the three editor layouts. The following views
+show the shared instrument and file controls and an eight-track MOD.
+The captures use a cycle-exact 68000, OCS, 512 KiB of Chip RAM, no slow
+or Fast RAM and Kickstart 3.1 in FS-UAE. The split capture includes the
+final playback optimization. The other views were captured during the
+same development pass before that change.
 
-These captures use a cycle-exact 68000, OCS, 512 KiB of Chip RAM, no slow
-or Fast RAM and Kickstart 3.1 in FS-UAE. The four-track view shows the
-edited file after saving and reloading. The eight-track view shows the
-same test signals repeated on tracks five through eight.
-[Build and use the A500 editor](Amiga.md#a500-gadtools-editor)
+| INSTR · sample loop and volume | FILES · save a MOD | OctaMED · eight tracks on four Paula outputs |
+| --- | --- | --- |
+| [![Instrument volume adjusted to 29](screenshots/gadtools-instrument.png)](screenshots/gadtools-instrument.png) | [![Native file lists and filename entry](screenshots/gadtools-files.png)](screenshots/gadtools-files.png) | [![Eight tracks playing in the shared OctaMED layout](screenshots/gadtools-split.png)](screenshots/gadtools-split.png) |
+
+[Build and use the A500 editor](Amiga.md#a500-gadtools-editor) · [Implementation 6d237736](https://github.com/AmigaPorts/MilkyTracker/commit/6d2377364698a9b8d0563fe46dfe30c272016be0)
 
 ### Reproducing the screenshots
 
@@ -79,17 +83,29 @@ to flat controls. Both MUI layouts support fullscreen and windowed use.
 
 ## Interfaces
 
-The [68000 profile](../src/tracker/CompactTracker.cpp) sends its compact
-layout through TrackerUI to [native GadTools](../src/tracker/amiga/GadToolsInterface.cpp).
-It shares the instrument, order, tempo and transport command mappings.
-The entire module lives in Chip RAM. The executable is about 49 KB.
-In FS-UAE, an edited MOD differed by exactly the three expected note
-bytes. A second save to the same name was refused. Captures of the
-five- and eight-channel scope test ran for 24 and 29 seconds respectively
-without a silent 10 ms interval. This checks for dropouts on a continuous
-signal. Timing and sound quality on real hardware remain unverified.
-The compact player currently handles sample triggers, loops and a subset
-of MOD commands. Its paired outputs trade sample rate for CPU time.
+The [68000 profile](../src/tracker/CompactTracker.cpp) uses the same
+Standard and Classic UX layout builder as PPUI and MUI. OctaMED uses
+the shared PLAY, FILES, INSTR, page selectors and status strip, with
+the PAL screen geometry used by MUI. [GadTools](../src/tracker/amiga/GadToolsInterface.cpp)
+creates native buttons, lists, scrollers, sliders and text fields. The
+pattern and signal areas use Amiga graphics primitives. The editor keeps
+a single writable MOD in Chip RAM. **Config** switches layouts without
+reloading the song.
+
+**A500 limits.** The 68000 executable is about 89 KB. It supports four to
+eight MOD channels and a subset of replay commands. OctaMED here selects
+the interface. MED and XM loading, the remaining OctaMED pages, sample
+waveform editing, synths, MIDI and AHI still require the full build.
+Unavailable tools report the limitation in the status area.
+
+**A500 verification.** Saving and reopening a note edit in FS-UAE changed
+only the three expected MOD bytes. A separate volume edit changed only
+the sample volume byte. The five-track and eight-track continuous test
+signals ran for 32 and 37 seconds respectively with no silent 10 ms
+interval during ordinary playback. Grabbing planar screenshots during a
+separate eight-track run caused gaps of up to 50 ms. Split playback moves
+the row highlight and prepares the next page between audio writes.
+Real hardware timing and sound quality remain unverified.
 
 The [shared layout](../src/tracker/TrackerLayout.cpp) supplies the main
 editor's geometry and control IDs through [TrackerUI](../src/tracker/TrackerUI.h).
@@ -567,8 +583,8 @@ effect C20 one digit at a time and recalling it with Left Alt on another row.
 
 **The shared interface is incomplete.** Many dialogs still construct PPUI
 controls directly. Some tools are available only in the classic layout.
-Adding a full GadTools backend would still require moving those controls
-and actions behind the shared interface.
+Those controls and actions still need to move behind the shared interface
+for full GadTools coverage.
 
 | Area | Working today | Remaining gaps |
 | --- | --- | --- |
