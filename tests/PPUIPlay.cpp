@@ -295,7 +295,17 @@ int main()
 	CHECK(!full.find(EditorToolsPanel)->isVisible());
 	click(490,6);
 	CHECK(commands.action==EditorTools);
+	// A conventional PPUI border paints outside its hit rectangle.
+	// The first waveform scanline belongs entirely to the lower page.
+	const PPColor marker(171,43,207);
+	auto *surface=display.open();
+	surface->setRect(0,77,640,78);
+	surface->setColor(marker);
+	surface->fill();
+	display.close();
 	showMEDEditorTools(full,true);
+	screen.paintControl(full.find(EditorTools)->getOwnerControl());
+	for (int x=0;x<640;++x) CHECK(display.pixel(x,77)==marker);
 	CHECK(!full.find(ToolbarPanel)->isVisible() && full.find(EditorToolsPanel)->isVisible());
 	CHECK(!std::strcmp(key(commands.base+EditorTools)->getText(),"back"));
 	const struct { int x,y; Action action; } shortcuts[]={
@@ -309,6 +319,8 @@ int main()
 	click(490,6);
 	CHECK(commands.action==EditorTools);
 	showMEDEditorTools(full,false);
+	screen.paintControl(full.find(EditorTools)->getOwnerControl());
+	for (int x=0;x<640;++x) CHECK(display.pixel(x,77)==marker);
 	CHECK(full.find(ToolbarPanel)->isVisible() && !full.find(EditorToolsPanel)->isVisible());
 	CHECK(!std::strcmp(key(commands.base+EditorTools)->getText(),"tools"));
 	click(580,70);

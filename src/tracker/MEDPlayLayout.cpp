@@ -269,7 +269,8 @@ void buildMEDEditorLayout(TrackerUI &ui,int width,const char *title)
 	ui.create({U::Button,EditorTools,462,0,80,13,"TOOLS",U::Compact});
 	ui.create({U::Button,Settings,542,0,98,13,"CONFIG",U::Compact});
 	buildMEDToolbarLayout(ui,PlayPage);
-	ui.create({U::Panel,EditorToolsPanel,toolbar.x,toolbar.y,toolbar.width,toolbar.height,"",U::RaisedFrame|U::Hidden});
+	ui.create({U::Panel,EditorToolsPanel,toolbar.x,toolbar.y,toolbar.width,toolbar.height,"",
+	           U::RaisedFrame|U::ClassicBevel|U::Hidden});
 	auto key=[&](Action action,int x,int y,int w,int h,const char *label,unsigned style=U::Compact) {
 		ui.create({U::Button,action,x,y,w,h,label,style});
 	};
