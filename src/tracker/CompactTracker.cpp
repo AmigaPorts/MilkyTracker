@@ -1,5 +1,6 @@
 #include "CompactTracker.h"
 #include "ControlIDs.h"
+#include "BlockTransfer.h"
 #include <cstdio>
 
 using namespace TrackerActions;
@@ -47,6 +48,7 @@ Action CompactTracker::command(int id,int &input,bool shift)
 	}
 	Action key=standardCommand(id,shift,input);
 	if (key==OpenSection) {
+		if (input==int(TrackerSection::Block)) return BlockPage;
 		if (input==int(TrackerSection::Sample)) return SamplePage;
 		if (input==int(TrackerSection::Instrument)) return InstrumentPage;
 	}
@@ -58,11 +60,13 @@ Action CompactTracker::command(int id,int &input,bool shift)
 bool CompactTracker::supports(int id) const
 {
 	if (palPage()) {
+		if (id>=VolumeTrack0 && id<=MasterUp10) return true;
+		if (blockCommand(id)) return true;
 		if (id>=PCMGraph && id<=PCMFromLoop) return showingSample() && CompactSample::supports(id);
 		if (id>=Mute0 && id<=Mute15) return id<Mute0+song.channels;
 		if (id>=OrderAbove2 && id<=OrderBelow2) return true;
 		switch (id) {
-		case SelectEntry: case SelectVolume: case FilePage: case PlayPage: case PatternPage: case SamplePage: case InstrumentPage: case Settings:
+		case BlockPage: case VolumePage: case SelectEntry: case SelectVolume: case FilePage: case PlayPage: case PatternPage: case SamplePage: case InstrumentPage: case Settings:
 		case Open: case Save: case Parent: case Rescan: case Directory: case AcceptFile:
 		case Play: case PlayBlock: case Stop: case ContinueSong: case ContinueBlock:
 		case FirstOrder: case PrevOrder: case NextOrder: case LastOrder:
@@ -81,7 +85,7 @@ bool CompactTracker::supports(int id) const
 	int input=0;
 	switch (standardCommand(id,false,input)) {
 	case OpenSection:
-		return input==int(TrackerSection::Help) || input==int(TrackerSection::Instrument) ||
+		return input==int(TrackerSection::Block) || input==int(TrackerSection::Help) || input==int(TrackerSection::Instrument) ||
 		       input==int(TrackerSection::Sample) || input==int(TrackerSection::Configuration);
 	case Open: case Save: case ClearSong: case About: case Quit: case ToggleEntry:
 	case Play: case PlayBlock: case Stop: case ContinueSong: case DuplicateOrder:
@@ -119,8 +123,80 @@ void CompactTracker::renameInstrument(const char *text)
 	dirty=true;
 }
 
+bool CompactTracker::blockCommand(int id)
+{
+	return (id>=CutTrack && id<=PasteBlock) || (id>=SwapTrack && id<=DeleteTrack) ||
+	       (id>=Mark1 && id<=MarkRow);
+}
+
+bool CompactTracker::highlighted(int position,int line) const
+{
+	if (!marks || line<0 || line>=64) return false;
+	return marks.get()[song.block(position)*2+line/32] & (1u<<(line%32));
+}
+
+bool CompactTracker::editBlock(Action a)
+{
+	using Mode=BlockEditor::TransferMode;
+	if (a==FreeBuffer) {
+		clipboard.reset();
+		clipWidth=0;
+		return true;
+	}
+	const bool copy=a==CopyTrack || a==CopyBlock;
+	if (playing && !copy) return false;
+	if (a>=Mark1 && a<=MarkRow) {
+		// MOD has no highlight chunk. Allocate eight bytes per pattern
+		// only when needed. Repeated orders share the same pattern mask.
+		if (!marks) {
+			if (a==ClearMarks) return true;
+			marks.reset(static_cast<unsigned *>(std::calloc(song.highest()+1,2*sizeof(unsigned))));
+			if (!marks) return false;
+		}
+		auto mask=marks.get()+2*song.block(order);
+		if (a==ClearMarks) mask[0]=mask[1]=0;
+		else if (a==MarkRow) BlockEditor::toggleMarks(mask,64,row,64);
+		else BlockEditor::toggleMarks(mask,64,0,MEDBlockMenu::interval(a));
+		return true;
+	}
+	const unsigned stride=song.channels*4;
+	const bool shift=a==InsertTrack || a==DeleteTrack;
+	const bool track=(a>=CutTrack && a<=PasteTrack) || a==SwapTrack;
+	const unsigned first=track || shift ? channel : 0;
+	const unsigned width=track ? 4 : stride-first*4;
+	BlockEditor::BlockTransfer region={song.cell(order,0,first).data,64,width,stride};
+	if (shift) region.shiftTrack(4,a==InsertTrack);
+	else {
+		const bool cut=a==CutTrack || a==CutBlock;
+		if (copy || cut) {
+			// Preserve the previous clipboard and the block if RAM runs out.
+			if (width!=clipWidth) {
+				auto *buffer=static_cast<unsigned char *>(std::malloc(width*64));
+				if (!buffer) return false;
+				clipboard.reset(buffer);
+				clipWidth=width;
+			}
+		} else if (!clipboard) return false;
+		const bool swap=a==SwapTrack || a==SwapBlock;
+		region.transfer({clipboard.get(),64,clipWidth,clipWidth},
+		                copy ? Mode::Copy : cut ? Mode::Cut : swap ? Mode::Swap : Mode::Paste);
+	}
+	if (!copy) dirty=true;
+	return true;
+}
+
 bool CompactTracker::action(Action a,int input)
 {
+	if (blockCommand(a)) return editBlock(a);
+	if (a>=VolumeTrack0 && a<=MasterUp10) {
+		if (a<=VolumeTrack15) volume.selected=a-VolumeTrack0;
+		else if (a>=MasterDown10) volume.master=MEDVolumeView::adjusted(volume.master,a,input);
+		else {
+			auto &level=volume.levels[volume.selected];
+			level=MEDVolumeView::adjusted(level,a,input);
+		}
+		return true;
+	}
 	const int previousInstrument=instrument;
 	if (a>=Mute0 && a<Mute0+song.channels) {
 		muted ^= 1u<<(a-Mute0);
@@ -273,7 +349,7 @@ void CompactTracker::format(int index,char *line,int first,int position) const
 {
 	static const char hex[]="0123456789ABCDEF";
 	static const char names[]="C-C#D-D#E-F-F#G-G#A-A#B-";
-	const bool med=layout==Octamed;
+	const bool med=palPage();
 	const int stride=med?9:TrackerGrid::Stride, start=med?4:TrackerGrid::Left;
 	std::memset(line,' ',80);
 	line[80]=0;
@@ -348,6 +424,12 @@ void CompactTracker::update(TrackerUIUpdates &ui,unsigned long freeChip) const
 		const auto page=pages.active;
 		if (page==PlayPage) updateMEDPlayLayout(ui,options,v,nullptr);
 		updateMEDStatusLayout(ui,v,nullptr);
+		if (page==VolumePage) volume.update(ui);
+		if (page==BlockPage) {
+			ui.setLabel(SetBlockRows,"64");
+			ui.select(Width4,song.channels==4);
+			ui.select(Width8,song.channels==8);
+		}
 		if (page==FilePage) files.update(ui);
 		if (page==InstrumentPage) {
 			char name[23];

@@ -3,6 +3,7 @@
 #define MILKYTRACKER_BLOCK_EDITOR_H
 
 #include "XModule.h"
+#include "BlockTransfer.h"
 #include "MEDTrackMask.h"
 #include <algorithm>
 #include <cstring>
@@ -31,20 +32,19 @@ inline void highlight(XModule &m,unsigned index,unsigned start,unsigned interval
 	if (m.medHighlights.size()<=index) m.medHighlights.resize(index+1);
 	auto &mask=m.medHighlights[index];
 	mask.resize((rows+31)/32);
-	for (unsigned r=start;r<rows;r+=interval) mask[r/32]^=mp_uint32(1)<<(r%32);
+	toggleMarks(mask.data(),rows,start,interval);
 	// V4 hunk 6+$293a calls +$28a6 when a word becomes zero. Drop
 	// the optional BlockInfo mask only if the other words are empty too.
 	if (!mask[start/32] && std::none_of(mask.begin(),mask.end(),[](mp_uint32 word) { return word!=0; }))
 		XModule::MEDMask().swap(mask);
 }
 
-class Clipboard
+class Clipboard : public TransferMode
 {
 	std::vector<mp_ubyte> data;
 	unsigned rows=0, channels=0, bytes=0;
 
 public:
-	enum Mode { Copy, Cut, Paste, Swap };
 	void clear() { std::vector<mp_ubyte>().swap(data); }
 	bool empty() const { return data.empty(); }
 
@@ -102,19 +102,8 @@ public:
 			channels=width;
 			bytes=size;
 		}
-		// SWAP exchanges only the intersection. A track-sized destination
-		// must leave the other columns of a copied block in the buffer.
-		const unsigned span=std::min(width,channels)*size;
-		for (unsigned r=0;r<p.rows && r<rows;++r) {
-			mp_ubyte *dest=p.patternData+r*line+first*size;
-			mp_ubyte *buffer=data.data()+r*channels*size;
-			if (mode==Swap) std::swap_ranges(dest,dest+span,buffer);
-			else if (mode==Paste) memcpy(dest,buffer,span);
-			else {
-				memcpy(buffer,dest,span);
-				if (mode==Cut) memset(dest,0,span);
-			}
-		}
+		BlockTransfer region={p.patternData+first*size,p.rows,width*size,line};
+		region.transfer({data.data(),rows,channels*size,channels*size},mode);
 		return true;
 	}
 };
@@ -122,13 +111,9 @@ public:
 inline bool shiftTrack(TXMPattern &p,unsigned channel,unsigned width,bool insert)
 {
 	if (!p.patternData || channel>=width || width>p.channum) return false;
-	const unsigned size=slotSize(p), tail=(width-channel-1)*size;
-	for (unsigned r=0;r<p.rows;++r) {
-		mp_ubyte *start=p.patternData+r*stride(p)+channel*size;
-		if (insert) memmove(start+size,start,tail);
-		else memmove(start,start+size,tail);
-		memset(start+(insert?0:tail),0,size);
-	}
+	const unsigned size=slotSize(p);
+	BlockTransfer region={p.patternData+channel*size,p.rows,(width-channel)*size,stride(p)};
+	region.shiftTrack(size,insert);
 	return true;
 }
 

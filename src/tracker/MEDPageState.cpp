@@ -80,8 +80,7 @@ void MEDPageState::changeVolume(ModuleEditor &doc,PlayerController &player,int b
 	}
 	const int track=bank+volumeTrack;
 	const int current=master ? XModule::vol255to64(h.mainvol) : h.trackVolume(track);
-	const int delta=MEDVolumeView::step(action);
-	const int level=MEDVolumeView::clamp(delta ? current+delta : input);
+	const int level=MEDVolumeView::adjusted(current,action,input);
 	if (level==current) return;
 	if (master) {
 		h.mainvol=XModule::vol64to255(level);
@@ -104,15 +103,9 @@ void MEDVolumeEditor::handle(TrackerUIUpdates &ui,Action action,const char *text
 	if (action<VolumeTrack0 || action>MasterUp10) return;
 	const bool entry=action==SetTrackVolume || action==SetMasterVolume;
 	int value=0;
-	if (entry) {
-		if (!text) return;
-		for (const char *p=text;*p;++p) {
-			if (*p<'0' || *p>'9' || p-text>=2) {
-				ui.setValue(action,action==SetTrackVolume ? view.levels[view.selected] : view.master,64);
-				return;
-			}
-			value=value*10+(*p-'0');
-		}
+	if (entry && !MEDVolumeView::parse(text,value)) {
+		ui.setValue(action,action==SetTrackVolume ? view.levels[view.selected] : view.master,64);
+		return;
 	}
 	state.changeVolume(doc,player,view.bank,action,value);
 	const auto next=state.volumeView(doc.getModule()->header,view.bank);
@@ -741,9 +734,8 @@ struct Command
 			return;
 		}
 		if (action>=Mark1 && action<=MarkRow) {
-			static const unsigned steps[]={1,2,3,4,8,16,0};
 			if (action==MarkRow) BlockEditor::highlight(m,index,row,p.rows);
-			else BlockEditor::highlight(m,index,0,steps[action-Mark1]);
+			else BlockEditor::highlight(m,index,0,MEDBlockMenu::interval(action));
 			editor->setChanged();
 			return;
 		}

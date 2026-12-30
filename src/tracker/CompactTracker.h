@@ -13,6 +13,20 @@ struct CompactTracker {
 	enum Layout { Standard, Classic, Octamed } layout=Standard;
 	MEDNavigation pages;
 	CompactSample sample;
+private:
+	struct Free { void operator()(void *p) const { std::free(p); } };
+	std::unique_ptr<unsigned char,Free> clipboard;
+	std::unique_ptr<unsigned,Free> marks;
+	unsigned clipWidth=0;
+	bool editBlock(Action action);
+public:
+	static bool blockCommand(int id);
+	bool highlighted(int position,int line) const;
+	MEDVolumeView volume={0,0,64,{64,64,64,64,64,64,64,64,64,64,64,64,64,64,64,64}};
+	// v4 hunk 41+$64 applies both gains before truncating to Paula units.
+	unsigned outputVolume(int track,unsigned note) const {
+		return (note*volume.levels[track]*volume.master)>>12;
+	}
 	bool navigate(Action target);
 	bool showingSample() const { return pages.shows(TrackerActions::SamplePage); }
 	MEDPlayOptions options={{true,false,false,false}};

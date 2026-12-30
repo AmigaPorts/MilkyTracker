@@ -84,6 +84,58 @@ static int samples()
 	return 0;
 }
 
+static int mixerAndBlocks(int channels)
+{
+	std::vector<unsigned char> data(1084+channels*256*2);
+	data[950]=2;
+	data[953]=1;
+	std::memcpy(&data[1080],"4CHN",4);
+	data[1080]='0'+channels;
+	CompactTracker e;
+	CHECK(e.song.attach(data.data(),data.size()));
+	for (auto mode:{CompactTracker::Standard,CompactTracker::Classic,CompactTracker::Octamed}) {
+		e.layout=mode;
+		int input=0;
+		const int id=mode==CompactTracker::Octamed ? int(BlockPage) : int(BUTTON_PATTERN_TOOLS);
+		CHECK(e.supports(id) && e.command(id,input)==BlockPage);
+		CHECK(e.navigate(BlockPage) && e.supports(InsertTrack) && e.supports(CopyBlock));
+		CHECK(e.supports(VolumePage) && e.navigate(VolumePage) && e.supports(SetMasterVolume));
+		CHECK(e.navigate(PlayPage));
+	}
+	CHECK(e.action(Mark3) && e.highlighted(0,0) && e.highlighted(0,63));
+	CHECK(!e.highlighted(0,1) && !e.highlighted(1,63) && !e.highlighted(0,-1) && !e.highlighted(0,64));
+	CHECK(e.point(0,63) && e.action(MarkRow) && !e.highlighted(0,63));
+	CHECK(e.action(Mark3) && e.highlighted(0,63) && !e.highlighted(0,0));
+	CHECK(e.action(ClearMarks) && !e.highlighted(0,63) && !e.dirty);
+	CHECK(e.action(Play) && !e.action(Mark8) && e.action(Action(VolumeTrack0+channels-1)));
+	CHECK(e.action(TrackDown10) && e.action(MasterDown10));
+	CHECK(e.outputVolume(0,64)==54 && e.outputVolume(channels-1,64)==45);
+	CHECK(e.action(SetTrackVolume,0) && e.outputVolume(channels-1,64)==0);
+	CHECK(e.action(SetTrackVolume,99) && e.action(MasterUp10));
+	CHECK(e.outputVolume(channels-1,28)==28 && !e.dirty);
+	CHECK(e.action(Stop));
+	for (int c=0;c<channels;++c)
+		for (int r=0;r<64;++r) e.song.cell(0,r,c).data[3]=r+c+1;
+	const auto original=data;
+	CHECK(!e.action(PasteBlock) && e.action(CopyBlock) && !e.dirty);
+	CHECK(e.point(channels-1,63) && e.action(SwapTrack) && e.dirty);
+	CHECK(e.song.cell(0,63,channels-1).param()==64);
+	CHECK(e.action(NextOrder) && e.action(PasteBlock));
+	for (int c=0;c<channels;++c) {
+		const int source=c ? c : channels-1;
+		for (int r=0;r<64;++r) CHECK(e.song.cell(1,r,c).param()==unsigned(r+source+1));
+	}
+	CHECK(e.action(PrevOrder) && e.action(SwapTrack));
+	CHECK(!std::memcmp(data.data(),original.data(),1084+channels*256));
+	CHECK(e.point(1,63) && e.action(CutTrack) && !e.song.cell(0,63,1).param());
+	CHECK(e.action(PasteTrack) && e.action(DeleteTrack));
+	CHECK(e.song.cell(0,0,1).param()==3 && !e.song.cell(0,63,channels-1).param());
+	CHECK(e.action(InsertTrack) && !e.song.cell(0,0,1).param() && e.song.cell(0,63,2).param()==66);
+	CHECK(e.action(Play) && !e.action(CutBlock) && !e.action(DeleteTrack));
+	CHECK(e.action(CopyTrack) && e.action(FreeBuffer) && e.action(Stop) && !e.action(PasteTrack));
+	return 0;
+}
+
 int main()
 {
 	CHECK(samples()==0);
@@ -110,6 +162,7 @@ int main()
 	CHECK(tracker.command(LISTBOX_INSTRUMENTS,input)==SetInstrument && input==1);
 	for (int n=0;n<36;n++) CHECK(CompactMOD::pitch(CompactMOD::period(n))==n);
 	for (int channels=4;channels<=8;channels++) {
+		CHECK(mixerAndBlocks(channels)==0);
 		CompactTracker e;
 		std::vector<unsigned char> data(1084+channels*256*2+8);
 		data[950]=2;

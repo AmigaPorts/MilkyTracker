@@ -50,6 +50,24 @@ MilkyTracker OCTAMED Work:Modules/test.mod
 - To enter notes, stop and press Help or click **R**, **Rec** or **E**.
   Select a cell with the mouse or arrow keys. Use the Z and Q rows to
   enter notes, F1 and F2 for octaves and Del to clear a cell.
+- **Pattern**, **Patn.**, **BLOCK** or Ctrl-F4 opens the block editor.
+  Choose a track by clicking the pattern or using Left and Right.
+  **CUT**, **COPY**, **PASTE** and **SWAP** use one buffer for tracks
+  and whole blocks. They start at row zero. Swapping a block with a
+  single track leaves the other buffered tracks intact. **FREE BUF**
+  releases the buffer. **INS.TR** and **DEL.TR** shift tracks within
+  the existing width. Inserting a track discards the rightmost track.
+  Stop playback before editing. The MOD stays at 64 rows per pattern.
+- The numbered **BLOCK** buttons toggle marks every 1, 2, 3, 4, 8 or
+  16 rows from row zero. **0** clears the pattern marks. Tab toggles
+  the current row on the main editor and BLOCK pages.
+- **VOL** or Ctrl-F7 opens the mixer. Select a track, then adjust its
+  level or the master level from 1 to 64. Use the buttons or type a
+  value and press Return. Opening a page stops playback. With the
+  pattern visible, press Return outside a field to resume playback
+  and adjust levels live. Ctrl-F2 restores the PLAY page. Track and
+  master levels and row marks last until you load another song or
+  quit. MOD files have no fields for them.
 - **Instr** opens the shared instrument page. Edit the sample name,
   volume or loop boundaries. Loop start and length use even byte counts.
   Return commits a field. **PLAY** restores the upper transport controls.

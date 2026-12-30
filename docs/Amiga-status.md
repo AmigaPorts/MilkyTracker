@@ -36,15 +36,17 @@ MilkyTracker toolbar. To use it, turn on Classic UX and leave OctaMED layout off
 ### GadTools on an unexpanded A500
 
 The A500 row above shows the three editor layouts. The following views
-show the shared instrument and file controls and an eight-track MOD.
+show the shared instrument, file, block and mixer controls.
 The captures use a cycle-exact 68000, OCS, 512 KiB of Chip RAM, no slow
-or Fast RAM and Kickstart 3.1 in FS-UAE. The split capture includes the
-final playback optimization. The other views were captured during the
-same development pass before that change.
+or Fast RAM and Kickstart 3.1 in FS-UAE.
 
 | INSTR · sample loop and volume | FILES · save a MOD | OctaMED · eight tracks on four Paula outputs |
 | --- | --- | --- |
 | [![Instrument volume adjusted to 29](screenshots/gadtools-instrument.png)](screenshots/gadtools-instrument.png) | [![Native file lists and filename entry](screenshots/gadtools-files.png)](screenshots/gadtools-files.png) | [![Eight tracks playing in the shared OctaMED layout](screenshots/gadtools-split.png)](screenshots/gadtools-split.png) |
+
+| BLOCK · every fourth row marked | VOL · track 04 and master set to 54 |
+| --- | --- |
+| [![Eight tracks with rows 0, 4, 8 and 12 highlighted](screenshots/gadtools-block.png)](screenshots/gadtools-block.png) | [![Track 04 selected in the native volume panel](screenshots/gadtools-vol.png)](screenshots/gadtools-vol.png) |
 
 [Build and use the A500 editor](Amiga.md#a500-gadtools-editor) · [Implementation 6d237736](https://github.com/AmigaPorts/MilkyTracker/commit/6d2377364698a9b8d0563fe46dfe30c272016be0)
 
@@ -100,7 +102,7 @@ to flat controls. Both MUI layouts support fullscreen and windowed use.
 
 The [68000 profile](../src/tracker/CompactTracker.cpp) uses the same
 Standard and Classic UX layout builder as PPUI and MUI. OctaMED uses
-the shared PLAY, FILES, INSTR and SMPED panels, page selectors and status strip, with
+the shared PLAY, FILES, INSTR, SMPED, BLOCK and VOL panels, page selectors and status strip, with
 the PAL screen geometry used by MUI. [GadTools](../src/tracker/amiga/GadToolsInterface.cpp)
 creates native buttons, lists, scrollers, sliders and text fields. The
 pattern and signal areas use Amiga graphics primitives. The editor keeps
@@ -118,6 +120,15 @@ on the MOD sample bytes. The [selection and zoom commands](../src/tracker/MEDSam
 [effects](../src/tracker/MEDSampleEffects.h) and waveform mapping are
 shared with the full tracker. The upper and lower pages can be selected
 independently. The 68000 build keeps one level of waveform undo.
+
+The [block editor](../src/tracker/BlockTransfer.h) shares track and
+block transfers, track shifts and row marking with the full tracker.
+The A500 keeps the MOD channel count and 64-row length fixed. Track
+and master levels and marks are session settings. In FS-UAE, setting
+both levels to 54 produced the expected 45/64 gain on a sustained
+full-volume note. Direct Paula and the eight-track split mixer both
+returned to full level when reset to 64, with no silent 10 ms interval
+during either test.
 
 **A500 verification.** Saving and reopening a note edit in FS-UAE changed
 only the three expected MOD bytes. A separate volume edit changed only

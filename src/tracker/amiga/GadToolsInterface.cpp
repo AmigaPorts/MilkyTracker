@@ -52,6 +52,7 @@ class Paula
 	enum { Frames=312, Banks=3 };
 	WriteSlot slots[4][Banks];
 	CompactVoice voice[8];
+	unsigned noteVolume[8];
 	IOAudio device;
 	MsgPort *port;
 	bool opened;
@@ -133,6 +134,7 @@ public:
 	{
 		for (auto &channel:slots) for (auto &slot:channel) slot.finish();
 		for (auto &v:voice) v=CompactVoice();
+		for (auto &level:noteVolume) level=0;
 		if (preview) { FreeVec(preview); preview=nullptr; }
 		meters=ClassicMeters();
 	}
@@ -189,6 +191,8 @@ public:
 
 	void volume(const Editor &e,int ch)
 	{
+		// Split pairs read the scaled level on their next buffer fill.
+		voice[ch].volume=e.outputVolume(ch,noteVolume[ch]);
 		if (!opened || ch>=4 || ch<e.song.channels-4 || !voice[ch].period) return;
 		auto change=device;
 		change.ioa_Request.io_Unit=(Unit *)(1ul<<ch);
@@ -206,11 +210,12 @@ public:
 			auto &v=voice[ch];
 			if (cell.instrument()) {
 				v.instrument=cell.instrument();
-				v.volume=e.song.sample(v.instrument).volume;
+				noteVolume[ch]=e.song.sample(v.instrument).volume;
 			}
 			const int value=cell.param();
-			if (cell.effect()==12) v.volume=value>64 ? 64 : value;
+			if (cell.effect()==12) noteVolume[ch]=value>64 ? 64 : value;
 			else e.effect(cell.effect(),value);
+			v.volume=e.outputVolume(ch,noteVolume[ch]);
 			if (cell.period()) {
 				v.trigger(e.song,cell.period());
 				if (e.layout==Editor::Octamed && e.options.effects[0] &&
@@ -391,6 +396,20 @@ public:
 		if (item.style&Hidden) return;
 		if (!med && (parent==CONTAINER_OPENREMOVETABS || id==STATICTEXT_ABOUT_TIME ||
 		             id==BUTTON_ABOUT_ESTIMATESONGLENGTH)) return;
+		if (item.kind==Label && item.bitmap) {
+			const auto &art=*item.bitmap;
+			auto *rp=window->RPort;
+			SetAPen(rp,1);
+			for (int y=0;y<art.height && y<item.height;++y) {
+				for (int x=0;x<art.width && x<item.width;) {
+					if (!art.pixel(x,y)) { ++x; continue; }
+					const int left=x++;
+					while (x<art.width && x<item.width && art.pixel(x,y)) ++x;
+					RectFill(rp,item.x+left,item.y+y,item.x+x-1,item.y+y);
+				}
+			}
+			return;
+		}
 		if (item.kind==Waveform) {
 			graph=item;
 			wave=AllocBitMap(graph.width,graph.height,2,0,nullptr);
@@ -456,6 +475,7 @@ public:
 			f.kind=Entry;
 			int size=255;
 			if (id==LISTBOX_SONGTITLE) size=20;
+			else if (id==SetTrackVolume || id==SetMasterVolume) size=2;
 			else if (id==InstrumentName) size=MEDInstrumentView::NameLength;
 			else if (id>=PCMLength && id<=PCMPhase) size=MEDNumberField(item).digits;
 			else if (editor.pages.active==InstrumentPage) size=MEDInstrumentView::NumericLength;
@@ -580,7 +600,14 @@ public:
 	void setValue(int id,int n,int maximum) override
 	{
 		auto *f=find(id);
-		if (!f || f->value==n) return;
+		if (!f) return;
+		if (f->kind==Entry) {
+			char text[16];
+			std::sprintf(text,"%02d",n);
+			setLabel(id,text);
+			return;
+		}
+		if (f->value==n) return;
 		f->value=n;
 		if (f->kind==List)
 			GT_SetGadgetAttrs(f->g,window,nullptr,GTLV_Selected,n,GTLV_MakeVisible,n,TAG_DONE);
@@ -631,7 +658,14 @@ private:
 		SetAPen(rp,2);
 		SetBPen(rp,1);
 		Move(rp,0,y+rp->Font->tf_Baseline);
-		Text(rp,text,grid.width/rp->Font->tf_XSize);
+		const int length=grid.width/rp->Font->tf_XSize;
+		if (editor.highlighted(order,index)) {
+			const int count=med ? length : TrackerGrid::Left;
+			SetDrMd(rp,JAM2|INVERSVID);
+			Text(rp,text,count);
+			SetDrMd(rp,JAM2);
+			if (count<length) Text(rp,text+count,length-count);
+		} else Text(rp,text,length);
 		SetAPen(rp,3);
 	}
 	void dividers()
@@ -1051,7 +1085,7 @@ static bool dispatch(Action a,int input=0)
 		e.dirty=true;
 		return true;
 	}
-	if (a==PlayPage || a==PatternPage || a==InstrumentPage || a==SamplePage) {
+	if (a==PlayPage || a==BlockPage || a==VolumePage || a==PatternPage || a==InstrumentPage || a==SamplePage) {
 		if (e.pages.shows(a)) return true;
 		stopPlayback();
 		e.navigate(a);
@@ -1071,6 +1105,32 @@ static bool dispatch(Action a,int input=0)
 			return true;
 		}
 		ui.sampleCommand(a,input);
+		return true;
+	}
+	if (a>=VolumeTrack0 && a<=MasterUp10) {
+		const auto before=e.volume;
+		const bool entry=a==SetTrackVolume || a==SetMasterVolume;
+		if (!entry || MEDVolumeView::parse(ui.entry(a),input)) e.action(a,input);
+		const int track=e.volume.selected;
+		if (e.playing) {
+			for (int i=0;i<e.song.channels;++i)
+				if (before.master!=e.volume.master || before.levels[i]!=e.volume.levels[i])
+					audio.volume(e,i);
+		}
+		e.volume.update(ui,&before);
+		if (entry) ui.setValue(a,a==SetTrackVolume ? e.volume.levels[track] : e.volume.master,64);
+		return true;
+	}
+	if (Editor::blockCommand(a)) {
+		const bool copy=a==CopyTrack || a==CopyBlock;
+		if (!e.action(a)) {
+			if (e.playing && !copy) ui.message("Stop playback to edit");
+			else if (a>=Mark1 && a<=MarkRow) ui.message("No RAM for marks");
+			else ui.message(copy || a==CutTrack || a==CutBlock ? "No RAM for buffer" : "Buffer empty");
+		} else {
+			if (!copy && a!=FreeBuffer) ui.draw(true);
+			ui.message(a==FreeBuffer ? "Buffer freed" : copy ? "Copied" : "");
+		}
 		return true;
 	}
 	const int oldInstrument=e.instrument;
@@ -1137,11 +1197,19 @@ static bool gadget(int id,int input,unsigned qualifier)
 	return dispatch(a,input);
 }
 
-static bool key(unsigned code)
+static bool key(unsigned code,unsigned qualifier)
 {
 	if (code&128) return true;
+	const auto shortcut=MEDKeys::lookup(code,qualifier,true);
+	if (shortcut==BlockPage || shortcut==VolumePage || shortcut==PlayPage) return dispatch(shortcut);
+	if (shortcut==MarkRow && !editor.showingSample() &&
+	    (editor.pages.active==PlayPage || editor.pages.active==BlockPage)) return dispatch(shortcut);
 	if (editor.pages.active!=PlayPage || editor.showingSample()) {
 		if (code==0x40) return dispatch(Stop);
+		if (!editor.showingSample() && (editor.pages.active==BlockPage || editor.pages.active==VolumePage)) {
+			if (code==0x44) return dispatch(ContinueSong);
+			if (code==0x4e || code==0x4f) return dispatch(code==0x4e ? CursorRight : CursorLeft);
+		}
 		if (code!=0x45) return true;
 		stopPlayback();
 		editor.pages=MEDNavigation();
@@ -1196,7 +1264,7 @@ static void run(timerequest &timer)
 			const int x=msg->MouseX,y=msg->MouseY;
 			const int id=type==IDCMP_GADGETUP ? ((Gadget *)msg->IAddress)->GadgetID : 0;
 			GT_ReplyIMsg(msg);
-			if (type==IDCMP_RAWKEY && !key(code)) return;
+			if (type==IDCMP_RAWKEY && !key(code,qualifier)) return;
 			if (type==IDCMP_GADGETUP && !gadget(id,code,qualifier)) return;
 			if (type==IDCMP_MOUSEBUTTONS && code==SELECTDOWN) dispatch(ui.hit(x,y));
 			if (type==IDCMP_MOUSEBUTTONS && code==SELECTUP && ui.dragging()) ui.endStroke(x,y);

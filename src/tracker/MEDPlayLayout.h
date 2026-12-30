@@ -147,6 +147,10 @@ struct MEDRangeView {
 // Single-command version of BLOCK and RANGE for the standard layout. The same
 // command IDs feed the classic page and the compact dialog.
 struct MEDBlockMenu {
+	static unsigned interval(TrackerActions::Action a) {
+		static const unsigned steps[]={1,2,3,4,8,16,0};
+		return steps[a-TrackerActions::Mark1];
+	}
 	using Action=TrackerActions::Action;
 	enum { Width=308, Height=238, RangeHeight=221, RowCount=11, RangeRows=9, MaxItems=8 };
 	bool rangeMode=false;
@@ -269,6 +273,19 @@ struct MEDTransposeDialog {
 struct MEDVolumeView {
 	int bank,selected,master;
 	unsigned char levels[16];
+	static int adjusted(int current,int id,int input) {
+		const int delta=step(id);
+		return clamp(delta ? current+delta : input);
+	}
+	static bool parse(const char *text,int &value) {
+		value=0;
+		if (!text) return false;
+		for (const char *p=text;*p;++p) {
+			if (*p<'0' || *p>'9' || p-text>=2) return false;
+			value=value*10+(*p-'0');
+		}
+		return true;
+	}
 	// The MED mixer stores 64 track gains, including unused tracks.
 	bool hasLevels() const { return bank<64; }
 	static int arrow(int id);
