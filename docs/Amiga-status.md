@@ -12,30 +12,18 @@ UI coverage, MED fidelity and hardware validation.
 
 ## Screenshots
 
-[Build ff6f4ea9](https://github.com/AmigaPorts/MilkyTracker/commit/ff6f4ea98f43150e55b19fc499572bb841958ec8) · 30 December 2026 · Open any image for the original pixels.
+Open a thumbnail for the original pixels. **Classic UX** restores the original
+MilkyTracker toolbar. To use it, turn on Classic UX and leave OctaMED layout off.
 
-| Standard layout · 640×480 | OctaMED layout |
-| --- | --- |
-| **PPUI on Linux** | **PPUI on Linux** · 640×480 |
-| [![Standard PPUI with the pattern editor and four scopes](screenshots/ppui.png)](screenshots/ppui.png) | [![PPUI with the OctaMED PLAY panel and spectrum](screenshots/ppui-octamed.png)](screenshots/ppui-octamed.png) |
-| **Native MUI on AmigaOS 3.x** | **Native MUI on AmigaOS 3.x** · 640×256 |
-| [![Standard MUI with native instrument and sample lists](screenshots/mui.png)](screenshots/mui.png) | [![MUI with the OctaMED PLAY panel on a non-interlaced screen](screenshots/mui-octamed.png)](screenshots/mui-octamed.png) |
+| Platform and backend | Standard | Classic UX | OctaMED |
+| --- | --- | --- | --- |
+| **Linux PPUI · 640×480** | [![Linux PPUI · 640×480 Standard](screenshots/ppui.png)](screenshots/ppui.png) | [![Linux PPUI · 640×480 Classic UX](screenshots/ppui-classic.png)](screenshots/ppui-classic.png) | [![Linux PPUI · 640×480 OctaMED](screenshots/ppui-octamed.png)](screenshots/ppui-octamed.png) |
+| **AmigaOS 3.x PPUI · 640×256** | [![AmigaOS 3.x PPUI · 640×256 Standard](screenshots/ppui-planar.png)](screenshots/ppui-planar.png) | [![AmigaOS 3.x PPUI · 640×256 Classic UX](screenshots/ppui-classic-amiga.png)](screenshots/ppui-classic-amiga.png) | [![AmigaOS 3.x PPUI · 640×256 OctaMED](screenshots/ppui-octamed-amiga.png)](screenshots/ppui-octamed-amiga.png) |
+| **AmigaOS 3.x MUI · 640×256** | [![AmigaOS 3.x MUI · 640×256 Standard](screenshots/mui-planar.png)](screenshots/mui-planar.png) | [![AmigaOS 3.x MUI · 640×256 Classic UX](screenshots/mui-classic.png)](screenshots/mui-classic.png) | [![AmigaOS 3.x MUI · 640×256 OctaMED](screenshots/mui-octamed.png)](screenshots/mui-octamed.png) |
+| **AmigaOS 3.x PPUI · 640×480 interlaced** | [![AmigaOS 3.x PPUI · 640×480 interlaced Standard](screenshots/ppui-lace.png)](screenshots/ppui-lace.png) | [![AmigaOS 3.x PPUI · 640×480 interlaced Classic UX](screenshots/ppui-classic-lace.png)](screenshots/ppui-classic-lace.png) | [![AmigaOS 3.x PPUI · 640×480 interlaced OctaMED](screenshots/ppui-octamed-lace.png)](screenshots/ppui-octamed-lace.png) |
+| **AmigaOS 3.x MUI · 640×480 interlaced** | [![AmigaOS 3.x MUI · 640×480 interlaced Standard](screenshots/mui.png)](screenshots/mui.png) | [![AmigaOS 3.x MUI · 640×480 interlaced Classic UX](screenshots/mui-classic-lace.png)](screenshots/mui-classic-lace.png) | [Uses the 640×256 screen above](screenshots/mui-octamed.png) |
 
-### Classic PPUI
-
-**Classic UX** keeps the original MilkyTracker toolbar. To reproduce this
-Linux capture, enable **Classic UX** and leave **OctaMED layout** off.
-
-[![Classic PPUI at 640×480 with the original text-button toolbar](screenshots/ppui-classic.png)](screenshots/ppui-classic.png)
-
-### Default planar screens
-
-[Build c8efa7d4](https://github.com/AmigaPorts/MilkyTracker/commit/c8efa7d426746db8f968af9c7841e8e4a256d3f8) makes 640×256 non-interlaced the default for standard planar editors.
-These captures show the new PAL layout in FS-UAE on 30 December 2026.
-
-| PPUI · 640×256 | Native MUI · 640×256 |
-| --- | --- |
-| [![Standard PPUI on a non-interlaced planar screen](screenshots/ppui-planar.png)](screenshots/ppui-planar.png) | [![Standard MUI on a non-interlaced planar screen](screenshots/mui-planar.png)](screenshots/mui-planar.png) |
+30 December 2026 · [Linux and original MUI captures](https://github.com/AmigaPorts/MilkyTracker/commit/ff6f4ea98f43150e55b19fc499572bb841958ec8) · [640×256 planar defaults](https://github.com/AmigaPorts/MilkyTracker/commit/c8efa7d426746db8f968af9c7841e8e4a256d3f8) · [Amiga comparisons](https://github.com/AmigaPorts/MilkyTracker/commit/65ef6478a3f544027a36bca1d3e4150a6d2cf17e)
 
 ### Compact planar screens
 
